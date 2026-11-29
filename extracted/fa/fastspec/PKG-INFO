@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: fastspec
-Version: 0.2.11
+Version: 0.2.12
 Summary: Dynamic OpenAPI, Discovery, and GraphQL spec client for Python — turn any API spec into a fully-typed async client with attribute chaining, streaming, and file uploads
 Author-email: Kerem Turgutlu <keremturgutlu@gmail.com>
 License-Expression: Apache-2.0
@@ -9,7 +9,7 @@ Project-URL: Documentation, https://AnswerDotAI.github.io/fastspec/
 Keywords: nbdev
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown
 License-File: LICENSE
 Requires-Dist: fastcore>=2.2.23

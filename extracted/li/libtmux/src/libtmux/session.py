@@ -13,7 +13,9 @@ import re
 import typing as t
 import warnings
 
+from libtmux._internal.log_context import object_extra
 from libtmux._internal.query_list import QueryList
+from libtmux._internal.types import StrPath
 from libtmux.common import (
     escape_trailing_separator,
     has_gte_version,
@@ -29,6 +31,7 @@ from libtmux.pane import Pane
 from libtmux.window import Window
 
 from . import exc
+from ._compat import _UNSET, _UnsetType
 from .common import (
     EnvironmentMixin,
     WindowDict,
@@ -39,10 +42,7 @@ from .common import (
 
 if t.TYPE_CHECKING:
     import types
-    from typing import Self
-
-    from libtmux._internal.types import StrPath
-    from libtmux.common import tmux_cmd
+    from typing import Never, Self
 
     from .server import Server
 
@@ -189,15 +189,24 @@ class Session(
 
     References
     ----------
-    .. [session_manual] tmux session. openbsd manpage for TMUX(1).
-           "When tmux is started it creates a new session with a single window
+    .. [session_manual] `tmux 3.7c manual, Description
+       <https://libtmux.org/en/tmux/3.7c/manual/full/#DESCRIPTION>`_.
+
+           "When tmux is started, it creates a new session with a single window
            and displays it on screen..."
 
            "A session is a single collection of pseudo terminals under the
            management of tmux.  Each session has one or more windows linked to
            it."
 
-       https://man.openbsd.org/tmux.1#DESCRIPTION. Accessed April 1st, 2018.
+       Create a session with `new-session
+       <https://libtmux.org/en/tmux/3.7c/manual/new-session/>`_ or attach
+       a terminal with `attach-session
+       <https://libtmux.org/en/tmux/3.7c/manual/attach-session/>`_.
+       `Upstream source
+       <https://github.com/tmux/tmux/blob/3.7c/tmux.1#L44-L60>`_;
+       `OpenBSD tmux(1) manual
+       <https://man.openbsd.org/tmux.1#DESCRIPTION>`_.
     """
 
     default_option_scope: OptionScope | None = None
@@ -390,6 +399,7 @@ class Session(
     def search_windows(
         self,
         *,
+        # Match public keyword name — https://docs.astral.sh/ruff/rules/builtin-argument-shadowing/
         filter: str | Format | None = None,  # noqa: A002
     ) -> QueryList[Window]:
         """Windows in this session, optionally filtered by tmux.
@@ -445,6 +455,7 @@ class Session(
     def search_panes(
         self,
         *,
+        # Match public keyword name — https://docs.astral.sh/ruff/rules/builtin-argument-shadowing/
         filter: str | Format | None = None,  # noqa: A002
     ) -> QueryList[Pane]:
         """Panes in this session, optionally filtered by tmux.
@@ -504,8 +515,9 @@ class Session(
     def cmd(
         self,
         cmd: str,
-        *args: t.Any,
+        *args: StrPath | int,
         target: str | int | None = None,
+        timeout: float | _UnsetType | None = _UNSET,
     ) -> tmux_cmd:
         """Execute tmux subcommand within session context.
 
@@ -527,13 +539,34 @@ class Session(
         ----------
         target : str, optional
             Optional custom target override. By default, the target is the session ID.
+        timeout : float or None, optional
+            Positive finite seconds for this command, or ``None`` to wait
+            indefinitely. When omitted, inherits :attr:`Server.timeout`.
+            Expiry kills and reaps the spawned tmux client and raises
+            :exc:`~libtmux.exc.TmuxCommandTimeout`.
 
         Returns
         -------
         :meth:`server.cmd`
 
+        Raises
+        ------
+        :exc:`~libtmux.exc.TmuxCommandTimeout`
+            When the effective timeout elapses before the client exits.
+        TypeError
+            When *timeout* is neither ``int``, ``float``, nor ``None``.
+        ValueError
+            When *timeout* is non-positive, ``NaN``, or infinite.
+        NotImplementedError
+            When *timeout* is explicitly provided and a custom
+            :meth:`Server.cmd` lacks an explicit ``timeout`` parameter.
+
         Notes
         -----
+        .. versionchanged:: 0.70.0
+
+           Added ``timeout``.
+
         .. versionchanged:: 0.34
 
            Passing target by ``-t`` is ignored. Use ``target`` keyword argument instead.
@@ -542,9 +575,17 @@ class Session(
 
             Renamed from ``.tmux`` to ``.cmd``.
         """
+        from libtmux.server import _dispatch_scoped_cmd
+
         if target is None:
             target = self.session_id
-        return self.server.cmd(cmd, *args, target=target)
+        return _dispatch_scoped_cmd(
+            self.server,
+            cmd,
+            *args,
+            target=target,
+            timeout=timeout,
+        )
 
     """
     Commands (tmux-like)
@@ -737,12 +778,15 @@ class Session(
         if exit_ is not None and exit_:
             flags += ("-x",)
 
-        if flags_ is not None and isinstance(flags_, list):
+        if flags_ is not None:
             flags += tuple(f"{','.join(flags_)}")
 
-        proc = self.cmd(
-            "attach-session",
-            *flags,
+        from libtmux.server import _should_omit_unbounded_timeout
+
+        proc = (
+            self.cmd("attach-session", *flags)
+            if _should_omit_unbounded_timeout(self.server)
+            else self.cmd("attach-session", *flags, timeout=None)
         )
 
         raise_if_stderr(proc, "attach-session")
@@ -826,15 +870,15 @@ class Session(
 
         raise_if_stderr(proc, "kill-session")
 
-        msg = "other sessions killed" if all_except else "session killed"
-        extra: dict[str, str] = {
-            "tmux_subcommand": "kill-session",
-        }
-        if self.session_name is not None:
-            extra["tmux_session"] = str(self.session_name)
-        if self.session_id is not None:
-            extra["tmux_target"] = str(self.session_id)
-        logger.info(msg, extra=extra)
+        logger.info(
+            "other sessions killed" if all_except else "session killed",
+            extra=object_extra(
+                "kill-session",
+                socket=self.server.socket_path or self.server.socket_name,
+                session=self.session_name,
+                target=self.session_id,
+            ),
+        )
 
     def switch_client(self) -> Session:
         """Switch client to session.
@@ -874,13 +918,15 @@ class Session(
 
         self.refresh()
 
-        extra: dict[str, str] = {
-            "tmux_subcommand": "rename-session",
-            "tmux_session": str(new_name),
-        }
-        if self.session_id is not None:
-            extra["tmux_target"] = str(self.session_id)
-        logger.info("session renamed", extra=extra)
+        logger.info(
+            "session renamed",
+            extra=object_extra(
+                "rename-session",
+                socket=self.server.socket_path or self.server.socket_name,
+                session=str(new_name),
+                target=self.session_id,
+            ),
+        )
 
         return self
 
@@ -1201,7 +1247,7 @@ class Session(
             )
 
         window_args += ("-F#{window_id}",)  # output
-        if window_name is not None and isinstance(window_name, (str, Format)):
+        if window_name is not None:
             window_args += ("-n", escape_trailing_separator(_format_arg(window_name)))
 
         if environment:
@@ -1228,14 +1274,11 @@ class Session(
                     raise_if_stderr(proc, "select-window")
                 return existing
 
-        target: str | None = None
-        if window_index is not None:
-            # empty string for window_index will use the first one available
-            target = f"{self.session_id}:{window_index}"
+        # Empty string for window_index selects the first available index.
+        target = f"{self.session_id}:{window_index}"
         if target_window:
             target = target_window
-        elif window_index is not None:
-            # empty string for window_index will use the first one available
+        else:
             window_args += (f"-t{self.session_id}:{window_index}",)
 
         if window_shell:
@@ -1256,17 +1299,16 @@ class Session(
             window_id=window_formatters["window_id"],
         )
 
-        extra: dict[str, str] = {
-            "tmux_subcommand": "new-window",
-        }
-        if self.session_name is not None:
-            extra["tmux_session"] = str(self.session_name)
-        if window.window_name is not None:
-            extra["tmux_window"] = str(window.window_name)
-        if target is not None:
-            extra["tmux_target"] = str(target)
-
-        logger.info("window created", extra=extra)
+        logger.info(
+            "window created",
+            extra=object_extra(
+                "new-window",
+                socket=self.server.socket_path or self.server.socket_name,
+                session=self.session_name,
+                window=window.window_name,
+                target=target,
+            ),
+        )
 
         return window
 
@@ -1299,14 +1341,15 @@ class Session(
 
         raise_if_stderr(proc, "kill-window")
 
-        extra: dict[str, str] = {
-            "tmux_subcommand": "kill-window",
-        }
-        if self.session_name is not None:
-            extra["tmux_session"] = str(self.session_name)
-        if target is not None:
-            extra["tmux_target"] = str(target)
-        logger.info("window killed", extra=extra)
+        logger.info(
+            "window killed",
+            extra=object_extra(
+                "kill-window",
+                socket=self.server.socket_path or self.server.socket_name,
+                session=self.session_name,
+                target=target,
+            ),
+        )
 
     #
     # Dunder
@@ -1413,7 +1456,7 @@ class Session(
             version="0.30.0",
         )
 
-    def get(self, key: str, default: t.Any | None = None) -> t.Any:
+    def get(self, key: str, default: object = None) -> Never:
         """Return key-based lookup. Deprecated by attributes.
 
         .. deprecated:: 0.17
@@ -1428,7 +1471,7 @@ class Session(
             version="0.17.0",
         )
 
-    def __getitem__(self, key: str) -> t.Any:
+    def __getitem__(self, key: str) -> Never:
         """Return item lookup by key. Deprecated in favor of attributes.
 
         .. deprecated:: 0.17

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: python-ipware
-Version: 4.1.1
+Version: 5.0.1
 Summary: A Python package to retrieve a client's real IP address.
 Project-URL: Homepage, https://github.com/un33k/python-ipware
 Project-URL: Documentation, https://github.com/un33k/python-ipware#readme
@@ -78,20 +78,13 @@ Python 3.9+ is supported (tested on 3.9 – 3.14), with no upper version cap. No
 On a newer Python that isn't in the test matrix yet? It should just work — if it doesn't,
 [open an issue](https://github.com/un33k/python-ipware/issues) and we'll fix it.
 
-> **Legacy:** the frozen 3.x algorithm is still available with `IpWare(algorithm="legacy")`.
-> See the [legacy guide](https://github.com/un33k/python-ipware/blob/main/python_ipware/legacy/README.md).
+> **Legacy (deprecated):** the frozen 3.x algorithm is still available with `IpWare(algorithm="legacy")`,
+> but it emits a `DeprecationWarning` and will be removed in a future major release. Move to the default
+> `IpWare()`. See the [legacy guide](https://github.com/un33k/python-ipware/blob/main/python_ipware/legacy/README.md).
 
 ## What it's used for
 
-```mermaid
-flowchart LR
-    R["Incoming request"] --> I["IpWare().get_client_ip(...)"]
-    I --> RL["Rate limiting and throttling"]
-    I --> GEO["Geo-location and localization"]
-    I --> LOG["Audit and access logs"]
-    I --> FR["Abuse and fraud signals<br/>(check trusted_route)"]
-    I --> AUTH["Login anomaly checks<br/>(check trusted_route)"]
-```
+![what-it-s-used-for diagram](https://raw.githubusercontent.com/un33k/python-ipware/v5.0.1/docs/diagrams/what-it-s-used-for.png)
 
 ## Security notice
 
@@ -103,17 +96,7 @@ clients and proxies, and can be forged. If you use `python-ipware` for authentic
 anti-fraud, configure `proxy_count` and/or `proxy_list` for your network topology and treat it as one
 layer alongside your firewall — never as the only defense.
 
-```mermaid
-sequenceDiagram
-    participant A as Attacker (real IP 8.8.8.8)
-    participant P as Your proxy chain
-    participant App as Your app
-    A->>P: X-Forwarded-For: 1.2.3.4 (forged)
-    P->>App: X-Forwarded-For: 1.2.3.4, 8.8.8.8, 104.16.0.1, 34.120.0.1
-    Note over App: IpWare() trusts the left-most entry and returns 1.2.3.4 (spoofed)
-    Note over App: IpWare(proxy_count=2) counts from the right and returns 8.8.8.8
-    Note over App: Adding strict=True rejects the tampered header entirely
-```
+![security-notice diagram](https://raw.githubusercontent.com/un33k/python-ipware/v5.0.1/docs/diagrams/security-notice.png)
 
 ## API
 
@@ -143,7 +126,11 @@ ip, trusted_route = ipw.get_client_ip(meta, strict=False)
 
 ### Selection rules
 
-Headers are checked in precedence order. Every address is ranked:
+Without `proxy_count` / `proxy_list`, headers are checked in precedence order. With either set,
+the first header present decides on its own; lower headers are not consulted, and the result is
+`(None, False)` if that header does not validate. So with proxy settings, pass a `precedence`
+naming only the header your proxies write (for example `("HTTP_X_FORWARDED_FOR", "REMOTE_ADDR")`).
+Every address is ranked:
 
 | Rank | Addresses |
 | --- | --- |
@@ -158,7 +145,9 @@ wins a tie.
 
 Within one header, the client entry depends on your proxy settings:
 
-- **`proxy_count` / `proxy_list` set:** the entry just before your trusted proxies, exactly as in v3.
+- **`proxy_count` / `proxy_list` set:** the entry just before your trusted proxies, as in v3. Unlike
+  v3, entries that are empty or not IPs (`unknown`, `for=_hidden`) still count as positions, so they
+  never shift which entry is the client.
 - **Neither set:** the first public entry in the chain, not only the first entry. So
   `10.0.0.1, 177.139.233.139` yields `177.139.233.139` (v3 returned `10.0.0.1`). With
   `leftmost=False` the chain is scanned from the right. That public entry may be an upstream proxy
@@ -169,30 +158,19 @@ Every default header can be sent by a client, and the modern engine now also rea
 which sits above the CDN headers. Behind a CDN, pass an explicit `precedence` naming that CDN's
 header (see below).
 
-```mermaid
-flowchart TD
-    A["Request headers (...)"] --> B["Take the next header in precedence order"]
-    B --> C{"Header present?"}
-    C -->|no| B
-    C -->|yes| D["Split the chain: client, proxy1, proxy2"]
-    D --> E{"Matches proxy_count and proxy_list?"}
-    E -->|no| B
-    E -->|yes| F["Pick the client entry"]
-    F --> G{"Public IP?"}
-    G -->|yes| H["Return (ip, trusted_route)"]
-    G -->|no| I["Keep if it outranks the current fallback"]
-    I --> B
-    B -->|no headers left| J["Return the best fallback, else None"]
-```
+![selection-rules diagram](https://raw.githubusercontent.com/un33k/python-ipware/v5.0.1/docs/diagrams/selection-rules.png)
 
 The legacy engine keeps v3's rules. A combination suite checks that the modern engine never returns a
-worse address than legacy for the same input.
+worse address than legacy for a single well-formed header.
 
 Ports are stripped (`1.2.3.4:8080`, `[2001:db8::1]:443`). IPv4-mapped (`::ffff:1.2.3.4`) and NAT64
 well-known-prefix (`64:ff9b::1.2.3.4`) addresses are returned as plain IPv4. RFC 7239 `Forwarded` elements are read by their
 `for=` value (`for="[2001:db8::1]:4711";proto=https`). Malformed tokens such as `[::1`,
 `[::1]junk`, or `1.2.3.4:abc` are rejected rather than truncated. Header names match
-case-insensitively, so lowercase keys (AWS Lambda / API Gateway v2) work too.
+case-insensitively, so lowercase keys (AWS Lambda / API Gateway v2) work too. When one header
+appears under several spellings, a dashed name (`X-Forwarded-For`) beats an underscore one
+(`X_FORWARDED_FOR`), and disagreeing spellings make the header unusable. `REMOTE_ADDR` and
+`HTTP_*` keys are server variables, so a client header such as `Remote-Addr` never replaces them.
 
 ## Default header precedence
 
@@ -252,6 +230,9 @@ reachable directly, because clients can send these headers themselves:
 ipw = IpWare(precedence=("HTTP_CF_CONNECTING_IP", "HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"))
 ```
 
+Do not combine this with `proxy_count` / `proxy_list`: with proxy settings the first header present
+decides alone, and a single-IP header such as `CF-Connecting-IP` never has proxy hops to match.
+
 ## Trusted proxies
 
 If your server sits behind known proxies, pass their IPs or prefixes:
@@ -283,14 +264,7 @@ ip, trusted_route = ipw.get_client_ip(request.META)
 ip, trusted_route = ipw.get_client_ip(request.META, strict=True)
 ```
 
-```mermaid
-flowchart LR
-    RC["Real client<br/>8.8.8.8"] --> LB["Trusted proxy<br/>198.84.193.157"]
-    LB -->|"XFF: 8.8.8.8, 198.84.193.157"| APP["Your app<br/>proxy_list: 198.84.193.157"]
-    FC["Fake client<br/>5.6.7.8"] -->|"bypasses the proxy<br/>XFF: 1.2.3.4 (forged)"| APP
-    APP --> OK["Real request: (8.8.8.8, True)"]
-    APP --> NO["Fake request: (None, False)"]
-```
+![trusted-proxies diagram](https://raw.githubusercontent.com/un33k/python-ipware/v5.0.1/docs/diagrams/trusted-proxies.png)
 
 ## Proxy count
 
@@ -306,12 +280,7 @@ ip, trusted_route = ipw.get_client_ip(request.META)
 ip, trusted_route = ipw.get_client_ip(request.META, strict=True)
 ```
 
-```mermaid
-flowchart LR
-    C["Client<br/>8.8.8.8"] --> P1["Proxy 1<br/>104.16.0.1"] --> P2["Proxy 2<br/>34.120.0.1"] --> APP["Your app<br/>proxy_count=2"]
-    APP --> H1["XFF: 8.8.8.8, 104.16.0.1, 34.120.0.1<br/>returns (8.8.8.8, True)"]
-    APP --> H2["XFF: 1.2.3.4, 8.8.8.8, 104.16.0.1, 34.120.0.1<br/>forged prefix ignored: (8.8.8.8, True)<br/>strict=True: (None, False)"]
-```
+![proxy-count diagram](https://raw.githubusercontent.com/un33k/python-ipware/v5.0.1/docs/diagrams/proxy-count.png)
 
 Combine both for the tightest check:
 
@@ -328,11 +297,7 @@ originating client left-most. For the rare network that puts it right-most:
 ipw = IpWare(leftmost=False)
 ```
 
-```mermaid
-flowchart LR
-    S["Standard: client, proxy1, proxy2"] -->|"leftmost=True (default)"| A["client = first entry"]
-    R["Reversed: proxy2, proxy1, client"] -->|"leftmost=False"| B["client = last entry"]
-```
+![right-most-client-networks diagram](https://raw.githubusercontent.com/un33k/python-ipware/v5.0.1/docs/diagrams/right-most-client-networks.png)
 
 See [docs/nginx.md](https://github.com/un33k/python-ipware/blob/main/docs/nginx.md) for an NGINX configuration example.
 
@@ -358,7 +323,7 @@ backward compatibility; all improvements target the modern engine. Need support?
 
 ## Sponsors
 
-[Neekware Inc.](https://neekware.com) — creator of [Dojo Workspace](https://heydojo.ai), your AI workspace for building, learning, and getting things done.
+[HeyDojo AI](https://heydojo.ai) — creator of [Dojo Workspace](https://heydojo.ai), your AI workspace for building, learning, and getting things done.
 
 🚀 Created with [Dojo](https://heydojo.ai) ⛩️
 

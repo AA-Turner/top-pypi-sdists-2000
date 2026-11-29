@@ -76,6 +76,7 @@ from datamodel_code_generator.model.output import (
     _inherited_field_name_collisions,
     _model_field_name_collisions,
     _ModuleScope,
+    _own_namespace_collisions,
 )
 from datamodel_code_generator.model.type_alias import TypeAliasBase
 from datamodel_code_generator.parser._imports_plan import Added, Aliased, ImportProducer, Removed
@@ -512,8 +513,8 @@ def _bind_module_field_names(
     *,
     texts: Sequence[str] | None = None,
     module_names_of: Callable[[DataModel], Collection[str]] | None = None,
-) -> bool:
-    """Alias the names a property hides from the text of its class; return whether it aliased any.
+) -> Mapping[int, str] | None:
+    """Alias the names a property hides from the text of its class; return what the module writes, None if no alias.
 
     The names are those the module's imports bind and the builtin classes of the ``target`` that no import binds,
     which a builtin import binds under the alias. An alias avoids every name the module's and the shared imports
@@ -523,15 +524,25 @@ def _bind_module_field_names(
     Where ``module_names_of`` gives the names the module of a model binds, the annotations a library evaluates as
     strings also count the namespaces of the bases it declares a redeclared field in
     (``DataModel.annotation_namespaces``): a name that a base binds in its class body to a value the annotation
-    raises on is hidden as well, and the alias avoids every name of those bases. It needs ``texts``.
+    raises on is hidden as well, and the alias avoids every name of those bases. So is a name that an inherited
+    default binds in the namespace of the class itself (``DataModel.inherited_namespace_bindings``), where only a
+    name the module binds before the class takes an alias. It needs ``texts``. A class of the
+    module that such a name hides keeps its name: the module binds the alias beside it with the statement that the
+    result holds for the index of the class (the text of the class precedes it), and only the classes whose
+    annotations were evaluated through the name write it through the alias.
     """
     namespaces = (
         [model.annotation_namespaces() for model in models] if module_names_of is not None else [{} for _ in models]
     )
+    own_bindings = (
+        [model.inherited_namespace_bindings() for model in models]
+        if module_names_of is not None
+        else [{} for _ in models]
+    )
     declaring_bases = [base for by_field in namespaces for bases in by_field.values() for base in bases]
     inherited_names = {
         field.name for base in declaring_bases for field in _class_body_fields(base) if field.name is not None
-    }
+    }.union(*own_bindings)
     field_names = {
         field.name for model in models for field in _class_body_fields(model) if field.name is not None
     } | inherited_names
@@ -541,28 +552,49 @@ def _bind_module_field_names(
         for name in sorted(field_names.difference(shadowable_imports))
         if is_builtin_type_name(name, target)
     )
-    if not shadowable_imports:
-        return False
+    class_names = (
+        {model.class_name for model in models}.intersection(inherited_names).difference(shadowable_imports)
+        if module_names_of is not None and texts is not None
+        else set()
+    )
+    if not shadowable_imports and not class_names:
+        return None
     collisions: set[str] = set()
     for index, model in enumerate(models):
         collisions.update(
             _model_field_name_collisions(model, None if texts is None else texts[index], shadowable_imports)
         )
+    class_collisions: list[set[str]] = [set() for _ in models]
     if module_names_of is not None and texts is not None:
-        aliased = frozenset(collisions)
-        for text, model, by_field in zip(texts, models, namespaces, strict=True):
-            if by_field:
-                collisions.update(
-                    _inherited_field_name_collisions(
-                        model.class_name,
-                        by_field,
+        scope = _ModuleScope(
+            module_names_of,
+            frozenset(collisions),
+            partial(is_builtin_type_name, target_version=target),
+            set(models).__contains__,
+        )
+        for index, (text, model, by_field, own) in enumerate(zip(texts, models, namespaces, own_bindings, strict=True)):
+            found = (
+                _inherited_field_name_collisions(
+                    model.class_name, by_field, text, {*shadowable_imports, *class_names}, scope
+                )
+                if by_field
+                else set()
+            )
+            if own:
+                later = {later_model.class_name for later_model in models[index + 1 :]}
+                found.update(
+                    _own_namespace_collisions(
+                        model,
                         text,
-                        shadowable_imports,
-                        _ModuleScope(module_names_of, aliased, partial(is_builtin_type_name, target_version=target)),
+                        defined={name for name in module_names_of(model) if name not in later},
+                        hideable={*shadowable_imports, *class_names.difference(later, (model.class_name,))},
+                        scope=scope._replace(aliased=frozenset((*collisions, *found))),
                     )
                 )
-    if not collisions:
-        return False
+            collisions.update(found.intersection(shadowable_imports))
+            class_collisions[index] = found.difference(shadowable_imports)
+    if not collisions and not any(class_collisions):
+        return None
     reserved_names = _alias_reserved_names(
         models,
         imports,
@@ -574,14 +606,29 @@ def _bind_module_field_names(
             else set()
         ),
     )
+    if collisions:
+        hidden_imports = {name: bound for name, bound in shadowable_imports.items() if name in collisions}
+        bindings = _alias_hidden_imports(models, imports, ledger, hidden_imports, reserved_names)
+        for model in models:
+            if not isinstance(model, TypeAliasBase):
+                model.set_field_name_bindings(bindings)
+    return _alias_hidden_classes(models, class_collisions, reserved_names)
+
+
+def _alias_hidden_imports(
+    models: Sequence[DataModel],
+    imports: Imports,
+    ledger: ModuleImportLedger,
+    hidden_imports: Mapping[str, tuple[str | None, str]],
+    reserved_names: set[str],
+) -> FieldNameBindings:
+    """Import each name of ``hidden_imports`` under an alias and return how the models write them."""
     type_alias_imports = {
         _import_key(import_) for model in models if isinstance(model, TypeAliasBase) for import_ in model.imports
     }
     expressions: dict[str, str] = {}
     loads: dict[str, str] = {}
-    for name, (from_, imported_name) in shadowable_imports.items():
-        if name not in collisions:
-            continue
+    for name, (from_, imported_name) in hidden_imports.items():
         alias = _reserve_import_alias(name, reserved_names)
         keep_unaliased = (from_, imported_name) in type_alias_imports
         aliased_import = Import(from_=from_, import_=imported_name, alias=alias, keep_unaliased=keep_unaliased)
@@ -591,11 +638,25 @@ def _bind_module_field_names(
         else:
             loads[name] = alias
             ledger.apply_alias(imports, aliased_import, _FIELD_NAME_BINDINGS)
-    bindings = FieldNameBindings(expressions, loads)
-    for model in models:
-        if not isinstance(model, TypeAliasBase):
-            model.set_field_name_bindings(bindings)
-    return True
+    return FieldNameBindings(expressions, loads)
+
+
+def _alias_hidden_classes(
+    models: Sequence[DataModel], class_collisions: Sequence[set[str]], reserved_names: set[str]
+) -> dict[int, str]:
+    """Bind ``<Name>_aliased = <Name>`` for each class hidden in a model and return the statements by class index.
+
+    A model writes the alias of the classes its own annotations were evaluated through; the class keeps its name.
+    """
+    aliases = {name: _reserve_import_alias(name, reserved_names) for name in sorted(set().union(*class_collisions))}
+    for model, hidden in zip(models, class_collisions, strict=True):
+        if hidden:
+            model.set_field_name_bindings(FieldNameBindings({name: aliases[name] for name in hidden}, {}))
+    return {
+        index: f"{aliases[model.class_name]} = {model.class_name}"
+        for index, model in enumerate(models)
+        if model.class_name in aliases
+    }
 
 
 def render_module_models(  # noqa: PLR0917
@@ -614,14 +675,18 @@ def render_module_models(  # noqa: PLR0917
     ``module_names_of`` (``_bind_module_field_names``) is given where the annotations are evaluated as strings.
     """
     texts = [model.render() for model in models]
-    if not _bind_module_field_names(
-        models, imports, shared_imports, ledger, target, texts=texts, module_names_of=module_names_of
-    ):
+    if (
+        statements := _bind_module_field_names(
+            models, imports, shared_imports, ledger, target, texts=texts, module_names_of=module_names_of
+        )
+    ) is None:
         return texts
     if overrides is not None:
         _remap_imports(ledger, imports, overrides)
     return [
-        text if isinstance(model, TypeAliasBase) else model.render() for model, text in zip(models, texts, strict=True)
+        (text if isinstance(model, TypeAliasBase) else model.render())
+        + (f"\n\n\n{statements[index]}" if index in statements else "")
+        for index, (model, text) in enumerate(zip(models, texts, strict=True))
     ]
 
 
@@ -1982,10 +2047,18 @@ def _alias_builtin_shadowing_module_imports(parser: ImportsHost[Any], ctx: Modul
     name too: importing it binds the name in the package whatever the import is named. An import of the builtin itself
     (``--type-overrides`` with ``builtins.list``) is the name's own binding, not the module import that hides it.
     """
+    target = parser.target_python_version.version_key
+    if not (
+        imported := {
+            binding: key
+            for key, binding in _import_bindings(ctx.imports)
+            if key[0] != "builtins" and is_builtin_type_name(binding, target)
+        }
+    ):
+        return
     references = [
         data_type for model in ctx.models for data_type in _named_data_types(model) if data_type.reference is not None
     ]
-    target = parser.target_python_version.version_key
     if not (
         bindings := {
             binding
@@ -2000,7 +2073,6 @@ def _alias_builtin_shadowing_module_imports(parser: ImportsHost[Any], ctx: Modul
         for data_type in model.all_data_types
         for enum_class, _ in data_type.enum_member_literals
     )
-    imported = {binding: key for key, binding in _import_bindings(ctx.imports) if key[0] != "builtins"}
     resolver = ctx.scoped_model_resolver
     held = {reference.name: reference for reference in resolver.references.values()}
     if not (
@@ -2187,7 +2259,10 @@ def submodules_hidden_by_packages(
     name, and no later import of it replaces the class. A class that an import cycle merge moved into ``_internal``
     and the ``__init__.py`` re-exports binds the name alike (``_package_bindings``, of the models the internal module
     still defines), where the forwarder loads the submodule through the modules it re-exports from
-    (``init_load_edges``). A module that the ``__init__.py`` loads as it runs reads the submodule under its name before
+    (``init_load_edges``), or where the refusal of such a class lets the output through because it reads the forwarder
+    with the ``--all-exports-scope`` re-exports it does not write (``_class_named_like_submodule``, row
+    ``legacy-forwarder-export-loads``): no module runs before the class then, so the submodule is hidden from every
+    module. A module that the ``__init__.py`` loads as it runs reads the submodule under its name before
     the class exists, so a load of that kind hides it only from the other modules. A module names the hidden modules
     by their module names, as ``reference_import_target`` reads them. The forwarders are read before render adds to
     the forwarder of a module that a grown merge moved the names it imported before (``_released_name_imports``):
@@ -2217,6 +2292,16 @@ def submodules_hidden_by_packages(
             contexts, forwarder_map, treat_dot_as_module=treat_dot_as_module, all_exports_scope=config.all_exports_scope
         )
 
+    @cache
+    def kept_edges() -> dict[str, set[str]]:
+        return init_load_edges(
+            contexts,
+            forwarder_map,
+            treat_dot_as_module=treat_dot_as_module,
+            all_exports_scope=config.all_exports_scope,
+            row="legacy-forwarder-export-loads",
+        )
+
     hidden: dict[ModulePath, tuple[set[tuple[str, ...]], set[tuple[str, ...]]]] = {}
     unloaded: dict[ModulePath, tuple[set[tuple[str, ...]], set[str]]] = {}
     for ctx in contexts:
@@ -2241,7 +2326,7 @@ def submodules_hidden_by_packages(
                 for module in modules
             ):
                 hidden.setdefault(package, (set(), set()))[1].update(modules)
-            elif loaded := init_loads(import_edges(), package, modules):
+            elif (loaded := init_loads(import_edges(), package, modules)) or init_loads(kept_edges(), package, modules):
                 late = unloaded.setdefault(package, (set(), set()))
                 late[0].update(modules)
                 late[1].update(loaded)
@@ -2309,6 +2394,8 @@ def _module_import_users(
     comes with its model, the model it names, the import and the parts of the dotted module the named model is in.
     """
     imports = ctx.imports
+    if not imports.reference_paths:
+        return
     for model in ctx.models:
         for data_type in _named_data_types(model):
             if (

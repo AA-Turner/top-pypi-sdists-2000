@@ -7,7 +7,7 @@ name = "SpeechRecognition"
 dynamic = ["version"]
 description = "Library for performing speech recognition, with support for several engines and APIs, online and offline."
 readme = { file = "README.rst", content-type = "text/x-rst" }
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "BSD-3-Clause"
 license-files = ["LICENSE.txt", "LICENSE-FLAC.txt"]
 authors = [
@@ -27,7 +27,6 @@ classifiers = [
   "Operating System :: Other OS",
   "Programming Language :: Python",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
@@ -70,10 +69,7 @@ faster-whisper = [
   "faster-whisper",
   "soundfile",
 ]
-openai = [
-  "openai",
-  "httpx < 0.28",
-]
+openai = ["openai"]
 groq = [
   "groq",
   "httpx < 0.28",
@@ -82,7 +78,8 @@ cohere-api = [
   "cohere>=5.21.0",
 ]
 assemblyai = ["requests"]
-vosk = ["vosk"]
+vosk = ["vosk", "tqdm"]
+nemo = ["nemo-toolkit[asr]>=3.0", "numpy"]
 audio-split = [
   "librosa>=0.10.2,<1.0",
   "numpy>=1.26.0",

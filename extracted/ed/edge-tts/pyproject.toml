@@ -1,0 +1,99 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edge-tts"
+dynamic = ["version"]
+description = "Use Microsoft Edge's online text-to-speech service from Python or the command line"
+readme = "README.md"
+license = "LGPL-3.0-only AND MIT"
+license-files = ["LICENSE", "gpl-3.0.txt"]
+authors = [{ name = "rany", email = "ranygh@riseup.net" }]
+requires-python = ">=3.9"
+dependencies = [
+    "aiohttp>=3.8.0,<4.0.0",
+    "certifi>=2023.11.17",
+    "tabulate>=0.4.4,<1.0.0",
+    "typing-extensions>=4.1.0,<5.0.0",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
+]
+
+# Development dependencies (PEP 735). `uv sync` installs them by default;
+# with pip >= 25.1, use `pip install --group dev -e .`.
+[dependency-groups]
+# Lower bounds keep `--resolution lowest-direct` (used in CI to test the
+# minimum runtime dependencies) from picking ancient tool versions.
+dev = [
+    "mypy>=1.14",
+    "pre-commit>=3.5",
+    "pytest>=8",
+    "ruff>=0.17",
+    "types-tabulate>=0.9",
+]
+
+[project.urls]
+Homepage = "https://github.com/rany2/edge-tts"
+"Bug Tracker" = "https://github.com/rany2/edge-tts/issues"
+
+[project.scripts]
+edge-tts = "edge_tts.__main__:main"
+edge-playback = "edge_playback.__main__:_main"
+
+[tool.setuptools.dynamic]
+version = { attr = "edge_tts.version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 88
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # isort
+    "B",       # flake8-bugbear
+    "UP",      # pyupgrade
+    "SIM",     # flake8-simplify
+    "PL",      # pylint rules
+    "RUF",     # ruff-specific
+]
+ignore = [
+    "E501",     # line length is left to the formatter
+    "PLR2004",  # magic values in comparisons; too noisy for protocol code
+    "SIM115",   # files are opened and closed across try/finally on purpose
+]
+
+[tool.ruff.lint.pylint]
+max-args = 10
+max-branches = 20
+max-locals = 20
+max-statements = 55
+
+[tool.ruff.lint.per-file-ignores]
+# Platform-specific modules are imported only on the platform that has them.
+"src/edge_playback/*" = ["PLC0415"]
+
+[tool.mypy]
+files = ["src", "examples", "tests"]
+strict = true
+disallow_any_unimported = true
+disallow_any_decorated = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers"]

@@ -47,7 +47,8 @@ extern void PyJPClassHints_initType(PyObject* module);
 extern void PyJPPackage_initType(PyObject* module);
 extern void PyJPChar_initType(PyObject* module);
 
-static PyObject *PyJPModule_convertBuffer(JPPyBuffer& buffer, PyObject *dtype);
+static PyObject *PyJPModule_convertBuffer(JPPyBuffer& buffer, PyObject *dtype, PyObject *source);
+static PyObject *PyJPModule_convertBufferFallback(PyObject *source, PyObject *dtype);
 
 // To ensure no leaks (requires C++ linkage)
 
@@ -73,6 +74,7 @@ PyObject* _JChar = nullptr;
 PyObject* _JObject = nullptr;
 PyObject* _JInterface = nullptr;
 PyObject* _JException = nullptr;
+PyObject* _JDeprecationWarning = nullptr;
 PyObject* _JClassPre = nullptr;
 PyObject* _JClassPost = nullptr;
 PyObject* _JClassDoc = nullptr;
@@ -111,6 +113,9 @@ void PyJPModule_loadResources(PyObject* module)
 		_JException = PyObject_GetAttrString(module, "JException");
 		JP_PY_CHECK();
 		Py_INCREF(_JException);
+		_JDeprecationWarning = PyObject_GetAttrString(module, "JPypeDeprecationWarning");
+		JP_PY_CHECK();
+		Py_INCREF(_JDeprecationWarning);
 		_JClassPre = PyObject_GetAttrString(module, "_jclassPre");
 		JP_PY_CHECK();
 		Py_INCREF(_JClassPre);
@@ -122,6 +127,7 @@ void PyJPModule_loadResources(PyObject* module)
 		JP_PY_CHECK();
 		Py_INCREF(_JClassDoc);
 		_JMethodDoc = PyObject_GetAttrString(module, "getMethodDoc");
+		JP_PY_CHECK();
 		Py_INCREF(_JMethodDoc);
 		_JMethodAnnotations = PyObject_GetAttrString(module, "getMethodAnnotations");
 		JP_PY_CHECK();
@@ -132,9 +138,14 @@ void PyJPModule_loadResources(PyObject* module)
 
 		_JObjectKey = PyCapsule_New(module, "constructor key", nullptr);
 
-	}	catch (JPypeException&)  // GCOVR_EXCL_LINE
+	}	catch (JPBaseError& ex)  // GCOVR_EXCL_LINE
 	{
 		// GCOVR_EXCL_START
+		// PyJP_SetStringWithCause needs the original exception live on the
+		// thread state to chain it as a cause - restorePythonError() puts
+		// back what our throw-time-fetch fix (see jp_exception.cpp) deliberately
+		// held privately instead of leaving pending for the whole unwind.
+		ex.restorePythonError();
 		PyJP_SetStringWithCause(PyExc_RuntimeError, "JPype resource is missing");
 		JP_RAISE_PYTHON();
 		// GCOVR_EXCL_STOP
@@ -156,13 +167,19 @@ void PyJP_SetStringWithCause(PyObject *exception,
 	// See _PyErr_TrySetFromCause
 	PyObject *exc1, *val1, *tb1;
 	PyErr_Fetch(&exc1, &val1, &tb1);
-	PyErr_NormalizeException(&exc1, &val1, &tb1);
-	if (tb1 != nullptr)
+	// A caller may have nothing pending (e.g. it was already claimed
+	// elsewhere) - PyErr_NormalizeException() is a no-op on a null type,
+	// so exc1/val1 stay null too; guard rather than assume one is set.
+	if (exc1 != nullptr)
 	{
-		PyException_SetTraceback(val1, tb1);
-		Py_DECREF(tb1);
+		PyErr_NormalizeException(&exc1, &val1, &tb1);
+		if (tb1 != nullptr)
+		{
+			PyException_SetTraceback(val1, tb1);
+			Py_DECREF(tb1);
+		}
+		Py_DECREF(exc1);
 	}
-	Py_DECREF(exc1);
 	PyErr_SetString(exception, str);
 	PyObject *exc2, *val2, *tb2;
 	PyErr_Fetch(&exc2, &val2, &tb2);
@@ -259,9 +276,12 @@ int PyJP_IsInstanceSingle(PyObject* obj, PyTypeObject* type)
 	return PyJP_IsSubClassSingle(type, Py_TYPE(obj));
 }
 
-#ifndef ANDROID
+// Declared unconditionally so it is visible to PyJPModule_bootstrap()
+// below (#ifdef ANDROID), which is compiled outside this #ifndef ANDROID
+// block; the definition is supplied by the Android host bootstrap code.
 extern JNIEnv *Android_JNI_GetEnv();
 
+#ifndef ANDROID
 static string jarTmpPath;
 static PyObject* PyJPModule_startup(PyObject* module, PyObject* pyargs)
 {
@@ -498,13 +518,13 @@ PyObject *PyJPModule_getClass(PyObject* module, PyObject *obj)
 	} else
 	{
 		// From an existing java.lang.Class object
-		JPValue *value = PyJPValue_getJavaSlot(obj);
-		if (value == nullptr || value->getClass() != context->_java_lang_Class)
+		JPClass *valueCls = PyJPValue_getJPClass(obj);
+		if (valueCls == nullptr || valueCls != context->_java_lang_Class)
 		{
 			PyErr_Format(PyExc_TypeError, "JClass requires str or java.lang.Class instance, not '%s'", Py_TYPE(obj)->tp_name);
 			return nullptr;
 		}
-		cls = frame.findClass((jclass) value->getValue().l);
+		cls = frame.findClass((jclass) PyJPValue_getJValue(frame, obj).l);
 		if (cls == nullptr)
 		{
 			PyErr_SetString(PyExc_ValueError, "Unable to find class");
@@ -562,17 +582,17 @@ static PyObject *PyJPModule_arrayFromBuffer(PyObject *module, PyObject *args, Py
 	{
 		JPPyBuffer	buffer(source, PyBUF_FULL_RO);
 		if (buffer.valid())
-			return PyJPModule_convertBuffer(buffer, dtype);
+			return PyJPModule_convertBuffer(buffer, dtype, source);
 	}
 	{
 		JPPyBuffer	buffer(source, PyBUF_RECORDS_RO);
 		if (buffer.valid())
-			return PyJPModule_convertBuffer(buffer, dtype);
+			return PyJPModule_convertBuffer(buffer, dtype, source);
 	}
 	{
 		JPPyBuffer	buffer(source, PyBUF_ND | PyBUF_FORMAT);
 		if (buffer.valid())
-			return PyJPModule_convertBuffer(buffer, dtype);
+			return PyJPModule_convertBuffer(buffer, dtype, source);
 	}
 	PyErr_Format(PyExc_TypeError, "buffer protocol for '%s' not supported", Py_TYPE(source)->tp_name);
 	return nullptr;
@@ -581,6 +601,18 @@ static PyObject *PyJPModule_arrayFromBuffer(PyObject *module, PyObject *args, Py
 
 PyObject *PyJPModule_collect(PyObject* module, PyObject *obj)
 {
+	// This is a gc.callbacks entry, invoked by Python's own cyclic GC
+	// whenever it happens to run - which can be in the middle of unwinding
+	// from an unrelated pending exception (GC isn't aware of, or triggered
+	// by, our own exception-handling code; enough temporary objects
+	// created/destroyed during unwind can cross its allocation threshold).
+	// The RSS-based bookkeeping in onStart/onEnd (including the JNI call to
+	// System.gc() onEnd may make) is a heuristic, not safety-critical - it's
+	// not worth the risk of touching Java/global state while some unrelated
+	// exception is already in flight on this thread, so just skip this
+	// invocation entirely rather than try to save/restore around it.
+	if (PyErr_Occurred())
+		Py_RETURN_NONE;
 	JPContext* context = JPContext_global;
 	if (!context->isRunning())
 		Py_RETURN_NONE;
@@ -704,7 +736,7 @@ PyObject* examine(PyObject *module, PyObject *other)
 	printf("    alloc: %p\n", type->tp_alloc);
 	printf("    free: %p\n", type->tp_free);
 	printf("    finalize: %p\n", type->tp_finalize);
-	long v = _PyObject_VAR_SIZE(type, 1)+(PyJPValue_hasJavaSlot(type)?sizeof (JPValue):0);
+	long v = _PyObject_VAR_SIZE(type, 1)+(PyJPValue_hasJavaSlot(type)?sizeof (jvalue):0);
 	printf("    size?: %ld\n",v);
 	printf("======\n");
 
@@ -748,12 +780,14 @@ static PyObject* PyJPModule_fault(PyObject *module, PyObject *args)
 
 static PyObject *PyJPModule_bootstrap(PyObject *module)
 {
+	JP_PY_TRY("PyJPModule_bootstrap");
 	// After all the internals are created we can connect the API with the internal module
 	JNIEnv * env = Android_JNI_GetEnv();
 	JPContext_global->attachJVM(env);
 	PyJPModule_installGC(module);
 	PyJPModule_loadResources(module);
 	Py_RETURN_NONE;
+	JP_PY_CATCH(nullptr);
 }
 #endif
 
@@ -764,7 +798,6 @@ static PyMethodDef moduleMethods[] = {
 	{"bootstrap", (PyCFunction) PyJPModule_bootstrap, METH_NOARGS, ""},
 #else
 	{"startup", (PyCFunction) PyJPModule_startup, METH_VARARGS, ""},
-	//	{"attach", (PyCFunction) (&PyJPModule_attach), METH_VARARGS, ""},
 	{"shutdown", (PyCFunction) PyJPModule_shutdown, METH_VARARGS, ""},
 #endif
 	{"_getClass", (PyCFunction) PyJPModule_getClass, METH_O, ""},
@@ -780,8 +813,6 @@ static PyMethodDef moduleMethods[] = {
 	{"detachThreadFromJVM", (PyCFunction) PyJPModule_detachThread, METH_NOARGS, ""},
 	{"attachThreadAsDaemon", (PyCFunction) PyJPModule_attachThreadAsDaemon, METH_NOARGS, ""},
 #endif
-
-	//{"dumpJVMStats", (PyCFunction) (&PyJPModule_dumpJVMStats), METH_NOARGS, ""},
 
 	{"convertToDirectBuffer", (PyCFunction) PyJPModule_convertToDirectByteBuffer, METH_VARARGS, ""},
 	{"arrayFromBuffer", (PyCFunction) PyJPModule_arrayFromBuffer, METH_VARARGS, ""},
@@ -818,11 +849,12 @@ PyMODINIT_FUNC PyInit__jpype()
 	// PyJPModule = module;
 	Py_INCREF(module);
 	PyJPModule = module;
-#ifdef Py_GIL_DISABLED
-    PyUnstable_Module_SetGIL(module, Py_MOD_GIL_NOT_USED);
-#endif
+	// No Py_MOD_GIL_NOT_USED: JPype is not safe without the GIL yet, so on a
+	// free-threaded Python the import re-enables the GIL (with a
+	// RuntimeWarning).  Declare it again once free-threading works (1.9,
+	// #1515), and drop test_gil.py then.
 // TODO: we should probably pass the version directly from a scikit-build (cmake) defined macro.
-	PyModule_AddStringConstant(module, "__version__", "1.7.1");
+	PyModule_AddStringConstant(module, "__version__", "1.8.0");
 
 	// Our module will be used for PyFrame object and it is a requirement that
 	// we have a builtins in our dictionary.
@@ -831,6 +863,7 @@ PyMODINIT_FUNC PyInit__jpype()
 	PyModule_AddObject(module, "__builtins__", builtins);
 
 	PyJPClassMagic = PyDict_New();
+	PyJPClassMagicConcrete = PyDict_New();
 	// Initialize each of the python extension types
 	PyJPClass_initType(module);
 	PyJPObject_initType(module);
@@ -865,7 +898,7 @@ void PyJPModule_rethrow(const JPStackInfo& info)
 	try
 	{
 		throw;
-	} catch (JPypeException& ex)
+	} catch (JPBaseError& ex)
 	{
 		ex.from(info); // this likely wont be necessary, but for now we will add the entry point.
 		ex.toPython();
@@ -882,7 +915,7 @@ void PyJPModule_rethrow(const JPStackInfo& info)
 	JP_TRACE_OUT; // GCOVR_EXCL_LINE
 }
 
-static PyObject *PyJPModule_convertBuffer(JPPyBuffer& buffer, PyObject *dtype)
+static PyObject *PyJPModule_convertBuffer(JPPyBuffer& buffer, PyObject *dtype, PyObject *source)
 {
 	JPContext *context = PyJPModule_getContext();
 	JPJavaFrame frame = JPJavaFrame::outer();
@@ -914,8 +947,8 @@ static PyObject *PyJPModule_convertBuffer(JPPyBuffer& buffer, PyObject *dtype)
 		cls = PyJPClass_getJPClass(dtype);
 		if (cls == nullptr  || !cls->isPrimitive())
 		{
-			PyErr_Format(PyExc_TypeError, "'%s' is not a Java primitive type", Py_TYPE(dtype)->tp_name);
-			return nullptr;
+			// Not a primitive type - use fallback path for element-by-element conversion
+			return PyJPModule_convertBufferFallback(source, dtype);
 		}
 	} else
 	{
@@ -948,6 +981,7 @@ static PyObject *PyJPModule_convertBuffer(JPPyBuffer& buffer, PyObject *dtype)
 		}
 		if (cls == nullptr)
 		{
+			// Unrecognized buffer format - use fallback path
 			PyErr_Format(PyExc_TypeError, "'%s' type code not supported without dtype specified", format);
 			return nullptr;
 		}
@@ -956,6 +990,14 @@ static PyObject *PyJPModule_convertBuffer(JPPyBuffer& buffer, PyObject *dtype)
 	// Now we have a valid format code, so next lets get a converter for
 	// the type.
 	auto *pcls = dynamic_cast<JPPrimitiveType *>( cls);
+
+	// A scalar buffer has no axis to index; the conversion below takes the
+	// last dimension as the row length.
+	if (view.ndim < 1)
+	{
+		PyErr_SetString(PyExc_TypeError, "0-dimensional buffers cannot be converted to a Java array");
+		return nullptr;
+	}
 
 	// Convert the shape
 	Py_ssize_t subs = 1;
@@ -988,6 +1030,55 @@ static PyObject *PyJPModule_convertBuffer(JPPyBuffer& buffer, PyObject *dtype)
 	return pcls->newMultiArray(frame, buffer, subs, base, (jobject) jdims);
 }
 
+static PyObject *PyJPModule_convertBufferFallback(PyObject *source, PyObject *dtype)
+{
+	JP_PY_TRY("PyJPModule_convertBufferFallback");
+
+	// For non-primitive types or unrecognized buffer formats,
+	// use Python-level conversion by calling the JArray constructor.
+	// This is slower but handles all cases that the regular Python
+	// conversion path supports (like strings, objects, etc.)
+
+	// Get the shape to determine dimensions
+	JPPyObject shape_obj = JPPyObject::call(PyObject_GetAttrString(source, "shape"));
+	Py_ssize_t ndim = 1;
+	if (!shape_obj.isNull() && PyTuple_Check(shape_obj.get()))
+	{
+		ndim = PyTuple_Size(shape_obj.get());
+	}
+	else
+	{
+		// If no shape attribute, assume 1D
+		PyErr_Clear();
+	}
+
+	// Import jpype module to get JArray
+	JPPyObject jpype_module = JPPyObject::call(PyImport_ImportModule("jpype"));
+	if (jpype_module.isNull())
+		return nullptr;
+
+	JPPyObject JArray = JPPyObject::call(PyObject_GetAttrString(jpype_module.get(), "JArray"));
+	if (JArray.isNull())
+		return nullptr;
+
+	// Create the array type: JArray(dtype, ndim)
+	JPPyObject args = JPPyObject::call(Py_BuildValue("(Oi)", dtype, (int)ndim));
+	if (args.isNull())
+		return nullptr;
+
+	JPPyObject array_type = JPPyObject::call(PyObject_CallObject(JArray.get(), args.get()));
+	if (array_type.isNull())
+		return nullptr;
+
+	// Now construct the array with the source data
+	JPPyObject constructor_args = JPPyObject::call(Py_BuildValue("(O)", source));
+	if (constructor_args.isNull())
+		return nullptr;
+
+	return PyObject_CallObject(array_type.get(), constructor_args.get());
+	JP_PY_CATCH(nullptr);
+}
+
 #ifdef JP_INSTRUMENTATION
 
 int PyJPModuleFault_check(uint32_t code)
@@ -1015,6 +1106,12 @@ void PyJPModule_installGC(PyObject* module)
 
 	// Hook up our callback
 	JPPyObject collect = JPPyObject::call(PyObject_GetAttrString(module, "_collect"));
-	PyList_Append(callbacks.get(), collect.get());
-	JP_PY_CHECK();
+	int installed = PySequence_Contains(callbacks.get(), collect.get());
+	if (installed < 0)
+		JP_PY_CHECK();
+	if (installed == 0)
+	{
+		PyList_Append(callbacks.get(), collect.get());
+		JP_PY_CHECK();
+	}
 }

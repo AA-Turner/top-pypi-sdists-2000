@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
+from queue import Queue
 from typing import TYPE_CHECKING
 
 import msgspec
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel as PydanticBaseModel
+from pydantic import PydanticSchemaGenerationError, RootModel, TypeAdapter, ValidationError
 
 from tests.capabilities import needs
 from tests.conftest import assert_output
@@ -24,6 +27,8 @@ from tests.main.conftest import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
+
+    from _typeshed import DataclassInstance
 
 VERBOSE_PAYLOADS = {
     "Backreference": ("aa", "ab"),
@@ -1377,3 +1382,698 @@ def test_escapes_the_rust_engine_rejects_are_counted(
     the model selects. A plain pattern is kept.
     """
     assert_output(_pattern_lines(output_file, recwarn, "rust_rejected_escapes", "Escapes", extra_args), name="patterns")
+
+
+LATER_BASE_PATH = JSON_SCHEMA_DATA_PATH / "custom_type_path_later_base"
+BOTH_CASES: dict[str, object] = {"valid": {"a": "x"}, "extra": {"a": "x", "z": 1}, "queue": {"queue": "x"}}
+BOTH_PAYLOADS: dict[str, dict[str, object]] = {"Both": BOTH_CASES}
+
+
+def _later_base_case(
+    case_id: str,
+    document: Path,
+    payloads: dict[str, dict[str, object]] = BOTH_PAYLOADS,
+    *extra_args: str,
+    template_data: dict[str, object] | None = None,
+    output_model_type: str = "pydantic_v2.dataclass",
+) -> object:
+    """Return a case of ``test_dataclass_allows_the_custom_types_of_a_later_base``."""
+    return pytest.param(
+        document, [*extra_args, "--output-model-type", output_model_type], template_data, payloads, id=case_id
+    )
+
+
+@pytest.mark.parametrize(
+    ("document", "extra_args", "template_data", "payloads"),
+    [
+        _later_base_case("issue", LATER_BASE_PATH / "closed_base_then_handle.json"),
+        _later_base_case("plain-first", LATER_BASE_PATH / "plain_base_then_handle.json"),
+        _later_base_case(
+            "required",
+            LATER_BASE_PATH / "required_fields.json",
+            {"Both": {"missing": {}, "strings": {"a": "x", "queue": "y"}}},
+        ),
+        _later_base_case(
+            "own-config",
+            LATER_BASE_PATH / "own_config.json",
+            {"Both": {"valid": {"a": "x", "b": 1}, "extra": {"a": "x", "z": 1}}},
+        ),
+        _later_base_case("third-base", LATER_BASE_PATH / "third_base.json"),
+        _later_base_case(
+            "through-a-base",
+            LATER_BASE_PATH / "through_a_base.json",
+            {"Mid": BOTH_CASES, "Both": BOTH_CASES},
+        ),
+        _later_base_case(
+            "nested",
+            LATER_BASE_PATH / "nested_bases.json",
+            {"Mid": BOTH_CASES, "Both": BOTH_CASES},
+        ),
+        _later_base_case(
+            "subclass",
+            LATER_BASE_PATH / "subclass.json",
+            {"Sub": {"valid": {"a": "x", "s": 1}, "extra": {"a": "x", "z": 1}, "queue": {"queue": "x"}}},
+        ),
+        _later_base_case(
+            "later-subclass",
+            LATER_BASE_PATH / "later_subclass.json",
+            {"Both": BOTH_CASES, "Sub": BOTH_CASES},
+        ),
+        _later_base_case(
+            "list",
+            LATER_BASE_PATH / "list_of_class.json",
+            {"Both": {"valid": {"a": "x"}, "queues": {"queues": ["x"]}}},
+        ),
+        _later_base_case(
+            "union",
+            LATER_BASE_PATH / "union_with_class.json",
+            {"Both": {"integer": {"queue": 1}, "text": {"queue": "x"}}},
+        ),
+        _later_base_case(
+            "map",
+            LATER_BASE_PATH / "map_of_class.json",
+            {"Both": {"valid": {"a": "x"}, "queues": {"queues": {"k": "x"}}}},
+        ),
+        _later_base_case(
+            "engine",
+            LATER_BASE_PATH / "python_engine.json",
+            {"Both": {"valid": {"tag": "a"}, "lookahead": {"tag": "b"}, "extra": {"z": 1}}},
+        ),
+        _later_base_case(
+            "custom-with-pattern",
+            LATER_BASE_PATH / "custom_type_with_pattern.json",
+            {"Both": {"valid": {"a": "x"}, "word": {"word": "a"}}},
+        ),
+        _later_base_case(
+            "alias-generator",
+            LATER_BASE_PATH / "closed_base_then_handle.json",
+            BOTH_PAYLOADS,
+            template_data={"Base": {"config": {"alias_generator": "to_camel"}}},
+        ),
+        _later_base_case(
+            "keep-issue",
+            LATER_BASE_PATH / "closed_base_then_handle.json",
+            BOTH_PAYLOADS,
+            KEEP_INHERITED_DATACLASS_CONFIG,
+        ),
+        _later_base_case(
+            "keep-own-config",
+            LATER_BASE_PATH / "own_config.json",
+            {"Both": {"valid": {"a": "x", "b": 1}, "extra": {"a": "x", "z": 1}}},
+            KEEP_INHERITED_DATACLASS_CONFIG,
+        ),
+        _later_base_case(
+            "keep-subclass",
+            LATER_BASE_PATH / "subclass.json",
+            {"Sub": {"valid": {"a": "x", "s": 1}, "extra": {"a": "x", "z": 1}, "queue": {"queue": "x"}}},
+            KEEP_INHERITED_DATACLASS_CONFIG,
+        ),
+        _later_base_case(
+            "keep-alias-generator",
+            LATER_BASE_PATH / "own_config.json",
+            {"Both": {"valid": {"a": "x", "b": 1}, "extra": {"a": "x", "z": 1}}},
+            KEEP_INHERITED_DATACLASS_CONFIG,
+            template_data={"Base": {"config": {"alias_generator": "to_camel"}}},
+        ),
+        _later_base_case(
+            "extra-fields",
+            LATER_BASE_PATH / "plain_base_then_handle.json",
+            BOTH_PAYLOADS,
+            "--extra-fields",
+            "forbid",
+        ),
+        _later_base_case(
+            "frozen", LATER_BASE_PATH / "plain_base_then_handle.json", BOTH_PAYLOADS, "--frozen-dataclasses"
+        ),
+        _later_base_case(
+            "generic-base", LATER_BASE_PATH / "closed_base_then_handle.json", BOTH_PAYLOADS, "--use-generic-base-class"
+        ),
+        _later_base_case("modules", LATER_BASE_PATH / "modules", {"Model": BOTH_CASES}),
+        _later_base_case("openapi", OPEN_API_DATA_PATH / "custom_type_path_later_base.json"),
+        _later_base_case(
+            "own-config-first-base",
+            LATER_BASE_PATH / "own_config_first_base.json",
+            {"Both": {"valid": {"a": "x", "b": 1}, "extra": {"a": "x", "z": 1}, "queue": {"queue": "x"}}},
+        ),
+        _later_base_case(
+            "own-open-config",
+            LATER_BASE_PATH / "own_open_config.json",
+            {"Both": {"valid": {"a": "x", "c": "y"}, "extra": {"a": "x", "z": 1}, "queue": {"queue": "x"}}},
+        ),
+        _later_base_case(
+            "buildable-class",
+            JSON_SCHEMA_DATA_PATH / "custom_type_path_buildable_later_base.json",
+            {"Both": {"valid": {"a": "x"}, "date": {"d": "2026-01-02"}, "not a date": {"d": "x"}}},
+        ),
+        _later_base_case(
+            "type-override",
+            LATER_BASE_PATH / "closed_base_then_handle.json",
+            {"Both": {"text": {"queue": "x"}, "integer": {"queue": 1}}},
+            "--type-overrides",
+            '{"Handle.queue": "builtins.str"}',
+        ),
+        _later_base_case("handle-first", LATER_BASE_PATH / "handle_then_base.json"),
+        _later_base_case(
+            "redeclared",
+            LATER_BASE_PATH / "redeclared_field.json",
+            {"Both": {"text": {"queue": "x"}, "integer": {"queue": 1}}},
+        ),
+        _later_base_case(
+            "own-custom-field",
+            LATER_BASE_PATH / "own_custom_field.json",
+            {"Both": {"valid": {"a": "x"}, "own queue": {"q": "x"}, "queue": {"queue": "x"}}},
+        ),
+        _later_base_case(
+            "own-config-first-base-keep",
+            LATER_BASE_PATH / "own_config_first_base.json",
+            {"Both": {"valid": {"a": "x", "b": 1}, "extra": {"a": "x", "z": 1}, "queue": {"queue": "x"}}},
+            KEEP_INHERITED_DATACLASS_CONFIG,
+        ),
+        _later_base_case(
+            "base-model",
+            LATER_BASE_PATH / "closed_base_then_handle.json",
+            output_model_type="pydantic_v2.BaseModel",
+        ),
+    ],
+)
+def test_dataclass_allows_the_custom_types_of_a_later_base(
+    tmp_path: Path,
+    document: Path,
+    extra_args: list[str],
+    template_data: dict[str, object] | None,
+    payloads: dict[str, dict[str, object]],
+) -> None:
+    """Import a dataclass that builds a ``customTypePath`` class that the config it applies does not allow (#7592).
+
+    ``Both(Base, Handle)`` takes the config of ``Base`` and builds the ``queue`` field of ``Handle`` with it, so the
+    config needs ``arbitrary_types_allowed`` for the class that ``Handle``'s own config allowed: the module failed at
+    import with ``PydanticSchemaGenerationError``. ``Both`` gets a config of its own that keeps the items it applied
+    (``own-config``, ``engine``, ``alias-generator`` and the ``keep-*`` cases show them kept), whichever base
+    declares the field (``third-base``, ``through-a-base``, ``nested``) and whichever form it has (``list``, ``union``,
+    ``map``); a subclass takes it. ``own-config-first-base`` and ``own-open-config`` have a config of their own
+    that drops, or never takes, the config that allows the class. ``buildable-class`` and ``type-override`` name a
+    class that Pydantic builds anyway, so the key only repeats what the module accepts. The controls stay as they are:
+    ``handle-first`` takes the config that has the key, ``redeclared`` builds its own field, ``own-custom-field`` has
+    the key from its own field, and a BaseModel merges every base's config.
+    """
+    is_package = document.is_dir()
+    output_path = tmp_path / ("models" if is_package else "model.py")
+    arguments = list(extra_args)
+    if template_data:
+        template_data_path = tmp_path / "extra-template-data.json"
+        template_data_path.write_text(json.dumps(template_data), encoding="utf-8")
+        arguments += ["--extra-template-data", str(template_data_path)]
+    run_main_and_assert(
+        input_path=document,
+        output_path=output_path,
+        input_file_type="openapi" if document.parent == OPEN_API_DATA_PATH else "jsonschema",
+        extra_args=[*arguments, "--formatters", "builtin", "--disable-timestamp"],
+        force_exec_validation=True,
+    )
+    outcomes = ""
+    for model_name, cases in payloads.items():
+        with (
+            _generated_package_module(output_path, "both")
+            if is_package
+            else _generated_model(output_path, "model", model_name)
+        ) as generated:
+            model = getattr(generated, model_name) if is_package else generated
+            outcomes += f"{model_name}\n{_outcomes(model, cases)}"
+    assert_output(outcomes, name="outcomes")
+
+
+MERGE_CONFIG_OF_GENERATED_BASES = "--merge-config-of-generated-bases"
+ALL_OF_OPEN_AND_CLOSED_BASES = (
+    "Two",
+    "TwoRev",
+    "ThreeRev",
+    "PlainClosed",
+    "OpenChainClosed",
+    "ClosedChainOpen",
+    "OwnOpen",
+    "OwnTyped",
+    "OwnUnevaluated",
+    "TypedClosed",
+    "ClosedTyped",
+    "PatClosed",
+    "OpenPlain",
+    "PlainOpen",
+    "OpenClosedU",
+    "ClosedUOpen",
+    "OpenClosedPat",
+    "ClosedPatOpen",
+)
+
+
+@pytest.mark.cli_doc(
+    options=[MERGE_CONFIG_OF_GENERATED_BASES],
+    option_description="""Merge the config of the generated bases of a Pydantic class.
+
+A class with generated bases, such as an `allOf` of `$ref` members, takes the config that Pydantic applies to its
+bases: a `pydantic_v2.BaseModel` the `extra` of its last base that sets one, a `pydantic_v2.dataclass` the config of
+its first base alone. A member that rejects extra keys then rejects them in the class or not by the order of the
+members, as 0.104.0 writes it. With this option the class applies the strictest `extra` of its bases in any order:
+`extra='forbid'` where a base rejects extra keys, else `extra='allow'` where one keeps them, also over the class's own
+`additionalProperties: true`, as an inline closed `allOf` member closes the composite. The class keeps the other
+items it applies. An `extra` written through `--extra-template-data` stays, and so does the `extra='allow'` of
+`--generate-schema-validators`.
+
+A second base that a class builds with the `python-re` regex engine of another base keeps its own patterns too: the
+class writes again, without the pattern, each inherited field whose pattern Python's `re` rejects, with a warning,
+instead of the base leaving the pattern out for every user. Other output types write the same either way.""",
+    input_schema="jsonschema/all_of_open_and_closed_bases.json",
+    cli_args=["--output-model-type", "pydantic_v2.BaseModel", MERGE_CONFIG_OF_GENERATED_BASES],
+    golden_output="main/jsonschema/pydantic_accepted_forms/generated_bases_merge_their_config_under_an_option[base-model].option.py",
+    comparison_output="main/jsonschema/pydantic_accepted_forms/generated_bases_merge_their_config_under_an_option[base-model].default.py",
+    related_options=["--output-model-type", "--extra-fields", "--keep-inherited-dataclass-config"],
+)
+@pytest.mark.parametrize(
+    ("input_name", "output_model_type", "extra_args", "template_data"),
+    [
+        pytest.param("all_of_open_and_closed_bases", "pydantic_v2.BaseModel", [], {}, id="base-model"),
+        pytest.param("all_of_open_and_closed_bases", "pydantic_v2.dataclass", [], {}, id="dataclass"),
+        pytest.param(
+            "all_of_open_and_closed_bases",
+            "pydantic_v2.dataclass",
+            ["--keep-inherited-dataclass-config", "--allow-population-by-field-name"],
+            {},
+            id="keep-inherited",
+        ),
+        pytest.param(
+            "all_of_open_and_closed_bases",
+            "pydantic_v2.BaseModel",
+            ["--use-generic-base-class", "--allow-population-by-field-name"],
+            {},
+            id="generic-base-model",
+        ),
+        pytest.param(
+            "all_of_open_and_closed_bases",
+            "pydantic_v2.dataclass",
+            ["--use-generic-base-class", "--allow-population-by-field-name"],
+            {},
+            id="generic-dataclass",
+        ),
+        pytest.param(
+            "all_of_open_and_closed_bases", "pydantic_v2.dataclass", ["--extra-fields", "forbid"], {}, id="extra-forbid"
+        ),
+        pytest.param(
+            "all_of_open_and_closed_bases", "pydantic_v2.BaseModel", ["--extra-fields", "allow"], {}, id="extra-allow"
+        ),
+        pytest.param(
+            "all_of_open_and_closed_bases",
+            "pydantic_v2.BaseModel",
+            [],
+            {"TwoRev": {"extra": "'allow'"}, "PlainClosed": {"extra": "'ignore'"}},
+            id="template-data-extra",
+        ),
+        pytest.param(
+            "all_of_open_and_closed_bases",
+            "pydantic_v2.BaseModel",
+            ["--generate-schema-validators"],
+            {},
+            id="schema-validators",
+        ),
+        pytest.param("second_base_own_engine", "pydantic_v2.BaseModel", [], {}, id="engine-base-model"),
+        pytest.param("second_base_own_engine", "pydantic_v2.dataclass", [], {}, id="engine-dataclass"),
+        pytest.param(
+            "second_base_own_engine",
+            "pydantic_v2.dataclass",
+            ["--keep-inherited-dataclass-config"],
+            {},
+            id="engine-keep-inherited",
+        ),
+        pytest.param(
+            "second_base_own_engine",
+            "pydantic_v2.BaseModel",
+            ["--use-generic-base-class"],
+            {},
+            id="engine-generic-base-model",
+        ),
+        pytest.param("second_base_own_engine", "pydantic_v2.dataclass", ["--use-annotated"], {}, id="engine-annotated"),
+        pytest.param(
+            "second_base_own_engine",
+            "pydantic_v2.BaseModel",
+            ["--field-constraints"],
+            {},
+            id="engine-field-constraints",
+        ),
+    ],
+)
+def test_generated_bases_merge_their_config_under_an_option(
+    tmp_path: Path,
+    recwarn: pytest.WarningsRecorder,
+    monkeypatch: pytest.MonkeyPatch,
+    input_name: str,
+    output_model_type: str,
+    extra_args: list[str],
+    template_data: dict[str, dict[str, str]],
+) -> None:
+    r"""Apply the strictest ``extra`` of the generated bases and keep a second base's patterns (#7589, #7579).
+
+    Each case generates without ``--merge-config-of-generated-bases`` (``default``) and with it (``option``). In
+    ``all_of_open_and_closed_bases`` a model takes the ``extra`` of its last base that sets one and a dataclass that
+    of its first, so ``TwoRev`` (model) and ``Two`` (dataclass) accept a key ``Closed`` rejects by default; with the
+    option every class with a closed base rejects it in any order, also over its own ``additionalProperties`` (true
+    or a schema) and ``unevaluatedProperties: true``, and ``PlainOpen`` keeps the key as ``OpenPlain`` does.
+    ``--extra-fields`` gives every class the same ``extra``, an ``extra`` of ``--extra-template-data`` stays, and so
+    does the ``extra='allow'`` that ``--generate-schema-validators`` writes for a pattern validator. In
+    ``second_base_own_engine`` ``Both`` builds the ``\p{L}`` of ``Lettered`` with the ``python-re`` of ``Coded``: by
+    default ``Lettered`` leaves it out, also for ``Holder.lettered``; with the option ``Lettered`` keeps it and
+    ``Both`` and ``Following`` write ``name`` again without it, with a warning. ``Diamond`` takes ``name`` from its
+    first base ``Tagged``, which inherits the pattern, so it writes ``name`` again though its second base
+    ``Redeclaring`` does too; ``DiamondMirror`` takes the copy of ``Redeclaring`` and writes none.
+    """
+    monkeypatch.delenv("DATAMODEL_CODE_GENERATOR_CHECK_BUILTIN_FORMATTER_PARITY", raising=False)
+    if template_data:
+        template_data_path = tmp_path / "extra-template-data.json"
+        template_data_path.write_text(
+            json.dumps({name: {"config": config} for name, config in template_data.items()}), encoding="utf-8"
+        )
+        extra_args = [*extra_args, "--extra-template-data", str(template_data_path)]
+    payloads: dict[str, dict[str, object]] = (
+        {name: {"extra": {"unknown": "z"}} for name in ALL_OF_OPEN_AND_CLOSED_BASES}
+        if input_name == "all_of_open_and_closed_bases"
+        else {
+            "Lettered": {"valid": {"name": "Zoë"}, "digits": {"name": "12"}},
+            "Holder": {"digits": {"lettered": {"name": "12"}}},
+            "Both": {"valid": {"name": "12", "code": "ab"}, "lookahead": {"code": "xa"}},
+            "Reversed": {"valid": {"name": "Zoë", "code": "ab"}, "lookahead": {"code": "xa"}},
+            "Following": {"valid": {"name": "12", "coded": {"code": "ab"}}},
+            "Diamond": {"valid": {"name": "12", "code": "ab"}, "lookahead": {"code": "xa"}},
+            "DiamondMirror": {"valid": {"name": "12", "code": "ab"}, "lookahead": {"code": "xa"}},
+        }
+    )
+    outcomes = ""
+    for name, option_args in (("default", []), ("option", [MERGE_CONFIG_OF_GENERATED_BASES])):
+        output_path = tmp_path / f"{name}.py"
+        recwarn.clear()
+        run_main_and_assert(
+            input_path=JSON_SCHEMA_DATA_PATH / f"{input_name}.json",
+            output_path=output_path,
+            input_file_type="jsonschema",
+            extra_args=[
+                "--output-model-type",
+                output_model_type,
+                *extra_args,
+                *option_args,
+                "--formatters",
+                "builtin",
+                "--disable-timestamp",
+            ],
+            force_exec_validation=True,
+            name=name,
+        )
+        outcomes += f"{name}\n"
+        outcomes += "".join(
+            f"{message}\n"
+            for message in dict.fromkeys(str(warning.message) for warning in recwarn)
+            if "regex" in message
+        )
+        for model_name, cases in payloads.items():
+            with _generated_model(output_path, name, model_name) as model:
+                outcomes += f"{model_name}\n{_outcomes(model, cases)}"
+                if "extra" in cases and _outcome(_model_json_validator(model), cases["extra"]) == "valid":
+                    parsed = _model_json_validator(model)(json.dumps(cases["extra"]))
+                    outcomes += f"kept: {hasattr(parsed, 'unknown')}\n"
+    assert_output(outcomes, name="outcomes")
+
+
+@pytest.mark.parametrize(
+    ("output_model_type", "extra_args"),
+    [
+        pytest.param("msgspec.Struct", [], id="msgspec"),
+        pytest.param("msgspec.Struct", ["--use-msgspec-forbid-unknown-fields"], id="msgspec-forbid"),
+        pytest.param("dataclasses.dataclass", [], id="dataclasses"),
+        pytest.param("typing.TypedDict", [], id="typeddict"),
+    ],
+)
+def test_generated_bases_of_other_outputs_ignore_the_merge_option(
+    output_file: Path, output_model_type: str, extra_args: list[str]
+) -> None:
+    """Write the same output with and without ``--merge-config-of-generated-bases`` outside Pydantic (#7589)."""
+    for option_args in ([], [MERGE_CONFIG_OF_GENERATED_BASES]):
+        run_main_and_assert(
+            input_path=JSON_SCHEMA_DATA_PATH / "all_of_open_and_closed_bases.json",
+            output_path=output_file,
+            input_file_type="jsonschema",
+            extra_args=[
+                "--output-model-type",
+                output_model_type,
+                *extra_args,
+                *option_args,
+                "--formatters",
+                "builtin",
+                "--disable-timestamp",
+            ],
+            name="model",
+        )
+
+
+@pytest.mark.parametrize("output_model_type", ["pydantic_v2.BaseModel", "pydantic_v2.dataclass"])
+def test_generated_bases_of_other_modules_merge_their_config(
+    tmp_path: Path,
+    recwarn: pytest.WarningsRecorder,
+    monkeypatch: pytest.MonkeyPatch,
+    output_model_type: str,
+) -> None:
+    r"""Merge the config of bases of other modules, in the module of the class that has them (#7589, #7579).
+
+    ``b.Two`` and ``b.TwoRev`` have ``a.Open`` and ``a.Closed`` as bases and ``b.Guarded`` has a lookahead pattern of
+    its own beside them (a config with ``regex_engine``): with the option each rejects the key ``a.Closed`` rejects and
+    only ``b`` changes. ``c.Both`` builds the ``\p{L}`` of ``a.Lettered`` with the ``python-re`` of ``b.Coded``: by
+    default ``a.Lettered`` and its users in ``a`` leave the pattern out, also through the alias ``a.Label``; with the
+    option they keep it and ``c.Both`` writes ``name`` and ``label`` again without it, with a warning, importing the
+    models of the alias from ``a``.
+    """
+    monkeypatch.delenv("DATAMODEL_CODE_GENERATOR_CHECK_BUILTIN_FORMATTER_PARITY", raising=False)
+    extra = {"extra": {"unknown": "z"}}
+    payloads = {
+        "a": {
+            "Lettered": {"valid": {"name": "Zoë"}, "digits": {"name": "12"}, "label": {"label": "12"}},
+            "Holder": {"digits": {"lettered": {"name": "12"}}, "label": {"label": "12"}},
+        },
+        "b": {"Two": extra, "TwoRev": extra, "Guarded": {**extra, "lookahead": {"tag": "ya"}}},
+        "c": {
+            "Both": {
+                "valid": {"name": "12", "code": "ab", "label": "12"},
+                "color": {"label": {"hex": "1"}},
+                "lookahead": {"code": "xa"},
+            }
+        },
+    }
+    outcomes = ""
+    for name, option_args in (("default", []), ("option", [MERGE_CONFIG_OF_GENERATED_BASES])):
+        package = tmp_path / f"{name}_models"
+        recwarn.clear()
+        run_main_and_assert(
+            input_path=OPEN_API_DATA_PATH / "merge_config_of_generated_bases_modules.yaml",
+            output_path=package,
+            input_file_type="openapi",
+            extra_args=[
+                "--output-model-type",
+                output_model_type,
+                *option_args,
+                "--formatters",
+                "builtin",
+                "--disable-timestamp",
+            ],
+            force_exec_validation=True,
+            name=name,
+        )
+        outcomes += f"{name}\n"
+        outcomes += "".join(
+            f"{message}\n"
+            for message in dict.fromkeys(str(warning.message) for warning in recwarn)
+            if "regex" in message
+        )
+        for module, models in payloads.items():
+            with _generated_package_module(package, module) as generated:
+                for model_name, cases in models.items():
+                    outcomes += f"{module}.{model_name}\n{_outcomes(getattr(generated, model_name), cases)}"
+    assert_output(outcomes, name="outcomes")
+
+
+USE_ROOT_MODEL_ANY_FOR_CUSTOM_TYPE_PATH = "--use-root-model-any-for-custom-type-path"
+CUSTOM_TYPE_PATH_ROOTS_PATH = JSON_SCHEMA_DATA_PATH / "custom_type_path_roots"
+QUEUE = Queue()
+"""The ``queue.Queue`` the payloads hold: a class Pydantic builds only with ``arbitrary_types_allowed``."""
+CUSTOM_TYPE_PATH_ROOT_PAYLOADS: dict[str, dict[str, dict[str, object]]] = {
+    "root": {"Handle": {"queue": QUEUE, "object": {}}},
+    "definitions": {
+        "Plain": {"queue": QUEUE, "object": {}},
+        "Text": {"queue": QUEUE, "text": "x"},
+        "Number": {"queue": QUEUE, "number": 3},
+        "Items": {"queues": [QUEUE], "texts": ["x"]},
+        "Nullable": {"queue": QUEUE, "null": None},
+        "Either": {"queue": QUEUE, "number": 3, "digits": "3", "text": "x"},
+        "Renamed": {"queue": QUEUE, "text": "x"},
+    },
+    "mapping": {"Mapping": {"queues": {"k": QUEUE}, "texts": {"k": "x"}}},
+    "controls": {
+        "Day": {"date": "2024-01-02", "text": "x"},
+        "Amount": {"decimal": "1.5", "text": "x"},
+        "Entity": {"object": {}, "text": "x"},
+        "Address": {"address": "127.0.0.1", "text": "x"},
+    },
+    "holder": {
+        "Holder": {
+            "queues": {"text": QUEUE, "items": [QUEUE], "either": QUEUE},
+            "number": {"text": QUEUE, "either": 3},
+            "text": {"text": "x"},
+            "missing": {},
+        }
+    },
+    "date_holder": {"DateHolder": {"date": {"day": "2024-01-02"}, "text": {"day": "x"}, "missing": {}}},
+}
+
+
+def _shown(value: object) -> str:
+    """Return a value as the outcomes write it: the payload's ``queue.Queue`` as ``QUEUE``, models by their values."""
+    if value is QUEUE:
+        return "QUEUE"
+    if isinstance(value, list):
+        return f"[{', '.join(map(_shown, value))}]"
+    if isinstance(value, dict):
+        return f"{{{', '.join(f'{key!r}: {_shown(item)}' for key, item in value.items())}}}"
+    if isinstance(value, (RootModel, PydanticBaseModel)) or (
+        dataclasses.is_dataclass(value) and not isinstance(value, type)
+    ):
+        return _shown(_model_values(value))
+    return repr(value)
+
+
+def _model_values(value: RootModel[object] | PydanticBaseModel | DataclassInstance) -> object:
+    """Return the root of a root model, else the values of a model or dataclass by field name."""
+    if isinstance(value, RootModel):
+        return value.root
+    if isinstance(value, PydanticBaseModel):
+        return dict(value)
+    return {field.name: getattr(value, field.name) for field in dataclasses.fields(value)}
+
+
+def _python_outcome(model: type[object], payload: object) -> str:
+    """Return the value a Python payload parses to, or the types of the errors that Pydantic reports for it."""
+    try:
+        parsed = TypeAdapter(model).validate_python(payload)
+    except ValidationError as error:
+        return ", ".join(sorted({item["type"] for item in error.errors()}))
+    except PydanticSchemaGenerationError:
+        return "PydanticSchemaGenerationError"
+    return f"valid {_shown(parsed)}"
+
+
+def _custom_type_path_root_case(input_name: str, case_id: str, *extra_args: str) -> object:
+    """Return a case of ``test_custom_type_path_roots_import_under_an_option``."""
+    return pytest.param(input_name, list(extra_args), id=f"{input_name}-{case_id}")
+
+
+COLLAPSE_ROOT_MODELS = "--collapse-root-models"
+USE_ROOT_MODEL_TYPE_ALIAS = "--use-root-model-type-alias"
+KEEP_CONSTRAINED_MAP_ROOTS_AS_CLASSES = "--keep-constrained-map-roots-as-classes"
+PYDANTIC_DATACLASS = ("--output-model-type", "pydantic_v2.dataclass")
+RELEASED_PRESET = ("--preset", "standard-py311-20261127")
+
+
+@pytest.mark.cli_doc(
+    options=[USE_ROOT_MODEL_ANY_FOR_CUSTOM_TYPE_PATH],
+    option_description="""Write a customTypePath root as RootModel[Any] with the class on root.
+
+A `pydantic_v2.BaseModel` root model whose root holds a class named by `customTypePath` is written as
+`RootModel[<class>]`, as 0.104.0 writes it. Pydantic builds the type in the brackets with the default config, before
+the model's own config applies, so a module whose class Pydantic cannot build, such as `queue.Queue` or a plain class
+of the project, fails at import with `PydanticSchemaGenerationError`. With this option such a root is written as
+`RootModel[Any]` with `arbitrary_types_allowed=True` and the class on `root`, the form a root of an `--input-model`
+class takes, so the module imports and the root accepts an instance of the class. A class Pydantic builds anyway,
+such as `datetime.date`, takes the same form and parses the same values. A model that builds the class itself writes
+`arbitrary_types_allowed=True` with or without the option: through a type alias of the class
+(`--use-type-alias`), as a pydantic dataclass, whose roots are type aliases, or through a root that
+`--collapse-root-models` inlines. A model that names a root model gets no key.""",
+    input_schema="jsonschema/custom_type_path_roots/root.json",
+    cli_args=[USE_ROOT_MODEL_ANY_FOR_CUSTOM_TYPE_PATH],
+    golden_output="main/jsonschema/pydantic_accepted_forms/custom_type_path_roots_import_under_an_option[root-default].option.py",
+    comparison_output="main/jsonschema/pydantic_accepted_forms/custom_type_path_roots_import_under_an_option[root-default].default.py",
+    related_options=["--collapse-root-models", "--use-root-model-type-alias", "--input-model"],
+)
+@pytest.mark.parametrize(
+    ("input_name", "extra_args"),
+    [
+        _custom_type_path_root_case("root", "default"),
+        _custom_type_path_root_case("root", "annotated", "--use-annotated"),
+        _custom_type_path_root_case("root", "collapse", COLLAPSE_ROOT_MODELS),
+        _custom_type_path_root_case("root", "root-alias", USE_ROOT_MODEL_TYPE_ALIAS),
+        _custom_type_path_root_case("root", "type-alias", "--use-type-alias"),
+        _custom_type_path_root_case("root", "preset", *RELEASED_PRESET),
+        _custom_type_path_root_case("definitions", "default"),
+        _custom_type_path_root_case("definitions", "annotated", "--use-annotated"),
+        _custom_type_path_root_case("definitions", "root-alias", USE_ROOT_MODEL_TYPE_ALIAS),
+        _custom_type_path_root_case(
+            "definitions", "collapse-root-alias", COLLAPSE_ROOT_MODELS, USE_ROOT_MODEL_TYPE_ALIAS
+        ),
+        _custom_type_path_root_case("definitions", "dataclass", *PYDANTIC_DATACLASS),
+        _custom_type_path_root_case("mapping", "default"),
+        _custom_type_path_root_case("mapping", "root-alias", USE_ROOT_MODEL_TYPE_ALIAS),
+        _custom_type_path_root_case(
+            "mapping", "map-roots-as-classes", USE_ROOT_MODEL_TYPE_ALIAS, KEEP_CONSTRAINED_MAP_ROOTS_AS_CLASSES
+        ),
+        _custom_type_path_root_case("controls", "default"),
+        _custom_type_path_root_case("controls", "root-alias", USE_ROOT_MODEL_TYPE_ALIAS),
+        _custom_type_path_root_case("controls", "preset", *RELEASED_PRESET),
+        _custom_type_path_root_case("holder", "default"),
+        _custom_type_path_root_case("holder", "annotated", "--use-annotated"),
+        _custom_type_path_root_case("holder", "collapse", COLLAPSE_ROOT_MODELS),
+        _custom_type_path_root_case("holder", "root-alias", USE_ROOT_MODEL_TYPE_ALIAS),
+        _custom_type_path_root_case("holder", "type-alias", "--use-type-alias"),
+        _custom_type_path_root_case("holder", "dataclass", *PYDANTIC_DATACLASS),
+        _custom_type_path_root_case("holder", "preset", *RELEASED_PRESET),
+        _custom_type_path_root_case("date_holder", "default"),
+        _custom_type_path_root_case("date_holder", "collapse", COLLAPSE_ROOT_MODELS),
+        _custom_type_path_root_case("date_holder", "type-alias", "--use-type-alias"),
+        _custom_type_path_root_case("date_holder", "dataclass", *PYDANTIC_DATACLASS),
+    ],
+)
+def test_custom_type_path_roots_import_under_an_option(tmp_path: Path, input_name: str, extra_args: list[str]) -> None:
+    """Import the roots of a ``customTypePath`` class and the models that hold them (#7593).
+
+    Each case generates without ``--use-root-model-any-for-custom-type-path`` (``default``) and with it (``option``),
+    imports the module and parses Python payloads, a ``queue.Queue`` among them. By default a root of the class
+    (``root``, every root of ``definitions``, ``Holder``'s roots) is ``RootModel[Queue]`` and the module fails at
+    import, as in 0.104.0; with the option each is ``RootModel[Any]`` with the key and ``root: Queue``, accepts the
+    queue and rejects other values, a union keeps coercing its ``int`` member. ``controls`` holds roots of classes
+    Pydantic builds anyway (``date``, ``Decimal``, a ``BaseModel``, a class with a core-schema hook): they import
+    in both runs and parse the same values. Under ``--use-root-model-type-alias`` the option writes the roots as
+    classes, and ``Renamed`` names the class ``Text``. The map root of ``mapping`` fails at import by default and
+    imports with the option. Under ``--use-root-model-type-alias`` it stays an alias, which fails at import with and
+    without the option; ``--keep-constrained-map-roots-as-classes`` writes the class that
+    ``--use-root-model-any-for-custom-type-path`` makes importable (``map-roots-as-classes``).
+    A holder that builds the class itself, inlined by ``--collapse-root-models`` (and the released preset), through a
+    type alias or as a pydantic dataclass, writes the key in both runs: ``Holder`` imported in none of them before,
+    ``DateHolder`` imported before and parses the same values. Type aliases and pydantic dataclass roots write no
+    root model and stay as they are.
+    """
+    outcomes = ""
+    for name, option_args in (("default", []), ("option", [USE_ROOT_MODEL_ANY_FOR_CUSTOM_TYPE_PATH])):
+        output_path = tmp_path / f"{name}.py"
+        run_main_and_assert(
+            input_path=CUSTOM_TYPE_PATH_ROOTS_PATH / f"{input_name}.json",
+            output_path=output_path,
+            input_file_type="jsonschema",
+            extra_args=[*extra_args, *option_args, "--formatters", "builtin", "--disable-timestamp"],
+            name=name,
+        )
+        outcomes += f"{name}\n"
+        outcomes += "".join(
+            _imported_model_outcomes(output_path, name, model_name, cases)
+            for model_name, cases in CUSTOM_TYPE_PATH_ROOT_PAYLOADS[input_name].items()
+        )
+    assert_output(outcomes, name="outcomes")
+
+
+def _imported_model_outcomes(output_path: Path, name: str, model_name: str, cases: Mapping[str, object]) -> str:
+    """Return the outcomes of a generated model's Python payloads, or that its module fails at import."""
+    try:
+        with _generated_model(output_path, name, model_name) as model:
+            return f"{model_name}\n" + "".join(
+                f"{label}: {_python_outcome(model, payload)}\n" for label, payload in cases.items()
+            )
+    except PydanticSchemaGenerationError:
+        return f"{model_name}: import fails with PydanticSchemaGenerationError\n"

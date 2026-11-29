@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: libtmux
-Version: 0.69.0
+Version: 0.70.0
 Summary: Typed library that provides an ORM wrapper for tmux, a terminal multiplexer.
 Project-URL: Bug Tracker, https://github.com/tmux-python/libtmux/issues
 Project-URL: Documentation, https://libtmux.git-pull.com
@@ -34,7 +34,12 @@ Description-Content-Type: text/markdown
   <h1>⚙️ libtmux</h1>
   <p><strong>Drive tmux from Python: typed, object-oriented control over servers, sessions, windows, and panes.</strong></p>
   <p>
-    <a href="https://libtmux.git-pull.com/"><img src="https://raw.githubusercontent.com/tmux-python/libtmux/master/docs/_static/img/libtmux.svg" alt="libtmux logo" height="120"></a>
+    <a href="https://libtmux.git-pull.com/">
+      <picture>
+        <source srcset="assets/logo.svg" type="image/svg+xml">
+        <img src="https://raw.githubusercontent.com/tmux-python/libtmux/master/assets/logo.png" alt="libtmux logo" width="128" height="128">
+      </picture>
+    </a>
   </p>
   <p>
     <a href="https://github.com/tmux-python/libtmux/actions/workflows/tests.yml"><img src="https://github.com/tmux-python/libtmux/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
@@ -62,7 +67,7 @@ libtmux is a typed Python API over [tmux], the terminal multiplexer. Stop shelli
 ## Requirements & support
 
 - tmux: >= 3.3a
-- Python: >= 3.11 (CPython and PyPy)
+- Python: >= 3.11, < 4.0 (CPython and PyPy)
 
 Maintenance-only backports (no new fixes):
 
@@ -71,49 +76,76 @@ Maintenance-only backports (no new fixes):
 
 ## 📦 Installation
 
-Release:
+Install libtmux into the Python environment that will import it:
 
 ```console
-$ pip install libtmux
+$ python -m pip install libtmux
 ```
 
-With pipx:
-
-```console
-$ pipx install libtmux
-```
-
-With uv / uvx:
+With uv in a project:
 
 ```console
 $ uv add libtmux
 ```
 
+For an ad hoc Python REPL:
+
 ```console
-$ uvx --from "libtmux" python
+$ uv run \
+    --with libtmux \
+    python
 ```
 
 From the main branch (bleeding edge):
 
 ```console
-$ pip install 'git+https://github.com/tmux-python/libtmux.git'
+$ python -m pip install 'git+https://github.com/tmux-python/libtmux.git'
 ```
 
-Tip: libtmux is pre-1.0. Pin a range in projects to avoid surprises:
+Tip: libtmux is pre-1.0, and a minor release can change the API. Pin the
+minor series your project tests against. Print the installed version:
+
+```console
+$ python -c 'import libtmux; print(libtmux.__version__)'
+```
+
+Then pin its series, writing `0.N` for that version's first two numbers:
 
 requirements.txt:
 
 ```ini
-libtmux==0.50.*
+libtmux==0.N.*
 ```
 
 pyproject.toml:
 
 ```toml
-libtmux = "0.50.*"
+[project]
+dependencies = ["libtmux==0.N.*"]
 ```
 
 ## 🚀 Quickstart
+
+Create a server on a temporary socket. The context managers stop the server
+and remove the temporary directory when the block exits:
+
+```python
+>>> import tempfile
+>>> import libtmux
+>>> with tempfile.TemporaryDirectory() as directory:
+...     with libtmux.Server(socket_path=f"{directory}/tmux.sock", kill_on_exit=True) as server:
+...         session = server.new_session(session_name="demo")
+...         window = session.active_window
+...         pane = window.active_pane
+...         pane.send_keys("echo hello")
+...         print(session.session_name)
+demo
+```
+
+The shorter reference examples below use `server`, `session`, `window`,
+`pane`, and imported classes supplied by this repository's doctest setup.
+In your own code, create those objects as above or select them from an
+existing server. `monkeypatch` in the environment example is a pytest fixture.
 
 ### Open a tmux session
 
@@ -363,6 +395,13 @@ def test_my_tmux_tool(session):
 [Support][support]
 
 **[The Tao of tmux][tao]** — deep-dive book on tmux fundamentals
+
+## AI policy
+
+Use these packages with AI tools as you like. When contributing, check what you
+submit and wait for a maintainer's invitation before preparing a pull request.
+See the [AI policy](https://libtmux.org/en/meta/ai-policy/), also kept as
+[AI_POLICY.md](https://github.com/libtmux/.github/blob/HEAD/AI_POLICY.md).
 
 ## Attribution
 

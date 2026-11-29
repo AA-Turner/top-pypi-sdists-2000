@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: django-ipware
-Version: 8.0.0
+Version: 9.0.1
 Summary: A Django application to retrieve a client's real IP address.
 Project-URL: Homepage, https://github.com/un33k/django-ipware
 Project-URL: Documentation, https://github.com/un33k/django-ipware#readme
@@ -34,7 +34,7 @@ Classifier: Topic :: Internet :: WWW/HTTP
 Classifier: Typing :: Typed
 Requires-Python: >=3.10
 Requires-Dist: django>=5.2
-Requires-Dist: python-ipware<5,>=4.1.0
+Requires-Dist: python-ipware<6,>=5.0.0
 Provides-Extra: dev
 Requires-Dist: build; extra == 'dev'
 Requires-Dist: coverage[toml]; extra == 'dev'
@@ -82,52 +82,23 @@ On older Python or Django versions, use `django-ipware<8`.
 > [python-ipware](https://github.com/un33k/python-ipware), and you can use it directly in Django, Flask,
 > FastAPI or any WSGI/ASGI app. It also returns a `trusted_route` flag and `ipaddress` objects.
 
-> **Legacy:** the frozen 7.x behavior is still available with `algorithm="legacy"` or
-> `IPWARE_ALGORITHM = "legacy"`. See [Upgrading from 7.x](#upgrading-from-7x).
+> **Legacy (deprecated):** the frozen 7.x behavior is still available with `algorithm="legacy"` or
+> `IPWARE_ALGORITHM = "legacy"`, but it emits a `DeprecationWarning` and will be removed in a future
+> major release. See [Upgrading from 7.x](#upgrading-from-7x).
 
 ## What you get
 
 Messy, forgeable request headers in; one clean, ranked client IP out.
 
-```mermaid
-flowchart LR
-    subgraph IN["What arrives in request.META"]
-        H1["X-Forwarded-For:<br/>unknown, 10.0.0.1, 177.139.233.139:443"]
-        H2["Forwarded:<br/>for=&quot;[2001:db8::1]:4711&quot;"]
-        H3["CF-Connecting-IP, X-Real-IP,<br/>30+ CDN and proxy headers"]
-        H4["REMOTE_ADDR"]
-    end
-    IN --> W["get_client_ip(request)"]
-    W --> P["Parse: strip ports and brackets,<br/>unwrap IPv4-mapped and NAT64,<br/>reject malformed values"]
-    P --> V["Validate the chain against<br/>your trusted proxies and proxy count"]
-    V --> R["Rank: public > private ><br/>link-local > loopback"]
-    R --> OUT["('177.139.233.139', True)<br/>client_ip, is_routable"]
-```
+![what-you-get diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/what-you-get.png)
 
 ## What it's used for
 
-```mermaid
-flowchart LR
-    R["Django request"] --> I["get_client_ip(request)"]
-    I --> RL["Rate limiting and throttling"]
-    I --> GEO["Geo-location and localization"]
-    I --> LOG["Audit and access logs"]
-    I --> FR["Abuse and fraud signals<br/>(configure trusted proxies)"]
-    I --> AUTH["Login anomaly checks<br/>(configure trusted proxies)"]
-```
+![what-it-s-used-for diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/what-it-s-used-for.png)
 
 ## How it fits together
 
-```mermaid
-flowchart LR
-    REQ["request.META"] --> DJ["django-ipware<br/>get_client_ip()"]
-    SET["settings.py<br/>IPWARE_*"] --> DJ
-    ARG["Call arguments"] -->|"always win over settings"| DJ
-    DJ -->|"default"| MOD["python-ipware<br/>modern engine"]
-    DJ -->|"algorithm: legacy"| LEG["Frozen 7.x function<br/>(python-ipware v3 engine)"]
-    MOD --> OUT["(client_ip, is_routable)"]
-    LEG --> OUT
-```
+![how-it-fits-together diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/how-it-fits-together.png)
 
 ## Security notice
 
@@ -139,17 +110,7 @@ clients and proxies, and can be forged. If you use `django-ipware` for authentic
 or anti-fraud, configure `proxy_trusted_ips` and/or `proxy_count` for your network topology and treat
 it as one layer alongside your firewall — never as the only defense.
 
-```mermaid
-sequenceDiagram
-    participant A as Attacker (real IP 8.8.8.8)
-    participant P as Your proxy chain
-    participant D as Django
-    A->>P: X-Forwarded-For: 1.2.3.4 (forged)
-    P->>D: X-Forwarded-For: 1.2.3.4, 8.8.8.8, 104.16.0.1, 34.120.0.1
-    Note over D: get_client_ip(request) returns 1.2.3.4 (spoofed)
-    Note over D: proxy_count=2, strict=False counts from the right and returns 8.8.8.8
-    Note over D: proxy_count=2 (strict by default) rejects the tampered header
-```
+![security-notice diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/security-notice.png)
 
 ## API
 
@@ -193,17 +154,15 @@ Each setting applies only when the matching argument is not passed. **An explici
 | `IPWARE_META_PROXY_COUNT` | `proxy_count` | not enforced |
 | `IPWARE_STRICT` | `strict` | `True` |
 
-```mermaid
-flowchart LR
-    Q{"Argument passed?"} -->|yes| USE_ARG["Use the argument"]
-    Q -->|no| S{"Setting defined?"}
-    S -->|yes| USE_SET["Use the setting"]
-    S -->|no| USE_DEF["Use the default"]
-```
+![settings diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/settings.png)
 
 ### Selection rules
 
-Headers are checked in precedence order. Every address is ranked:
+Without `proxy_count` / `proxy_trusted_ips`, headers are checked in precedence order. With either set,
+the first header present decides on its own; lower headers are not consulted, and the result is
+`(None, False)` if that header does not validate. So with proxy settings, set
+`IPWARE_META_PRECEDENCE_ORDER` to the header your proxies write (for example
+`("HTTP_X_FORWARDED_FOR", "REMOTE_ADDR")`). Every address is ranked:
 
 | Rank | Addresses | `is_routable` |
 | --- | --- | --- |
@@ -218,27 +177,15 @@ tie.
 
 Within one header, the client entry depends on your proxy settings:
 
-- **`proxy_count` / `proxy_trusted_ips` set:** the entry just before your trusted proxies.
+- **`proxy_count` / `proxy_trusted_ips` set:** the entry just before your trusted proxies. Entries that
+  are empty or not IPs (`unknown`, `for=_hidden`) still count as positions, so they never shift which
+  entry is the client.
 - **Neither set:** the first public entry in the chain, not only the first entry. So
   `10.0.0.1, 177.139.233.139` yields `177.139.233.139`. That entry may be an upstream proxy rather than
   the client. If you need to identify private clients (intranet, VPN), set `proxy_count` or
   `proxy_trusted_ips` so the client position is fixed.
 
-```mermaid
-flowchart TD
-    A["request.META"] --> B["Take the next header in precedence order"]
-    B --> C{"Header present?"}
-    C -->|no| B
-    C -->|yes| D["Split the chain: client, proxy1, proxy2"]
-    D --> E{"Matches proxy_count and proxy_trusted_ips?"}
-    E -->|no| B
-    E -->|yes| F["Pick the client entry"]
-    F --> G{"Public IP?"}
-    G -->|yes| H["Return (ip, True)"]
-    G -->|no| I["Keep if it outranks the current fallback"]
-    I --> B
-    B -->|no headers left| J["Return (best fallback, False), else (None, False)"]
-```
+![selection-rules diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/selection-rules.png)
 
 Ports are stripped (`1.2.3.4:8080`, `[2001:db8::1]:443`). IPv4-mapped (`::ffff:1.2.3.4`) and NAT64
 well-known-prefix (`64:ff9b::1.2.3.4`) addresses are returned as plain IPv4. RFC 7239 `Forwarded`
@@ -303,6 +250,9 @@ reachable directly, because clients can send these headers themselves:
 IPWARE_META_PRECEDENCE_ORDER = ("HTTP_CF_CONNECTING_IP", "HTTP_X_FORWARDED_FOR", "REMOTE_ADDR")
 ```
 
+Do not combine this with `proxy_count` / `proxy_trusted_ips`: with proxy settings the first header present
+decides alone, and a single-IP header such as `CF-Connecting-IP` never has proxy hops to match.
+
 ## Trusted proxies
 
 If Django sits behind known proxies, pass them. Requests that did not come through them are rejected.
@@ -326,14 +276,7 @@ get_client_ip(request, proxy_trusted_ips=["100.64.0.0/10"])                     
 get_client_ip(request, proxy_trusted_ips=["198.84.193.157"], strict=False)
 ```
 
-```mermaid
-flowchart LR
-    RC["Real client<br/>8.8.8.8"] --> LB["Trusted proxy<br/>198.84.193.157"]
-    LB -->|"XFF: 8.8.8.8, 198.84.193.157"| APP["Django<br/>proxy_trusted_ips: 198.84.193.157"]
-    FC["Fake client<br/>5.6.7.8"] -->|"bypasses the proxy<br/>XFF: 1.2.3.4 (forged)"| APP
-    APP --> OK["Real request: ('8.8.8.8', True)"]
-    APP --> NO["Fake request: (None, False)"]
-```
+![trusted-proxies diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/trusted-proxies.png)
 
 ## Proxy count
 
@@ -351,12 +294,7 @@ Or for the whole project:
 IPWARE_META_PROXY_COUNT = 2
 ```
 
-```mermaid
-flowchart LR
-    C["Client<br/>8.8.8.8"] --> P1["Proxy 1<br/>104.16.0.1"] --> P2["Proxy 2<br/>34.120.0.1"] --> APP["Django<br/>proxy_count=2"]
-    APP --> H1["XFF: 8.8.8.8, 104.16.0.1, 34.120.0.1<br/>returns ('8.8.8.8', True)"]
-    APP --> H2["XFF: 1.2.3.4, 8.8.8.8, 104.16.0.1, 34.120.0.1<br/>strict (default): (None, False)<br/>strict=False: ('8.8.8.8', True)"]
-```
+![proxy-count diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/proxy-count.png)
 
 Combine both for the tightest check:
 
@@ -367,8 +305,9 @@ get_client_ip(request, proxy_count=1, proxy_trusted_ips=["198.84.193.157"])
 ## Strict mode
 
 By default, a malformed entry anywhere in a header (for example `unknown, 177.139.233.139`) makes that
-header untrusted, and the next header is checked. Pass `strict=False`, or set `IPWARE_STRICT = False`,
-to skip bad entries instead.
+header untrusted. Without proxy settings the next header is checked; with `proxy_count` /
+`proxy_trusted_ips` the result is `(None, False)`. Pass `strict=False`, or set `IPWARE_STRICT = False`,
+to skip bad entries instead (with proxy settings they still count as positions).
 
 ## Right-most client networks
 
@@ -379,11 +318,7 @@ the originating client left-most. For the rare network that puts it right-most:
 get_client_ip(request, proxy_order="right-most")
 ```
 
-```mermaid
-flowchart LR
-    S["Standard: client, proxy1, proxy2"] -->|"left-most (default)"| A["client = first entry"]
-    R["Reversed: proxy2, proxy1, client"] -->|"right-most"| B["client = last entry"]
-```
+![right-most-client-networks diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/right-most-client-networks.png)
 
 See [docs/nginx.md](https://github.com/un33k/django-ipware/blob/master/docs/nginx.md) for an NGINX
 configuration example.
@@ -417,20 +352,15 @@ MIDDLEWARE = [
 ## Upgrading from 7.x
 
 Upgrade and pass nothing: you get the modern engine. If anything changes in a way you don't want,
-add one setting and you're back on the exact 7.x results — while still getting the 8.x package,
-Django 6 support and fixes.
+add one setting and you're back on the exact 7.x results — while still getting the 8.x/9.x package,
+Django 6 support and fixes. The legacy algorithm keeps the 7.x proxy-header handling and does not
+include the stricter handling added in 9.0; move to the default algorithm to get it.
 
-```mermaid
-flowchart TD
-    U["pip install --upgrade django-ipware"] --> D["Default: modern engine<br/>(no code changes)"]
-    D --> T{"Your tests and results look right?"}
-    T -->|"yes (most projects)"| M["Done. Enjoy the better IP selection"]
-    T -->|"no, something changed"| L["settings.py:<br/>IPWARE_ALGORITHM = 'legacy'"]
-    L --> F["Exact 7.x results, frozen,<br/>on the 8.x package"]
-    F -.->|"when you're ready"| D
-```
+![upgrading-from-7-x diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/upgrading-from-7-x.png)
 
-The legacy algorithm is frozen and takes no further changes. Use it for the whole project, or per call:
+The legacy algorithm is frozen, takes no further changes, and is deprecated: selecting it emits a
+`DeprecationWarning`, and it will be removed in a future major release. Use it for the whole project,
+or per call:
 
 ```python
 # settings.py: the whole project
@@ -441,7 +371,7 @@ IPWARE_ALGORITHM = "legacy"
 get_client_ip(request, algorithm="legacy")
 ```
 
-Where the default differs from 7.x, it is always toward a better answer:
+Where the default differs from 7.x, it is always toward a better or stricter answer:
 
 | Request | Modern (default) | Legacy (7.x) |
 | --- | --- | --- |
@@ -475,7 +405,7 @@ for backward compatibility; all improvements target the modern engine. Need supp
 
 ## Sponsors
 
-[Neekware Inc.](https://neekware.com) — creator of [Dojo Workspace](https://heydojo.ai), your AI workspace for building, learning, and getting things done.
+[HeyDojo AI](https://heydojo.ai) — creator of [Dojo Workspace](https://heydojo.ai), your AI workspace for building, learning, and getting things done.
 
 🚀 Created with [Dojo](https://heydojo.ai) ⛩️
 

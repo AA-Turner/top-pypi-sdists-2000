@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import logging
-import shlex
 import typing as t
 from collections.abc import Iterable
 
 from libtmux import exc
-from libtmux._compat import LooseVersion
-from libtmux.common import get_version, raise_if_stderr, tmux_cmd
+from libtmux._compat import _UNSET, LooseVersion, _UnsetType
+from libtmux.common import (
+    _resolve_timeout,
+    get_version,
+    raise_if_stderr,
+    tmux_cmd,
+)
 from libtmux.formats import FORMAT_SEPARATOR, Format
 
 if t.TYPE_CHECKING:
@@ -19,9 +22,6 @@ if t.TYPE_CHECKING:
     ListExtraArgs = Iterable[str] | None
 
     from libtmux.server import Server
-
-logger = logging.getLogger(__name__)
-
 
 OutputRaw = dict[str, t.Any]
 OutputsRaw = list[OutputRaw]
@@ -898,18 +898,16 @@ class Obj:
             list_extra_args=list_extra_args,
             server=self.server,
         )
-        assert obj is not None
-        if obj is not None:
-            for k, v in obj.items():
-                setattr(self, k, v)
-            # parse_output omits empty values, so a field tmux emptied is absent.
-            fields, _ = get_output_format(
-                list_cmd,
-                str(get_version(tmux_bin=self.server.tmux_bin)),
-            )
-            for k in fields:
-                if k not in obj:
-                    setattr(self, k, None)
+        for k, v in obj.items():
+            setattr(self, k, v)
+        # parse_output omits empty values, so a field tmux emptied is absent.
+        fields, _ = get_output_format(
+            list_cmd,
+            str(get_version(tmux_bin=self.server.tmux_bin)),
+        )
+        for k in fields:
+            if k not in obj:
+                setattr(self, k, None)
 
 
 @functools.cache
@@ -1107,7 +1105,10 @@ def fetch_objs(
     server: Server,
     list_cmd: ListCmd,
     list_extra_args: ListExtraArgs = None,
+    # Match public keyword name — https://docs.astral.sh/ruff/rules/builtin-argument-shadowing/
     filter: str | Format | None = None,  # noqa: A002
+    *,
+    timeout: float | _UnsetType | None = _UNSET,
 ) -> OutputsRaw:
     """Fetch a listing of raw data from a tmux command.
 
@@ -1139,6 +1140,11 @@ def fetch_objs(
             caveat.
 
         .. versionadded:: 0.57
+    timeout : float or None, optional
+        Positive finite seconds to wait for the listing command, or ``None``
+        to wait indefinitely. When omitted, inherits :attr:`Server.timeout`.
+
+        .. versionadded:: 0.70.0
 
     Returns
     -------
@@ -1148,8 +1154,14 @@ def fetch_objs(
 
     Raises
     ------
+    :exc:`~libtmux.exc.TmuxCommandTimeout`
+        If the listing command exceeds its timeout.
     :exc:`~libtmux.exc.LibTmuxException`
         If the tmux command writes to stderr.
+    TypeError
+        When *timeout* is neither ``int``, ``float``, nor ``None``.
+    ValueError
+        When *timeout* is non-positive, ``NaN``, or infinite.
 
     Examples
     --------
@@ -1162,6 +1174,7 @@ def fetch_objs(
     >>> 'session_id' in objs[0]
     True
     """
+    effective_timeout = _resolve_timeout(timeout, server.timeout)
     tmux_version = str(get_version(tmux_bin=server.tmux_bin))
     _fields, format_string = get_output_format(list_cmd, tmux_version)
 
@@ -1178,43 +1191,18 @@ def fetch_objs(
 
     tmux_cmds.append(f"-F{format_string}")
 
-    cmd_str: str | None = None
-
-    if logger.isEnabledFor(logging.DEBUG):
-        cmd_str = shlex.join([str(x) for x in tmux_cmds])
-        logger.debug(
-            "tmux list queried",
-            extra={
-                "tmux_subcommand": list_cmd,
-                "tmux_cmd": cmd_str,
-            },
-        )
-
     proc = tmux_cmd(
         *tmux_cmds,
         tmux_bin=server.tmux_bin,
+        timeout=effective_timeout,
     )
 
     raise_if_stderr(proc, list_cmd)
 
-    outputs = [
+    return [
         parse_output(record, list_cmd, tmux_version)
         for record in _split_records(proc.stdout, len(_fields))
     ]
-
-    if logger.isEnabledFor(logging.DEBUG):
-        if cmd_str is None:
-            cmd_str = shlex.join([str(x) for x in tmux_cmds])
-        logger.debug(
-            "tmux list parsed",
-            extra={
-                "tmux_subcommand": list_cmd,
-                "tmux_cmd": cmd_str,
-                "tmux_stdout_len": len(proc.stdout),
-            },
-        )
-
-    return outputs
 
 
 def _is_target_not_found_error(stderr_text: str) -> bool:
@@ -1341,6 +1329,8 @@ def fetch_obj(
     obj_id: str,
     list_cmd: ListCmd = "list-panes",
     list_extra_args: ListExtraArgs = None,
+    *,
+    timeout: float | _UnsetType | None = _UNSET,
 ) -> OutputRaw:
     """Fetch the single ``list-*`` row whose *obj_key* equals *obj_id*.
 
@@ -1361,6 +1351,11 @@ def fetch_obj(
     list_extra_args : ListExtraArgs, optional
         Extra arguments appended verbatim to the tmux command, e.g.
         ``("-t", "%3")`` to scope the listing to one object's parent.
+    timeout : float or None, optional
+        Positive finite seconds to wait for the listing command, or ``None``
+        to wait indefinitely. When omitted, inherits :attr:`Server.timeout`.
+
+        .. versionadded:: 0.70.0
 
     Returns
     -------
@@ -1369,12 +1364,18 @@ def fetch_obj(
 
     Raises
     ------
+    :exc:`~libtmux.exc.TmuxCommandTimeout`
+        When the listing command exceeds its timeout.
     :exc:`~libtmux.exc.TmuxObjectDoesNotExist`
         When the object does not exist -- whether tmux said so on stderr
         (``can't find pane: %99``, for a ``-t``-scoped listing) or the object
         simply never appeared in the rows.
     :exc:`~libtmux.exc.LibTmuxException`
         For every other tmux failure, notably an unreachable server.
+    TypeError
+        When *timeout* is neither ``int``, ``float``, nor ``None``.
+    ValueError
+        When *timeout* is non-positive, ``NaN``, or infinite.
 
     Examples
     --------
@@ -1409,12 +1410,12 @@ def fetch_obj(
             server=server,
             list_cmd=list_cmd,
             list_extra_args=list_extra_args,
+            timeout=timeout,
         )
+    except exc.TmuxCommandTimeout:
+        raise
     except exc.LibTmuxException as e:
-        # A ``-t``-scoped listing pushes the "does it exist?" question down
-        # into tmux, which answers on stderr rather than with an empty listing.
-        # Re-raise those as the same TmuxObjectDoesNotExist an unscoped listing
-        # would have produced; anything else (a dead server) keeps propagating.
+        # Scoped missing targets arrive on stderr; keep lookup semantics aligned.
         if not _is_target_not_found_error(str(e)):
             raise
         raise exc.TmuxObjectDoesNotExist(

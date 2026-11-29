@@ -12,7 +12,9 @@ import logging
 import typing as t
 import warnings
 
+from libtmux._internal.log_context import object_extra
 from libtmux._internal.query_list import QueryList
+from libtmux._internal.types import StrPath
 from libtmux.common import (
     _format_arg,
     _format_path_arg,
@@ -34,15 +36,16 @@ from libtmux.neo import Obj, fetch_obj, fetch_objs
 from libtmux.pane import Pane
 
 from . import exc
+from ._compat import _UNSET, _UnsetType
 from .common import PaneDict, WindowOptionDict
 from .options import OptionsMixin
 
 if t.TYPE_CHECKING:
     import types
-    from typing import Self
+    from typing import Never, Self
 
-    from libtmux._internal.types import StrPath
     from libtmux.formats import Format
+    from libtmux.options import OptionValue
 
     from .common import PaneDict, WindowOptionDict
     from .server import Server
@@ -88,7 +91,8 @@ class Window(
     **Finding its neighbours.** A window can sit in several sessions.
     :attr:`~libtmux.Window.session` is the session recorded on this instance, and
     :attr:`~libtmux.Window.linked_sessions` lists every one that holds the window,
-    each once, and is empty when either listing it needs fails.
+    each once, and is empty when either listing it needs fails (except on
+    :exc:`~libtmux.exc.TmuxCommandTimeout`, which propagates).
     :attr:`~libtmux.Window.active_pane` is ``None`` when no pane is active.
 
     - Parent: :attr:`~libtmux.Window.session`
@@ -201,12 +205,21 @@ class Window(
 
     References
     ----------
-    .. [window_manual] tmux window. openbsd manpage for TMUX(1).
+    .. [window_manual] `tmux 3.7c manual, Description
+       <https://libtmux.org/en/tmux/3.7c/manual/full/#DESCRIPTION>`_.
+
            "Each session has one or more windows linked to it. A window
            occupies the entire screen and may be split into rectangular
            panes..."
 
-       https://man.openbsd.org/tmux.1#DESCRIPTION. Accessed April 1st, 2018.
+       Create a window with `new-window
+       <https://libtmux.org/en/tmux/3.7c/manual/new-window/>`_ or divide
+       it into panes with `split-window
+       <https://libtmux.org/en/tmux/3.7c/manual/split-window/>`_.
+       `Upstream source
+       <https://github.com/tmux/tmux/blob/3.7c/tmux.1#L59-L63>`_;
+       `OpenBSD tmux(1) manual
+       <https://man.openbsd.org/tmux.1#DESCRIPTION>`_.
     """
 
     default_option_scope: OptionScope | None = OptionScope.Window
@@ -399,7 +412,8 @@ class Window(
         at, and they come back in the order tmux lists them. Fetching the
         holders takes two list commands total, independent of how many there
         are.
-        If either listing fails, the result is empty.
+        If either listing fails, the result is empty, except when a configured
+        timeout raises :exc:`~libtmux.exc.TmuxCommandTimeout`.
 
         Returns
         -------
@@ -446,6 +460,8 @@ class Window(
                 server=self.server,
                 list_cmd="list-sessions",
             )
+        except exc.TmuxCommandTimeout:
+            raise
         except exc.LibTmuxException:
             return QueryList([])
 
@@ -484,6 +500,7 @@ class Window(
     def search_panes(
         self,
         *,
+        # Match public keyword name — https://docs.astral.sh/ruff/rules/builtin-argument-shadowing/
         filter: str | Format | None = None,  # noqa: A002
     ) -> QueryList[Pane]:
         """Panes in this window, optionally filtered by tmux.
@@ -544,8 +561,9 @@ class Window(
     def cmd(
         self,
         cmd: str,
-        *args: t.Any,
+        *args: StrPath | int,
         target: str | int | None = None,
+        timeout: float | _UnsetType | None = _UNSET,
     ) -> tmux_cmd:
         """Execute tmux subcommand within window context.
 
@@ -569,15 +587,46 @@ class Window(
         ----------
         target : str, optional
             Optional custom target override. By default, the target is the window ID.
+        timeout : float or None, optional
+            Positive finite seconds for this command, or ``None`` to wait
+            indefinitely. When omitted, inherits :attr:`Server.timeout`.
+            Expiry kills and reaps the spawned tmux client and raises
+            :exc:`~libtmux.exc.TmuxCommandTimeout`.
 
         Returns
         -------
         :meth:`server.cmd`
+
+        Raises
+        ------
+        :exc:`~libtmux.exc.TmuxCommandTimeout`
+            When the effective timeout elapses before the client exits.
+        TypeError
+            When *timeout* is neither ``int``, ``float``, nor ``None``.
+        ValueError
+            When *timeout* is non-positive, ``NaN``, or infinite.
+        NotImplementedError
+            When *timeout* is explicitly provided and a custom
+            :meth:`Server.cmd` lacks an explicit ``timeout`` parameter.
+
+        Notes
+        -----
+        .. versionchanged:: 0.70.0
+
+           Added ``timeout``.
         """
+        from libtmux.server import _dispatch_scoped_cmd
+
         if target is None:
             target = self.window_id
 
-        return self.server.cmd(cmd, *args, target=target)
+        return _dispatch_scoped_cmd(
+            self.server,
+            cmd,
+            *args,
+            target=target,
+            timeout=timeout,
+        )
 
     """
     Commands (tmux-like)
@@ -1483,14 +1532,15 @@ class Window(
         # Read the name back: a Format's result is known only after tmux expands it.
         self.refresh()
 
-        extra: dict[str, str] = {
-            "tmux_subcommand": "rename-window",
-        }
-        if self.window_name is not None:
-            extra["tmux_window"] = str(self.window_name)
-        if self.window_id is not None:
-            extra["tmux_target"] = str(self.window_id)
-        logger.info("window renamed", extra=extra)
+        logger.info(
+            "window renamed",
+            extra=object_extra(
+                "rename-window",
+                socket=self.server.socket_path or self.server.socket_name,
+                window=self.window_name,
+                target=self.window_id,
+            ),
+        )
 
         return self
 
@@ -1546,15 +1596,15 @@ class Window(
 
         raise_if_stderr(proc, "kill-window")
 
-        msg = "other windows killed" if all_except else "window killed"
-        extra: dict[str, str] = {
-            "tmux_subcommand": "kill-window",
-        }
-        if self.window_name is not None:
-            extra["tmux_window"] = str(self.window_name)
-        if self.window_id is not None:
-            extra["tmux_target"] = str(self.window_id)
-        logger.info(msg, extra=extra)
+        logger.info(
+            "other windows killed" if all_except else "window killed",
+            extra=object_extra(
+                "kill-window",
+                socket=self.server.socket_path or self.server.socket_name,
+                window=self.window_name,
+                target=self.window_id,
+            ),
+        )
 
     def move_window(
         self,
@@ -1944,13 +1994,17 @@ class Window(
         self,
         option: str,
         g: bool = False,
-    ) -> str | int | None:
+    ) -> OptionValue:
         """Return option for target window. Deprecated by :meth:`Window.show_option()`.
 
         .. deprecated:: 0.50
 
            Deprecated by :meth:`Window.show_option()`.
 
+        Returns
+        -------
+        :data:`~libtmux.options.OptionValue`
+            Parsed scalar, array, or mapping option value, or ``None`` when unset.
         """
         warnings.warn(
             "Window.show_window_option() is deprecated"
@@ -1963,7 +2017,7 @@ class Window(
             global_=g,
         )
 
-    def get(self, key: str, default: t.Any | None = None) -> t.Any:
+    def get(self, key: str, default: object = None) -> Never:
         """Return key-based lookup. Deprecated by attributes.
 
         .. deprecated:: 0.17
@@ -1978,7 +2032,7 @@ class Window(
             version="0.17.0",
         )
 
-    def __getitem__(self, key: str) -> t.Any:
+    def __getitem__(self, key: str) -> Never:
         """Return item lookup by key. Deprecated in favor of attributes.
 
         .. deprecated:: 0.17

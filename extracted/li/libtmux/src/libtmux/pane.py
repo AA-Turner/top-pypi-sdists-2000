@@ -13,9 +13,11 @@ import typing as t
 import warnings
 
 from libtmux import exc
-from libtmux._compat import sentinel
+from libtmux._compat import _UNSET, _UnsetType, sentinel
 from libtmux._internal.env import pane_id_from_env
+from libtmux._internal.log_context import object_extra
 from libtmux._internal.support.capabilities import capability_since
+from libtmux._internal.types import StrPath
 from libtmux.common import (
     _format_arg,
     _format_path_arg,
@@ -40,9 +42,8 @@ from libtmux.options import OptionsMixin
 
 if t.TYPE_CHECKING:
     import types
-    from typing import Self
+    from typing import Never, Self
 
-    from libtmux._internal.types import StrPath
     from libtmux.formats import Format
 
     from .server import Server
@@ -204,13 +205,19 @@ class Pane(
 
     References
     ----------
-    .. [pane_manual] tmux pane. openbsd manpage for TMUX(1).
+    .. [pane_manual] `tmux 3.7c manual, Windows and panes
+       <https://libtmux.org/en/tmux/3.7c/manual/full/#WINDOWS_AND_PANES>`_.
+
            "Each window displayed by tmux may be split into one or more
            panes; each pane takes up a certain area of the display and is
            a separate terminal."
 
-       https://man.openbsd.org/tmux.1#WINDOWS_AND_PANES.
-       Accessed April 1st, 2018.
+       Create a pane with `split-window
+       <https://libtmux.org/en/tmux/3.7c/manual/split-window/>`_.
+       `Upstream source
+       <https://github.com/tmux/tmux/blob/3.7c/tmux.1#L1759-L1764>`_;
+       `OpenBSD tmux(1) manual
+       <https://man.openbsd.org/tmux.1#WINDOWS_AND_PANES>`_.
     """
 
     default_option_scope: OptionScope | None = OptionScope.Pane
@@ -412,8 +419,9 @@ class Pane(
     def cmd(
         self,
         cmd: str,
-        *args: t.Any,
+        *args: StrPath | int,
         target: str | int | None = None,
+        timeout: float | _UnsetType | None = _UNSET,
     ) -> tmux_cmd:
         """Execute tmux subcommand within pane context.
 
@@ -435,15 +443,46 @@ class Pane(
         ----------
         target : str, optional
             Optional custom target override. By default, the target is the pane ID.
+        timeout : float or None, optional
+            Positive finite seconds for this command, or ``None`` to wait
+            indefinitely. When omitted, inherits :attr:`Server.timeout`.
+            Expiry kills and reaps the spawned tmux client and raises
+            :exc:`~libtmux.exc.TmuxCommandTimeout`.
 
         Returns
         -------
         :meth:`server.cmd`
+
+        Raises
+        ------
+        :exc:`~libtmux.exc.TmuxCommandTimeout`
+            When the effective timeout elapses before the client exits.
+        TypeError
+            When *timeout* is neither ``int``, ``float``, nor ``None``.
+        ValueError
+            When *timeout* is non-positive, ``NaN``, or infinite.
+        NotImplementedError
+            When *timeout* is explicitly provided and a custom
+            :meth:`Server.cmd` lacks an explicit ``timeout`` parameter.
+
+        Notes
+        -----
+        .. versionchanged:: 0.70.0
+
+           Added ``timeout``.
         """
+        from libtmux.server import _dispatch_scoped_cmd
+
         if target is None:
             target = self.pane_id
 
-        return self.server.cmd(cmd, *args, target=target)
+        return _dispatch_scoped_cmd(
+            self.server,
+            cmd,
+            *args,
+            target=target,
+            timeout=timeout,
+        )
 
     """
     Commands (tmux-like)
@@ -1204,14 +1243,15 @@ class Pane(
 
         raise_if_stderr(proc, "kill-pane")
 
-        extra: dict[str, str] = {
-            "tmux_subcommand": "kill-pane",
-        }
-        if self.pane_id is not None:
-            extra["tmux_pane"] = str(self.pane_id)
-            extra["tmux_target"] = str(self.pane_id)
-        msg = "other panes killed" if all_except else "pane killed"
-        logger.info(msg, extra=extra)
+        logger.info(
+            "other panes killed" if all_except else "pane killed",
+            extra=object_extra(
+                "kill-pane",
+                socket=self.server.socket_path or self.server.socket_name,
+                pane=self.pane_id,
+                target=self.pane_id,
+            ),
+        )
 
     """
     Commands ("climber"-helpers)
@@ -1551,18 +1591,17 @@ class Pane(
 
         pane = self.from_pane_id(server=self.server, pane_id=pane_formatters["pane_id"])
 
-        extra: dict[str, str] = {
-            "tmux_subcommand": "split-window",
-            "tmux_pane": str(pane.pane_id),
-        }
-        if self.session.session_name is not None:
-            extra["tmux_session"] = str(self.session.session_name)
-        if self.window.window_name is not None:
-            extra["tmux_window"] = str(self.window.window_name)
-        if target is not None:
-            extra["tmux_target"] = str(target)
-
-        logger.info("pane created", extra=extra)
+        logger.info(
+            "pane created",
+            extra=object_extra(
+                "split-window",
+                socket=self.server.socket_path or self.server.socket_name,
+                session=self.session.session_name,
+                window=self.window.window_name,
+                pane=pane.pane_id,
+                target=target,
+            ),
+        )
 
         return pane
 
@@ -1719,18 +1758,17 @@ class Pane(
 
         pane = self.from_pane_id(server=self.server, pane_id=pane_formatters["pane_id"])
 
-        extra: dict[str, str] = {
-            "tmux_subcommand": "new-pane",
-            "tmux_pane": str(pane.pane_id),
-        }
-        if self.session.session_name is not None:
-            extra["tmux_session"] = str(self.session.session_name)
-        if self.window.window_name is not None:
-            extra["tmux_window"] = str(self.window.window_name)
-        if target is not None:
-            extra["tmux_target"] = str(target)
-
-        logger.info("floating pane created", extra=extra)
+        logger.info(
+            "floating pane created",
+            extra=object_extra(
+                "new-pane",
+                socket=self.server.socket_path or self.server.socket_name,
+                session=self.session.session_name,
+                window=self.window.window_name,
+                pane=pane.pane_id,
+                target=target,
+            ),
+        )
 
         return pane
 
@@ -1969,7 +2007,12 @@ class Pane(
         if command is not None:
             tmux_args += (escape_trailing_separator(command),)
 
-        proc = self.cmd("display-popup", *tmux_args)
+        from libtmux.server import _should_omit_unbounded_timeout
+
+        if close_existing or _should_omit_unbounded_timeout(self.server):
+            proc = self.cmd("display-popup", *tmux_args)
+        else:
+            proc = self.cmd("display-popup", *tmux_args, timeout=None)
 
         raise_if_stderr(proc, "display-popup")
 
@@ -2749,6 +2792,7 @@ class Pane(
         >>> pane.reset()
         Pane(%... Window(@... ...:..., Session($1 libtmux_...)))
         """
+        assert self.pane_id is not None
         self.server.cmd(
             "send-keys",
             "-t",
@@ -2926,7 +2970,7 @@ class Pane(
             version="0.33.0",
         )
 
-    def get(self, key: str, default: t.Any | None = None) -> t.Any:
+    def get(self, key: str, default: object = None) -> Never:
         """Return key-based lookup. Deprecated by attributes.
 
         .. deprecated:: 0.17
@@ -2941,7 +2985,7 @@ class Pane(
             version="0.17.0",
         )
 
-    def __getitem__(self, key: str) -> t.Any:
+    def __getitem__(self, key: str) -> Never:
         """Return item lookup by key. Deprecated in favor of attributes.
 
         .. deprecated:: 0.17

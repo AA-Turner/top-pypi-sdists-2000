@@ -1,8 +1,9 @@
 Metadata-Version: 2.4
 Name: msgspec
-Version: 0.22.0
+Version: 0.23.0
 Summary: A fast serialization and validation library, with builtin support for JSON, MessagePack, YAML, and TOML.
-Maintainer-email: Jim Crist-Harif <jcristharif@gmail.com>, Ofek Lev <oss@ofek.dev>, Nikita Sobolev <mail@sobolevn.me>
+Author-email: Jim Crist-Harif <jcristharif@gmail.com>, The msgspec community <info@msgspec.dev>
+Maintainer-email: The msgspec community <info@msgspec.dev>, Ofek Lev <oss@ofek.dev>, Nikita Sobolev <mail@sobolevn.me>, Janek Nouvertné <provinzkraut@posteo.de>, Tseluiko Aleksandr <a.s.tseluyko@gmail.com>
 License-Expression: BSD-3-Clause
 Project-URL: Homepage, https://msgspec.dev
 Project-URL: Issue Tracker, https://github.com/msgspec/msgspec/issues

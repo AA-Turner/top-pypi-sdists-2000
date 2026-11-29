@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: cvxpy
-Version: 1.9.3
+Version: 1.9.4
 Summary: A domain-specific language for modeling convex optimization problems in Python.
 Author-email: Steven Diamond <stevend2@stanford.edu>, akshayka@cs.stanford.edu, Eric Chu <echu508@stanford.edu>, Stephen Boyd <boyd@stanford.edu>
 License-Expression: Apache-2.0
@@ -15,7 +15,7 @@ Requires-Dist: numpy>=2.0.0
 Requires-Dist: scipy>=1.13.0
 Requires-Dist: highspy>=1.14.0
 Requires-Dist: qdldl>=0.1.7.post0
-Requires-Dist: sparsediffpy<0.7.0,>=0.6.0
+Requires-Dist: sparsediffpy<0.11.0,>=0.10.0
 Provides-Extra: cbc
 Requires-Dist: cylp>=0.91.5; extra == "cbc"
 Provides-Extra: clarabel
@@ -168,7 +168,7 @@ CVXPY has the following dependencies:
 - NumPy >= 2.0.0
 - SciPy >= 1.13.0
 - highspy >= 1.11.0
-- sparsediffpy >= 0.2.2
+- sparsediffpy >= 0.10.0
 
 For detailed instructions, see the [installation
 guide](https://www.cvxpy.org/install/index.html).

@@ -7,10 +7,11 @@ One ``PassDecl`` per pass: the methods and named steps of ``parser/base.py`` tha
 a pass trace records the pass. The writes of ``fact`` rows are checked at run time, and heki's ``pass:<name>``
 boundaries (``scripts/build_heki_contracts.py``) check the writes of the calls heki resolves; reads and the writes of
 presentation rows are declared from the code; ``after`` edges order the passes whose facts conflict
-(``scripts/check_pass_pipeline.py:check_order``). A ``trigger`` declares when the fact a pass rewrites is present: its
-``PassSpec`` skips the pass where it is absent, and the trigger reads only facts the pass reads. ``PASS_DECLS`` lists
-every declaration in execution order and is the source of the generated pass table in ``docs/architecture.md``;
-``DECISION_DECLS`` declares the decisions of the decision registries (``parser/_phases.py``) by name.
+(``scripts/check_pass_pipeline.py:check_order``). ``PASS_DECLS`` lists every declaration in execution order and is the
+source of the generated pass table in ``docs/architecture.md``; ``DECISION_DECLS`` declares the decisions of the
+decision registries (``parser/_phases.py``) by name. Building a declaration refuses a repair without ``removed_by`` and
+a setup, check or bookkeeping pass that writes facts (a check may write ``STDERR``, the warnings it emits); building
+``PASS_DECLS`` refuses a name declared twice and a phase that goes back in execution order.
 
 The tables carry no label that only the checks read: ``BOUNDARY_BEFORE`` names the segments that enter a boundary and
 ``HOOK_BODIES`` the table that the default implementation of each hook runs.
@@ -58,7 +59,7 @@ __all__ = [
     "PassDecl",
     "PassKind",
     "Scope",
-    "Trigger",
+    "in_execution_order",
 ]
 
 
@@ -95,16 +96,9 @@ class After(NamedTuple):
     reason: str
 
 
-class Trigger(NamedTuple):
-    """When the fact a pass rewrites is present (``PassSpec.trigger``): its text, the facts it reads, and the reason.
-
-    A pass has a trigger only where the exact form, a first statement of its body that returns on an empty source, costs
-    more than the trigger (``kept_because``): the test suite checks the skip only where ``PASS_TRIGGERS`` is on.
-    """
-
-    text: str
-    reads: frozenset[Fact | RenderFact]
-    kept_because: str
+_NO_WRITE_KINDS: Final = frozenset({PassKind.SETUP, PassKind.CHECK, PassKind.BOOKKEEPING})
+_CHECK_WRITES: Final = frozenset({RenderFact.STDERR})
+"""What a check pass may write: the warnings it emits."""
 
 
 @final
@@ -125,8 +119,6 @@ class PassDecl:
     summary: str = ""
     condition: str = ""
     """When the pipeline runs the pass; empty when it always does."""
-    trigger: Trigger | None = None
-    """When the pass has something to rewrite; None when it may have something wherever it runs."""
     module: str = ""
     """The module that defines a decision, as its path below ``src/datamodel_code_generator``."""
     writer_methods: tuple[str, ...] = ()
@@ -134,21 +126,36 @@ class PassDecl:
     other module calls (heki's contracts, ``scripts/build_heki_contracts.py``, which every decision's ``module`` and
     writes are required for; a public method no decision names is the decision phase's)."""
 
+    def __post_init__(self) -> None:
+        """Refuse a repair without its removal, and a setup, check or bookkeeping pass that writes facts."""
+        if self.kind is PassKind.REPAIR and not self.removed_by:
+            msg = f"repair pass {self.name} must name the change that removes it"
+            raise ValueError(msg)
+        allowed = _CHECK_WRITES if self.kind is PassKind.CHECK else frozenset()
+        if self.kind in _NO_WRITE_KINDS and self.writes - allowed:
+            msg = f"{self.kind.value} pass {self.name} must not write facts"
+            raise ValueError(msg)
+
+
+def in_execution_order(*declarations: PassDecl) -> tuple[PassDecl, ...]:
+    """Return the declarations, refusing a name declared twice and a phase that goes back in execution order."""
+    problems: list[str] = []
+    seen: set[str] = set()
+    previous = None
+    for decl in declarations:
+        if decl.name in seen:
+            problems.append(f"{decl.name} is declared twice")
+        seen.add(decl.name)
+        if previous is not None and decl.phase.value < previous.phase.value:
+            problems.append(f"{decl.name} runs in {decl.phase.name}, before {previous.name} in {previous.phase.name}")
+        previous = decl
+    if problems:
+        raise ValueError("\n".join(problems))
+    return declarations
+
 
 def _facts(*members: Fact | RenderFact) -> frozenset[Fact | RenderFact]:
     return frozenset(members)
-
-
-def _several_modules(kept_because: str) -> Trigger:
-    return Trigger("the output writes more than one module", _facts(RenderFact.MODULE_MEMBERSHIP), kept_because)
-
-
-_ORDERS_CONSTRUCTORS: Final = Trigger(
-    "a model orders keyword-only fields (SUPPORTS_KW_ONLY) or restores the fields it inherits "
-    "(restore_required_inherited_field_state)",
-    _facts(Fact.MODEL_KIND),
-    "the filter of the models that order constructors moves into the body with the constructor ordering rework",
-)
 
 
 REFRESH_CUSTOM_TEMPLATE_PATHS = PassDecl(
@@ -382,7 +389,6 @@ RESOLVE_CIRCULAR_IMPORTS = PassDecl(
         "Merges modules that import each other, or whose import an earlier attempt found to fail, into _internal "
         "modules."
     ),
-    trigger=_several_modules("the exact form builds the module graph for a single module too"),
 )
 CONFIGURE_CODE_FORMATTER = PassDecl(
     "configure_code_formatter",
@@ -793,7 +799,6 @@ FIX_CONSTRUCTOR_FIELD_ORDERING_EARLY = PassDecl(
     writes=_facts(Fact.REQUIRED, RenderFact.FIELD_ORDER, RenderFact.KEYWORD_ONLY, RenderFact.FORCED_ASSIGNMENT),
     summary="Orders constructor fields while the modules are processed, before every field has its final name.",
     condition="without --order-constructor-fields-by final-names",
-    trigger=_ORDERS_CONSTRUCTORS,
 )
 SNAPSHOT_MODULE_UNUSED_MODELS = PassDecl(
     "snapshot_module_unused_models",
@@ -1247,12 +1252,6 @@ IMPORT_ENUM_MEMBER_LITERAL_CLASSES = PassDecl(
     PassKind.REPAIR,
     reads=_facts(Fact.FIELD_TYPES, Fact.DEFAULTS, RenderFact.MODULE_IMPORTS),
     writes=_facts(Fact.FIELD_TYPES, RenderFact.MODULE_IMPORTS, RenderFact.IMPORT_ALIASES),
-    trigger=Trigger(
-        "--use-enum-values-in-discriminator, or a const narrows a value to an enum member (_const_narrowed_values)",
-        frozenset(),
-        "the exact form walks every data type of every model; an index of the literals would be new bookkeeping that "
-        "copied data types miss",
-    ),
     after=(
         After("import_renamed_types", "imports literal classes next to the renamed types"),
         After(
@@ -1325,7 +1324,6 @@ FIX_CONSTRUCTOR_FIELD_ORDERING = PassDecl(
         "Orders constructor fields so that fields without a default come first, reading the fields of bases, each "
         "model after its bases; an inherited field that bases put after a default gets a keyword-only copy."
     ),
-    trigger=_ORDERS_CONSTRUCTORS,
 )
 SETTLE_MODULE_UNUSED_MODELS = PassDecl(
     "settle_module_unused_models",
@@ -1489,8 +1487,9 @@ FINALIZE_TYPE_ALIAS_USERS = PassDecl(
     ),
     summary=(
         "Lets the backend configure the regex engine of its models from their final patterns, also through the type "
-        "aliases they use (model hook), gives each field its copies of the types naming a model that its hint writes "
-        "from type alias bodies, then imports the models that those and the inherited fields a model redeclares name."
+        "aliases they use, and the arbitrary types they allow from their final field types (model hook), gives each "
+        "field its copies of the types naming a model that its hint writes from type alias bodies, then imports the "
+        "models that those and the inherited fields a model redeclares name."
     ),
     after=(After("prepare_type_alias_fields", "the alias bodies, whose patterns the copies leave out, are final"),),
 )
@@ -1502,6 +1501,29 @@ MARK_SET_ITEM_MODELS_HASHABLE = PassDecl(
     reads=_facts(Fact.CONTAINERS, Fact.FIELD_TYPES),
     writes=_facts(RenderFact.SET_ITEM_HASH),
 )
+APPLY_DECIDED_IMPORT_ALIASES = PassDecl(
+    "apply_decided_import_aliases",
+    Phase.RENDER_PREPARATION,
+    Scope.GLOBAL,
+    PassKind.TRANSFORM,
+    reads=_facts(
+        RenderFact.IMPORT_ALIASES,
+        Fact.FIELD_TYPES,
+        Fact.BASES,
+        RenderFact.DEFAULT_EXPRESSION,
+        RenderFact.MODULE_MEMBERSHIP,
+    ),
+    writes=_facts(RenderFact.IMPORT_ALIASES, RenderFact.DEFAULT_EXPRESSION, RenderFact.MODULE_IMPORTS),
+    after=(
+        After("prepare_type_alias_fields", "aliases the types of alias bodies once they are final"),
+        After("finalize_type_alias_users", "aliases the types the copies a model redeclares name"),
+    ),
+    summary=(
+        "Writes the import aliases each module decided (alias_shadowed_imports) into the types, annotations, runtime "
+        "expressions, base classes and additional imports that passes after the decision wrote, such as type "
+        "overrides and collapsed root types."
+    ),
+)
 FINALIZE_STRUCTURED_IMPORTS = PassDecl(
     "finalize_structured_imports",
     Phase.RENDER_PREPARATION,
@@ -1512,6 +1534,7 @@ FINALIZE_STRUCTURED_IMPORTS = PassDecl(
     after=(
         After("prepare_type_alias_fields", "aliases imports after alias bodies dropped their con* imports"),
         After("finalize_type_alias_users", "aliases imports after the copies a model redeclares imported their models"),
+        After("apply_decided_import_aliases", "aliases imports after the types written late took the decided aliases"),
     ),
     summary="Aliases imports that runtime default expressions shadow (Avro also aligns shared defaults).",
     target=Phase.IMPORTS,
@@ -1689,7 +1712,6 @@ ALIAS_BUILTIN_SHADOWING_MODULE_IMPORTS = PassDecl(
     writes=_facts(RenderFact.MODULE_IMPORTS, RenderFact.IMPORT_ALIASES, RenderFact.QUOTING),
     after=(After("resolve_module_import_conflicts", "aliases the module imports once their names are final"),),
     summary="Aliases a module import named like a builtin that its module also writes bare, e.g. ``list[str]``.",
-    trigger=_several_modules("the exact form walks every named data type of every module"),
 )
 ALIAS_BUILTINS_HIDDEN_BY_SUBMODULES = PassDecl(
     "alias_builtins_hidden_by_submodules",
@@ -1774,7 +1796,6 @@ IMPORT_MODELS_OF_HIDDEN_SUBMODULES = PassDecl(
         "enum member literal through that import, e.g. ``Literal[Kind.book]``, and imports under an alias what the "
         "``__init__`` imports by the name of a submodule that the output loads, e.g. ``Any_aliased``."
     ),
-    trigger=_several_modules("its first step is another rewrite, which would have to be a pass of its own"),
 )
 NAME_FINAL_CLASSES_OF_ADDITIONAL_PROPERTIES = PassDecl(
     "name_final_classes_of_additional_properties",
@@ -2035,7 +2056,7 @@ RENDER_MODULES = PassDecl(
     ),
 )
 
-PASS_DECLS: tuple[PassDecl, ...] = (
+PASS_DECLS: tuple[PassDecl, ...] = in_execution_order(
     REFRESH_CUSTOM_TEMPLATE_PATHS,
     SET_TYPED_EXTRA_ANNOTATION_MODE,
     PARSE_RAW,
@@ -2123,6 +2144,7 @@ PASS_DECLS: tuple[PassDecl, ...] = (
     PREPARE_TYPE_ALIAS_FIELDS,
     FINALIZE_TYPE_ALIAS_USERS,
     MARK_SET_ITEM_MODELS_HASHABLE,
+    APPLY_DECIDED_IMPORT_ALIASES,
     FINALIZE_STRUCTURED_IMPORTS,
     FINALIZE_SEQUENCE_INTERFACE,
     DECIDE_NESTED_MODEL_DEFAULT_FACTORIES,

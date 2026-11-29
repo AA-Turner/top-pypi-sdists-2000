@@ -33,7 +33,7 @@ import subprocess
 
 MAJOR = 1
 MINOR = 9
-MICRO = 3
+MICRO = 4
 IS_RELEASED = True
 IS_RELEASE_BRANCH = True
 VERSION = '%d.%d.%d' % (MAJOR, MINOR, MICRO)

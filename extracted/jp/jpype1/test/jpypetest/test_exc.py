@@ -104,11 +104,39 @@ class ExceptionTestCase(common.JPypeTestCase):
             'jpype.exc.ExceptionTest.method1',
             'jpype.exc.ExceptionTest.method2',
         ]
+        # Skip any leading frames that aren't part of this call chain - on
+        # Android, Python's own execution thread genuinely originates from
+        # real enclosing Java frames (the app's bootstrap Thread.run(),
+        # unlike desktop where the JVM is embedded and has no such
+        # caller), so the real trace legitimately starts a few frames
+        # above throwChain there. Checking only that `expected` appears
+        # as a contiguous, correctly-ordered run (wherever it starts)
+        # verifies the same thing on both platforms.
+        while frame and frame.tb_frame.f_code.co_name != expected[0]:
+            frame = frame.tb_next
         i = 0
-        while (frame):
+        while frame and i < len(expected):
             self.assertEqual(frame.tb_frame.f_code.co_name, expected[i])
             frame = frame.tb_next
             i += 1
+        self.assertEqual(i, len(expected))
+
+    def testCauseNoLineInfo(self):
+        # #1178: frames without Java line-number info (e.g. from ASM-
+        # generated classes) must report a real int for tb_lineno, not
+        # None, or downstream tools that do arithmetic on it (like pytest's
+        # own traceback formatting) crash with a TypeError.
+        cls = jpype.JClass("jpype.exc.ExceptionTest")
+        try:
+            cls.throwNoLineInfo()
+        except Exception as ex:
+            ex1 = ex
+
+        frame = ex1.__cause__.__traceback__
+        self.assertIsNotNone(frame)
+        self.assertIsInstance(frame.tb_lineno, int)
+        # Must support arithmetic the way pytest's repr_traceback_entry does.
+        self.assertEqual(frame.tb_lineno - 1, frame.tb_lineno - 1)
 
     def testIndexError(self):
         with self.assertRaises(IndexError):
@@ -164,3 +192,33 @@ class ExceptionTestCase(common.JPypeTestCase):
     def testException(self):
         Th = jpype.JClass('java.lang.Throwable')('abc')
         self.assertEqual(str(Th), 'java.lang.Throwable: abc')
+
+
+class StackTraceTestCase(common.JPypeTestCase):
+
+    def _thrown(self):
+        # An exception thrown from Java code, so it has Java frames.
+        with self.assertRaises(JException) as cm:
+            JClass("java.lang.Integer").parseInt("not a number")
+        inner = cm.exception
+        self.assertGreater(len(inner.getStackTrace()), 0)
+        return inner
+
+    def testEmptyEnclosingTrace(self):
+        # An enclosing exception whose trace was cleared (or never filled in)
+        # must not break extracting the cause's frames.
+        ctx = JClass("org.jpype.JPypeContext").getInstance()
+        inner = self._thrown()
+        outer = JClass("java.lang.RuntimeException")("outer", inner)
+        outer.setStackTrace(JArray(JClass("java.lang.StackTraceElement"))(0))
+        frames = ctx.getStackTrace(inner, outer)
+        self.assertEqual(len(frames), 4 * len(inner.getStackTrace()))
+
+    def testEnclosingTraceTrimsCommonFrames(self):
+        ctx = JClass("org.jpype.JPypeContext").getInstance()
+        inner = self._thrown()
+        self.assertEqual(len(ctx.getStackTrace(inner, None)),
+                         4 * len(inner.getStackTrace()))
+        # An enclosing trace starting at the cause's first frame leaves
+        # nothing unique.
+        self.assertEqual(len(ctx.getStackTrace(inner, inner)), 0)

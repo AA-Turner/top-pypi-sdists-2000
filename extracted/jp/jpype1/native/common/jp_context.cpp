@@ -31,10 +31,81 @@
 #include <dlfcn.h>
 #endif // HPUX
 #include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <pthread.h>
 #endif
 
 
 JPResource::~JPResource() = default;
+
+#ifndef WIN32
+// HotSpot depends on its own SIGSEGV/SIGBUS/SIGILL/SIGFPE handlers to service
+// safepoint polls and implicit null checks in compiled code.  Python tooling
+// that saves and restores signal handlers around the JVM's lifetime (e.g.
+// faulthandler via pytest's default plugin) reinstalls the pre-JVM handlers,
+// after which the first armed safepoint kills the process with a raw SIGSEGV.
+// Snapshot the handlers the JVM installs and reinstate them before driving
+// shutdown, which is when safepoints are guaranteed to arm.
+static const int jvmSignals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE};
+static const size_t jvmSignalCount = sizeof (jvmSignals) / sizeof (jvmSignals[0]);
+static struct sigaction preJVMSignalSnapshot[jvmSignalCount];
+static struct sigaction jvmSignalSnapshot[jvmSignalCount];
+static bool preJVMSignalsSaved = false;
+static bool jvmSignalsSaved = false;
+
+static void snapshotSignals(struct sigaction* dest)
+{
+	// Querying a valid signal cannot fail, so no error handling here.
+	for (size_t i = 0; i < jvmSignalCount; i++)
+		sigaction(jvmSignals[i], nullptr, &dest[i]);
+}
+
+// sa_handler and sa_sigaction may share storage, so a handler must be read
+// from the field selected by SA_SIGINFO.
+static void* activeHandler(const struct sigaction& sa)
+{
+	if ((sa.sa_flags & SA_SIGINFO) != 0)
+		return (void*) sa.sa_sigaction;
+	return (void*) sa.sa_handler;
+}
+
+static void restoreJVMSignals()
+{
+	// Only reachable without a snapshot in embedded mode, where startJVM
+	// never ran; restoring a zeroed snapshot would install SIG_DFL and
+	// cause the very crash this guards against.
+	if (!jvmSignalsSaved)
+		return;  // GCOVR_EXCL_LINE
+	bool changed = false;
+	for (size_t i = 0; i < jvmSignalCount; i++)
+	{
+		struct sigaction current;
+		if (sigaction(jvmSignals[i], nullptr, &current) != 0)
+			continue;  // GCOVR_EXCL_LINE
+		if (activeHandler(current) == activeHandler(jvmSignalSnapshot[i]))
+			continue;
+		changed = true;
+		sigaction(jvmSignals[i], &jvmSignalSnapshot[i], nullptr);
+	}
+	if (changed)
+		fprintf(stderr, "JPype: the JVM's signal handlers were replaced while it was"
+				" running (faulthandler?); restoring them for JVM shutdown.\n");
+}
+
+// Once the JVM is destroyed its handlers point into a dead VM, so return the
+// process to the handlers it had before startJVM (faulthandler's, or the
+// defaults).  The JVM's lifetime is thereby handler-transparent.  Safe
+// because VM_Exit parks all remaining daemon threads at the final safepoint;
+// nothing executes Java code after DestroyJavaVM returns.
+static void restorePreJVMSignals()
+{
+	if (!preJVMSignalsSaved)
+		return;  // GCOVR_EXCL_LINE
+	for (size_t i = 0; i < jvmSignalCount; i++)
+		sigaction(jvmSignals[i], &preJVMSignalSnapshot[i], nullptr);
+}
+#endif
 
 
 #define USE_JNI_VERSION JNI_VERSION_1_4
@@ -67,7 +138,7 @@ bool JPContext::isRunning()
 }
 
 /**
-	throw a JPypeException if the JVM is not started
+	throw a JPInternalError if the JVM is not started
  */
 void assertJVMRunning(JPContext* context, const JPStackInfo& info)
 {
@@ -80,12 +151,12 @@ void assertJVMRunning(JPContext* context, const JPStackInfo& info)
 
 	if (context == nullptr)
 	{
-		throw JPypeException(JPError::_python_exc, _JVMNotRunning, "Java Context is null", info);
+		throw JPInternalError(_JVMNotRunning, "Java Context is null", info);
 	}
 
 	if (!context->isRunning())
 	{
-		throw JPypeException(JPError::_python_exc, _JVMNotRunning, "Java Virtual Machine is not running", info);
+		throw JPInternalError(_JVMNotRunning, "Java Virtual Machine is not running", info);
 	}
 }
 
@@ -97,8 +168,29 @@ void JPContext::loadEntryPoints(const string& path)
 	platform->loadLibrary((char*) path.c_str());
 	CreateJVM_Method = (jint(JNICALL *)(JavaVM **, void **, void *) )platform->getSymbol("JNI_CreateJavaVM");
 	GetCreatedJVMs_Method = (jint(JNICALL *)(JavaVM **, jsize, jsize*))platform->getSymbol("JNI_GetCreatedJavaVMs");
+	GetDefaultJavaVMInitArgs_Method = (jint(JNICALL *)(void*))platform->getSymbol("JNI_GetDefaultJavaVMInitArgs");
 	JP_TRACE_OUT;
 }
+
+namespace
+{
+
+// Probe whether the JVM shared library supports JNI_VERSION_21 (JDK 21+).
+// JNI_GetDefaultJavaVMInitArgs fills in the highest JNI version the JVM
+// supports when asked for a version it doesn't recognize, so requesting
+// 21 and checking for success tells us the JDK version without needing
+// to launch the JVM first (the option we want to add is a launch option).
+bool isJDK21OrLater(jint(JNICALL *getDefaultArgs)(void*))
+{
+	if (getDefaultArgs == nullptr)
+		return false;
+	JavaVMInitArgs scout;
+	memset(&scout, 0, sizeof (scout));
+	scout.version = 0x00150000; // JNI_VERSION_21
+	return getDefaultArgs(&scout) == JNI_OK;
+}
+
+} // namespace
 
 void JPContext::startJVM(const string& vmPath, const StringVector& args,
 		bool ignoreUnrecognized, bool convertStrings, bool interrupt)
@@ -109,25 +201,46 @@ void JPContext::startJVM(const string& vmPath, const StringVector& args,
 	m_ConvertStrings = convertStrings;
 
 	// Get the entry points in the shared library
-	try
+	JP_TRACE("Load entry points");
+	loadEntryPoints(vmPath);
+
+	// As of JDK 22, loading native code (which JPype's support jar does via
+	// System.load) from a jar on the classpath (an unnamed module) prints a
+	// "restricted method" warning unless native access is explicitly
+	// enabled, see https://inside.java/2024/12/09/quality-heads-up/ (#1310).
+	// Default that on for JDK 21+ (where the flag is recognized) unless the
+	// caller already specified their own --enable-native-access option, and
+	// drop any user-specified one on older JDKs so it doesn't turn into a
+	// hard failure there.
+	bool jdk21 = isJDK21OrLater(GetDefaultJavaVMInitArgs_Method);
+	bool hasNativeAccessOption = false;
+	StringVector finalArgs;
+	finalArgs.reserve(args.size() + 1);
+	for (const auto& opt : args)
 	{
-		JP_TRACE("Load entry points");
-		loadEntryPoints(vmPath);
-	} catch (JPypeException& ex)
-	{
-		(void) ex;
-		throw;
+		if (opt.rfind("--enable-native-access", 0) == 0)
+		{
+			if (!jdk21)
+			{
+				JP_TRACE("Dropping --enable-native-access, JDK < 21", opt);
+				continue;
+			}
+			hasNativeAccessOption = true;
+		}
+		finalArgs.push_back(opt);
 	}
+	if (jdk21 && !hasNativeAccessOption)
+		finalArgs.push_back("--enable-native-access=ALL-UNNAMED");
 
 	// Determine the memory requirements
 #define PAD(x) ((x+31)&~31)
 	size_t mem = PAD(sizeof(JavaVMInitArgs));
 	size_t oblock = mem;
-	mem += PAD(sizeof(JavaVMOption)*args.size() + 1);
+	mem += PAD(sizeof(JavaVMOption)*finalArgs.size() + 1);
 	size_t sblock = mem;
-	for (size_t i = 0; i < args.size(); i++)
+	for (size_t i = 0; i < finalArgs.size(); i++)
 	{
-		mem += PAD(args[i].size()+1);
+		mem += PAD(finalArgs[i].size()+1);
 	}
 
 	// Pack the arguments
@@ -142,20 +255,24 @@ void JPContext::startJVM(const string& vmPath, const StringVector& args,
 	jniArgs->ignoreUnrecognized = ignoreUnrecognized;
 	JP_TRACE("IgnoreUnrecognized", ignoreUnrecognized);
 
-	jniArgs->nOptions = (jint) args.size();
+	jniArgs->nOptions = (jint) finalArgs.size();
 	JP_TRACE("NumOptions", jniArgs->nOptions);
 	size_t j = sblock;
-	for (size_t i = 0; i < args.size(); i++)
+	for (size_t i = 0; i < finalArgs.size(); i++)
 	{
-		JP_TRACE("Option", args[i]);
-		strncpy(&block[j], args[i].c_str(), args[i].size());
+		JP_TRACE("Option", finalArgs[i]);
+		strncpy(&block[j], finalArgs[i].c_str(), finalArgs[i].size());
 		jniArgs->options[i].optionString = (char*) &block[j];
-		j += PAD(args[i].size()+1);
+		j += PAD(finalArgs[i].size()+1);
 	}
 
 	// Launch the JVM
 	JNIEnv* env = nullptr;
 	JP_TRACE("Create JVM");
+#ifndef WIN32
+	snapshotSignals(preJVMSignalSnapshot);
+	preJVMSignalsSaved = true;
+#endif
 	try
 	{
 		CreateJVM_Method(&m_JavaVM, (void**) &env, (void*) jniArgs);
@@ -175,6 +292,11 @@ void JPContext::startJVM(const string& vmPath, const StringVector& args,
 	// Mark running for assert
 	m_Running = true;
 
+#ifndef WIN32
+	snapshotSignals(jvmSignalSnapshot);
+	jvmSignalsSaved = true;
+#endif
+
 	jint jni_version = env->GetVersion();
 	if (jni_version < 0x00090000)
 	{
@@ -190,25 +312,38 @@ void JPContext::attachJVM(JNIEnv* env)
 #ifndef ANDROID
 	m_Embedded = true;
 #endif
+	// isRunning() (and thus assertJVMRunning(), checked on every subsequent
+	// JPJavaFrame::outer()) requires m_Running - startJVM() sets this after
+	// a successful launch, but attachJVM() (currently only called from
+	// PyJPModule_bootstrap() on Android) never did, so every Java call
+	// after a successful Android bootstrap failed with JVMNotRunning.
+	m_Running = true;
 	initializeResources(env, false);
 }
 
-std::string getShared() 
+std::string getShared()
 {
 #ifdef WIN32
-	// Windows specific
-	char path[MAX_PATH];
+	wchar_t wpath[MAX_PATH];
 	HMODULE hm = NULL;
-	if (GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | 
+	if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
 		GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-		(LPCSTR) &getShared, &hm) != 0 &&
-		GetModuleFileName(hm, path, sizeof(path)) != 0)
+		(LPCWSTR) &getShared, &hm) != 0 &&
+		GetModuleFileNameW(hm, wpath, MAX_PATH) != 0)
 	{
-		// This is needed when there is no-ascii characters in path
-		char shortPathBuffer[MAX_PATH];
-		long len = GetShortPathName(path, shortPathBuffer, MAX_PATH);
-		if (len != 0)
-			return std::string(shortPathBuffer);
+		wchar_t wShortPath[MAX_PATH];
+		long len = GetShortPathNameW(wpath, wShortPath, MAX_PATH);
+		wchar_t* finalWPath = (len != 0) ? wShortPath : wpath;
+		int utf8Len = WideCharToMultiByte(CP_UTF8, 0, finalWPath, -1, NULL, 0, NULL, NULL);
+		if (utf8Len > 0) {
+			std::string result(utf8Len - 1, '\0');
+			WideCharToMultiByte(CP_UTF8, 0, finalWPath, -1, &result[0], utf8Len, NULL, NULL);
+			return result;
+		} else {
+			std::cout << "[ERROR] WideCharToMultiByte failed." << std::endl;
+		}
+	} else {
+		std::cout << "[ERROR] GetModuleFileNameW failed." << std::endl;
 	}
 #else
 	// Linux specific
@@ -336,6 +471,10 @@ void JPContext::initializeResources(JNIEnv* env, bool interrupt)
 	m_Array_NewInstanceID = frame.GetStaticMethodID(m_Array.get(), "newInstance",
 			"(Ljava/lang/Class;[I)Ljava/lang/Object;");
 
+	// See JPMethod::invoke's isInterface()/IsInstanceOf(...,
+	// m_ReflectProxyClass) check for why this is needed.
+	m_ReflectProxyClass = JPClassRef(frame, frame.FindClass("java/lang/reflect/Proxy"));
+
 	jclass bufferClass = frame.FindClass("java/nio/Buffer");
 	m_Buffer_IsReadOnlyID = frame.GetMethodID(bufferClass, "isReadOnly",
 			"()Z");
@@ -370,6 +509,7 @@ void JPContext::initializeResources(JNIEnv* env, bool interrupt)
 void JPContext::onShutdown()
 {
 	m_Running = false;
+	m_GC->shutdown();
 }
 
 void JPContext::shutdownJVM(bool destroyJVM, bool freeJVM)
@@ -380,12 +520,23 @@ void JPContext::shutdownJVM(bool destroyJVM, bool freeJVM)
 	//	if (m_Embedded)
 	//		JP_RAISE(PyExc_RuntimeError, "Cannot shutdown from embedded Python");
 
+#ifndef WIN32
+	// Shutdown arms safepoints while hook threads run compiled code; make
+	// sure the JVM's signal handlers are still in place before starting.
+	restoreJVMSignals();
+#endif
+
 	// Wait for all non-demon threads to terminate
 	if (destroyJVM)
 	{
 		JP_TRACE("Destroy JVM");
-		JPPyCallRelease call;
-		m_JavaVM->DestroyJavaVM();
+		{
+			JPPyCallRelease call;
+			m_JavaVM->DestroyJavaVM();
+		}
+#ifndef WIN32
+		restorePreJVMSignals();
+#endif
 	}
 
 	// unload the jvm library
@@ -423,23 +574,202 @@ void JPContext::ReleaseGlobalRef(jobject obj)
 	JP_TRACE_OUT;
 }
 
+void JPContext::ReleaseWeakGlobalRef(jweak obj)
+{
+	JP_TRACE_IN("JPContext::ReleaseWeakGlobalRef", obj);
+	// Check if the JVM is already shutdown
+	if (m_JavaVM == nullptr)
+		return;  // GCOVR_EXCL_LINE
+
+	// As with ReleaseGlobalRef, do not attach the thread if called from an
+	// unattached thread.  This runs from destructors, and attaching here
+	// would leave a thread that the user detached attached again.  On an
+	// unattached thread the weak global handle is left allocated until JVM
+	// teardown; it does not keep its referent alive.
+	JNIEnv* env;
+	jint res = m_JavaVM->functions->GetEnv(m_JavaVM, (void**) &env, USE_JNI_VERSION);
+	if (res == JNI_OK)
+		env->functions->DeleteWeakGlobalRef(env, obj);
+	JP_TRACE_OUT;  // GCOVR_EXCL_LINE
+}
+
 /*****************************************************************************/
 // Thread code
+//
+// AttachCurrentThread{,AsDaemon}() registers the calling native thread with
+// the JVM; JNI has no mechanism of its own to notice when that thread later
+// exits. A thread that JPype attached (either explicitly via
+// attachCurrentThread()/attachCurrentThreadAsDaemon(), or implicitly via
+// getEnv() the first time an arbitrary native thread happens to call into
+// Java -- e.g. a plain Python threading.Thread that touches a Java object
+// once and returns) but that never calls detachCurrentThread() before
+// exiting leaks its JVM-side thread attachment permanently: HotSpot has no
+// way to detect that the underlying OS thread is gone. This is a real,
+// unbounded leak proportional to thread count, not call count -- confirmed
+// via the leak-sweep harness on jpype.synchronized() driven from a
+// short-lived worker-thread pool (test_synchronized.py's testSynchronized).
+//
+// Fixed with a per-thread destructor callback (pthread TLS on POSIX, fiber
+// local storage on Windows -- TlsAlloc has no destructor callback, FLS
+// does) that runs automatically when the OS thread exits, whether or not
+// anything else ran on that thread's way out. The callback detaches for
+// us if we're still attached at that point.
+namespace
+{
+#ifdef WIN32
+
+	VOID WINAPI autoDetachOnThreadExit(PVOID value)
+	{
+		// FLS's callback contract guarantees this is only called with the
+		// actual stored value, which registerAutoDetach() never sets to
+		// null -- this can't be exercised without violating that
+		// contract, kept purely as defense-in-depth.
+		if (value == nullptr)
+			return;  // GCOVR_EXCL_LINE
+		// The JVM may have been shut down -- and its shared library
+		// unloaded (JPPlatformAdapter::unloadLibrary(), called from
+		// JPContext::shutdownJVM() when freeJVM is set) -- in the time
+		// between this thread's attach and its eventual exit, since
+		// nothing orders those two events relative to each other. Calling
+		// through the JavaVM* captured at attach time in that case would
+		// dereference a dangling pointer into a library that may no
+		// longer be mapped at all. JPContext_global is only ever null
+		// before the very first JVM start, long before any thread could
+		// have registered this callback -- checked anyway, since touching
+		// the stale pointer on the (believed-impossible) chance it
+		// happened would be unsafe rather than merely redundant.
+		if (JPContext_global == nullptr)
+			return;  // GCOVR_EXCL_LINE
+		if (!JPContext_global->isRunning())
+			return;
+		JavaVM* vm = (JavaVM*) value;
+		// AttachCurrentThread{,AsDaemon}() is documented to be a no-op if
+		// this thread is already attached, so calling it first -- rather
+		// than assuming we know this thread's current attachment state --
+		// guarantees the DetachCurrentThread below is always valid to
+		// call, regardless of what may have happened to this thread's
+		// attachment between registerAutoDetach() and now.
+		JNIEnv* env;
+		vm->AttachCurrentThreadAsDaemon((void**) &env, nullptr);
+		vm->DetachCurrentThread();
+	}
+
+	DWORD autoDetachSlot()
+	{
+		static DWORD slot = FlsAlloc(autoDetachOnThreadExit);
+		return slot;
+	}
+
+	void registerAutoDetach(JavaVM* vm)
+	{
+		DWORD slot = autoDetachSlot();
+		if (FlsGetValue(slot) == nullptr)
+			FlsSetValue(slot, vm);
+	}
+
+	void unregisterAutoDetach()
+	{
+		FlsSetValue(autoDetachSlot(), nullptr);
+	}
+
+#else
+
+	void autoDetachOnThreadExit(void* value)
+	{
+		// pthread's destructor contract guarantees this is only called
+		// with the actual stored value, which registerAutoDetach() never
+		// sets to null -- this can't be exercised without violating that
+		// contract, kept purely as defense-in-depth.
+		if (value == nullptr)
+			return;  // GCOVR_EXCL_LINE
+		// The JVM may have been shut down -- and its shared library
+		// unloaded (JPPlatformAdapter::unloadLibrary(), called from
+		// JPContext::shutdownJVM() when freeJVM is set) -- in the time
+		// between this thread's attach and its eventual exit, since
+		// nothing orders those two events relative to each other. Calling
+		// through the JavaVM* captured at attach time in that case would
+		// dereference a dangling pointer into a library that may no
+		// longer be mapped at all. JPContext_global is only ever null
+		// before the very first JVM start, long before any thread could
+		// have registered this callback -- checked anyway, since touching
+		// the stale pointer on the (believed-impossible) chance it
+		// happened would be unsafe rather than merely redundant.
+		if (JPContext_global == nullptr)
+			return;  // GCOVR_EXCL_LINE
+		if (!JPContext_global->isRunning())
+			return;
+		JavaVM* vm = (JavaVM*) value;
+		// AttachCurrentThread{,AsDaemon}() is documented to be a no-op if
+		// this thread is already attached, so calling it first -- rather
+		// than assuming we know this thread's current attachment state --
+		// guarantees the DetachCurrentThread below is always valid to
+		// call, regardless of what may have happened to this thread's
+		// attachment between registerAutoDetach() and now.
+		JNIEnv* env;
+		// Same header divergence as in JPContext::attachCurrentThread():
+		// Android's NDK jni.h wants JNIEnv**, desktop jni.h wants void**.
+#ifdef ANDROID
+		vm->AttachCurrentThreadAsDaemon(&env, nullptr);
+#else
+		vm->AttachCurrentThreadAsDaemon((void**) &env, nullptr);
+#endif
+		vm->DetachCurrentThread();
+	}
+
+	pthread_key_t autoDetachKey()
+	{
+		static pthread_key_t key = []() {
+			pthread_key_t k;
+			pthread_key_create(&k, autoDetachOnThreadExit);
+			return k;
+		}();
+		return key;
+	}
+
+	void registerAutoDetach(JavaVM* vm)
+	{
+		pthread_key_t key = autoDetachKey();
+		if (pthread_getspecific(key) == nullptr)
+			pthread_setspecific(key, vm);
+	}
+
+	void unregisterAutoDetach()
+	{
+		pthread_setspecific(autoDetachKey(), nullptr);
+	}
+
+#endif
+} // namespace
 
 void JPContext::attachCurrentThread()
 {
 	JNIEnv* env;
+	// AttachCurrentThread's declared penv type differs by platform: the
+	// standard Oracle/OpenJDK jni.h (desktop) declares it `void**`, while
+	// Android's NDK jni.h declares it `JNIEnv**` - a genuine, incompatible
+	// header divergence (not a style choice), so a single cast expression
+	// can't satisfy both without triggering a compile error on one side.
+#ifdef ANDROID
+	jint res = m_JavaVM->functions->AttachCurrentThread(m_JavaVM, &env, nullptr);
+#else
 	jint res = m_JavaVM->functions->AttachCurrentThread(m_JavaVM, (void**) &env, nullptr);
+#endif
 	if (res != JNI_OK)
 		JP_RAISE(PyExc_RuntimeError, "Unable to attach to thread");
+	registerAutoDetach(m_JavaVM);
 }
 
 void JPContext::attachCurrentThreadAsDaemon()
 {
 	JNIEnv* env;
+#ifdef ANDROID
+	jint res = m_JavaVM->functions->AttachCurrentThreadAsDaemon(m_JavaVM, &env, nullptr);
+#else
 	jint res = m_JavaVM->functions->AttachCurrentThreadAsDaemon(m_JavaVM, (void**) &env, nullptr);
+#endif
 	if (res != JNI_OK)
 		JP_RAISE(PyExc_RuntimeError, "Unable to attach to thread as daemon");
+	registerAutoDetach(m_JavaVM);
 }
 
 bool JPContext::isThreadAttached()
@@ -451,6 +781,7 @@ bool JPContext::isThreadAttached()
 void JPContext::detachCurrentThread()
 {
 	m_JavaVM->functions->DetachCurrentThread(m_JavaVM);
+	unregisterAutoDetach();
 }
 
 JNIEnv* JPContext::getEnv()
@@ -469,11 +800,16 @@ JNIEnv* JPContext::getEnv()
 	{
 		// We will attach as daemon so that the newly attached thread does
 		// not deadlock the shutdown.  The user can convert later if they want.
+#ifdef ANDROID
+		res = m_JavaVM->AttachCurrentThreadAsDaemon(&env, nullptr);
+#else
 		res = m_JavaVM->AttachCurrentThreadAsDaemon((void**) &env, nullptr);
+#endif
 		if (res != JNI_OK)
 		{
 			JP_RAISE(PyExc_RuntimeError, "Unable to attach to local thread");
 		}
+		registerAutoDetach(m_JavaVM);
 	}
 	return env;
 }
@@ -485,22 +821,22 @@ extern "C" JNIEXPORT void JNICALL Java_org_jpype_JPypeContext_onShutdown
 }
 
 /**********************************************************************
- * Interrupts are complex.   Both Java and Python want to handle the 
- * interrupt, but only one can be in control.  Java starts later and 
+ * Interrupts are complex.   Both Java and Python want to handle the
+ * interrupt, but only one can be in control.  Java starts later and
  * installs its handler over Python as a chain.  If Java handles it then
  * the JVM will terminate which leaves Python with a bunch of bad
  * references which tends to lead to segfaults.  So we need to disable
- * the Java one by routing it back to Python.  But if we do so then 
+ * the Java one by routing it back to Python.  But if we do so then
  * Java wont respect Ctrl+C.  So we need to handle the interrupt, convert
- * it to a wait interrupt so that Java can break at the next I/O and 
+ * it to a wait interrupt so that Java can break at the next I/O and
  * then trip Python signal handler so the Python gets the interrupt.
  *
  * But this leads to a few race conditions.
  *
- * If the control is in Java then it will get the interrupt next time 
+ * If the control is in Java then it will get the interrupt next time
  * it hits Python code when the returned object is checked resulting
  * InterruptedException.  Now we have two exceptions on the stack,
- * the one from Java and the one from Python.  We check to see if 
+ * the one from Java and the one from Python.  We check to see if
  * Python has a pending interrupt and eat the Java one.
  *
  * If the control is in Java and it hits an I/O call.  This generates

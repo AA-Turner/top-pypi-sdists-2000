@@ -1,11 +1,10 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-fancy-pypi-readme>=24"]
 build-backend = "hatchling.build"
 
 [project]
 name = "django-ipware"
 description = "A Django application to retrieve a client's real IP address."
-readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -25,7 +24,7 @@ keywords = [
     "x-forwarded-for",
     "proxy",
 ]
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Web Environment",
@@ -50,8 +49,8 @@ classifiers = [
 ]
 dependencies = [
     "Django>=5.2",
-    # 4.1 is the first release with the modern/legacy engine router this package relies on.
-    "python-ipware>=4.1.0,<5",
+    # 5.0 hardens proxy-header handling; earlier releases must not be resolved.
+    "python-ipware>=5.0.0,<6",
 ]
 
 [project.urls]
@@ -75,6 +74,20 @@ dev = [
 [tool.hatch.version]
 path = "ipware/__version__.py"
 
+# PyPI cannot render Mermaid. The long description swaps each marked diagram
+# (`<!-- pypi-diagram: NAME -->` above a ```mermaid block) for its pre-rendered
+# docs/diagrams/NAME.png, pinned to this release's tag so old PyPI pages never
+# change. The tag must match __version__ (tests/test_packaging.py checks it).
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(?s)<!-- pypi-diagram: ([a-z0-9-]+) -->\n```mermaid\n.*?\n```'
+replacement = '![\1 diagram](https://raw.githubusercontent.com/un33k/django-ipware/v9.0.1/docs/diagrams/\1.png)'
+
 [tool.hatch.build.targets.wheel]
 packages = ["ipware"]
 
@@ -92,11 +105,15 @@ include = [
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-# The legacy 7.x function and its tests are frozen, so newer lint rules
-# must not force edits there.
-extend-exclude = ["ipware/legacy", "tests/legacy"]
+
+[tool.ruff.format]
+# Docs keep hand-aligned comments in their code examples.
+exclude = ["*.md"]
 
 [tool.ruff.lint]
+# The legacy 7.x function and its tests are frozen, so newer lint rules must
+# not force edits there. They are still formatted (layout only).
+exclude = ["ipware/legacy/*", "tests/legacy/*"]
 select = [
     "B",
     "C4",

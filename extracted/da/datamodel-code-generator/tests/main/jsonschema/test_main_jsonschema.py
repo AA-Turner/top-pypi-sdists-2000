@@ -10,6 +10,7 @@ import importlib.util
 import inspect
 import itertools
 import json
+import logging
 import operator
 import os
 import re
@@ -20,8 +21,8 @@ import tempfile
 import warnings
 from collections import UserDict, defaultdict
 from collections.abc import Callable as ABCCallable
-from collections.abc import Iterator, Sequence
-from contextlib import AbstractContextManager, ExitStack, nullcontext, suppress
+from collections.abc import Generator, Iterator, Sequence
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext, suppress
 from dataclasses import Field as DataclassField
 from dataclasses import asdict, is_dataclass
 from dataclasses import fields as dataclass_fields
@@ -31,7 +32,7 @@ from http.server import ThreadingHTTPServer
 from operator import itemgetter
 from pathlib import Path, PurePath
 from threading import Thread
-from types import MappingProxyType, UnionType
+from types import MappingProxyType, ModuleType, UnionType
 from typing import TYPE_CHECKING, Any, get_args, get_origin, get_type_hints
 from urllib.parse import urlparse
 
@@ -3955,19 +3956,37 @@ def _decode_with_generated_model(output_model_type: str, model: Any, payload: st
     return f"{payload}: accepted {decoded!r}"
 
 
+@contextmanager
+def _imported_decoded_modules(
+    output_dir: Path, decoded: list[tuple[str, str, list[str]]]
+) -> Generator[list[ModuleType]]:
+    """Import the generated package as Python does, the module of the first entry first, and yield the modules."""
+    with _generated_package_module(output_dir, decoded[0][0]):
+        yield [
+            importlib.import_module(f"{output_dir.name}.{module_path}" if module_path else output_dir.name)
+            for module_path, _, _ in decoded
+        ]
+
+
 def _decoded_package_verdicts(
     output_dir: Path, output_model_type: str, decoded: list[tuple[str, str, list[str]]]
 ) -> str:
     """Import the generated package as Python does, its first module first, and describe each payload's decoding."""
-    verdicts = []
-    with _generated_package_module(output_dir, decoded[0][0]):
-        for module_path, model_name, payloads in decoded:
-            module = importlib.import_module(f"{output_dir.name}.{module_path}" if module_path else output_dir.name)
-            verdicts += [
-                _decode_with_generated_model(output_model_type, getattr(module, model_name), payload)
-                for payload in payloads
-            ]
+    with _imported_decoded_modules(output_dir, decoded) as modules:
+        verdicts = [
+            _decode_with_generated_model(output_model_type, getattr(module, model_name), payload)
+            for module, (_, model_name, payloads) in zip(modules, decoded, strict=True)
+            for payload in payloads
+        ]
     return "\n".join(verdicts) + "\n"
+
+
+def _forwarded_name_after_imports(output_dir: Path, decoded: list[tuple[str, str, list[str]]]) -> str:
+    """Import the modules of ``decoded`` in order and say what the name ``Warn`` of the first one's package is."""
+    with _imported_decoded_modules(output_dir, decoded) as modules:
+        package_name = modules[0].__name__.rpartition(".")[0]
+        kind = "class" if isinstance(sys.modules[package_name].Warn, type) else "module"
+    return f"{decoded[0][0].rpartition('.')[0]}.Warn after the imports: {kind}\n"
 
 
 @pytest.mark.parametrize("output_model_type", ["pydantic_v2.BaseModel", "dataclasses.dataclass", "msgspec.Struct"])
@@ -4837,6 +4856,160 @@ def test_main_jsonschema_forwarded_class_read_outside_cycle(
         skip_code_validation=True,
     )
     assert_output(_decoded_package_verdicts(output_dir, output_model_type, decoded), name="payloads")
+
+
+_FORWARDED_BESIDE_UNLOADED = "submodule_named_like_forwarded_class.json"
+_FORWARDED_BESIDE_UNLOADED_DECODED = [
+    ("pkg.api", "Order", ['{"detail": {"message": "m"}}', '{"detail": {"message": 1}}']),
+    ("pkg._internal", "Warn", ['{"count": 1, "x": {"warn": {"count": 2}}}', '{"count": "x"}']),
+]
+_FORWARDED_UNLOADED_READ = "submodule_named_like_forwarded_class_unloaded_read.json"
+_FORWARDED_UNLOADED_READ_DECODED = [
+    (
+        "pkg.report",
+        "Report",
+        [
+            (
+                '{"detail": {"message": "m"}, "warn": {"count": 1}, "details": [{"message": "a"}], "either": "s", '
+                '"by_code": {"x": {"message": "b"}}, "kind": "high", "trace": {"line": 3}}'
+            ),
+            '{"details": [{"message": 1}]}',
+        ],
+    ),
+    ("other", "Other", ['{"detail": {"message": "m"}}', '{"detail": {"message": 1}}']),
+    ("pkg.sub.leaf", "Leaf", ['{"detail": {"message": "m"}}', '{"detail": {"message": 1}}']),
+    ("pkg.extended", "Extended", ['{"message": "m", "code": "c"}', '{"message": 1}']),
+    ("pkg.api", "Order", ['{"warn": {"count": 1}}', '{"warn": {"count": "x"}}']),
+    ("pkg._internal", "Warn", ['{"count": 1, "order": {"warn": {"count": 2}}}', '{"count": "x"}']),
+]
+_FORWARDED_UNREAD_DECODED = [
+    ("pkg._internal", "Warn", ['{"count": 1, "x": {"warn": {"count": 2}}}', '{"count": "x"}']),
+    ("pkg.Warn", "Detail", ['{"message": "m"}', '{"message": 1}']),
+]
+
+
+@pytest.mark.parametrize(
+    ("input_name", "output_model_type", "extra_args", "decoded"),
+    [
+        *(
+            pytest.param(
+                _FORWARDED_BESIDE_UNLOADED,
+                output_model_type,
+                ["--all-exports-scope", "children"],
+                _FORWARDED_BESIDE_UNLOADED_DECODED,
+                id=output_model_type,
+                marks=(needs("typed-dict-validation"),) if output_model_type == "typing.TypedDict" else (),
+            )
+            for output_model_type in (
+                "pydantic_v2.BaseModel",
+                "dataclasses.dataclass",
+                "msgspec.Struct",
+                "typing.TypedDict",
+                "pydantic_v2.dataclass",
+            )
+        ),
+        *(
+            pytest.param(
+                _FORWARDED_BESIDE_UNLOADED,
+                "pydantic_v2.BaseModel",
+                extra_args,
+                _FORWARDED_BESIDE_UNLOADED_DECODED,
+                id=param_id,
+                marks=(needs("native-deferred-annotations"),) if param_id == "py314" else (),
+            )
+            for extra_args, param_id in (
+                (["--all-exports-scope", "recursive"], "all-exports-recursive"),
+                (["--all-exports-scope", "children", "--target-python-version", "3.14"], "py314"),
+                (["--all-exports-scope", "children", "--use-exact-imports"], "exact-imports"),
+                (["--all-exports-scope", "children", "--rename-submodules-hidden-by-classes"], "rename"),
+                (["--all-exports-scope", "children", "--preset", "standard-py310-20261125"], "preset"),
+            )
+        ),
+        *(
+            pytest.param(
+                "submodule_named_like_forwarded_class_unread.json",
+                "pydantic_v2.BaseModel",
+                ["--all-exports-scope", scope],
+                _FORWARDED_UNREAD_DECODED,
+                id=f"unread-all-exports-{scope}",
+            )
+            for scope in ("children", "recursive")
+        ),
+        *(
+            pytest.param(
+                _FORWARDED_UNLOADED_READ,
+                output_model_type,
+                extra_args,
+                _FORWARDED_UNLOADED_READ_DECODED,
+                id=param_id,
+            )
+            for output_model_type, extra_args, param_id in (
+                ("pydantic_v2.BaseModel", ["--all-exports-scope", "children"], "readers-all-exports-children"),
+                ("pydantic_v2.BaseModel", ["--all-exports-scope", "recursive"], "readers-all-exports-recursive"),
+                (
+                    "pydantic_v2.BaseModel",
+                    ["--all-exports-scope", "children", "--set-default-enum-member"],
+                    "readers-enum-default",
+                ),
+                ("msgspec.Struct", ["--all-exports-scope", "children"], "readers-msgspec"),
+            )
+        ),
+        *(
+            pytest.param(
+                "submodule_named_like_nested_forwarded_class_unloaded_read.json",
+                "pydantic_v2.BaseModel",
+                ["--all-exports-scope", scope],
+                [
+                    ("a.b.api", "Order", ['{"detail": {"message": "m"}}', '{"detail": {"message": 1}}']),
+                    ("a.c", "C", ['{"detail": {"message": "m"}}', '{"detail": {"message": 1}}']),
+                    ("a.b.sub.deep", "Deep", ['{"detail": {"message": "m"}}', '{"detail": {"message": 1}}']),
+                ],
+                id=f"nested-all-exports-{scope}",
+            )
+            for scope in ("children", "recursive")
+        ),
+    ],
+)
+def test_main_jsonschema_forwarded_class_beside_unloaded_submodule(
+    output_dir: Path,
+    input_name: str,
+    output_model_type: str,
+    extra_args: list[str],
+    decoded: list[tuple[str, str, list[str]]],
+) -> None:
+    """Import a model of a submodule from it where ``__init__.py`` forwards its class and nothing loads the module.
+
+    An import cycle merge moves ``pkg.Warn`` and ``pkg.other.X`` into ``pkg/_internal.py``, which reads nothing of
+    ``pkg/Warn.py``, so no import of ``pkg`` loads the submodule and ``pkg`` keeps the class ``Warn`` until a module
+    imports ``pkg.Warn``. ``--all-exports-scope`` lets the output through, as the refusal reads the re-exports that a
+    forwarder never writes as loads. A module that read the submodule through ``from . import Warn`` got the class and
+    failed (``Warn.Detail``): at import with Pydantic, at ``get_type_hints`` and every decode with a dataclass, a
+    Struct or a TypedDict (#7573). It now imports ``Detail`` from ``pkg/Warn.py``, in a list, a union, a dict and an
+    enum default as well, and so does a module below a package ``pkg/Warn/``; the same holds for a nested package. A
+    package whose modules read nothing of the submodule is written as before, as is the output under
+    ``--use-exact-imports``, ``--rename-submodules-hidden-by-classes`` and the preset that renames the submodule. The
+    package is imported as Python imports it, a package before its modules. Once a module imports ``Detail`` from
+    ``pkg/Warn.py``, the name ``pkg.Warn`` is the submodule (``bindings``), as ``--all-exports-scope recursive`` output
+    already behaves; ``Warn`` of ``_internal`` stays the class.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / input_name,
+        output_path=output_dir,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            output_model_type,
+            "--target-python-version",
+            "3.10",
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+            *extra_args,
+        ],
+        skip_code_validation=True,
+    )
+    assert_output(_decoded_package_verdicts(output_dir, output_model_type, decoded), name="payloads")
+    assert_output(_forwarded_name_after_imports(output_dir, decoded), name="bindings")
 
 
 def test_main_jsonschema_submodule_hidden_by_package_loaded_through_module(output_dir: Path) -> None:
@@ -27770,6 +27943,32 @@ def test_main_root_model_config_frozen(output_file: Path) -> None:
     )
 
 
+def test_main_root_model_config_leaves_out_arbitrary_types(output_file: Path, tmp_path: Path) -> None:
+    """A RootModel leaves out an ``arbitrary_types_allowed`` its extra template data sets, as before (#7562).
+
+    Only a root that holds a class Pydantic builds with arbitrary types writes the key.
+    """
+    extra_template_data = tmp_path / "extra_template_data.json"
+    extra_template_data.write_text(
+        json.dumps({
+            "Items": {"config": {"arbitrary_types_allowed": True, "frozen": True}},
+            "ConstrainedString": {"config": {"arbitrary_types_allowed": True}},
+        }),
+        encoding="utf-8",
+    )
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "root_model_config.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--extra-template-data",
+            str(extra_template_data),
+        ],
+    )
+
+
 @pytest.mark.cli_doc(
     options=["--naming-strategy"],
     option_description="""Choose how models are named and how duplicate model names are told apart.
@@ -28810,6 +29009,319 @@ def test_x_python_type_no_schema_type(output_file: Path) -> None:
         input_file_type=None,
         extra_args=["--output-model-type", "typing.TypedDict"],
     )
+
+
+_HELD_BASE = "tests.data.python.input_model.structured_annotations.Base"
+_BUILTIN_FORMATTERS = ["--formatters", "builtin"]  # isort places a ``tests`` import by its environment
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        pytest.param([], id="default"),
+        pytest.param(["--collapse-root-models"], id="collapse-root-models"),
+        pytest.param(["--preset", "standard-py314-20261125"], id="preset"),
+        pytest.param(["--preset", "standard-py314-20261127"], id="preset-20261127"),
+        pytest.param(["--use-root-model-type-alias"], id="root-model-type-alias"),
+        pytest.param(["--use-type-alias"], id="type-alias"),
+        pytest.param(["--use-x-python-type-as-written"], id="as-written"),
+        pytest.param(["--reuse-model"], id="reuse-model"),
+        pytest.param(["--generate-schema-validators"], id="schema-validators"),
+        pytest.param(["--extra-fields", "allow"], id="extra-fields-allow"),
+        pytest.param(["--extra-fields", "forbid"], id="extra-fields-forbid"),
+        pytest.param(["--extra-fields", "ignore"], id="extra-fields-ignore"),
+        pytest.param(["--allow-extra-fields"], id="allow-extra-fields"),
+        pytest.param(["--base-class", _HELD_BASE, *_BUILTIN_FORMATTERS], id="base-class"),
+        pytest.param(["--base-class", "pydantic.BaseModel"], id="base-class-default"),
+        pytest.param(
+            ["--base-class-map", json.dumps({"Plain": _HELD_BASE}), *_BUILTIN_FORMATTERS], id="base-class-map"
+        ),
+        pytest.param(
+            ["--base-class-map", json.dumps({"Holder": _HELD_BASE}), *_BUILTIN_FORMATTERS], id="base-class-map-holder"
+        ),
+        pytest.param(["--output-model-type", "pydantic_v2.dataclass"], id="pydantic-dataclass"),
+        pytest.param(["--output-model-type", "dataclasses.dataclass"], id="dataclass"),
+        pytest.param(["--output-model-type", "typing.TypedDict"], id="typed-dict"),
+        pytest.param(["--output-model-type", "msgspec.Struct"], id="msgspec"),
+        pytest.param(["--use-schema-description"], id="schema-description"),
+        pytest.param(
+            ["--use-schema-description", "--output-model-type", "typing.TypedDict"], id="schema-description-typed-dict"
+        ),
+    ],
+)
+def test_x_python_type_object_root(extra_args: list[str], output_file: Path) -> None:
+    """Write an object that holds nothing and names an x-python-type as a root of that type (#7581).
+
+    A definition of type object without properties, a dict root or kept keys was an empty model. It is the root of its
+    class now, as a field of the same schema takes the class (owner exception to the default rule, 2026-11-27), and
+    keeps the docstring of the class (``--use-schema-description``). An object with properties, size keywords, typed
+    values, a type that fits ``object``, a type list, no type, kept keys (``additionalProperties: true``,
+    ``--extra-fields allow``, ``--allow-extra-fields``) or a configured base other than the default (``--base-class``,
+    ``--base-class-map``) is written as before, and a reference to a changed definition stays a reference.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root.json",
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=extra_args,
+    )
+
+
+@pytest.mark.allow_direct_assert("the generated model's values are the payload facts under test")
+def test_x_python_type_object_root_holds_its_value(output_file: Path) -> None:
+    """Hold an instance of the class in the root of a fieldless object, which an empty model dropped (#7581)."""
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root.json",
+        output_path=output_file,
+        input_file_type=None,
+    )
+    logger = logging.getLogger("x_python_type_object_root")
+    with _generated_model(output_file, "_generated_x_python_type_object_root", "Holder") as holder:
+        parsed = holder.model_validate({"plain": logger, "alias": logger, "plainList": [logger]})
+        assert parsed.model_dump(exclude_none=True) == {"plain": logger, "alias": logger, "plainList": [logger]}
+        with pytest.raises(ValidationError):
+            holder.model_validate({"plain": {}})
+
+
+@pytest.mark.parametrize(
+    "template_data",
+    [
+        pytest.param({"Plain": {"extra_fields": "allow"}}, id="name-key-allow"),
+        pytest.param({"#/$defs/Plain": {"extra_fields": "allow"}}, id="path-key-allow"),
+        pytest.param({"#all#": {"extra_fields": "allow"}}, id="all-models-allow"),
+        pytest.param({"Plain": {"extra_fields": "forbid"}}, id="name-key-forbid"),
+    ],
+)
+def test_x_python_type_object_root_template_data(
+    template_data: dict[str, dict[str, str]], output_file: Path, tmp_path: Path
+) -> None:
+    """Keep the keys of an empty object where --extra-template-data allows them, however it names it (#7581).
+
+    The decision reads the template data of the built model, which the entries of its schema path, its name and
+    ``#all#`` make, so an entry allowing extra keys keeps ``Plain`` an empty model that allows them; the same entry
+    forbidding them leaves the root.
+    """
+    extra_template_data = tmp_path / "extra-template-data.json"
+    extra_template_data.write_text(json.dumps(template_data), encoding="utf-8")
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root.json",
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=["--extra-template-data", str(extra_template_data)],
+    )
+
+
+@pytest.mark.parametrize(
+    ("schema", "extra_args"),
+    [
+        pytest.param("x_python_type_object_root_allof_wrapper.json", [], id="allof_wrapper_of_held_class"),
+        pytest.param(
+            "x_python_type_object_root_allof_wrapper.json",
+            ["--output-model-type", "msgspec.Struct"],
+            id="allof_wrapper_of_held_class-msgspec",
+        ),
+        pytest.param(
+            "x_python_type_object_root_allof_wrapper.json",
+            ["--output-model-type", "dataclasses.dataclass"],
+            id="allof_wrapper_of_held_class-dataclass",
+        ),
+        pytest.param("x_python_type_object_root_external/main.json", [], id="allof_wrapper_of_class_in_other_file"),
+        pytest.param("x_python_type_object_root_equal.json", [], id="two-equal-classes"),
+        pytest.param("x_python_type_object_root_equal.json", ["--reuse-model"], id="two-equal-classes-reuse"),
+        pytest.param(
+            "x_python_type_object_root_equal.json",
+            ["--reuse-model", "--output-model-type", "dataclasses.dataclass"],
+            id="two-equal-classes-reuse-dataclass",
+        ),
+        pytest.param("x_python_type_object_root_custom_base.json", _BUILTIN_FORMATTERS, id="custom-base-path"),
+    ],
+)
+def test_x_python_type_object_root_shapes(schema: str, extra_args: list[str], output_file: Path) -> None:
+    """Keep a fieldless python-type class that a model with more than its class derives from, else write roots.
+
+    A class some allOf extends with properties (``Plain`` under ``Child``) stays the class main writes with every
+    class over it (``Wrapped``, ``Both``), and so does one with a custom base (``customBasePath``) (#7581). A wrapper
+    of a class in another file is a root of that class's root, and a class an allOf builds (``AllOfInline``) a root of
+    its class (#7618). Two equal classes are both roots, and ``--reuse-model`` makes the second a reuse of the first.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / schema,
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=extra_args,
+    )
+
+
+@pytest.mark.allow_direct_assert("the generated modules' classes and values are the payload facts under test")
+def test_x_python_type_object_root_directory(output_dir: Path) -> None:
+    """Keep a root in the module of its class when the file with the class is not the file parsed last (#7581).
+
+    ``a.json`` holds ``Lone`` (a root of ``logging.Handler``) and ``Plain`` (the base of ``Child``, so a class);
+    ``z.json`` is parsed after it and refers to both. Only ``Lone`` changes from main's output: it stays in ``a.py``.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_directory",
+        output_path=output_dir,
+        input_file_type=None,
+    )
+    handler = logging.Handler()
+    with _generated_package_module(output_dir, "a") as a_module, _generated_package_module(output_dir, "z") as z_module:
+        assert not hasattr(z_module, "Lone")
+        assert a_module.Lone(handler).root is handler
+        assert not hasattr(a_module.Plain, "root")
+        parsed = z_module.Z.model_validate({"l": handler, "u": handler, "c": {"x": 1}})
+        assert (parsed.l.root, parsed.u.root, parsed.c.x) == (handler, handler, 1)
+        assert z_module.Z.model_validate({"u": 3}).u == 3
+        with pytest.raises(ValidationError):
+            z_module.Z.model_validate({"l": {}})
+
+
+@pytest.mark.allow_direct_assert("the generated modules' classes and values are the payload facts under test")
+def test_x_python_type_object_root_same_name_directory(output_dir: Path) -> None:
+    """Keep two roots of the same name in the modules of their own files (#7581).
+
+    ``a.json`` and ``b.json`` each define ``Lone`` as a root of a different class, and ``z.json`` refers to both.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_two_directory",
+        output_path=output_dir,
+        input_file_type="jsonschema",
+    )
+    handler, logger = logging.Handler(), logging.getLogger("x_python_type_object_root_two")
+    with (
+        _generated_package_module(output_dir, "a") as a_module,
+        _generated_package_module(output_dir, "b") as b_module,
+        _generated_package_module(output_dir, "z") as z_module,
+    ):
+        assert not hasattr(z_module, "Lone")
+        assert a_module.Lone(handler).root is handler
+        assert b_module.Lone(logger).root is logger
+        parsed = z_module.Z.model_validate({"a": handler, "b": logger})
+        assert (parsed.a.root, parsed.b.root) == (handler, logger)
+        with pytest.raises(ValidationError):
+            z_module.Z.model_validate({"a": logger, "b": handler})
+
+
+@pytest.mark.allow_direct_assert("the generated modules' classes and values are the payload facts under test")
+def test_x_python_type_object_root_import_directory(output_dir: Path) -> None:
+    """Bind the x-python-type of a root in the file of its class, which is not the file parsed last (#7581).
+
+    ``a.json`` and ``b.json`` each define ``Thing`` by an ``x-python-import`` of another class, and each holds a root
+    of ``Thing``: ``Box`` in ``a.json`` takes the ``Thing`` of ``a.json``, ``Crate`` in ``b.json`` the one of
+    ``b.json``.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_import_directory",
+        output_path=output_dir,
+        input_file_type="jsonschema",
+    )
+    handler, logger = logging.Handler(), logging.getLogger("x_python_type_object_root_import")
+    with _generated_package_module(output_dir, "a") as a_module, _generated_package_module(output_dir, "b") as b_module:
+        assert a_module.Box(handler).root is handler
+        assert b_module.Crate(logger).root is logger
+        parsed = b_module.Other.model_validate({"box": handler, "crate": logger})
+        assert (parsed.box.root, parsed.crate.root) == (handler, logger)
+        with pytest.raises(ValidationError):
+            a_module.Box(logger)
+        with pytest.raises(ValidationError):
+            b_module.Other.model_validate({"box": logger})
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        pytest.param([], id="default"),
+        pytest.param(["--collapse-root-models"], id="collapse-root-models"),
+        pytest.param(["--preset", "standard-py314-20261127"], id="preset"),
+        pytest.param(["--use-root-model-type-alias"], id="root-model-type-alias"),
+        pytest.param(["--use-type-alias"], id="type-alias"),
+        pytest.param(["--reuse-model"], id="reuse-model"),
+        pytest.param(["--use-title-as-name"], id="title-as-name"),
+        pytest.param(["--allof-class-hierarchy", "always"], id="allof-class-hierarchy-always"),
+        pytest.param(["--allof-merge-mode", "none"], id="allof-merge-mode-none"),
+        pytest.param(["--intersect-allof-keywords"], id="intersect-allof-keywords"),
+        pytest.param(["--field-constraints"], id="field-constraints"),
+        pytest.param(["--use-annotated"], id="use-annotated"),
+        pytest.param(["--generate-schema-validators"], id="schema-validators"),
+        pytest.param(
+            ["--strip-default-none", "--use-default-factory-for-optional-nested-models"], id="strip-default-none"
+        ),
+        pytest.param(["--output-model-type", "pydantic_v2.dataclass"], id="pydantic-dataclass"),
+        pytest.param(["--output-model-type", "dataclasses.dataclass"], id="dataclass"),
+        pytest.param(["--output-model-type", "typing.TypedDict"], id="typed-dict"),
+        pytest.param(["--output-model-type", "msgspec.Struct"], id="msgspec"),
+        pytest.param(["--input-file-type", "jsonschema"], id="input-file-type"),
+        pytest.param(["--use-schema-description"], id="schema-description"),
+    ],
+)
+def test_x_python_type_object_root_allof(extra_args: list[str], output_file: Path) -> None:
+    """Write an allOf that holds nothing but one object x-python-type, or one base that does, as a root (#7618).
+
+    An inline member (``LoggerInline``, at a property, array items, a map value and an anyOf member too), two equal
+    members, the branches of a union beside the member, and wrappers of such a definition (``LoggerWrapped``, a chain
+    ``HandlerChain`` over ``HandlerMiddle``, wrappers with closing, size, title, type or default keywords, or an
+    object member that adds nothing) were empty classes. Each is a root now: of the class, or of its base as an allOf
+    of a ``$ref`` to a value is written (``LoggerWrapped(RootModel[LoggerBase])``).
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_allof.json",
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=extra_args,
+    )
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        pytest.param([], id="default"),
+        pytest.param(["--output-model-type", "dataclasses.dataclass"], id="dataclass"),
+        pytest.param(["--output-model-type", "msgspec.Struct"], id="msgspec"),
+    ],
+)
+def test_x_python_type_object_root_allof_kept(extra_args: list[str], output_file: Path) -> None:
+    """Keep the allOf classes over an x-python-type that hold more than one class, or that a class must keep (#7618).
+
+    Two different classes, two bases, a member or base beside properties, value members (a ``Decimal`` string, a
+    compatible ``dict``), a base or wrapper another model extends, a wrapper that keeps keys, requires one, names its
+    own type or adds a typed member beside the reference, and a wrapper of an ordinary model are written as before.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_allof_kept.json",
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=extra_args,
+    )
+
+
+@pytest.mark.allow_direct_assert("the generated model's values are the payload facts under test")
+def test_x_python_type_object_root_allof_holds_its_value(output_file: Path) -> None:
+    """Hold an instance of the class in an allOf root and its wrappers, which empty classes dropped (#7618)."""
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_allof.json",
+        output_path=output_file,
+        input_file_type=None,
+    )
+    logger = logging.getLogger("x_python_type_object_root_allof")
+    handler = logging.Handler()
+    payload = {
+        "inline": logger,
+        "wrapped": logger,
+        "nestedWrapped": logger,
+        "chain": handler,
+        "inlineChain": logger,
+        "closed": logger,
+        "branches": logger,
+        "property": logger,
+        "items": [logger],
+        "values": {"a": logger},
+        "member": logger,
+    }
+    with _generated_model(output_file, "_generated_x_python_type_object_root_allof", "Holder") as holder:
+        assert holder.model_validate(payload).model_dump(exclude_none=True) == payload
+        for invalid in ({"inline": {"a": 1}}, {"wrapped": {}}, {"chain": logger}, {"items": [{}]}):
+            with pytest.raises(ValidationError):
+                holder.model_validate(invalid)
 
 
 def test_x_python_type_custom_fqpath(output_file: Path) -> None:
@@ -37976,6 +38488,8 @@ _DATACLASS_BASES_SAMPLE = {
     "tag": "abc",
 }
 _SLOTS = ["--dataclass-arguments", '{"slots": true}']
+_TARGET_2 = ["--target-pydantic-version", "2"]
+_CLASS_SAMPLE = {"Place": "p", "where": "w", "Concert.where": {"name": "x"}, "x": 1}
 
 
 def _dataclass_bases_observations(output_dir: Path, sample: dict[str, object]) -> str:
@@ -38074,9 +38588,126 @@ def _dataclass_bases_values(cls: type, sample: dict[str, object]) -> dict[str, o
             {},
             id="alias_of_import",
         ),
+        pytest.param("class_of_the_module", "pydantic_v2.dataclass", [], _CLASS_SAMPLE, id="class_of_the_module"),
+        pytest.param(
+            "class_of_the_module",
+            "pydantic_v2.dataclass",
+            ["--use-exact-imports"],
+            _CLASS_SAMPLE,
+            id="class_of_the_module-exact",
+        ),
+        pytest.param(
+            "class_and_base_of_the_module",
+            "pydantic_v2.dataclass",
+            [],
+            _CLASS_SAMPLE,
+            id="class_and_base_of_the_module",
+        ),
+        pytest.param("class_chain_modules", "pydantic_v2.dataclass", [], _CLASS_SAMPLE, id="class_chain"),
+        pytest.param(
+            "class_scope_modules",
+            "pydantic_v2.dataclass",
+            [],
+            {**_CLASS_SAMPLE, "many": "m", "Festival.many": [{"name": "y"}], "Fan.where": {"name": "x"}},
+            id="class_scope",
+        ),
         *(
             pytest.param("qualifier", backend, [], {}, id=f"qualifier-{backend}")
             for backend in ("pydantic_v2.BaseModel", "dataclasses.dataclass", "msgspec.Struct", "typing.TypedDict")
+        ),
+        *(
+            pytest.param("class_of_the_module", backend, [], _CLASS_SAMPLE, id=f"class_of_the_module-{backend}")
+            for backend in ("pydantic_v2.BaseModel", "dataclasses.dataclass", "msgspec.Struct", "typing.TypedDict")
+        ),
+        pytest.param("no_redeclare", "pydantic_v2.dataclass", _TARGET_2, {}, id="no_redeclare-target2"),
+        pytest.param(
+            "no_redeclare",
+            "pydantic_v2.dataclass",
+            [*_TARGET_2, "--no-use-union-operator"],
+            {},
+            id="no_redeclare-target2-optional",
+        ),
+        pytest.param(
+            "no_redeclare",
+            "pydantic_v2.dataclass",
+            [*_TARGET_2, "--use-annotated"],
+            {},
+            id="no_redeclare-target2-annotated",
+        ),
+        pytest.param(
+            "no_redeclare", "pydantic_v2.dataclass", [*_TARGET_2, *_SLOTS], {}, id="no_redeclare-target2-slots"
+        ),
+        pytest.param(
+            "no_redeclare",
+            "pydantic_v2.dataclass",
+            ["--preset", "standard-py312-20261127", *_TARGET_2],
+            {},
+            id="no_redeclare-target2-preset",
+            marks=needs("type-statements"),
+        ),
+        *(
+            pytest.param("no_redeclare", backend, _TARGET_2, {}, id=f"no_redeclare-target2-{backend}")
+            for backend in ("pydantic_v2.BaseModel", "dataclasses.dataclass", "msgspec.Struct", "typing.TypedDict")
+        ),
+        pytest.param("from_import_no_redeclare", "pydantic_v2.dataclass", _TARGET_2, {}, id="from_import-target2"),
+        pytest.param(
+            "from_import_no_redeclare",
+            "pydantic_v2.dataclass",
+            [*_TARGET_2, "--no-use-union-operator"],
+            {},
+            id="from_import-target2-optional",
+        ),
+        pytest.param("builtin_no_redeclare_modules", "pydantic_v2.dataclass", _TARGET_2, {}, id="builtin-target2"),
+        pytest.param(
+            "class_no_redeclare_modules",
+            "pydantic_v2.dataclass",
+            _TARGET_2,
+            {"Place": "p", "other": {"name": "x"}},
+            id="class-target2",
+        ),
+        pytest.param(
+            "class_other_module",
+            "pydantic_v2.dataclass",
+            _TARGET_2,
+            {"Place": "p", "other": {"name": "x"}},
+            id="class_other_module-target2",
+        ),
+        pytest.param(
+            "class_other_module",
+            "pydantic_v2.dataclass",
+            [*_TARGET_2, "--use-exact-imports"],
+            {"Place": "p", "other": {"name": "x"}},
+            id="class_other_module-target2-exact",
+        ),
+        pytest.param("chain_no_redeclare", "pydantic_v2.dataclass", _TARGET_2, {}, id="grandparent-target2"),
+        pytest.param(
+            "chain_required",
+            "pydantic_v2.dataclass",
+            _TARGET_2,
+            {"home_address": {"city": "h"}},
+            id="required_redeclare-target2",
+        ),
+        pytest.param("bases_no_redeclare", "pydantic_v2.dataclass", _TARGET_2, {}, id="several_bases-target2"),
+        pytest.param(
+            "default_no_redeclare",
+            "pydantic_v2.dataclass",
+            _TARGET_2,
+            {"shipping_address": {"city": "s"}},
+            id="value_default-target2",
+        ),
+        pytest.param(
+            "alias_no_redeclare",
+            "pydantic_v2.dataclass",
+            [*_TARGET_2, "--snake-case-field"],
+            {"postal_address": {"city": "p"}},
+            id="field_alias-target2",
+        ),
+        pytest.param(
+            "alias_no_redeclare",
+            "pydantic_v2.dataclass",
+            [*_TARGET_2, "--snake-case-field", "--use-default-kwarg"],
+            {"postal_address": {"city": "p"}},
+            id="field_alias-target2-default_kwarg",
         ),
     ],
 )
@@ -38090,6 +38721,12 @@ def test_field_name_bindings_of_dataclass_bases(
     class with slots): the module that holds the redeclaring class imports the name under an alias. In the
     ``alias_of_*`` cases a base declares a field named like the alias that the names a class hides were given before,
     so the alias is renamed again and the annotations write the last one.
+
+    With ``--target-pydantic-version 2`` the annotations of every field of the class body count too: Pydantic 2.0
+    sets the default of each inherited field on the subclass before it evaluates them, so a name the subclass loads
+    that an inherited default binds (a module, a builtin, a class of a module) is imported or bound under an alias.
+    A required field, one redeclared required on the way (``required_redeclare``) and the other outputs bind none
+    and keep their text.
     """
     run_main_and_assert(
         input_path=_DATACLASS_BASES_PATH / case,
@@ -38108,27 +38745,128 @@ def test_field_name_bindings_of_dataclass_bases(
     assert_output(_dataclass_bases_observations(output_dir, {**_DATACLASS_BASES_SAMPLE, **sample}), suffix=".json")
 
 
+_CLASS_PAYLOAD = {"Place": "p", "where": {"name": "x"}}
+
+
 @pytest.mark.parametrize(
-    ("input_name", "args"),
+    ("input_name", "args", "payload"),
     [
-        pytest.param("same_module.json", [], id="same_module"),
+        pytest.param("same_module.json", [], {"str": 1, "label": "7"}, id="same_module"),
         pytest.param(
             "renamed_class.json",
             ["--type-overrides", '{"Item.amount": "decimal.Decimal", "Item.when": "datetime.date"}'],
+            {"str": 1, "label": "7"},
             id="renamed_class",
+        ),
+        pytest.param("class_of_the_module.json", [], _CLASS_PAYLOAD, id="class_of_the_module"),
+        pytest.param("class_chain.json", [], {**_CLASS_PAYLOAD, "x": 1}, id="class_chain"),
+        pytest.param("class_in_list.json", [], {"Place": "p", "where": [{"name": "x"}]}, id="class_in_list"),
+        pytest.param("class_in_union.json", [], _CLASS_PAYLOAD, id="class_in_union"),
+        pytest.param("class_of_the_module.json", ["--no-use-union-operator"], _CLASS_PAYLOAD, id="class_optional"),
+        pytest.param("class_required.json", [], {"where": {"name": "x"}}, id="class_required"),
+        pytest.param("class_required_base.json", [], {"Place": "p"}, id="class_required_base"),
+        pytest.param("class_base_default.json", [], _CLASS_PAYLOAD, id="class_base_default"),
+        pytest.param("class_no_redeclare.json", [], {"other": {"name": "x"}}, id="class_no_redeclare"),
+        pytest.param("class_forward.json", [], _CLASS_PAYLOAD, id="class_forward"),
+        pytest.param("class_enum.json", [], {"Place": "p", "where": "a"}, id="class_enum"),
+        pytest.param("class_of_the_module.json", ["--use-annotated"], _CLASS_PAYLOAD, id="class_annotated"),
+        pytest.param(
+            "class_of_the_module.json",
+            ["--target-python-version", "3.14"],
+            _CLASS_PAYLOAD,
+            id="class_py314",
+            marks=needs("type-statements"),
+        ),
+        pytest.param(
+            "class_of_the_module.json",
+            ["--preset", "standard-py312-20261127"],
+            _CLASS_PAYLOAD,
+            id="class_preset",
+            marks=needs("type-statements"),
+        ),
+        pytest.param("class_type_alias.json", [], {"Place": "p", "where": ["a", "b"]}, id="class_type_alias"),
+        pytest.param("class_scope.json", [], {**_CLASS_PAYLOAD, "many": [{"name": "y"}]}, id="class_scope"),
+        pytest.param("class_pair.json", [], _CLASS_PAYLOAD, id="class_pair"),
+        pytest.param("class_pair_none.json", [], _CLASS_PAYLOAD, id="class_pair_none"),
+        pytest.param("class_and_import.json", [], {"when": "2026-01-02"}, id="class_and_import"),
+        pytest.param("builtin_pair.json", [], {"when": 3}, id="builtin_pair"),
+        pytest.param("class_no_redeclare.json", _TARGET_2, {"other": {"name": "x"}}, id="class_no_redeclare-target2"),
+        pytest.param("builtin_no_redeclare.json", _TARGET_2, {"str": 1, "label": "7"}, id="builtin-target2"),
+        pytest.param(
+            "builtin_no_redeclare.json",
+            [*_TARGET_2, "--no-use-union-operator"],
+            {"str": 1, "label": "7"},
+            id="builtin-target2-optional",
+        ),
+        pytest.param(
+            "class_in_list_no_redeclare.json",
+            _TARGET_2,
+            {"Place": "p", "others": [{"name": "x"}]},
+            id="class_in_list-target2",
+        ),
+        pytest.param(
+            "class_self_and_earlier_class.json",
+            _TARGET_2,
+            {"either": {"name": "x"}},
+            id="class_self_and_earlier-target2",
+        ),
+        pytest.param("diamond.json", _TARGET_2, {"str": 1, "label": "7"}, id="diamond-target2"),
+        pytest.param(
+            "diamond_required_side.json", _TARGET_2, {"str": 1, "label": "7"}, id="diamond_required_side-target2"
         ),
     ],
 )
 def test_field_name_bindings_of_dataclass_base_of_the_module(
-    output_file: Path, input_name: str, args: list[str]
+    output_file: Path, input_name: str, args: list[str], payload: dict[str, object]
 ) -> None:
-    """Import a module whose dataclass redeclares a field of a base of the same module with a hidden builtin.
+    """Import a module whose dataclass redeclares a field of a base of the same module with a hidden name.
 
     ``renamed_class`` has a class that takes the name of an overridden type, so the names the imports hide are bound
-    before the models render, and the inherited ones in the rendered texts after them.
+    before the models render, and the inherited ones in the rendered texts after them. In the ``class_*`` cases the
+    base declares a field named like a class of the module that the redeclared field is typed by: the class keeps its
+    name and the module binds ``<Name>_aliased`` after it, which only the classes that name it write. ``class_pair``
+    needs the alias of two classes, ``class_and_import`` that of a class beside an import and ``builtin_pair`` that of
+    two builtins. ``class_py314`` writes no future import, and the plain execution of the generated code that the run
+    validates it with has no module name for Pydantic to find the base in: the import below checks it.
+
+    The ``-target2`` cases redeclare nothing: Pydantic 2.0 evaluates the subclass's annotations with the inherited
+    defaults bound, so ``str`` and an earlier class of the module take an alias, also in ``Optional[str]`` and
+    ``list[Place]``, which import there but name ``None``. ``diamond_required_side`` takes the required ``str`` that
+    the merged dataclass fields give it, so nothing changes, and ``class_self_and_earlier`` loads the class itself
+    beside ``Place``: no alias bound before the class names it, so the annotation keeps its text.
     """
     run_main_and_assert(
         input_path=_DATACLASS_BASES_PATH / input_name,
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            "pydantic_v2.dataclass",
+            *(() if "--preset" in args or "--target-python-version" in args else ("--target-python-version", "3.10")),
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+            *args,
+        ],
+        skip_code_validation="3.14" in args,
+    )
+    with _generated_model(output_file, "dataclass_base_of_the_module", "Concert") as model:
+        assert_output(
+            json.dumps(asdict(TypeAdapter(model).validate_python(payload)), indent=2, default=str) + "\n",
+            suffix=".json",
+        )
+
+
+def test_field_name_bindings_of_dataclass_base_field_named_like_the_subclass(output_file: Path) -> None:
+    """Import a module whose subclass redeclares a field where a base field is named like the subclass.
+
+    Pydantic 2.10 and later evaluate ``Concert | None`` where the class body of the base binds ``Concert`` to
+    ``None``, so the module did not import. The subclass is bound beside the class as ``Concert_aliased`` and the
+    annotation names that. It is a forward reference, which Pydantic 2.1 to 2.5 never resolve (their dataclasses fail
+    at first use, as every forward reference does there, where the old output imported on them).
+    """
+    run_main_and_assert(
+        input_path=_DATACLASS_BASES_PATH / "class_self_name.json",
         output_path=output_file,
         input_file_type="jsonschema",
         extra_args=[
@@ -38139,12 +38877,16 @@ def test_field_name_bindings_of_dataclass_base_of_the_module(
             "--formatters",
             "builtin",
             "--disable-timestamp",
-            *args,
         ],
     )
-    with _generated_model(output_file, "dataclass_base_of_the_module", "Concert") as model:
+    with _generated_model(output_file, "dataclass_base_field_named_like_the_subclass", "Concert") as model:
         assert_output(
-            json.dumps(asdict(TypeAdapter(model).validate_python({"str": 1, "label": "7"})), indent=2) + "\n",
+            json.dumps(
+                asdict(TypeAdapter(model).validate_python({"Concert": "c", "where": {"Concert": "d"}})),
+                indent=2,
+                default=str,
+            )
+            + "\n",
             suffix=".json",
         )
 

@@ -23,7 +23,7 @@ test_eq(d.b.d[1], 4)
 These methods extend [Pathlib.Path](https://docs.python.org/3/library/pathlib.html#basic-use):
 
 - `ls()` lists directory contents as an `L`, optionally filtered by MIME prefix or extension.
-- `read_json`, `write_json`, `read_jsonl`, and `read_toml` handle JSON and TOML files.
+- `read_json`, `write_json`, `read_jsonl`, `read_toml`, and `write_toml` handle JSON and TOML files.
 - `readlines` reads lines; `mk_write` creates parent directories before writing.
 - `delete`, `relpath`, and `normpath` provide file deletion and path conversions.
 
@@ -34,6 +34,7 @@ Other utilities include:
 - `exec_eval`: run a code string and return its last expression, like a notebook cell.
 - `fenced`: wrap text in a Markdown fence longer than any fence character run in the body.
 - `md_sub`: regex-substitute Markdown text outside fenced/indented code blocks and inline code.
+- `md_blocks` and `md_unwrap`: segment Markdown into fenced/semantic/prose blocks and unwrap hard-wrapped paragraphs.
 - `str_diff`: return a unified diff, or `''` for identical text.
 - `unqid` and `friendly_name`: generate random Python identifiers or memorable word-based names.
 - `flexicache`: cache results with configurable expiration policies.
@@ -48,15 +49,15 @@ __all__ = ['UNSET', 'spark_chars', 'walk_join', 'walk', 'exttypes', 'globtastic'
            'untar_dir', 'repo_details', 'shell', 'ssh', 'rsync_multi', 'run', 'open_file', 'save_pickle', 'load_pickle',
            'parse_env', 'expand_wildcards', 'atomic_save', 'load_mod', 'import_no_init', 'save_config_file',
            'read_config_file', 'find_file_parents', 'Config', 'Unset', 'dict2obj', 'obj2dict', 'repr_dict', 'is_listy',
-           'mapped', 'take_lines', 'write_if_changed', 'IterLen', 'ReindexCollection', 'SaveReturn', 'trim_wraps',
-           'save_iter', 'asave_iter', 'strloader', 'frontmatter', 'clean_cli_output', 'unqid', 'rtoken_hex',
-           'friendly_name', 'n_friendly_names', 'exec_eval', 'get_source_link', 'sparkline', 'modify_exception',
-           'round_multiple', 'set_num_threads', 'join_path_file', 'autostart', 'EventTimer', 'stringfmt_names',
-           'PartialFormatter', 'partial_format', 'truncstr', 'trunc_ctr', 'TruncatedString', 'fenced', 'fenced_blocks',
-           'md_sub', 'str_diff', 'utc2local', 'local2utc', 'trace', 'modified_env', 'ContextManagers', 'shufflish',
-           'console_help', 'hl_md', 'type2str', 'dataclass_src', 'nullable_dc', 'make_nullable', 'flexiclass', 'asdict',
-           'vars_pub', 'is_typeddict', 'is_namedtuple', 'CachedIter', 'flexicache', 'time_policy', 'mtime_policy',
-           'timed_cache']
+           'mapped', 'take_lines', 'loads_jsonl', 'toml_val', 'dumps_toml', 'write_if_changed', 'IterLen',
+           'ReindexCollection', 'SaveReturn', 'trim_wraps', 'save_iter', 'asave_iter', 'strloader', 'frontmatter',
+           'clean_cli_output', 'unqid', 'rtoken_hex', 'friendly_name', 'n_friendly_names', 'exec_eval',
+           'get_source_link', 'sparkline', 'modify_exception', 'round_multiple', 'set_num_threads', 'join_path_file',
+           'autostart', 'EventTimer', 'stringfmt_names', 'PartialFormatter', 'partial_format', 'truncstr', 'trunc_ctr',
+           'TruncatedString', 'fenced', 'fenced_blocks', 'md_sub', 'MdBlock', 'md_blocks', 'md_unwrap', 'str_diff',
+           'utc2local', 'local2utc', 'trace', 'modified_env', 'ContextManagers', 'shufflish', 'console_help', 'hl_md',
+           'type2str', 'dataclass_src', 'nullable_dc', 'make_nullable', 'flexiclass', 'asdict', 'vars_pub',
+           'is_typeddict', 'is_namedtuple', 'CachedIter', 'flexicache', 'time_policy', 'mtime_policy', 'timed_cache']
 
 # %% ../nbs/03_xtras.ipynb #3401d507
 from .imports import *
@@ -70,10 +71,11 @@ import string,time,dataclasses,difflib,json,tomllib
 from enum import Enum
 from contextlib import contextmanager,ExitStack
 from configparser import ConfigParser
-from datetime import datetime, timezone
+from datetime import date, datetime, time as dt_time, timezone
 from time import sleep,time,perf_counter
 from os.path import getmtime
 from dataclasses import dataclass, field, fields, is_dataclass, MISSING, make_dataclass
+from typing import NamedTuple
 
 # %% ../nbs/03_xtras.ipynb #f4b76f47
 __pyskill_sigs__ = False
@@ -127,8 +129,7 @@ _exttypes = dict(
 )
 
 def exttypes(types):
-    """Get exts for comma-separated or list `typ`; if not found in list, return list with just `types`.
-    Supported: py, js, java, c, cpp, rb, r, ex, sh, web, doc, cfg"""
+    "Get exts for comma-separated or list `typ`; if not found in list, return list with just `types`. Supported: py, js, java, c, cpp, rb, r, ex, sh, web, doc, cfg"
     typs = L(types).flatmap(~Self.split(','))
     return typs.flatmap(lambda x: _exttypes.get(x, [x]))
 
@@ -536,10 +537,15 @@ def read_config_file(file, **kwargs):
     return config['DEFAULT']
 
 # %% ../nbs/03_xtras.ipynb #3ab1e73c
-def find_file_parents(fname, frompath=None):
-    "Search `cfg_path` and its parents to find `cfg_name`"
+def find_file_parents(
+    fname, # Filename to search for in `frompath` and its parents
+    frompath=None, # Starting directory or file (defaults to current working directory)
+    pred:callable=None, # Optional predicate `(Path) -> bool` on each candidate file
+):
+    "Find nearest parent directory containing `fname` (matching `pred` if given), else `None`"
     p = Path(frompath or Path.cwd()).expanduser().absolute()
-    return first(o for o in [p, *p.parents] if (o/fname).exists())
+    if p.is_file(): p = p.parent
+    return first(o for o in [p, *p.parents] if (f := o/fname).exists() and (not pred or pred(f)))
 
 # %% ../nbs/03_xtras.ipynb #11212a22
 class Config:
@@ -660,13 +666,18 @@ def read_toml(self:Path, encoding='utf-8', errors=None):
     return tomllib.loads(self.read_text(encoding=encoding, errors=errors))
 
 # %% ../nbs/03_xtras.ipynb #69a6fa3a
+def loads_jsonl(s, name:str='<str>'):
+    r"Parse newline-delimited JSON from string or line iterable `s`, splitting only on `\n`"
+    def _load(i, l):
+        try: return loads(l)
+        except ValueError as e: raise ValueError(f'{name}:{i}: {e}') from e
+    lines = io.StringIO(s, newline=None) if isinstance(s, str) else s
+    return [_load(i, l) for i, l in enumerate(lines, 1)]
+
 @patch
 def read_jsonl(self:Path, encoding=None, errors=None):
     "Parse newline-delimited JSON, returning one object per line"
-    def _load(i,l):
-        try: return loads(l)
-        except ValueError as e: raise ValueError(f'{self}:{i}: {e}') from e
-    with self.open(encoding=encoding, errors=errors) as f: return [_load(i,l) for i,l in enumerate(f,1)]
+    with self.open(encoding=encoding, errors=errors) as f: return loads_jsonl(f, name=self)
 
 # %% ../nbs/03_xtras.ipynb #d6d8d893
 @patch
@@ -681,6 +692,61 @@ def mk_write(self:Path, data, encoding=None, errors=None, mode=511, uid=-1, gid=
 def write_json(self:Path, data, encoding=None, errors=None, mode=511, uid=-1, gid=-1, **kw):
     "Same as `dumps`followed by `mk_write`"
     self.mk_write(dumps(data,**kw),encoding,errors,mode,uid,gid)
+
+# %% ../nbs/03_xtras.ipynb #d46474eb
+_toml_bare_re = re.compile(r'[A-Za-z0-9_-]+')
+
+def _toml_key(k:str)->str:
+    return k if _toml_bare_re.fullmatch(k) else json.dumps(k, ensure_ascii=False).replace('\x7f', r'\u007f')
+
+def toml_val(
+    v, # Python value to format as a TOML literal
+    inline:bool=False, # Keep lists on a single line?
+)->str:
+    "Format `v` as a TOML value literal using only the standard library"
+    if isinstance(v, bool): return 'true' if v else 'false'
+    if isinstance(v, int): return str(v)
+    if isinstance(v, float):
+        if math.isnan(v): return 'nan'
+        if math.isinf(v): return 'inf' if v > 0 else '-inf'
+        return repr(v)
+    if isinstance(v, str): return json.dumps(v, ensure_ascii=False).replace('\x7f', r'\u007f')
+    if isinstance(v, (date, dt_time)): return v.isoformat()
+    if isinstance(v, (list, tuple)):
+        items = [toml_val(x, inline=True) for x in v]
+        if inline or len(items) <= 1 or sum(len(s) for s in items) < 70: return '[' + ', '.join(items) + ']'
+        return '[\n' + ''.join(f'    {s},\n' for s in items) + ']'
+    if isinstance(v, dict):
+        return '{ ' + ', '.join(f'{_toml_key(k)} = {toml_val(val, inline=True)}' for k, val in v.items()) + ' }' if v else '{}'
+    raise TypeError(f'Unsupported TOML value type: {type(v).__name__}')
+
+# %% ../nbs/03_xtras.ipynb #c8cd98f4
+def dumps_toml(
+    d:dict, # Mapping to serialize as TOML
+)->str:
+    "Serialize `d` to a TOML string using only the standard library"
+    def _inline(v, depth):
+        return (isinstance(v, dict) and depth >= 2 and 1 <= len(v) <= 4
+            and all(not isinstance(x, dict) and not (isinstance(x, list) and len(x) > 4) for x in v.values()))
+    blocks = []
+    def _emit(tbl, prefix=()):
+        depth = len(prefix)
+        scalars, subtables = [], []
+        for k, v in tbl.items():
+            if isinstance(v, dict) and not _inline(v, depth): subtables.append((k, v))
+            else: scalars.append((k, v))
+        lines = [f"[{'.'.join(_toml_key(p) for p in prefix)}]"] if prefix and (scalars or not subtables) else []
+        lines += [f'{_toml_key(k)} = {toml_val(v)}' for k, v in scalars]
+        if lines: blocks.append('\n'.join(lines))
+        for k, v in subtables: _emit(v, (*prefix, k))
+    _emit(d)
+    return '\n\n'.join(blocks) + ('\n' if blocks else '')
+
+# %% ../nbs/03_xtras.ipynb #d8307dfe
+@patch
+def write_toml(self:Path, data, encoding='utf-8', errors=None, mode=511, uid=-1, gid=-1):
+    "Same as `dumps_toml` followed by `mk_write`"
+    self.mk_write(dumps_toml(data), encoding, errors, mode, uid, gid)
 
 # %% ../nbs/03_xtras.ipynb #6412e8ed
 def write_if_changed(
@@ -816,17 +882,14 @@ def strloader():
         strloader.ldr = StrLoader
     return strloader.ldr
 
+_re_fm = re.compile(r'^---\r?\n(.*?)\r?\n(?:---|\.\.\.)(?:\r?\n|$)', re.S)
+
 def frontmatter(txt:str, strvals:bool=False)->tuple:
     "Tuple of (dict, body) from frontmatter in `txt`; missing frontmatter returns ({}, txt), malformed YAML raises"
     import yaml
-    if txt.startswith('---\r\n'): txt = txt.replace('\r\n', '\n')
-    if not txt.startswith('---\n'): return {},txt
-    end = min((i for i in (txt.find(f'\n{c}\n', 3) for c in ('---','...')) if i >= 0), default=-1)
-    if end < 0:
-        if not txt.endswith(('\n---','\n...')): return {},txt
-        end = len(txt) - 4
-    res = yaml.load(txt[4:end], Loader=strloader() if strvals else yaml.SafeLoader)
-    return (res,txt[end+5:]) if isinstance(res,dict) else ({},txt)
+    if not (m := _re_fm.match(txt)): return {},txt
+    res = yaml.load(m.group(1), Loader=strloader() if strvals else yaml.SafeLoader)
+    return (res,txt[m.end():]) if isinstance(res,dict) else ({},txt)
 
 # %% ../nbs/03_xtras.ipynb #45eb5141
 def clean_cli_output(txt:str, strip:bool=True):
@@ -1083,21 +1146,31 @@ def fenced(text:str, info:str='', ch:str='`')->str:
     return f'{fence}{info}\n{body}\n{fence}'
 
 # %% ../nbs/03_xtras.ipynb #a914f01a
+def _fence_match(line:str, chs:str='`~'):
+    t = line.rstrip('\r\n')
+    s = t.lstrip(' ')
+    if len(t) - len(s) > 3 or not s or s[0] not in chs: return None
+    n = len(s) - len(s.lstrip(s[0]))
+    return (s[:n], s[n:]) if n >= 3 else None
+
+def _fence_step(line:str, fence:str|None, chs:str='`~'):
+    m = _fence_match(line, fence[0] if fence else chs)
+    if fence is None:
+        if m and not (m[0][0] == '`' and '`' in m[1]): return m[0], 'open', m[1].strip()
+        return None, None, ''
+    if m and len(m[0]) >= len(fence) and not m[1].strip(): return None, 'close', ''
+    return fence, None, ''
+
 def fenced_blocks(text:str, # Markdown text to scan
                   ch:str='`' # Fence character
                  )->list: # `(info, body, start, end)` per block; `start`/`end` are char offsets of the whole block
     "Top-level fenced blocks in `text`, fence-nesting-aware: the inverse of `fenced`"
-    res,fence,info,body,bstart = [],None,None,None,None
-    pos = 0
+    res,fence,info,body,bstart,pos = [],None,None,None,None,0
     for line in text.splitlines(keepends=True):
-        t = line.rstrip('\n')
-        run = len(t) - len(t.lstrip(ch)) if t.startswith(ch) else 0
-        if fence is None:
-            if run>=3: fence,info,body,bstart = run,t[run:].strip(),[],pos
-        elif run>=fence and not t[run:].strip(): 
-            res.append((info, ''.join(body), bstart, pos+len(line)))
-            fence = None
-        else: body.append(line)
+        fence,ev,f_info = _fence_step(line, fence, ch)
+        if ev == 'open': info,body,bstart = f_info,[],pos
+        elif ev == 'close': res.append((info, ''.join(body), bstart, pos+len(line)))
+        elif fence is not None: body.append(line)
         pos += len(line)
     return res
 
@@ -1124,11 +1197,80 @@ def md_sub(
     p = re.compile(pat) if isinstance(pat, str) else pat
     fence, lines = None, txt.splitlines(keepends=True)
     for i, l in enumerate(lines):
-        if fence:
-            if re.fullmatch(rf' {{0,3}}{fence[0]}{{{len(fence)},}}\s*', l): fence = None
-        elif (m := re.match(r' {0,3}(`{3,}|~{3,})', l)) and not (m[1][0] == '`' and '`' in l[m.end():]): fence = m[1]
-        elif not l.startswith(('    ', '\t')): lines[i] = _sub_non_code(p, repl, l) if skip_inline else p.sub(repl, l)
+        fence, ev, _ = _fence_step(l, fence)
+        if fence is None and ev is None and not l.startswith(('    ', '\t')):
+            lines[i] = _sub_non_code(p, repl, l) if skip_inline else p.sub(repl, l)
     return ''.join(lines)
+
+# %% ../nbs/03_xtras.ipynb #e1327b35
+class MdBlock(NamedTuple):
+    "A contiguous block of lines in Markdown text (`kind` is `'fence'`, `'blank'`, `'block'`, or `'para'`)."
+    kind:str # Block type: `'fence'`, `'blank'`, `'block'`, or `'para'`
+    lines:list[str] # Raw lines (without trailing newlines) belonging to this block
+    start:int # 0-based line index of the first line in the source text
+
+_RE_MD_LINE = re.compile(r'^(?: {0,3}(?:[-*+]\s|\d+[.)]\s|#{1,6}(?:\s|$)|>|\||[-*_](?:\s*[-*_]){2,}\s*$|</?[a-zA-Z!]|:[a-zA-Z_][\w.-]*:|\.\.\s)|(?: {2,}|\t)\S)')
+_RE_SETEXT = re.compile(r'^ {0,3}(?:={3,}|-{3,})\s*$')
+_RE_TBL_SEP = re.compile(r'^ {0,3}\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)+\|?\s*$')
+
+def _md_frontmatter(lines:list[str]) -> tuple[int, int]:
+    i = next((i for i, l in enumerate(lines) if l.strip()), None)
+    if i is None or lines[i].strip() != '---' or i + 1 >= len(lines) or not re.match(r'^[A-Za-z_][\w-]*\s*:', lines[i+1]): return 0, -1
+    j = next((j for j in range(i + 1, len(lines)) if lines[j].strip() == '---'), -1)
+    return (i, j) if j > i else (0, -1)
+
+def _md_table_lines(lines:list[str]) -> set[int]:
+    tbl, n, i = set(), len(lines), 0
+    while i < n:
+        if '|' not in lines[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and '|' in lines[j]: j += 1
+        if any(_RE_TBL_SEP.match(lines[k]) for k in range(i, j)): tbl.update(range(i, j))
+        i = j
+    return tbl
+
+# %% ../nbs/03_xtras.ipynb #7952024a
+def _is_md_block_line(lines:list[str], i:int, tbl:set[int], fm:tuple[int, int]) -> bool:
+    l = lines[i]
+    if fm[0] <= i <= fm[1] or i in tbl or l.lstrip().startswith('>>>'): return True
+    if _RE_MD_LINE.match(l) or _RE_SETEXT.match(l): return True
+    return i + 1 < len(lines) and bool(_RE_SETEXT.match(lines[i+1]))
+
+def md_blocks(
+    txt:str, # Markdown or docstring text to segment
+)->list[MdBlock]: # Contiguous `MdBlock(kind, lines, start)` items covering every line of `txt`
+    "Segment Markdown `txt` into `'fence'`, `'blank'`, `'block'`, and plain-prose `'para'` blocks."
+    lines = txt.splitlines()
+    fm, tbl = _md_frontmatter(lines), _md_table_lines(lines)
+    res, fence, doctest, split_next = [], None, False, False
+    for i, l in enumerate(lines):
+        nf, ev, _ = _fence_step(l, fence)
+        if ev == 'open' or fence is not None:
+            if ev == 'open': res.append(MdBlock('fence', [l], i))
+            else: res[-1].lines.append(l)
+            fence, doctest, split_next = nf, False, False
+            continue
+        if not l.strip(): kind, doctest = 'blank', False
+        elif doctest or _is_md_block_line(lines, i, tbl, fm): kind, doctest = 'block', doctest or l.lstrip().startswith('>>>')
+        else: kind = 'para'
+        if res and res[-1].kind == kind and not split_next: res[-1].lines.append(l)
+        else: res.append(MdBlock(kind, [l], i))
+        split_next = kind == 'para' and l.endswith(('  ', '\\'))
+    return res
+
+def md_unwrap(
+    txt:str, # Markdown or docstring text
+)->str: # Text with hard-wrapped plain-prose paragraphs joined onto single lines
+    "Join hard-wrapped plain-prose paragraphs in `txt`, preserving fences and semantic Markdown blocks."
+    out = []
+    for kind, lines, _ in md_blocks(txt):
+        if kind == 'para' and len(lines) > 1:
+            lead = lines[0][:len(lines[0]) - len(lines[0].lstrip())]
+            out.append(lead + ' '.join(l.strip() for l in lines))
+        else: out += lines
+    return '\n'.join(out)
 
 # %% ../nbs/03_xtras.ipynb #273a90fd
 def str_diff(

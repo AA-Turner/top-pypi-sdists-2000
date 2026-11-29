@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import functools
 import getpass
 import logging
 import os
@@ -15,6 +14,7 @@ import pytest
 from libtmux import exc
 from libtmux._internal.control_mode import ControlMode
 from libtmux._internal.env import resolve_socket_path
+from libtmux._internal.log_context import object_extra
 from libtmux.server import Server
 from libtmux.test.constants import TEST_SESSION_PREFIX
 from libtmux.test.random import get_test_session_name, namer
@@ -285,10 +285,11 @@ def session(
         server.kill_session(old_test_session)
         logger.debug(
             "old test session killed",
-            extra={
-                "tmux_session": old_test_session,
-                "tmux_subcommand": "kill-session",
-            },
+            extra=object_extra(
+                "kill-session",
+                socket=server.socket_path or server.socket_name,
+                session=old_test_session,
+            ),
         )
     assert session.session_name == TEST_SESSION_NAME
     assert TEST_SESSION_NAME != "tmuxp"
@@ -317,13 +318,38 @@ def control_mode(
     ...     with control_mode() as ctl:
     ...         assert ctl.client_name != ''
     """
-    return functools.partial(ControlMode, server=server, session=session)
+
+    def _make_control_mode() -> ControlMode:
+        return ControlMode(server=server, session=session)
+
+    return _make_control_mode
+
+
+class ServerFactory(t.Protocol):
+    """Callable factory for temporary :class:`~libtmux.Server` instances."""
+
+    def __call__(
+        self,
+        socket_name: str | None = None,
+        socket_path: str | pathlib.Path | None = None,
+        config_file: str | None = None,
+        colors: int | None = None,
+        on_init: t.Callable[[Server], None] | None = None,
+        socket_name_factory: t.Callable[[], str] | None = None,
+        tmux_bin: str | pathlib.Path | None = None,
+        kill_on_exit: bool = False,
+        *,
+        timeout: float | None = None,
+        **kwargs: object,
+    ) -> Server:
+        """Create a tracked :class:`~libtmux.Server`."""
+        ...
 
 
 @pytest.fixture
 def TestServer(
     request: pytest.FixtureRequest,
-) -> type[Server]:
+) -> ServerFactory:
     """Create a temporary tmux server that cleans up after itself.
 
     This is similar to the server pytest fixture, but can be used outside of pytest.
@@ -343,11 +369,11 @@ def TestServer(
     """
     created_sockets: list[str] = []
 
-    def on_init(server: Server) -> None:
+    def _default_on_init(server: Server) -> None:
         """Track created servers for cleanup."""
         created_sockets.append(server.socket_name or "default")
 
-    def socket_name_factory() -> str:
+    def _default_socket_name_factory() -> str:
         """Generate unique socket names."""
         return f"libtmux_test{next(namer)}"
 
@@ -358,11 +384,30 @@ def TestServer(
 
     request.addfinalizer(fin)
 
-    return t.cast(
-        "type[Server]",
-        functools.partial(
-            Server,
+    def _make_server(
+        socket_name: str | None = None,
+        socket_path: str | pathlib.Path | None = None,
+        config_file: str | None = None,
+        colors: int | None = None,
+        on_init: t.Callable[[Server], None] | None = _default_on_init,
+        socket_name_factory: t.Callable[[], str] | None = _default_socket_name_factory,
+        tmux_bin: str | pathlib.Path | None = None,
+        kill_on_exit: bool = False,
+        *,
+        timeout: float | None = None,
+        **kwargs: object,
+    ) -> Server:
+        return Server(
+            socket_name=socket_name,
+            socket_path=socket_path,
+            config_file=config_file,
+            colors=colors,
             on_init=on_init,
             socket_name_factory=socket_name_factory,
-        ),
-    )
+            tmux_bin=tmux_bin,
+            kill_on_exit=kill_on_exit,
+            timeout=timeout,
+            **kwargs,
+        )
+
+    return _make_server

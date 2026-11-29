@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-from itertools import islice
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
 
 from datamodel_code_generator.model._rendered_names import _class_bodies, _expression_names, _parsed
@@ -161,6 +160,7 @@ class _Namespace(NamedTuple):
     restore_name: Callable[[str], str]
     aliased: Collection[str]
     is_builtin: Callable[[str], bool]
+    binds_aliases: bool = False
 
 
 _TYPE = _Value("type")
@@ -202,10 +202,14 @@ def _base_body_bindings(base: DataModel) -> dict[str, Literal["none", "object"]]
 
 
 def _evaluate_name(node: ast.Name, namespace: _Namespace) -> _Value:
-    """Return the value of a name an annotation loads: the class body first, then the module and the builtins."""
+    """Return the value of a name an annotation loads: the class body first, then the module and the builtins.
+
+    An aliased name is loaded under its alias, which the module of the base binds where the base stands in the module
+    that writes it, and which is a ``NameError`` in any other.
+    """
     name = namespace.restore_name(node.id)
     if name in namespace.aliased:
-        return _STOP
+        return _TYPE if namespace.binds_aliases else _STOP
     if (kind := namespace.body.get(name)) is not None:
         return _Value(kind, (name,))
     if name in namespace.module_names or namespace.is_builtin(name):
@@ -219,7 +223,7 @@ def _evaluate(node: ast.expr, namespace: _Namespace) -> _Value:
     An attribute, a subscript or a call of ``None`` or of another value that a class body binds raises, and so does
     ``|`` of one of them. The arguments of a subscript or a call load their names and raise on an attribute of
     such a value; the check of their values (``typing`` of Python 3.10) is not modelled, so a miss keeps today's
-    failure and never changes a working module.
+    failure and never changes a working module. A type names the values of a class body it was built of.
     """
     if isinstance(node, ast.Name):
         return _evaluate_name(node, namespace)
@@ -232,8 +236,8 @@ def _evaluate(node: ast.expr, namespace: _Namespace) -> _Value:
         if isinstance(node, ast.Call)
         else None
     )
-    if head is not None and (value := _evaluate(head, namespace)).kind != "type":
-        return _Value("raise", value.names) if value.kind in {"none", "object"} else value
+    if (head_value := _TYPE if head is None else _evaluate(head, namespace)).kind != "type":
+        return _Value("raise", head_value.names) if head_value.kind in {"none", "object"} else head_value
     operands = (
         [*node.args, *(keyword.value for keyword in node.keywords)]
         if isinstance(node, ast.Call)
@@ -245,39 +249,55 @@ def _evaluate(node: ast.expr, namespace: _Namespace) -> _Value:
         if value.kind in {"raise", "stop"}:
             return value
         values.append(value)
-    return _union_value(values) if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr) else _TYPE
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return _union_value(values)
+    return _Value("type", (*head_value.names, *(name for value in values for name in value.names)))
 
 
 def _union_value(operands: Sequence[_Value]) -> _Value:
     """Return the value of ``a | b``: it raises for any other value that a class body binds and for two ``None``."""
     kinds = [operand.kind for operand in operands]
     if "object" in kinds or kinds == ["none", "none"]:
-        return _Value("raise", tuple(name for operand in operands for name in operand.names))
-    return _TYPE
+        return _Value("raise", tuple(name for operand in operands if operand.kind != "type" for name in operand.names))
+    return _Value("type", tuple(name for operand in operands for name in operand.names))
 
 
 class _ModuleScope(NamedTuple):
-    """What the module of a model binds, as the namespace of a base reads it."""
+    """What the module of a model binds, as the namespace of a base reads it.
+
+    ``in_module`` tells whether a base stands in the module of the model, which binds the aliases the model writes.
+    """
 
     module_names_of: Callable[[DataModel], Collection[str]]
     aliased: Collection[str]
     is_builtin: Callable[[str], bool]
+    in_module: Callable[[DataModel], bool]
+
+
+def _hidden_name(annotation: ast.expr, namespace: _Namespace, hideable: Collection[str]) -> str | None:
+    """Return the first name of ``hideable`` whose value in ``namespace`` makes ``annotation`` raise, if it raises."""
+    value = _evaluate(annotation, namespace)
+    if value.kind != "raise":
+        return None
+    return next((name for name in value.names if name in hideable), None)
 
 
 def _inherited_field_name_collisions(
     class_name: str,
     namespaces: Mapping[str, Sequence[DataModel]],
     rendered: str,
-    import_names: Collection[str],
+    hideable: Collection[str],
     scope: _ModuleScope,
 ) -> set[str]:
-    """Find imported names that a base of the class binds in its class body to a value the annotations raise on.
+    """Find the names that a base of the class binds in its class body to a value the annotations raise on.
 
     The library evaluates the annotation of a field that ``namespaces`` names (``annotation_namespaces``) in the
-    namespace of each of its bases that declares it: the base's module and its class body. The first name an
-    annotation loads whose value there makes the evaluation raise is the collision, where the module imports it or it
-    is a builtin: its alias is a ``NameError`` in the base. The names the own fields alias (``aliased``) are loaded
-    under their aliases already.
+    namespace of each of its bases that declares it: the base's module and its class body. A name an annotation loads
+    whose value there makes the evaluation raise is a collision, where it is one of ``hideable``: a name the module
+    imports, a builtin or a class of the module, the class itself included. Its alias is a ``NameError`` in the base of
+    another module and a class in the base of the same one. An alias lets the evaluation go on to the next name that
+    raises, so each annotation is evaluated again until it no longer raises. The names the own fields alias
+    (``aliased``) are loaded under their aliases already.
     """
     tree, restore_name = _parsed(rendered)
     scopes = {
@@ -287,18 +307,69 @@ def _inherited_field_name_collisions(
             restore_name,
             scope.aliased,
             scope.is_builtin,
+            scope.in_module(base),
         )
         for bases in namespaces.values()
         for base in bases
     }
-    collisions: set[str] = set()
+    found: set[str] = set()
     for node in next(_class_bodies(tree, restore_name, class_name), []):
         if not (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)):
             continue
+        hidden: set[str] = set()
         for base in namespaces.get(restore_name(node.target.id), ()):
-            if (value := _evaluate(node.annotation, scopes[id(base)])).kind == "raise":
-                collisions.update(islice((name for name in value.names if name in import_names), 1))
-    return collisions
+            namespace = scopes[id(base)]
+            while (
+                name := _hidden_name(node.annotation, namespace._replace(aliased=[*scope.aliased, *hidden]), hideable)
+            ) is not None:
+                hidden.add(name)
+        found.update(hidden)
+    return found
+
+
+def _own_hidden_names(annotation: ast.expr, namespace: _Namespace, hideable: Collection[str]) -> Collection[str]:
+    """Return the names the annotation loads from the values ``namespace`` binds, until it evaluates without them.
+
+    Each is loaded under its alias next. None where a name is not one of ``hideable``: the annotation keeps its text.
+    """
+    hidden: set[str] = set()
+    while (
+        value := _evaluate(annotation, namespace._replace(aliased=[*namespace.aliased, *hidden]))
+    ).kind != "stop" and (names := value.names):
+        if not all(name in hideable for name in names):
+            return ()
+        hidden.update(names)
+    return hidden
+
+
+def _own_namespace_collisions(
+    model: DataModel,
+    rendered: str,
+    *,
+    defined: Collection[str],
+    hideable: Collection[str],
+    scope: _ModuleScope,
+) -> set[str]:
+    """Find the names that the inherited defaults of the model hide from the annotations of its class body.
+
+    The library evaluates each of them in the namespace of the class too, which holds the inherited defaults
+    (``DataModel.inherited_namespace_bindings``) beside the class body, then in its module, which binds
+    ``defined`` while the class is defined. A name it loads from them is a collision, whether the evaluation then
+    raises or gives a type that holds the value, unless it stops at a ``NameError`` first. Its alias must be one the
+    module binds before the class: ``hideable`` are the imports, the builtins and the earlier classes, and an
+    annotation loading another name keeps its text, which no alias makes work. The names ``scope.aliased`` names are
+    loaded under their aliases already.
+    """
+    tree, restore_name = _parsed(rendered)
+    namespace = _Namespace(
+        model.inherited_namespace_bindings(), defined, restore_name, scope.aliased, scope.is_builtin, binds_aliases=True
+    )
+    return {
+        name
+        for node in next(_class_bodies(tree, restore_name, model.class_name), [])
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+        for name in _own_hidden_names(node.annotation, namespace, hideable)
+    }
 
 
 class OutputModelContext:

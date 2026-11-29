@@ -1549,9 +1549,12 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "`_bases_keep_instance_field` (the instance fields the document names like the tag property, which under "
             "an inheritance cycle include the struct's own, where `_inherited_tag_fields` leaves them out); and a "
             "parser method through which the client and server targets ask the tags of a variant after the last pass "
-            "(`tags_of_variant` with the reading of the finished `TagPlan`), which waits for its first caller"
+            "(`tags_of_variant` with the reading of the finished `TagPlan`), which waits for its first caller; and "
+            "`parser/jsonschema.py:JsonSchemaParser._settle_python_type_roots`, which reads the union sites of the "
+            "finished parse through `iter_union_sites` to leave the variants a union names as classes"
         ),
         sites=(
+            Home("parser/jsonschema.py", "JsonSchemaParser._settle_python_type_roots"),
             Home("parser/_passes/structure.py", "snapshot_union_tags"),
             Home("parser/_passes/plans.py", "reset_per_run_state"),
             Home("parser/_passes/plans.py", "flatten_conflicting_base_layouts"),
@@ -1708,9 +1711,11 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "by `parse_additional_properties_map` and `parse_nullable_map` (`parser/_object_maps.py`); a dict that is "
             "the only member of a type array of object and null, built by `_get_data_type`, is the type itself "
             "(`_get_type_array_data_type`); `parser/_object_maps.py:legacy_object_maps` (cached as "
-            "`JsonSchemaParser._legacy_object_maps`), the only reader of `--use-single-dict-for-object-maps` and "
-            "`--check-pattern-maps-strictly`, gives the rows of 0.86.0 maps they leave out (`legacy-map-*`, "
-            "`legacy-validated-pattern-maps`), and `typed_nullable_map_value_schema` the values "
+            "`JsonSchemaParser._legacy_object_maps`), the only reader of `--use-single-dict-for-object-maps`, "
+            "`--check-pattern-maps-strictly` and `--keep-constrained-map-roots-as-classes`, gives the rows of earlier "
+            "maps they leave out (`legacy-map-*`, `legacy-validated-pattern-maps`; the dict root of `parse_object` "
+            "takes the class form of `JsonSchemaParser._concrete_root_model_type` unless "
+            "`legacy-map-roots-keep-alias`), and `typed_nullable_map_value_schema` the values "
             "`--use-typed-nullable-map-values` and `--use-typed-map-values-beside-other-types` type; "
             "`parser/_object_maps.py:object_map_key_type` gives the key type of every map position (rows "
             "`pattern-map`, `property-names-map`, `extra-field`)"
@@ -1916,6 +1921,28 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             Home("parser/avro.py"),
             Home("parser/graphql.py"),
             Home("parser/_rw_split.py"),
+        ),
+    ),
+    DecisionHome(
+        decision=(
+            "whether a model keeps the keys it does not declare (`extra='allow'`), forbids or ignores them: read from "
+            "the template data of the model (`DataModel.extra_template_data`, where the parser stored what the "
+            "schema's `additionalProperties` and `unevaluatedProperties` say), where `extra_fields` and "
+            "`allow_extra_fields` come before the schema's keywords"
+        ),
+        homes=(
+            Home("model/_decisions/extra_keys.py", "get_config_extra"),
+            Home("model/_decisions/extra_keys.py", "keeps_extra_keys"),
+        ),
+        core="`model/_decisions/extra_keys.py`: `get_config_extra`, `keeps_extra_keys`",
+        adapters=(
+            "`model/pydantic_v2/_config.py:build_base_config_parameters` (the `extra` of the config, from the data of "
+            "the model); `parser/jsonschema.py:JsonSchemaParser._settle_python_type_roots` (the same data, to leave a "
+            "model that keeps keys as the model it is)"
+        ),
+        sites=(
+            Home("model/pydantic_v2/_config.py", "build_base_config_parameters"),
+            Home("parser/jsonschema.py", "JsonSchemaParser._settle_python_type_roots"),
         ),
     ),
     DecisionHome(
@@ -2381,8 +2408,13 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "bases select keeps (row `legacy-dataclass-own-config-drops-taken-config`: with "
             "`--keep-inherited-dataclass-config` a dataclass with a config of its own reads and, once every config "
             "is final, writes the items of its first dataclass base it does not set, "
-            "`DataClass._store_inherited_configs`); the config is stored with the items its template writes, which "
-            "the readers take from there inside a parse"
+            "`DataClass._store_inherited_configs`); with `--merge-config-of-generated-bases` a model with generated "
+            "bases writes the strictest `extra` of them (`_PydanticV2Model._merge_extra_of_bases`; an `extra` the user "
+            "set through `--extra-template-data`, or `force_extra_allow`, keeps precedence over it) and a base "
+            "whose own config applies the default engine keeps its patterns where the model builds it with "
+            "`python-re` (row `legacy-python-engine-marks-every-built-base`: otherwise every base the model "
+            "builds is marked, `_PydanticV2Model._bases_keeping_their_engine`); the config is stored with the "
+            "items its template writes, which the readers take from there inside a parse"
         ),
         homes=(
             Home("model/pydantic_v2/base_model.py", "_PydanticV2Model._select_python_regex_engine"),
@@ -2405,7 +2437,9 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "`DataClass._config_owner` (the first dataclass base whose config it applies), `DataClass._taken_config` "
             "(that base's config, which `_select_python_regex_engine` keeps), "
             "`DataClass._store_inherited_configs` (writes the items a dataclass takes from its first base once every "
-            "config is final); the stores of `BaseModel.__init__` and `DataClass.__init__`; the readers "
+            "config is final), `_PydanticV2Model._store_own_config` (the one writer of an item a later step sets: "
+            "`regex_engine`, `arbitrary_types_allowed`, `extra`); the stores of `BaseModel.__init__` and "
+            "`DataClass.__init__`; the readers "
             "`_applied_config_items`, `_pydantic_constructs`, `DataClass._takes_config_of`, "
             "`DataClass._takes_engine_of`, `DataClass._bases_without_inherited_config`; "
             "`model/pydantic_v2/root_model.py`: `RootModel._decide_config_items` stores a root model's items again "
@@ -3701,7 +3735,8 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "package's imports where the classes do not evaluate their annotations as they are defined, row "
             "`legacy-running-packages-load`), "
             "the import of the models of a submodule from the submodule where its package, defining the class or "
-            "forwarding it, loads it before its class (`parser/_passes/imports.py:submodules_hidden_by_packages`) "
+            "forwarding it, loads it before its class, or forwarding it where the refusal above keeps the class "
+            "(`parser/_passes/imports.py:submodules_hidden_by_packages`) "
             "and the packages whose `__init__.py` a module writes (the aliases of `parser/_passes/imports.py` for the "
             "names a package's submodules hide)"
         ),
@@ -7864,7 +7899,10 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
         adapters=(
             "`x-python-type` that the schema type does not take "
             "(`parser/jsonschema.py:JsonSchemaParser._get_python_type_override`, a union of any spelling under "
-            "`--use-x-python-type-as-written`), an `x-python-import` that names a runtime symbol "
+            "`--use-x-python-type-as-written`; `JsonSchemaParser._settle_python_type_roots` builds it as the root of a "
+            "definition that holds nothing else, inline allOf members too, and a class that holds only such a "
+            "definition as a root of it, in the form `parser/_all_of_values.py:reference_root` gives an allOf of a "
+            "`$ref` to a value), an `x-python-import` that names a runtime symbol "
             "(`JsonSchemaParser.get_ref_data_type`) and a `--type-overrides` annotation (brackets, a union, or a bare "
             "builtin or registry name), which every parser applies (`parser/_type_overrides.py:override_annotation`, "
             "optional where the field it replaces is); not this rule: the import aliases a bound type takes later "
@@ -7873,6 +7911,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
         ),
         sites=(
             Home("parser/jsonschema.py", "JsonSchemaParser._get_python_type_override"),
+            Home("parser/jsonschema.py", "JsonSchemaParser._settle_python_type_roots"),
             Home("parser/jsonschema.py", "JsonSchemaParser.get_ref_data_type"),
             Home("parser/_type_overrides.py", "override_annotation"),
             Home("parser/_passes/_import_aliases.py", "_alias_data_type_structured_imports"),

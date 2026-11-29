@@ -11,8 +11,10 @@ Python-SoXR is a Python wrapper of libsoxr.
 
 #include <stdint.h>
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
@@ -46,29 +48,58 @@ template <> constexpr soxr_datatype_t to_s_dtype<int32_t> = SOXR_INT32_S;
 template <> constexpr soxr_datatype_t to_s_dtype<int16_t> = SOXR_INT16_S;
 
 
+// libsoxr hangs or crashes with I/O ratio out of this range. (also rejects NaN)
+// Bundled libsoxr has the same check. This is mainly for external libsoxr.
+static double check_io_ratio(double in_rate, double out_rate) {
+    if (!(in_rate > 0 && out_rate > 0))
+        throw std::invalid_argument("Sample rate should be over 0");
+
+    const double io_ratio = in_rate / out_rate;
+    if (!(4e-6 < io_ratio && io_ratio < 1e9))
+        throw std::invalid_argument("I/O ratio out of range");
+
+    return io_ratio;
+}
+
+
+// libsoxr becomes much slower when input is long. (see GH PR #39)
+// Divide input so neither input nor output exceeds DIV_LEN frames per call.
+static size_t calc_div_len(double io_ratio) {
+    constexpr double DIV_LEN = 32768;
+    return std::max(1., DIV_LEN * std::min(1., io_ratio));
+}
+
+
 class CSoxr {
     soxr_t _soxr = nullptr;
-    double _oi_ratio;           // out_rate/in_rate
-    std::unique_ptr<uint8_t[]> _y_buf;
-    size_t _y_buf_bytes = 0;    // _y_buf size in bytes
-    size_t _olen = 0;           // _y_buf size in frames
+    double _io_ratio;           // current in_rate/out_rate
+    bool _started = false;      // soxr_process() or set_io_ratio() called since creation/clear()
+    std::vector<uint8_t> _y_buf;    // output buffer, reused across process() calls
+
+    // grow output buffer to hold req_len frames
+    void grow_buf(double req_len, size_t frame_bytes) {
+        if (SIZE_MAX <= req_len * frame_bytes)  // size_t overflow
+            throw std::bad_alloc();
+
+        const size_t req_bytes = (size_t)req_len * frame_bytes;
+        if (_y_buf.size() < req_bytes)
+            _y_buf.resize(req_bytes);
+    }
 
 public:
     const double _in_rate;
     const double _out_rate;
     const soxr_datatype_t _ntype;
     const unsigned _channels;
-    const size_t _div_len;      // length to divide long input (in frames)
     bool _ended = false;
 
     CSoxr(double in_rate, double out_rate, unsigned num_channels,
           soxr_datatype_t ntype, unsigned long quality, bool vr) :
             _in_rate(in_rate),
             _out_rate(out_rate),
-            _oi_ratio(out_rate / in_rate),
+            _io_ratio(check_io_ratio(in_rate, out_rate)),
             _ntype(ntype),
-            _channels(num_channels),
-            _div_len(std::max(1000., 48000 * _in_rate / _out_rate)) {
+            _channels(num_channels) {
         soxr_error_t err = NULL;
         soxr_io_spec_t io_spec = soxr_io_spec(ntype, ntype);
         soxr_quality_spec_t quality_spec = soxr_quality_spec(quality, vr ? SOXR_VR : 0);
@@ -84,46 +115,6 @@ public:
 
     ~CSoxr() {
         soxr_delete(_soxr);
-    }
-
-    template <typename T>
-    T* _resize_ybuf(size_t req_size, bool copy) {
-        if (_y_buf && req_size < _y_buf_bytes)
-            return reinterpret_cast<T*>(_y_buf.get());
-
-        // Grow to next power of 2
-        size_t new_size = 1024;
-        while (new_size < req_size) new_size <<= 1;
-
-        auto new_buf = std::make_unique<uint8_t[]>(new_size);
-        if (copy && _y_buf) {
-            std::copy_n(_y_buf.get(), _y_buf_bytes, new_buf.get());
-        }
-        _y_buf = std::move(new_buf);
-        _y_buf_bytes = new_size;
-        _olen = _y_buf_bytes / (sizeof(T) * _channels);
-
-        return reinterpret_cast<T*>(_y_buf.get());
-    }
-
-    template <typename T>
-    T* _flush(soxr_in_t input, size_t& out_pos) {
-        // flush until no more output
-        T* y = reinterpret_cast<T*>(_y_buf.get());
-        size_t odone = 0;
-        do {
-            if (_olen <= out_pos) {
-                y = _resize_ybuf<T>(_y_buf_bytes * 2, true);
-            }
-            soxr_error_t err = soxr_process(
-                _soxr,
-                input, 0, NULL,
-                &y[out_pos*_channels], _olen-out_pos, &odone);
-            out_pos += odone;
-
-            if (err != NULL) throw std::runtime_error(err);
-        } while (0 < odone);
-        return y;
     }
 
     template <typename T>
@@ -143,39 +134,65 @@ public:
         if (ntype != _ntype)
             throw nb::type_error("Data type mismatch");
 
-        T *y = nullptr;
+        const size_t frame_bytes = sizeof(T) * channels;
+        const size_t ilen = x.shape(0);
+        size_t out_pos = 0;
+
+        if (ilen > 0 || last) _started = true;  // soxr_process() will be called
 
         soxr_error_t err = NULL;
-        size_t out_pos = 0;
         {
             nb::gil_scoped_release release;
 
-            const size_t ilen = x.shape(0);
+            // Copying from a resizing buffer ensures the lowest output delay provided by libsoxr.
+            // +2: flush output is the estimate rounded, so +1 often fills the buffer and regrows it.
+            double req_len = soxr_delay(_soxr) + ilen / _io_ratio + 2;
 
-            // This is slower than returning fixed `ilen * _oi_ratio` buffers w/o copying.
-            // But it ensures the lowest output delay provided by libsoxr.
-            const size_t req_len = soxr_delay(_soxr) + ilen * _oi_ratio + 1;
-            y = _resize_ybuf<T>(sizeof(T) * req_len * channels, false);
+            // divide long input and process (see calc_div_len())
+            const size_t div_len = calc_div_len(_io_ratio);
+            for (size_t idx = 0; idx < ilen && !err; idx += div_len) {
+                size_t in_len = std::min(div_len, ilen-idx);
 
-            // divide long input and process
-            size_t odone = 0;
-            for (size_t idx = 0; idx < ilen; idx += _div_len) {
-                err = soxr_process(
-                    _soxr,
-                    &x.data()[idx*channels], std::min(_div_len, ilen-idx), NULL,
-                    &y[out_pos*channels], _olen-out_pos, &odone);
-                out_pos += odone;
+                // get all output, growing the output buffer as needed
+                while (true) {
+                    grow_buf(req_len, frame_bytes);
+                    const size_t olen = _y_buf.size() / frame_bytes;
 
-                if (_olen <= out_pos) {
-                    // for VR mode, output buffer may be full
-                    y = _flush<T>(&x.data()[idx*channels], out_pos);
+                    size_t odone = 0;
+                    err = soxr_process(
+                        _soxr,
+                        &x.data()[idx * channels], in_len, NULL,
+                        &_y_buf[out_pos * frame_bytes], std::min<size_t>(olen-out_pos, INT_MAX), &odone);
+                    out_pos += odone;
+                    in_len = 0;     // soxr takes whole input at once
+
+                    if (err || out_pos < olen) break;
+
+                    // output buffer full, there may be more (e.g. VR mode)
+                    req_len = olen * 2.;
                 }
             }
 
-            // flush if last input
-            if (last) {
-                _ended = true;
-                y = _flush<T>(NULL, out_pos);
+            // signal end of input and flush
+            if (last && !err) {
+                while (true) {
+                    grow_buf(req_len, frame_bytes);
+                    const size_t olen = _y_buf.size() / frame_bytes;
+
+                    size_t odone = 0;
+                    err = soxr_process(
+                        _soxr,
+                        NULL, 0, NULL,
+                        &_y_buf[out_pos * frame_bytes], std::min<size_t>(olen-out_pos, INT_MAX), &odone);
+                    out_pos += odone;
+
+                    if (err || out_pos < olen) break;
+
+                    // output buffer full, there may be more
+                    req_len = olen * 2.;
+                }
+
+                if (!err) _ended = true;
             }
         }
 
@@ -184,6 +201,7 @@ public:
         }
 
         // Return a copy
+        T *y = reinterpret_cast<T*>(_y_buf.data());
         return ndarray<nb::numpy, T>(y, { out_pos, channels }).cast();
     }
 
@@ -195,27 +213,54 @@ public:
         soxr_error_t err = soxr_clear(_soxr);
         if (err != NULL) throw std::runtime_error(err);
         _ended = false;
+        _started = false;
+        _io_ratio = _in_rate / _out_rate;   // soxr_clear() resets I/O ratio
     }
 
-    void set_io_ratio(double io_ratio, size_t slew_len=0) {
-        soxr_error_t err = soxr_set_io_ratio(_soxr, io_ratio, slew_len);
+    void set_io_ratio(double in_rate, double out_rate, int64_t slew_len) {
+        const double io_ratio = check_io_ratio(in_rate, out_rate);
+        if (slew_len < 0 || INT_MAX < slew_len)   // libsoxr handles it as int
+            throw std::invalid_argument("slew_len out of range");
+
+        soxr_error_t err = NULL;
+
+        // libsoxr drops a slewed change before the first soxr_process() (or after clear()),
+        // as it has no current ratio yet. Set the ratio given at constructor first, so the slew starts from it.
+        if (slew_len > 0 && !_started)
+            err = soxr_set_io_ratio(_soxr, _in_rate / _out_rate, 0);
+
+        if (!err) err = soxr_set_io_ratio(_soxr, io_ratio, slew_len);
+
+        // libsoxr 0.1.3 keeps the slew in progress on immediate change.
+        // Request a slew to the same ratio, which libsoxr drops as "no change", cancelling the slew.
+        if (!err && slew_len == 0) err = soxr_set_io_ratio(_soxr, io_ratio, 1);
+
         if (err != NULL) throw std::runtime_error(err);
-        _oi_ratio = std::max(_oi_ratio, 1 / io_ratio);
+        _io_ratio = io_ratio;
+        _started = true;
     }
 };
 
 
-// soxr_oneshot() becomes much slower when input is long.
-// To avoid this, divide long input and process.
+// Divide long input and process. (see calc_div_len())
 template <typename T>
 auto csoxr_divide_proc(
         double in_rate, double out_rate,
         ndarray<const T, nb::ndim<2>, nb::c_contig, nb::device::cpu> x,
         unsigned long quality) {
+    check_io_ratio(in_rate, out_rate);
+
     const unsigned channels = x.shape(1);
+    const size_t ilen = x.shape(0);
+    const double olen_f = ilen * out_rate / in_rate + 1;
+    if (SIZE_MAX <= olen_f * channels * sizeof(T))  // size_t overflow
+        throw std::bad_alloc();
+    const size_t olen = olen_f;
+    const size_t div_len = calc_div_len(in_rate / out_rate);
 
     soxr_error_t err = NULL;
 
+    soxr_t soxr = nullptr;
     T *y = nullptr;
     size_t out_pos = 0;
     do {
@@ -227,17 +272,14 @@ auto csoxr_divide_proc(
         const soxr_io_spec_t io_spec = soxr_io_spec(ntype, ntype);
         const soxr_quality_spec_t quality_spec = soxr_quality_spec(quality, 0);
 
-        soxr_t soxr = soxr_create(
+        soxr = soxr_create(
             in_rate, out_rate, channels,
             &err, &io_spec, &quality_spec, NULL);
 
         if (err) break;
 
         // alloc
-        const size_t ilen = x.shape(0);
-        const size_t olen = ilen * out_rate / in_rate + 1;
-        const size_t div_len = std::max(1000., 48000 * in_rate / out_rate);
-        y = new T[olen * channels] { 0 };
+        y = new T[olen * channels];
 
         // divide long input and process
         size_t odone = 0;
@@ -245,20 +287,23 @@ auto csoxr_divide_proc(
             err = soxr_process(
                 soxr,
                 &x.data()[idx*channels], std::min(div_len, ilen-idx), NULL,
-                &y[out_pos*channels], olen-out_pos, &odone);
+                &y[out_pos*channels], std::min<size_t>(olen-out_pos, INT_MAX), &odone);
             out_pos += odone;
+
+            if (err) break;
         }
+        if (err) break;
 
         // flush
         err = soxr_process(
             soxr,
             NULL, 0, NULL,
-            &y[out_pos*channels], olen-out_pos, &odone);
+            &y[out_pos*channels], std::min<size_t>(olen-out_pos, INT_MAX), &odone);
         out_pos += odone;
-
-        // destruct
-        soxr_delete(soxr);
     } while (false);
+
+    // destruct
+    soxr_delete(soxr);
 
     if (err) {
         delete[] y;
@@ -279,18 +324,22 @@ auto csoxr_split_ch(
         double in_rate, double out_rate,
         ndarray<const T, nb::ndim<2>, nb::device::cpu> x,
         unsigned long quality) {
-    if (in_rate <= 0 || out_rate <= 0)
-        throw std::invalid_argument("Sample rate should be over 0");
+    check_io_ratio(in_rate, out_rate);
 
-    const size_t ilen = x.shape(0);
-    const size_t olen = ilen * out_rate / in_rate + 1;
     const unsigned channels = x.shape(1);
+    const size_t ilen = x.shape(0);
+    const double olen_f = ilen * out_rate / in_rate + 1;
+    if (SIZE_MAX <= olen_f * channels * sizeof(T))  // size_t overflow
+        throw std::bad_alloc();
+    const size_t olen = olen_f;
+    const size_t div_len = calc_div_len(in_rate / out_rate);
 
     if (ilen != 0 && x.stride(0) != 1)
         throw std::invalid_argument("Data not contiguous");
 
     soxr_error_t err = NULL;
 
+    soxr_t soxr = nullptr;
     T *y = nullptr;
     size_t out_pos = 0;
     do {
@@ -302,15 +351,14 @@ auto csoxr_split_ch(
         const soxr_io_spec_t io_spec = soxr_io_spec(ntype, ntype);
         const soxr_quality_spec_t quality_spec = soxr_quality_spec(quality, 0);
 
-        soxr_t soxr = soxr_create(
+        soxr = soxr_create(
             in_rate, out_rate, channels,
             &err, &io_spec, &quality_spec, NULL);
 
         if (err) break;
 
         // alloc
-        const size_t div_len = std::max(1000., 48000 * in_rate / out_rate);
-        y = new T[olen * channels] { 0 };
+        y = new T[olen * channels];
 
         const int64_t st = x.stride(1);
         auto ibuf_ptrs = make_unique<const T*[]>(channels);
@@ -328,9 +376,12 @@ auto csoxr_split_ch(
             err = soxr_process(
                 soxr,
                 ibuf_ptrs.get(), std::min(div_len, ilen-idx), NULL,
-                obuf_ptrs.get(), olen-out_pos, &odone);
+                obuf_ptrs.get(), std::min<size_t>(olen-out_pos, INT_MAX), &odone);
             out_pos += odone;
+
+            if (err) break;
         }
+        if (err) break;
 
         // flush
         for (size_t ch = 0; ch < channels; ++ch) {
@@ -339,12 +390,12 @@ auto csoxr_split_ch(
         err = soxr_process(
             soxr,
             NULL, 0, NULL,
-            obuf_ptrs.get(), olen-out_pos, &odone);
+            obuf_ptrs.get(), std::min<size_t>(olen-out_pos, INT_MAX), &odone);
         out_pos += odone;
-
-        // destruct
-        soxr_delete(soxr);
     } while (false);
+
+    // destruct
+    soxr_delete(soxr);
 
     if (err) {
         delete[] y;
@@ -359,14 +410,24 @@ auto csoxr_split_ch(
 }
 
 
+// soxr_oneshot() becomes slow with long input. This function exists for test purpose.
 template <typename T>
 auto csoxr_oneshot(
         double in_rate, double out_rate,
         ndarray<const T, nb::ndim<2>, nb::c_contig, nb::device::cpu> x,
         unsigned long quality) {
+    check_io_ratio(in_rate, out_rate);
+
+    const unsigned channels = x.shape(1);
     const size_t ilen = x.shape(0);
-    const size_t olen = ilen * out_rate / in_rate + 1;
-    unsigned channels = x.shape(1);
+    const double olen_f = ilen * out_rate / in_rate + 1;
+    if (SIZE_MAX <= olen_f * channels * sizeof(T))  // size_t overflow
+        throw std::bad_alloc();
+    const size_t olen = olen_f;
+
+    // soxr_oneshot() processes in one call, can't clamp olen
+    if (INT_MAX < olen)
+        throw std::length_error("Output too long. Use shorter input.");
 
     constexpr soxr_datatype_t ntype = to_i_dtype<T>;
 
@@ -380,7 +441,7 @@ auto csoxr_oneshot(
     {
         nb::gil_scoped_release release;
 
-        y = new T[olen * channels] { 0 };
+        y = new T[olen * channels];
 
         err = soxr_oneshot(
             in_rate, out_rate, channels,

@@ -7,6 +7,8 @@
 # High quality, one-dimensional sample-rate conversion library for Python.
 # Python-SoXR is a Python wrapper of libsoxr.
 
+import warnings
+
 import numpy as np
 from numpy.typing import ArrayLike
 
@@ -79,15 +81,14 @@ class ResampleStream:
             One of `QQ`, `LQ`, `MQ`, `HQ`, `VHQ`.
         vr : bool, optional
             (Experimental) Enable variable-rate resampling.
-            The ratio of the given in_rate and out_rate must equate to the maximum I/O ratio that will be used.
+            The ratio of the given in_rate and out_rate must equate to the maximum I/O ratio
+            (in_rate / out_rate) that will be used.
+            In this mode, `quality` is ignored (the VR engine has its own fixed quality).
     """
 
     def __init__(self,
                  in_rate: float, out_rate: float, num_channels: int,
                  dtype='float32', quality='HQ', vr=False):
-        if in_rate <= 0 or out_rate <= 0:
-            raise ValueError('Sample rate should be over 0')
-
         if num_channels < 1 or _CH_LIMIT < num_channels:
             raise ValueError(_CH_EXEED_ERR_STR.format(num_channels))
 
@@ -97,6 +98,7 @@ class ResampleStream:
         q = _quality_to_enum(quality)
 
         self._csoxr = soxr_ext.CSoxr(in_rate, out_rate, num_channels, stype, q, vr)
+        self._max_io_ratio = in_rate / out_rate
         self._process = getattr(self._csoxr, f'process_{self._type}')
 
     def resample_chunk(self, x: np.ndarray, last=False) -> np.ndarray:
@@ -119,7 +121,7 @@ class ResampleStream:
             Output is np.ndarray with same ndim with input.
 
         """
-        if type(x) != np.ndarray or x.dtype != self._type:
+        if not isinstance(x, np.ndarray) or x.dtype != self._type:
             raise TypeError(_DTYPE_UNMATCH_ERR_STR.format(self._type))
 
         if x.ndim == 1:
@@ -149,6 +151,7 @@ class ResampleStream:
         -------
         float
             Current delay in output samples.
+            (Not implemented for `vr=True`. Returns constant.)
         """
         return self._csoxr.delay()
 
@@ -172,11 +175,19 @@ class ResampleStream:
         out_rate : float
             New output sample-rate.
         slew_len : int, optional
-            Length of smooth transition in input samples. (default: 0)
-            If slew_len > 0, the transition will be done smoothly over the given length.
-            If slew_len == 0, the transition will be done immediately.
+            Length of smooth transition in output samples. (default: 0)
+            If slew_len > 0, the ratio changes smoothly from the current one over the given length.
+            If slew_len == 0, the ratio changes immediately, cancelling any transition in progress.
+
+        Notes
+        -----
+        The ratio (in_rate / out_rate) should not exceed the one given at constructor.
+        Otherwise, output will be aliased.
         """
-        self._csoxr.set_io_ratio(in_rate / out_rate, slew_len)
+        self._csoxr.set_io_ratio(in_rate, out_rate, slew_len)
+
+        if self._max_io_ratio < in_rate / out_rate:
+            warnings.warn('I/O ratio exceeds the one given at constructor. Output will be aliased.')
 
 
 def resample(x: ArrayLike, in_rate: float, out_rate: float, quality='HQ') -> np.ndarray:
@@ -202,10 +213,7 @@ def resample(x: ArrayLike, in_rate: float, out_rate: float, quality='HQ') -> np.
         Resampled data.
         Output is `np.ndarray` with same ndim and dtype with input.
     """
-    if in_rate <= 0 or out_rate <= 0:
-        raise ValueError('Sample rate should be over 0')
-
-    if type(x) != np.ndarray:
+    if not isinstance(x, np.ndarray):
         x = np.asarray(x, dtype=np.float32)
 
     try:

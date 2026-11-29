@@ -196,6 +196,7 @@ from datamodel_code_generator.enums import InputFileType, ReadOnlyWriteOnlyModel
 from datamodel_code_generator.imports import IMPORT_ANY as IMPORT_ANY
 from datamodel_code_generator.imports import Import as Import
 from datamodel_code_generator.imports import Imports as Imports
+from datamodel_code_generator.input_model_result import PythonTypeSchemaAnnotation, is_legacy_python_type_token
 from datamodel_code_generator.model import (  # Preserve the established parser.jsonschema export.
     DataModel,
     DataModelFieldBase,
@@ -213,6 +214,7 @@ from datamodel_code_generator.model._decisions.enum_kind import (
 from datamodel_code_generator.model._decisions.enum_kind import holds_member_value as holds_member_value
 from datamodel_code_generator.model._decisions.enum_kind import is_literal_kind as is_literal_kind
 from datamodel_code_generator.model._decisions.enum_kind import literal_value_kind as literal_value_kind
+from datamodel_code_generator.model._decisions.extra_keys import keeps_extra_keys
 from datamodel_code_generator.model._decisions.literal_default import const_type as const_type
 from datamodel_code_generator.model._decisions.tag_value import FieldTag as FieldTag
 from datamodel_code_generator.model._decisions.tag_value import distinct_tags as distinct_tags
@@ -223,6 +225,7 @@ from datamodel_code_generator.model.base import (
     ALL_MODEL,
     UNDEFINED,
     _field_source_name,
+    _has_opaque_custom_base,
     _mark_forbids_unknown_fields,
     _with_field_origin,
     sanitize_module_name,
@@ -352,6 +355,7 @@ from datamodel_code_generator.parser._passes._reference_users import (
     type_additional_properties_users,
     type_reference_users,
 )
+from datamodel_code_generator.parser._passes._shared import _get_mapping_discriminator_values
 from datamodel_code_generator.parser._pipeline import warn_at_parse_caller
 from datamodel_code_generator.parser._schema_dispatch import (
     Default,
@@ -437,6 +441,7 @@ from datamodel_code_generator.parser._schema_refs import (
     _ref_path_parts,
     _Worklist,
 )
+from datamodel_code_generator.parser._tag_plan import iter_union_sites
 from datamodel_code_generator.parser._union_tags import TaggedUnionValue as TaggedUnionValue
 from datamodel_code_generator.parser._value_keywords import (
     _LITERAL_PARTS,
@@ -958,6 +963,35 @@ class _UnionWalk(NamedTuple):
     """The schemas the walk has read the unions of so far, the site's first (``_union_chain``)."""
 
 
+class _HeldBase(NamedTuple):
+    """The one base a class holds, whose root it becomes when that base becomes one."""
+
+    reference: Reference
+    ref: str
+    """The text of the one ``$ref`` member that names the base."""
+
+
+class _HeldType(NamedTuple):
+    """The x-python-type a class holds."""
+
+    python_type: PythonTypeExpr
+    named_by: JsonSchemaObject
+    """The schema whose x-python-type it is."""
+
+
+class _PythonTypeRootCandidate(NamedTuple):
+    """A fieldless class that holds one class, an x-python-type or its one base, and what its root reads."""
+
+    model: DataModel
+    name: str
+    obj: JsonSchemaObject
+    path: list[str]
+    held: _HeldBase | _HeldType
+    """The one base or x-python-type the class holds."""
+    document: str
+    """The document of the class's schema (its ``SchemaLocation``), where its root is built; inline paths name none."""
+
+
 class _UnionBranch(NamedTuple):
     """One branch of an allOf's ``anyOf`` or ``oneOf`` as the walk meets it (``_branch_models``)."""
 
@@ -1234,6 +1268,8 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         self._raw_inherited_fields_cache: dict[str, tuple[DataModelFieldBase, ...]] = {}
         self._raw_inherited_own_names_cache: dict[str, frozenset[str]] = {}
         self._request_response_fields: dict[str, tuple[DataModelFieldBase, ...]] = {}
+        self._python_type_root_candidates: list[_PythonTypeRootCandidate] = []
+        """The fieldless classes ``parse_object`` built for an overriding x-python-type, which the settle pass reads."""
         self._rw_model_field_facts_cache: dict[str, tuple[bool, bool, bool, bool]] = {}
         self._rw_model_field_facts_in_progress: set[str] = set()
         self._rw_model_references_cache: dict[str, tuple[bool, tuple[str, ...]]] = {}
@@ -1286,7 +1322,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         if key != "x-python-type":
             return value
         from datamodel_code_generator._python_type_annotation import render_python_type_expr  # noqa: PLC0415
-        from datamodel_code_generator.input_model_result import PythonTypeSchemaAnnotation  # noqa: PLC0415
 
         if isinstance(value, PythonTypeSchemaAnnotation):
             return render_python_type_expr(value.expression)
@@ -2833,6 +2868,15 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """Return the context of a document parse: no naming frame is open, so the document's models are roots."""
         return nullcontext() if (frames := self._naming_frames) is None else frames.detached()
 
+    @contextmanager
+    def _unrecorded_naming_frames(self) -> Generator[None, None, None]:
+        """Record no naming frame in the ``with`` block, so a model it builds keeps the record its Reference holds."""
+        frames, self._naming_frames = self._naming_frames, None
+        try:
+            yield
+        finally:
+            self._naming_frames = frames
+
     def _is_definition_location(self, location: SchemaLocation | None) -> bool:
         """Return whether ``location`` is an entry of a definitions container of its document's schema paths.
 
@@ -2987,8 +3031,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         if not x_python_type:
             return None
         if not isinstance(x_python_type, str):
-            from datamodel_code_generator.input_model_result import PythonTypeSchemaAnnotation  # noqa: PLC0415
-
             return x_python_type.expression if isinstance(x_python_type, PythonTypeSchemaAnnotation) else None
         if (
             self._python_type_expressions is not None
@@ -2996,8 +3038,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         ):
             return expression
         self._refuse_untrusted_code("x-python-type", x_python_type, obj.schema_location)
-        from datamodel_code_generator.input_model_result import is_legacy_python_type_token  # noqa: PLC0415
-
         if is_legacy_python_type_token(x_python_type):
             msg = "Internal x-python-type context is unavailable"
             raise Error(msg)
@@ -3043,6 +3083,55 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             return None
         return None if self._x_python_type_fits(obj, python_type) else python_type
 
+    def _record_python_type_root_candidate(
+        self,
+        model: DataModel | None,
+        name: str,
+        obj: JsonSchemaObject,
+        path: list[str],
+        *,
+        base_classes: Sequence[Reference] = (),
+    ) -> None:
+        """Record a class just built that holds one class, for ``_settle_python_type_roots`` to write as a root.
+
+        Both class builders call it (``parse_object`` and ``_parse_object_common_part``). Such a class has no field, is
+        the one model of its Reference, is built from a schema of a loaded document (its ``SchemaLocation`` names the
+        document the root is built in), takes the default base and no schema validators, and holds exactly one class:
+        the overriding x-python-type of the schema or of its inline allOf members where they are typed ``object``, or
+        its one base, named by its one ``$ref`` member, directly or inside its inline allOf members. Any other class is
+        no candidate and stays as it is.
+        """
+        if model is None or model.fields or (location := obj.schema_location) is None:
+            return
+        if _has_opaque_custom_base(model, model.BASE_CLASS) or self._should_parse_object_with_schema_validators(obj):
+            return
+        typed: dict[PythonTypeExpr, JsonSchemaObject] = {}
+        refs: list[str] = []
+        pending: list[JsonSchemaObject] = [obj]
+        while pending:
+            schema = pending.pop(0)
+            if schema.type == "object" and (python_type := self._overriding_python_type(schema)) is not None:
+                typed.setdefault(python_type, schema)
+            members = [
+                member
+                for member in (_inherited_schemas.all_of_members(self, schema) if schema.allOf else ())
+                if isinstance(member, JsonSchemaObject)
+            ]
+            refs.extend(ref for member in members if (ref := member.ref))
+            pending.extend(member for member in members if not member.ref)
+        if len(typed) + len(base_classes) != 1:
+            return
+        held: _HeldBase | _HeldType
+        if base_classes:
+            if len(refs) != 1 or self._ref_path(refs[0]) != base_classes[0].path:
+                return
+            held = _HeldBase(base_classes[0], refs[0])
+        else:
+            held = _HeldType(*next(iter(typed.items())))
+        self._python_type_root_candidates.append(
+            _PythonTypeRootCandidate(model, name, obj, path, held, location.document)
+        )
+
     def _x_python_type_fits(self, obj: JsonSchemaObject, python_type: PythonTypeExpr) -> bool:
         """Return whether a schema's x-python-type is compatible with its type (``_is_compatible_python_type``)."""
         return self._is_compatible_python_type(
@@ -3053,7 +3142,14 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """Get DataType from x-python-type if it's incompatible with schema type."""
         if (python_type := self._overriding_python_type(obj)) is None:
             return None
-        return _type_overrides.python_type_data_type(self, python_type)
+        return _type_overrides.python_type_data_type(
+            self,
+            python_type,
+            needs_arbitrary_types=isinstance(
+                x_python_type := obj.extras.get("x-python-type"), PythonTypeSchemaAnnotation
+            )
+            and x_python_type.arbitrary_types,
+        )
 
     def _apply_title_as_name(self, name: str, obj: JsonSchemaObject) -> str:
         """Apply title as name if use_title_as_name is enabled."""
@@ -4564,9 +4660,10 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             if self.generate_schema_validators:
                 self._add_schema_validators(reference.path, reference.name, obj, path, fields, base_classes)
 
-            _rw_split.register_object_model(
+            model = _rw_split.register_object_model(
                 self, reference, obj, fields, base_classes, model_type=self.data_model_type, nullable=nullable
             )
+            self._record_python_type_root_candidate(model, name, obj, path, base_classes=base_classes)
             return frame.built(self.data_type(reference=reference))
 
     def _optional_inherited_required_names(
@@ -4984,14 +5081,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         default: Any,
     ) -> DataModel:
         """Create and register one concrete root model."""
-        if (factory := data_model_root_type.ROOT_MODEL_CONSTRAINTS_FALLBACK) is not None:
-            fallbacks = self._root_constraints_fallbacks
-            if data_model_root_type not in fallbacks:
-                fallbacks[data_model_root_type] = factory(self.custom_template_dir)
-            if (fallback := fallbacks[data_model_root_type]) is not None and (
-                constrained_root_type := fallback(fields)
-            ) is not None:
-                data_model_root_type = constrained_root_type
         data_model_root = self._new_model(
             data_model_root_type,
             reference=reference,
@@ -5035,7 +5124,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         requested_root_model_type = data_model_root_type
         if self.generate_schema_validators:
             self._add_path_rules_validator(reference.path, obj, fields, [], is_root_model=True)
-        data_model_root_type = self._get_runtime_validation_root_model_type(data_model_root_type, reference.path)
+        data_model_root_type = self._concrete_root_model_type(data_model_root_type, fields, reference.path)
         if _rw_split.splits_root_model(self, reference, fields):
             self._request_response_fields[reference.path] = tuple(_rw_split.copy_unregistered_fields(self, fields))
             if "legacy-rw-parsed-facts" in self._legacy_rw_variants:
@@ -5047,8 +5136,9 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                 )
                 self._rw_model_variant_requirement_cache[reference.path, suffix] = True
                 self._rw_imported_field_caches[1][reference.path, suffix] = True
-                variant_root_model_type = self._get_runtime_validation_root_model_type(
+                variant_root_model_type = self._concrete_root_model_type(
                     requested_root_model_type,
+                    variant_fields,
                     variant_reference.path,
                 )
                 variants.append(
@@ -5076,6 +5166,24 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             description=description,
             default=default,
         )
+
+    def _concrete_root_model_type(
+        self,
+        data_model_root_type: type[DataModel],
+        fields: list[DataModelFieldBase],
+        reference_path: str,
+    ) -> type[DataModel]:
+        """Choose the class form a root takes: runtime validators, then what the alias template cannot write."""
+        data_model_root_type = self._get_runtime_validation_root_model_type(data_model_root_type, reference_path)
+        if (factory := data_model_root_type.ROOT_MODEL_CONSTRAINTS_FALLBACK) is not None:
+            fallbacks = self._root_constraints_fallbacks
+            if data_model_root_type not in fallbacks:
+                fallbacks[data_model_root_type] = factory(self.custom_template_dir)
+            if (fallback := fallbacks[data_model_root_type]) is not None and (
+                constrained_root_type := fallback(fields)
+            ) is not None:
+                data_model_root_type = constrained_root_type
+        return data_model_root_type
 
     def _get_runtime_validation_root_model_type(
         self,
@@ -6103,12 +6211,15 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                     [],
                     include_property_count=data_model_type_class is self.data_model_type,
                 )
+            if should_parse_dict_root and "legacy-map-roots-keep-alias" not in self._legacy_object_maps:
+                data_model_type_class = self._concrete_root_model_type(data_model_type_class, fields, reference.path)
 
             model = _rw_split.register_object_model(
                 self, reference, obj, fields, None, model_type=data_model_type_class
             )
             if merged_copy and model is not None:
                 self._merged_copies.add(model)
+            self._record_python_type_root_candidate(model, name, obj, path)
             return frame.built(self.data_type(reference=reference))
 
     def parse_pattern_properties(
@@ -6534,9 +6645,15 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         return self._custom_type(site.obj)
 
     def _custom_type(self, obj: JsonSchemaObject) -> DataType:
-        """Return the type of a schema that ``customTypePath`` gives, the class that dotted path names."""
+        """Return the type of a schema that ``customTypePath`` gives, the class that dotted path names.
+
+        The class is unknown without importing it. With ``--use-root-model-any-for-custom-type-path`` the type counts
+        as proved to need ``arbitrary_types_allowed`` (``needs_arbitrary_types``), which gives a root model that holds
+        it ``RootModel[Any]``, the key and the class on ``root``; without it a root keeps ``RootModel[<class>]``
+        (row ``legacy-custom-type-root-keeps-subscript``).
+        """
         self._refuse_untrusted_code("customTypePath", obj.custom_type_path)
-        return self.data_type_manager.get_data_type_from_full_path(
+        data_type = self.data_type_manager.get_data_type_from_full_path(
             _type_overrides.get_emitted_python_type_path(
                 self,
                 _validate_schema_python_import_path(
@@ -6545,6 +6662,14 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             ),
             is_custom_type=True,
         )
+        row: Literal["roots-take-any-for-custom-types", "legacy-custom-type-root-keeps-subscript"] = (
+            "roots-take-any-for-custom-types"
+            if self.config.use_root_model_any_for_custom_type_path
+            else "legacy-custom-type-root-keeps-subscript"
+        )
+        if row == "legacy-custom-type-root-keeps-subscript":
+            return data_type
+        return data_type.model_copy(update={"needs_arbitrary_types": True})
 
     def _record_site_constraints(self, site: _all_of_values.ValueSite, data_type: DataType) -> DataType:
         """Keep on ``data_type`` the constraints the allOf site ``site`` adds to the target of its first ``$ref``.
@@ -7430,9 +7555,14 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         preserve_constraints: bool = False,
         use_annotated: bool | None = None,
         root_type: DataType | None = None,
+        reference: Reference | None = None,
+        description: str | None = None,
     ) -> DataType:
-        """Parse a root type with an internal output representation override; ``root_type`` is a type already built."""
-        reference: Reference | None = None
+        """Parse a root type with an internal output representation override; ``root_type`` is a type already built.
+
+        ``reference`` is the Reference the root takes, which a root of a class built before it holds; else the root
+        adds its own. ``description`` is the docstring of the root, which such a root takes from the class.
+        """
         array_constraints: Any = None
         constraint_obj = obj
         effective_use_annotated = self.use_annotated if use_annotated is None else use_annotated
@@ -7600,6 +7730,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                 fields=fields,
                 obj=obj,
                 custom_base_class_name=class_key("predicted", name),
+                description=description,
                 default=root_default,
             )
             return self.data_type(reference=reference)
@@ -7609,6 +7740,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             fields=fields,
             obj=obj,
             custom_base_class_name=class_key("predicted", name),
+            description=description,
             default=root_default,
         )
         return self.data_type(reference=reference)
@@ -9392,6 +9524,90 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         self._parse_base_stand_ins()
         self._type_imported_references_without_model()
         self._generate_forced_base_models()
+        self._settle_python_type_roots()
+
+    def _settle_python_type_roots(self) -> None:
+        """Write each class that holds one class (``_record_python_type_root_candidate``) as a root of what it holds.
+
+        It runs last in L1, where every model is parsed, so the facts it reads are final. A class stays where it keeps
+        the keys it does not declare, where a discriminated union names it as a variant, as a member or through its
+        mapping (``_get_mapping_discriminator_values``, as L5 reads it), where a model that derives from it stays a
+        class, and where it holds a base that stays a class: a chain or tree of classes over one x-python-type becomes
+        roots as a whole or stays as a whole. A class that holds an x-python-type becomes a root of that type, one that
+        holds a base a root of that base in the one form of an allOf of a ``$ref`` to a value
+        (``_all_of_values.reference_root``), whose root type the ``$ref`` row reads. The root takes the class's
+        name, Reference, description and place (``replace_parsed_model``) and keeps the naming record the class wrote,
+        so no name, reference or model order moves. It is built in the document of the class, as
+        ``_parse_base_stand_in`` builds a stand-in, so the x-python-type binds there as a field of that document binds
+        it and the ``$ref`` of a base resolves there, and it stays in the module of the class.
+        """
+        if not (candidates := self._python_type_root_candidates):
+            return
+        self._python_type_root_candidates = []
+        if all(isinstance(candidate.held, _HeldBase) for candidate in candidates):
+            return
+        sites = tuple(iter_union_sites(self.results))
+        variants = {
+            id(data_type.reference)
+            for site in sites
+            for data_type in site.field.data_type.all_data_types
+            if data_type.reference is not None
+        }
+        index = self.generation_store.index
+        by_reference = {id(candidate.model.reference): candidate for candidate in candidates}
+        roots = {
+            id(candidate.model): candidate
+            for candidate in candidates
+            if not keeps_extra_keys(candidate.model.extra_template_data)
+            and id(candidate.model.reference) not in variants
+            and not any(_get_mapping_discriminator_values(candidate.model, site.mapping) for site in sites)
+            and (not isinstance(candidate.held, _HeldBase) or id(candidate.held.reference) in by_reference)
+        }
+        inheriting = {key: index.models_inheriting(candidate.model.reference) for key, candidate in roots.items()}
+        while dropped := [
+            key
+            for key, candidate in roots.items()
+            if any(id(child) not in roots for child in inheriting[key])
+            or (
+                isinstance(held := candidate.held, _HeldBase)
+                and id(by_reference[id(held.reference)].model) not in roots
+            )
+        ]:
+            for key in dropped:
+                del roots[key]
+        for model, name, obj, path, held, document in (c for c in candidates if id(c.model) in roots):
+            source_path = self.current_source_path
+            self.current_source_path = model.file_path
+            try:
+                with self._ref_document_context(document):
+                    root_obj, root_type = obj, None
+                    if isinstance(held, _HeldBase):
+                        root_obj = _all_of_values.reference_root(obj, held.ref).with_schema_location(
+                            obj.schema_location
+                        )
+                    else:
+                        x_python_type = held.named_by.extras.get("x-python-type")
+                        root_type = _type_overrides.python_type_data_type(
+                            self,
+                            held.python_type,
+                            needs_arbitrary_types=not isinstance(x_python_type, PythonTypeSchemaAnnotation)
+                            or x_python_type.arbitrary_types,
+                        )
+                    with self._unrecorded_naming_frames(), self._graph_builder.replace_parsed_model(model) as taken:
+                        JsonSchemaParser._parse_root_type_with_context(
+                            self,
+                            name,
+                            root_obj,
+                            path,
+                            root_type=root_type,
+                            reference=model.reference,
+                            description=model.description,
+                        )
+            finally:
+                self.current_source_path = source_path
+            if model in self._merged_copies:
+                self._merged_copies.discard(model)
+                self._merged_copies.add(taken[0])
 
     def _build_definition_array(self, site: _Site) -> object:
         return self.parse_array(site.name, site.obj, site.path)

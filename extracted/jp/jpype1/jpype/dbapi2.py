@@ -1,4 +1,5 @@
 import datetime
+import decimal
 import threading
 import time
 import typing
@@ -10,11 +11,7 @@ from . import _jinit
 from . import types as _jtypes
 
 # TODO
-#  - Callable procedures
-#  - Isolation levels
-#  - Default adaptors
 #  - A complete testbench
-#  - Testbench with more than one DB
 #  - Documentation
 
 # This a generic implementation of PEP-249
@@ -31,17 +28,36 @@ __all__ = ['ARRAY', 'ASCII_STREAM', 'BIGINT', 'BINARY', 'BINARY_STREAM', 'BIT',
            'SETTERS_BY_META', 'SETTERS_BY_TYPE', 'SMALLINT', 'SQLXML', 'STRING',
            'TEXT', 'TIME', 'TIMESTAMP', 'TIMESTAMP_WITH_TIMEZONE',
            'TIME_WITH_TIMEZONE', 'TINYINT', 'Time', 'TimeFromTicks', 'Timestamp',
-           'TimestampFromTicks', 'URL', 'VARBINARY', 'VARCHAR', 'Warning',
+           'TimestampFromTicks', 'TRANSACTION_NONE', 'TRANSACTION_READ_COMMITTED',
+           'TRANSACTION_READ_UNCOMMITTED', 'TRANSACTION_REPEATABLE_READ',
+           'TRANSACTION_SERIALIZABLE', 'URL', 'VARBINARY', 'VARCHAR', 'Warning',
            'apilevel', 'connect', 'paramstyle', 'threadsafety']
 
 apilevel = "2.0"
 threadsafety = 2
 paramstyle = 'qmark'
 
+# (extension) Transaction isolation levels for Connection.isolation_level,
+# matching the java.sql.Connection.TRANSACTION_* constants.
+TRANSACTION_NONE = 0
+TRANSACTION_READ_UNCOMMITTED = 1
+TRANSACTION_READ_COMMITTED = 2
+TRANSACTION_REPEATABLE_READ = 4
+TRANSACTION_SERIALIZABLE = 8
+
+
+class JDBCTypeProtocol(typing.Protocol):
+    # codeql[py/ineffectual-statement]
+    def get(self, rs, column, st):...
+    # codeql[py/ineffectual-statement]
+    def set(self, ps, column, value):...
+
 _SQLException = None
+# not currently used, kept paired with _SQLException above
+# codeql[py/unused-global-variable]
 _SQLTimeoutException = None
-_registry = {}
-_types = []
+_registry: typing.Dict[str, JDBCTypeProtocol] = {}
+_types: typing.List[JDBCTypeProtocol] = []
 
 
 def _nop(x):
@@ -51,7 +67,7 @@ def _nop(x):
 # Types
 
 
-class JDBCType(object):
+class JDBCType(JDBCTypeProtocol):
     def __init__(self, name, code=None, getter=None, setter=None):
         """ (internal) Create a new JDBC type. """
         if isinstance(name, (str, type(None))):
@@ -223,6 +239,27 @@ def _asPython(x):
     return x._py()
 
 
+def _offsetTimeToPy(v):
+    """ Convert a java.time.OffsetTime (the default getObject() result for
+    TIME_WITH_TIMEZONE on drivers that support java.time natively) into a
+    timezone-aware datetime.time. """
+    offset = datetime.timezone(datetime.timedelta(seconds=v.getOffset().getTotalSeconds()))
+    return datetime.time(v.getHour(), v.getMinute(), v.getSecond(),
+                         v.getNano() // 1000, offset)
+
+
+def _offsetDateTimeToPy(v):
+    """ Convert a java.time.OffsetDateTime (the default getObject() result
+    for TIMESTAMP_WITH_TIMEZONE on drivers that support java.time natively)
+    into a timezone-aware datetime.datetime. """
+    offset = datetime.timezone(datetime.timedelta(seconds=v.getOffset().getTotalSeconds()))
+    d = v.toLocalDate()
+    t = v.toLocalTime()
+    return datetime.datetime(d.getYear(), d.getMonthValue(), d.getDayOfMonth(),
+                             t.getHour(), t.getMinute(), t.getSecond(),
+                             t.getNano() // 1000, offset)
+
+
 # This maps the types reported by the columns to the type used for the getter
 # and converter
 _default_map = {ARRAY: OBJECT, OBJECT: OBJECT, NULL: OBJECT,
@@ -241,11 +278,15 @@ _default_map = {ARRAY: OBJECT, OBJECT: OBJECT, NULL: OBJECT,
                 LONGNVARCHAR: STRING, DOUBLE: DOUBLE, OTHER: OBJECT
                 }
 
-_default_setters = {}  # type: ignore[var-annotated]
+_default_setters: typing.Dict[typing.Any, typing.Union[JDBCType, _JDBCTypePrimitive]] = {}
 
-_default_converters = {}  # type: ignore[var-annotated]
+# Fallback for SETTERS_BY_TYPE: (java interface, JDBCType) pairs checked
+# with issubclass() when the exact-type lookup in _default_setters misses.
+_default_setters_by_interface: typing.List[typing.Tuple[typing.Any, JDBCTypeProtocol]] = []
 
-_default_adapters = {}  # type: ignore[var-annotated]
+_default_converters : typing.Dict[typing.Any, typing.Callable] = {}
+
+_default_adapters : typing.Dict[typing.Any, typing.Any] = {}
 
 
 # Setters take (connection, meta, col, type) -> JDBCTYPE
@@ -270,7 +311,18 @@ def SETTERS_BY_TYPE(cx, meta, col, ptype):
     from Python after adapters have been applied to determine the
     best setter.
     """
-    return _default_setters.get(ptype, None)
+    s = _default_setters.get(ptype, None)
+    if s is not None:
+        return s
+    # A value fetched from the database (java.sql.Array/Blob/Clob/...)
+    # always comes back as some vendor-specific concrete class
+    # implementing the interface, never the interface itself, so it will
+    # never match the exact-type lookup above.  Fall back to checking
+    # against the JDBC interfaces those getters can return.
+    for jtype, jdbctype in _default_setters_by_interface:
+        if issubclass(ptype, jtype):
+            return jdbctype
+    return None
 
 
 # Getters take (connection, meta, col) -> JDBCTYPE
@@ -278,7 +330,7 @@ def GETTERS_BY_TYPE(cx, meta, idx):
     """ Option for getters to determine column type by the JDBC type.
 
     This option is the default option that uses the type code supplied in
-    the meta data.  On some databases it is better to use the name.
+    the metadata.  On some databases it is better to use the name.
     If the type code is OTHER, it will attempt to find a type by name.
     New types can be created with JDBCType for database specific types.
     """
@@ -492,9 +544,9 @@ class Connection(object):
     def adapters(self):
         """ Adapters are used to convert Python types into JDBC types.
 
-        Adaptors are stored in a mapping from incoming type to an adapter
+        Adapters are stored in a mapping from incoming type to an adapter
         function.  Adapters set on a connection apply only to that connection.
-        Adapters can be overriden when calling the ``.execute*()`` method.
+        Adapters can be overridden when calling the ``.execute*()`` method.
 
         Adapters can also be set on the JDBC types directly.
         """
@@ -510,9 +562,7 @@ class Connection(object):
 
     @property
     def converters(self):
-        """ Converters are applied when retrieving a JDBC type from the database.
-
-        """
+        """Converters are applied when retrieving a JDBC type from the database."""
         return self._converters
 
     @converters.setter
@@ -525,7 +575,7 @@ class Connection(object):
 
     @property
     def getters(self):
-        """ Getters are used to retrieve JDBC types from the database following
+        """Getters are used to retrieve JDBC types from the database following
         a ``.fetch*()``.
 
         Getters should be a function taking (connection, meta, col) -> JDBCTYPE
@@ -551,10 +601,11 @@ class Connection(object):
 
     def __setattr__(self, name, value):
         if isinstance(vars(type(self)).get(name, None), property):
-            return object.__setattr__(self, name, value)
+            super().__setattr__(name, value)
+            return
         if not name.startswith("_"):
             raise AttributeError("'%s' cannot be set" % name)
-        object.__setattr__(self, name, value)
+        super().__setattr__(name, value)
 
     def _close(self):
         if self._closed or not _jpype.isStarted():
@@ -570,6 +621,8 @@ class Connection(object):
         self._close()
 
     def __del__(self):
+        # fixme: Python will not behave well under garbage collection, e.g. some attributes of the instance could already be gone.
+        # only the context manager protocol will handle clean up correctly.
         try:
             self._close()
         except Exception:  # pragma: no cover
@@ -635,7 +688,7 @@ class Connection(object):
         Connection object.
 
         This can be used to retrieve additional metadata and other features
-        that are outside of the scope of the DBAPI driver.
+        that are outside the scope of the DBAPI driver.
         """
         return self._jcx
 
@@ -643,7 +696,7 @@ class Connection(object):
     def autocommit(self):
         """ bool: Property controlling autocommit behavior.
 
-        By default connects are not autocommit.  Setting autocommit
+        By default, connects are not autocommit.  Setting autocommit
         will result in commit and rollback producing a ProgrammingError.
         """
         self._validate()
@@ -655,6 +708,27 @@ class Connection(object):
         self._jcx.setAutoCommit(enabled)
 
     @property
+    def isolation_level(self):
+        """ (extension) Property controlling the transaction isolation level.
+
+        The value is one of ``TRANSACTION_NONE``, ``TRANSACTION_READ_UNCOMMITTED``,
+        ``TRANSACTION_READ_COMMITTED``, ``TRANSACTION_REPEATABLE_READ``, or
+        ``TRANSACTION_SERIALIZABLE``.  Not every level is supported by every
+        database; consult the JDBC driver documentation for details.  Setting
+        an unsupported level will raise NotSupportedError.
+        """
+        self._validate()
+        return self._jcx.getTransactionIsolation()
+
+    @isolation_level.setter
+    def isolation_level(self, level):
+        self._validate()
+        try:
+            self._jcx.setTransactionIsolation(level)
+        except _SQLException as ex:
+            raise NotSupportedError(ex.message()) from ex
+
+    @property
     def typeinfo(self):
         """ list: The list of types that are supported by this driver.
 
@@ -664,7 +738,7 @@ class Connection(object):
         out = {}
         metadata = self._jcx.getMetaData()
         with metadata.getTypeInfo() as resultSet:
-            while (resultSet.next()):
+            while resultSet.next():
                 try:
                     key = str(resultSet.getString("TYPE_NAME"))
                     out[key] = _registry[resultSet.getInt("DATA_TYPE")]
@@ -703,6 +777,13 @@ class Cursor(object):
         self._resultGetters = None
         self._thread = threading.get_ident()
         self._last = None
+        self._parameterTypes = None
+        self._getters = None
+        self._setters = None
+        self._converters = None
+        self._columnTypes = None
+        self._code = None
+        self._adapters = None
 
     def _close(self):
         if self._closed or not _jpype.isStarted():
@@ -712,67 +793,51 @@ class Cursor(object):
 
     def _setParams(self, params):
         cx = self._connection
-        meta = self._statement.getParameterMetaData()
-        count = meta.getParameterCount()
-        types = self._parameterTypes
-        if types is None:
-            types = [None] * count
+
         if isinstance(params, str):
             raise _UnsupportedTypeError(
                 "parameters must be a sequence of values")
-        if isinstance(params, typing.Sequence):
-            if count != len(params):
-                raise ProgrammingError("incorrect number of parameters (%d!=%d)"
-                                       % (count, len(params)))
-            for i in range(len(params)):
-                p = params[i]
-
-                # Find and apply the adapter
-                a = cx._adapters.get(type(p), None)
-                if a is not None:
-                    p = a(p)
-
-                # Find the setter
-                if types[i] is None:
-                    s = cx._setters(cx, meta, i, type(p))
-                    types[i] = s
-                if s is None:
-                    raise _UnsupportedTypeError(
-                        "no setter found for '%s'" % type(p).__name__)
-                s.set(self._statement, i + 1, p)
-            # Cache
-            if hasattr(cx._setters, "_cachable"):
-                self._parameterTypes = types
         elif isinstance(params, typing.Mapping):
             raise _UnsupportedTypeError("mapping parameters not supported")
-        elif isinstance(params, typing.Iterable):
-            for i, p in enumerate(params):
-                if i >= count:
-                    raise ProgrammingError(
-                        "incorrect number of parameters (%d!=%d)" % (count, i + 1))
+        elif not isinstance(params, typing.Iterable):
+            raise _UnsupportedTypeError("'%s' parameters not supported" % type(params).__name__)  # pragma: no cover
 
-                # Find and apply the adapter
-                a = cx._adapters.get(type(p), None)
-                if a is not None:
-                    p = a(p)
+        param_tuple = tuple(params)
 
-                # Find the setter
-                if types[i] is None:
-                    s = cx._setters(cx, meta, i, type(p))
-                    types[i] = s
-                if s is None:
-                    raise _UnsupportedTypeError(
-                        "no setter found for '%s'" % type(p).__name__)
-                s.set(self._statement, i + 1, p)
-            if count != i + 1:
-                raise ProgrammingError(
-                    "incorrect number of parameters (%d!=%d)" % (count, i + 1))
-            # Cache
-            if hasattr(cx._setters, "_cachable"):
-                self._parameterTypes = types
-        else:
-            raise _UnsupportedTypeError("'%s' parameters not supported" % (
-                type(params).__name__))  # pragma: no cover
+        # Skip inspecting parameter metadata entirely for parameterless
+        # statements.  Some strict JDBC drivers raise when
+        # getParameterMetaData() is called on a statement with no
+        # parameter markers.
+        if not param_tuple:
+            return
+
+        meta = self._statement.getParameterMetaData()
+        count = meta.getParameterCount()
+
+        if len(param_tuple) != count:
+            raise ProgrammingError(
+                "incorrect number of parameters (%d!=%d)" % (count, len(param_tuple)))
+        types = self._parameterTypes or [None] * count
+
+        for i, p in enumerate(param_tuple):
+            # Find and apply the adapter
+            a = cx._adapters.get(type(p), None)
+            if a:
+                p = a(p)
+
+            # Get or create setter
+            s = types[i]
+            if s is None:
+                s = cx._setters(cx, meta, i, type(p))
+                types[i] = s
+            if s is None:
+                raise _UnsupportedTypeError(
+                    "no setter found for '%s'" % type(p).__name__)
+            s.set(self._statement, i + 1, p)
+
+        # Cache
+        if hasattr(cx._setters, "_cachable"):
+            self._parameterTypes = types
 
     def _onResultSet(self, rs):
         meta = rs.getMetaData()
@@ -892,7 +957,8 @@ class Cursor(object):
         Each of these sequences contains information describing one result
         column:
 
-        - name
+        - name (the column's ``AS`` alias if the query specified one,
+          otherwise its plain name)
         - type_code
         - display_size
         - internal_size
@@ -910,7 +976,7 @@ class Cursor(object):
         meta = self._resultSet.getMetaData()
         for i in range(1, meta.getColumnCount() + 1):
             size = meta.getColumnDisplaySize(i)
-            desc.append((str(meta.getColumnName(i)),
+            desc.append((str(meta.getColumnLabel(i)),
                          str(meta.getColumnTypeName(i)),
                          size,
                          size,
@@ -960,6 +1026,9 @@ class Cursor(object):
 
         The procedure may also provide a result set as output. This must then
         be made available through the standard .fetch*() methods. 
+
+        The procedure name is placed directly into the ``CALL`` statement, so
+        it must never come from untrusted input.
         """
         try:
             self._validate()
@@ -980,14 +1049,23 @@ class Cursor(object):
             # This is a special one as we need to deal with in and out arguments
             out = list(parameters)
             cx = self._connection
-            meta = self._statement.getParameterMetaData()
-            count = meta.getParameterCount()
-            if types is None:
-                types = [None] * count
+            # Skip inspecting parameter metadata entirely for parameterless
+            # calls.  Some strict JDBC drivers raise when
+            # getParameterMetaData() is called on a statement with no
+            # parameter markers.
+            if not parameters:
+                meta = None
+                count = 0
+                types = []
             else:
-                if len(types) != count:
-                    raise ProgrammingError(
-                        "expected '%d' types, got '%d'" % (count, len(types)))
+                meta = self._statement.getParameterMetaData()
+                count = meta.getParameterCount()
+                if types is None:
+                    types = [None] * count
+                else:
+                    if len(types) != count:
+                        raise ProgrammingError(
+                            "expected '%d' types, got '%d'" % (count, len(types)))
             for i in range(count):
                 # Lookup the JDBC Type
                 p = parameters[i]
@@ -1002,15 +1080,19 @@ class Cursor(object):
                     raise _UnsupportedTypeError(
                         "no setter found for '%s'" % type(p).__name__)
 
+                # OUT and INOUT are registered on the statement.  The JDBC type
+                # code comes from the driver's parameter metadata because the
+                # PEP 249 aliases (STRING, NUMBER, ...) have no code of their own.
                 mode = meta.getParameterMode(i + 1)
-                if mode == 1:
+                if mode in (2, 4):
+                    if mode == 2:
+                        jdbcType.set(self._statement, i + 1, p)
+                    self._statement.registerOutParameter(
+                        i + 1, meta.getParameterType(i + 1))
+                else:
+                    # IN (or a driver that does not report the mode)
                     jdbcType.set(self._statement, i + 1, p)
                     types[i] = None
-                if mode == 2:
-                    jdbcType.set(self._statement, i + 1, p)
-                    self.registerOutParameter(i + 1, jdbcType._code)
-                if mode == 4:
-                    self.registerOutParameter(i + 1, jdbcType._code)
 
             if self._statement.execute():
                 self._onResultSet(self._statement.getResultSet())
@@ -1020,11 +1102,13 @@ class Cursor(object):
                 if t is None:
                     continue
 
-                # Find the converter to apply to the column
+                # Fetch the output value and apply the connection converter
+                converters = cx._converters
                 value = t.get(self._statement, i + 1, True)
-                # FIXME how do we get a converv
-                converter = cx._converters[type(value)]
-                out[i] = converter(value)
+                if value is None or converters is None:
+                    out[i] = value
+                else:
+                    out[i] = converters.get(type(value), _nop)(value)
 
             return out
 
@@ -1164,13 +1248,6 @@ class Cursor(object):
         if isinstance(seq_of_parameters, typing.Iterable):
             for params in seq_of_parameters:
                 counts.append(self._executeone(params))
-        elif isinstance(seq_of_parameters, typing.Iterator):
-            while True:
-                try:
-                    params = next(seq_of_parameters)
-                    counts.append(self._executeone(params))
-                except StopIteration:
-                    break
         else:
             raise _UnsupportedTypeError(
                 "'%s' is not supported" % str(type(seq_of_parameters)))
@@ -1420,12 +1497,12 @@ def Binary(data):
 
 
 #  SQL NULL values are represented by the Python None singleton on input and output.
-_accepted = set(["exact", "implicit"])
 
 
 def _populateTypes():
     global _SQLException, _SQLTimeoutException
     _SQLException = _jpype.JClass("java.sql.SQLException")
+    # codeql[py/unused-global-variable]
     _SQLTimeoutException = _jpype.JClass("java.sql.SQLTimeoutException")
     cs = _jpype.JClass("java.sql.CallableStatement")
     ps = _jpype.JClass("java.sql.PreparedStatement")
@@ -1462,6 +1539,19 @@ def _populateTypes():
     _default_setters[datetime.date] = DATE
     _default_setters[datetime.time] = TIME
 
+    # A value fetched from the database as an Array/Blob/Clob/... always
+    # comes back as a vendor-specific concrete class implementing the
+    # interface (e.g. org.h2.jdbc.JdbcBlob), never java.sql.Blob itself,
+    # so the exact-type entries above never actually match one of these
+    # in practice; SETTERS_BY_TYPE falls back to this list to catch them.
+    _default_setters_by_interface.append((java.sql.Array, ARRAY))
+    _default_setters_by_interface.append((java.sql.Blob, BLOB))
+    _default_setters_by_interface.append((java.sql.Clob, CLOB))
+    _default_setters_by_interface.append((java.sql.NClob, NCLOB))
+    _default_setters_by_interface.append((java.sql.SQLXML, SQLXML))
+    _default_setters_by_interface.append((java.sql.Ref, REF))
+    _default_setters_by_interface.append((java.sql.RowId, ROWID))
+
     _default_converters[java.lang.String] = str
     _default_converters[java.sql.Date] = _asPython
     _default_converters[java.sql.Time] = _asPython
@@ -1469,6 +1559,25 @@ def _populateTypes():
     _default_converters[java.math.BigDecimal] = _asPython
     _default_converters[byteArray] = bytes
     _default_converters[type(None)] = _nop
+
+    # decimal.Decimal has no direct setter of its own; adapt it into a
+    # java.math.BigDecimal, which does (matching the read-side converter
+    # above, which turns a BigDecimal back into a decimal.Decimal).
+    _default_adapters[decimal.Decimal] = lambda x: java.math.BigDecimal(str(x))
+
+    # TIME_WITH_TIMEZONE/TIMESTAMP_WITH_TIMEZONE default to OBJECT's
+    # getObject(), which returns whatever Java type the driver uses to
+    # represent them.  java.time.OffsetTime/OffsetDateTime are the
+    # JDK-standard (JDBC 4.2) representations and are what modern drivers
+    # increasingly return (e.g. HSQLDB for both; H2 for OffsetTime), so
+    # they are always safe to convert here.  A driver that returns its own
+    # vendor-specific class instead (e.g. H2's TIMESTAMP_WITH_TIMEZONE)
+    # needs a converter registered for that class explicitly -- see the
+    # dbapi2 guide's JDBC Types section for the pattern
+    # (``cx.converters[SomeJClass] = ...``).
+    _default_converters[java.time.OffsetTime] = _offsetTimeToPy
+    _default_converters[java.time.OffsetDateTime] = _offsetDateTimeToPy
+
     # Adaptors can be installed after the JVM is started
     # JByteArray = _jpype.JArray(_jtypes.JByte)
     # VARCHAR.adapters[memoryview] = JByteArray

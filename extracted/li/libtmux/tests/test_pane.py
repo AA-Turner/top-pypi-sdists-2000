@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-import contextlib
-import fcntl
 import logging
-import os
 import pathlib
 import shutil
-import struct
 import subprocess
-import termios
-import threading
 import typing as t
 
 import pytest
@@ -20,9 +14,11 @@ from libtmux import exc
 from libtmux.common import has_gte_version
 from libtmux.constants import PaneDirection, ResizeAdjustmentDirection
 from libtmux.test.retry import retry_until
+from tests.terminal import attached_terminal
 
 if t.TYPE_CHECKING:
     from libtmux._internal.types import StrPath
+    from libtmux.common import CmdArg, tmux_cmd
     from libtmux.pane import Pane
     from libtmux.server import Server
     from libtmux.session import Session
@@ -605,9 +601,13 @@ def test_send_keys_flag_only_reset_emits_clean_argv(
     captured: list[tuple[str, ...]] = []
     real_cmd = pane.cmd
 
-    def fake_cmd(cmd_name: str, *args: t.Any, **kw: t.Any) -> t.Any:
+    def fake_cmd(
+        cmd_name: str,
+        *args: CmdArg,
+        target: str | int | None = None,
+    ) -> tmux_cmd:
         captured.append((cmd_name, *(str(a) for a in args)))
-        return real_cmd(cmd_name, *args, **kw)
+        return real_cmd(cmd_name, *args, target=target)
 
     monkeypatch.setattr(pane, "cmd", fake_cmd)
 
@@ -628,9 +628,13 @@ def test_send_keys_flag_only_repeat_emits_dash_N(
     captured: list[tuple[str, ...]] = []
     real_cmd = pane.cmd
 
-    def fake_cmd(cmd_name: str, *args: t.Any, **kw: t.Any) -> t.Any:
+    def fake_cmd(
+        cmd_name: str,
+        *args: CmdArg,
+        target: str | int | None = None,
+    ) -> tmux_cmd:
         captured.append((cmd_name, *(str(a) for a in args)))
-        return real_cmd(cmd_name, *args, **kw)
+        return real_cmd(cmd_name, *args, target=target)
 
     monkeypatch.setattr(pane, "cmd", fake_cmd)
 
@@ -1051,11 +1055,31 @@ def test_display_panes(
         pane.display_panes()
 
 
+class DisplayPopupKwargs(t.TypedDict, total=False):
+    """Keyword arguments forwarded to :meth:`Pane.display_popup` in tests."""
+
+    close_existing: bool | None
+    target_client: str | None
+    width: int | str | None
+    height: int | str | None
+    x: int | str | None
+    y: int | str | None
+    start_directory: pathlib.Path | str | None
+    title: str | None
+    border_lines: str | None
+    style: str | None
+    border_style: str | None
+    environment: dict[str, str] | None
+    no_border: bool | None
+    close_on_any_key: bool | None
+    no_keys: bool | None
+
+
 class DisplayPopupCase(t.NamedTuple):
     """Test case for display_popup() flag variations."""
 
     test_id: str
-    kwargs: dict[str, t.Any]
+    kwargs: DisplayPopupKwargs
     min_tmux_version: str | None
 
 
@@ -1125,66 +1149,9 @@ DISPLAY_POPUP_CASES: list[DisplayPopupCase] = [
 
 @pytest.fixture
 def terminal_client(server: Server, session: Session) -> t.Iterator[str]:
-    """Attach an owned terminal client and wait for its attachment hook."""
-    socket_path = server.cmd("display-message", "-p", "#{socket_path}").stdout[0]
-    prefix = [server.tmux_bin or "tmux", "-S", socket_path]
-    channel = f"popup-ready-{os.getpid()}"
-    server.set_hook("client-attached[0]", f"wait-for -S {channel}", global_=True)
-    env = {**os.environ, "TERM": "xterm-256color"}
-    env.pop("TMUX", None)
-    env.pop("TMUX_PANE", None)
-    reader: threading.Thread | None = None
-
-    try:
-        with contextlib.ExitStack() as cleanup:
-            master, slave = os.openpty()
-            cleanup.callback(os.close, master)
-            cleanup.callback(os.close, slave)
-            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
-            client = subprocess.Popen(
-                [*prefix, "attach-session", "-t", str(session.session_id)],
-                stdin=slave,
-                stdout=slave,
-                stderr=slave,
-                env=env,
-                start_new_session=True,
-            )
-
-            def drain() -> None:
-                with contextlib.suppress(OSError):
-                    while os.read(master, 65536):
-                        pass
-
-            try:
-                reader = threading.Thread(target=drain, daemon=True)
-                reader.start()
-                subprocess.run(
-                    [*prefix, "wait-for", channel],
-                    check=True,
-                    capture_output=True,
-                    timeout=1,
-                    env=env,
-                )
-                name = os.ttyname(slave)
-                clients = server.cmd(
-                    "list-clients",
-                    "-F",
-                    "#{client_pid}\t#{client_name}",
-                ).stdout
-                assert f"{client.pid}\t{name}" in clients
-                server.unset_hook("client-attached[0]", global_=True)
-                yield name
-            finally:
-                client.terminate()
-                try:
-                    client.wait(timeout=1)
-                except subprocess.TimeoutExpired:
-                    client.kill()
-                    client.wait(timeout=1)
-    finally:
-        if reader is not None:
-            reader.join(timeout=1)
-            assert not reader.is_alive()
+    """Attach a terminal that consumes the popup's output."""
+    with attached_terminal(server, session, drain_output=True) as (name, _):
+        yield name
 
 
 @pytest.mark.parametrize(
@@ -1194,7 +1161,7 @@ def terminal_client(server: Server, session: Session) -> t.Iterator[str]:
 )
 def test_display_popup_flags(
     test_id: str,
-    kwargs: dict[str, t.Any],
+    kwargs: DisplayPopupKwargs,
     min_tmux_version: str | None,
     terminal_client: str,
     session: Session,
@@ -1213,9 +1180,11 @@ def test_display_popup_flags(
     pane = session.active_window.active_pane
     assert pane is not None
 
-    call_kwargs = {"command": f"touch {marker}", "close_on_exit": True, **kwargs}
-
-    pane.display_popup(**call_kwargs)
+    pane.display_popup(
+        command=f"touch {marker}",
+        close_on_exit=True,
+        **kwargs,
+    )
 
     assert marker.exists()
 
@@ -1491,7 +1460,7 @@ def test_break_pane_no_name_uses_natural_name(session: Session) -> None:
     """Pane.break_pane() without a name keeps tmux's default window name.
 
     The tmux 3.7 break-pane crash workaround injects a placeholder ``-n``
-    when no ``window_name`` is given. On tmux 3.7a/3.7b, where the crash is
+    when no ``window_name`` is given. On tmux 3.7a onward, where the crash is
     already fixed, that placeholder must not leak as the window name -- the
     broken window should keep tmux's own auto-name (here ``sleep``).
     """
@@ -1943,7 +1912,10 @@ _NEW_PANE_EMPTY_VALUE_CASES = (
 )
 
 
-def test_new_pane_floating(session: Session) -> None:
+def test_new_pane_floating(
+    session: Session,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Pane.new_pane() creates a floating pane on tmux 3.7+ (else raises)."""
     window = session.new_window(window_name="floating_pane")
     window.resize(height=50, width=200)
@@ -1951,13 +1923,28 @@ def test_new_pane_floating(session: Session) -> None:
     assert pane is not None
 
     if has_gte_version("3.7"):
-        floating = pane.new_pane(width=80, height=15, x=5, y=3, shell="sleep 30")
+        with caplog.at_level(logging.INFO, logger="libtmux.pane"):
+            floating = pane.new_pane(width=80, height=15, x=5, y=3, shell="sleep 30")
         assert floating.pane_floating_flag == "1"
         border = 1 if has_gte_version("3.8") else 0
         assert floating.pane_width == str(80 - 2 * border)
         assert floating.pane_height == str(15 - 2 * border)
         assert floating.pane_x == str(5 + border)
         assert floating.pane_y == str(3 + border)
+        records = [
+            record
+            for record in caplog.records
+            if record.name == "libtmux.pane"
+            and record.getMessage() == "floating pane created"
+        ]
+        assert len(records) == 1
+        record = t.cast(t.Any, records[0])
+        assert record.levelno == logging.INFO
+        assert record.tmux_subcommand == "new-pane"
+        assert record.tmux_socket == session.server.socket_name
+        assert record.tmux_session == session.session_name
+        assert record.tmux_window == window.window_name
+        assert record.tmux_pane == floating.pane_id
     else:
         with pytest.raises(exc.LibTmuxException, match=r"new_pane .*requires tmux 3.7"):
             pane.new_pane(width=40, height=10)

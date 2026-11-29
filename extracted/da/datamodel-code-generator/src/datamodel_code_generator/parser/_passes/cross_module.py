@@ -65,8 +65,10 @@ if TYPE_CHECKING:
     from datamodel_code_generator._model_keys import ModelKey
     from datamodel_code_generator.imports import Imports
     from datamodel_code_generator.model.base import DataModelFieldBase
+    from datamodel_code_generator.parser._graph_ids import KeyedModels
     from datamodel_code_generator.parser._imports_plan import ImportPass
     from datamodel_code_generator.parser._passes._import_edges import ImportCycleSeeds
+    from datamodel_code_generator.parser._passes._shared import RootModelForm
     from datamodel_code_generator.parser._passes._state import ModuleContextView, ModulePath, _ConstNarrowing
     from datamodel_code_generator.parser.generation import ModelRename
     from datamodel_code_generator.types import DataType
@@ -129,8 +131,8 @@ class CrossModuleHost(ReimportHost, GenerationStoreHost, Protocol):
     def use_generic_base_class(self) -> bool:
         """Whether the models share a generated base class."""
 
-    def _is_root_model(self, model: DataModel) -> bool:
-        """Return whether a model uses the configured root model representation."""
+    def _root_model_form(self, model: DataModel) -> RootModelForm | None:
+        """Return how a model is a root model, in the configured representation or as a root model class, if it is."""
 
     def _new_model(self, factory: Callable[..., DataModel | None], /, **kwargs: Any) -> DataModel | None:
         """Build a model with ``factory``, a model class or a model factory, for the run's target Python."""
@@ -419,12 +421,17 @@ def import_enum_member_literal_classes(parser: CrossModuleHost, run: CrossModule
     changes after the literal is made.
     """
     for ctx in run.contexts:
-        members = module_member_keys(parser, ctx.models, row="members")
-        module = ModuleImportTarget.of(parser.imports, ctx, run)
+        target: tuple[KeyedModels, ModuleImportTarget] | None = None
         for model in ctx.models:
             for data_type in model.all_data_types:
                 if (reference := data_type._enum_member_literal_reference) is None or data_type.alias:
                     continue
+                if target is None:
+                    target = (
+                        module_member_keys(parser, ctx.models, row="members"),
+                        ModuleImportTarget.of(parser.imports, ctx, run),
+                    )
+                members, module = target
                 enum_class = (
                     reference.short_name
                     if members.key_of(reference) in members.models
@@ -532,7 +539,9 @@ def apply_generic_base_class(parser: CrossModuleHost, run: CrossModuleRun) -> No
     modules_with_targets: list[tuple[tuple[str, ...], list[DataModel], list[DataModel], Imports, bool]] = []
     module_keys: list[ModulePath] = []
     for ctx in run.contexts:
-        if target_models := [m for m in ctx.models if m.SUPPORTS_GENERIC_BASE_CLASS and not parser._is_root_model(m)]:
+        if target_models := [
+            m for m in ctx.models if m.SUPPORTS_GENERIC_BASE_CLASS and parser._root_model_form(m) is None
+        ]:
             modules_with_targets.append((ctx.module, ctx.models, target_models, ctx.imports, ctx.is_init))
             module_keys.append(ctx.module_key)
             all_target_models.update(target_models)

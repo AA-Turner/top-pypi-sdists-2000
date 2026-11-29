@@ -684,6 +684,24 @@ OPTIONS: Final[tuple[Option, ...]] = (
         help="Make non-null sequence-like Pydantic v2 RootModel classes implement collections.abc.Sequence by adding "
         "Sequence[T] inheritance and root-delegating __iter__, __getitem__, and __len__ methods",
     ),
+    toggle(
+        (Section.MODEL, _G.ROOT_MODEL),
+        "--use-root-model-any-for-custom-type-path",
+        help="pydantic_v2.BaseModel output: write a RootModel whose root holds a class named by customTypePath as "
+        "RootModel[Any] with arbitrary_types_allowed=True and the class on root, so a module whose class Pydantic "
+        "cannot build imports. Without it the root is RootModel[<class>], as in 0.104.0, and a module naming such a "
+        "class fails at import. Under --use-root-model-type-alias a map root of such a class stays an alias unless "
+        "--keep-constrained-map-roots-as-classes is set too",
+        preset=PresetJoin(
+            "20261128",
+            {"use_root_model_any_for_custom_type_path": True},
+            title="Custom type path roots",
+            description=(
+                "A Pydantic v2 RootModel whose root holds a customTypePath class is written as RootModel[Any] with "
+                "arbitrary_types_allowed=True and the class on root, so it imports for any class."
+            ),
+        ),
+    ),
     flag(
         (Section.MODEL, _C.TEMPLATE),
         "--disable-appending-item-suffix",
@@ -965,6 +983,27 @@ OPTIONS: Final[tuple[Option, ...]] = (
             description=(
                 "A Pydantic dataclass that writes a config of its own keeps the config items of its first dataclass "
                 "base that it does not set itself, such as extra='forbid'."
+            ),
+        ),
+    ),
+    toggle(
+        (Section.MODEL, _G.MODEL_SHAPE),
+        "--merge-config-of-generated-bases",
+        help="pydantic_v2.BaseModel and pydantic_v2.dataclass output: a class with generated bases, such as an allOf "
+        "of $ref members, applies the strictest extra of them in any base order: extra='forbid' where a base rejects "
+        "extra keys, else extra='allow' where one keeps them, also over the class's own additionalProperties true. "
+        "Without it a model takes the extra of its last base that sets one and a dataclass that of its first base, as "
+        "in 0.104.0, so the class accepts or drops keys a base rejects. An extra written through "
+        "--extra-template-data stays. A base the class builds with the python-re regex engine of another base keeps "
+        "its own patterns too: the class writes the inherited fields whose pattern Python's re rejects again without "
+        "that pattern, with a warning, instead of the base leaving the pattern out.",
+        preset=PresetJoin(
+            "20261128",
+            {"merge_config_of_generated_bases": True},
+            title="Merged config of generated bases",
+            description=(
+                "A Pydantic class with generated bases applies the strictest extra of them in any base order, and a "
+                "base built with the python-re engine of another base keeps its own patterns."
             ),
         ),
     ),
@@ -1738,6 +1777,26 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "an alias (`Tags = RootModel[list[str]]`) with validate_default=True, as for a root model class, so Pydantic "
         "validates it into the root model; without it the default stays the raw value, such as a list instead of a "
         "`Tags`, as in 0.97.0 (Pydantic v2 only)",
+    ),
+    toggle(
+        (Section.TYPING, _G.TYPE_ALIAS),
+        "--keep-constrained-map-roots-as-classes",
+        help="Under --use-root-model-type-alias, write a root model of an object map that the alias form cannot "
+        "write, such as one with minProperties or maxProperties, a value pattern that needs the python-re regex "
+        "engine or the rules of --generate-schema-validators, as a RootModel class, as every other constrained root "
+        "is; without it the map root stays an alias (`Labels = RootModel[dict[str, str]]`) that drops them, as in "
+        "0.104.0 (Pydantic v2 only)",
+        preset=PresetJoin(
+            "20261128",
+            {"keep_constrained_map_roots_as_classes": True},
+            title="Constrained map roots as classes",
+            description=(
+                "Under --use-root-model-type-alias, a root model of an object map with property counts, a value "
+                "pattern that needs the python-re engine or schema validator rules is a RootModel class, as every "
+                "other constrained root is, instead of an alias that drops them."
+            ),
+            output_model_types=frozenset({DataModelType.PydanticV2BaseModel}),
+        ),
     ),
     toggle(
         (Section.TYPING, _G.TYPE_ALIAS),

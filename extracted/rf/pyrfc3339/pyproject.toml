@@ -31,8 +31,8 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/kurtraschke/pyrfc3339"
 Documentation = "https://pyrfc3339.readthedocs.io/"
-Repository = "https://github.com/kurtraschke/pyRFC3339.git"
-"Bug Tracker" = "https://github.com/kurtraschke/pyRFC3339/issues"
+Source = "https://github.com/kurtraschke/pyRFC3339.git"
+Issues = "https://github.com/kurtraschke/pyRFC3339/issues"
 Changelog = "https://github.com/kurtraschke/pyRFC3339/blob/main/CHANGES.rst"
 
 [tool.setuptools]
@@ -40,19 +40,16 @@ packages = ["pyrfc3339"]
 
 [tool.setuptools_scm]
 
-[tool.mypy]
-strict = true
-
 [tool.coverage.run]
 omit = ["pyrfc3339/tests/*"]
 
 [tool.tox]
 requires = ["tox>=4"]
-env_list = ["ruff-lint", "type", "ruff-format", "3.11", "3.12", "3.13", "3.14", "3.15"]
+env_list = ["coverage-clean", "ruff-lint", "ty", "ruff-format", "3.11", "3.12", "3.13", "3.14", "3.15", "coverage-report"]
 skip_missing_interpreters = true
 
 [tool.tox.gh.python]
-"3.15" = ["ruff-lint", "type", "ruff-format", "3.15"]
+"3.15" = ["ruff-lint", "ty", "ruff-format", "3.15"]
 "3.14" = ["3.14"]
 "3.13" = ["3.13"]
 "3.12" = ["3.12"]
@@ -66,22 +63,34 @@ commands = [["pytest",
     "--doctest-modules",
     "--doctest-continue-on-failure",
     "--cov=pyrfc3339",
+    "--cov-append",
+    "--cov-report=",
     "."]]
 
-[tool.tox.env.type]
+[tool.tox.env.coverage-clean]
 skip_install = true
-deps = ["mypy"]
-commands = [["mypy", "pyrfc3339"]]
+deps = ["coverage"]
+commands = [["coverage", "erase"]]
+
+[tool.tox.env.coverage-report]
+skip_install = true
+deps = ["coverage"]
+commands = [["coverage", "report", "--show-missing"], ["coverage", "html"]]
+
+[tool.tox.env.ty]
+skip_install = true
+deps = ["ty"]
+commands = [["ty", "check"]]
 
 [tool.tox.env.ruff-lint]
 skip_install = true
 deps = ["ruff"]
-commands = [["ruff", "check", "."]]
+commands = [["ruff", "check"]]
 
 [tool.tox.env.ruff-format]
 skip_install = true
 deps = ["ruff"]
-commands = [["ruff", "format", "--check", "--diff", "."]]
+commands = [["ruff", "format", "--check", "--diff"]]
 
 [tool.tox.env.docs]
 deps = ["-r docs/requirements.txt"]

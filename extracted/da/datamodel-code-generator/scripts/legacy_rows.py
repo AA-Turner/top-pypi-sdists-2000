@@ -1135,6 +1135,52 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         option="--check-pattern-maps-strictly",
     ),
     LegacyRow(
+        "legacy-map-roots-keep-alias",
+        (
+            "without `--keep-constrained-map-roots-as-classes`, the root model of an object map keeps the model type "
+            "it is given, so under `--use-root-model-type-alias` it stays an alias that drops its `minProperties` "
+            "and `maxProperties`, a value pattern that needs the `python-re` regex engine and the rules of "
+            "`--generate-schema-validators`, while every other constrained root is a class "
+            "(`parser/jsonschema.py:JsonSchemaParser.parse_object`)"
+        ),
+        fix=KEEP,
+        witness=(
+            "--input",
+            "tests/data/jsonschema/root_model_type_alias_map_roots/root.json",
+            "--input-file-type",
+            "jsonschema",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+            "--use-root-model-type-alias",
+        ),
+        option="--keep-constrained-map-roots-as-classes",
+    ),
+    LegacyRow(
+        "legacy-configured-root-model-leaves-every-child",
+        (
+            "a root model in the configured representation leaves the bases of every model that inherits it, also of "
+            "one that adds no field and no other base, so `{description, allOf: [$ref Labels]}` over a map root is an "
+            "empty class that parses `{'a': 'x'}` to `{}`, while a root model class written in its place (under "
+            "`--use-root-model-type-alias`) stays the base of such a child and leaves only the children Pydantic "
+            "refuses as its subclass (`parser/_passes/structure.py:_drop_root_model_bases`)"
+        ),
+        fix=7628,
+        witness=(
+            "--input",
+            "tests/data/jsonschema/root_model_class_bases/pod_labels.json",
+            "--input-file-type",
+            "jsonschema",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ),
+    ),
+    LegacyRow(
         "legacy-nullable-as-type-list",
         (
             "OpenAPI `nullable` is read as a type list only after the first `_get_data_type` of a schema (a list item "
@@ -3616,6 +3662,75 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         option="--keep-inherited-dataclass-config",
     ),
     LegacyRow(
+        "legacy-python-engine-marks-every-built-base",
+        (
+            "a Pydantic v2 model whose config selects `python-re` marks every base it builds with it, so a base whose "
+            "own config applies the default engine leaves out a pattern Python's `re` rejects, for its other users "
+            "too, and the model redeclares none of its fields (`finalize_type_alias_users`, `_config_scopes`)"
+        ),
+        fix=7579,
+        witness=(
+            "--input",
+            "tests/data/jsonschema/second_base_own_engine.json",
+            "--input-file-type",
+            "jsonschema",
+            "--output-model-type",
+            "pydantic_v2.dataclass",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ),
+        option="--merge-config-of-generated-bases",
+    ),
+    LegacyRow(
+        "legacy-custom-type-config-at-init",
+        (
+            "a Pydantic v2 model whose fields hold a `customTypePath` type when it is created writes "
+            "`arbitrary_types_allowed` (`build_base_config_parameters`), whatever the class the path names, and "
+            "keeps it where `--type-overrides` later replaces the type; once the field types are final, every model "
+            "that builds such a class with the config it applies gets the key too (a dataclass from a base, a field "
+            "that takes a collapsed root's class, a type alias's body; `_PydanticV2Model._allow_arbitrary_types`), a "
+            "root model excepted (`legacy-custom-type-root-keeps-subscript`); the classes of an input model decide "
+            "there too"
+        ),
+        fix=KEEP,
+        witness=(
+            "--input",
+            "tests/data/jsonschema/custom_type_path_overridden.json",
+            "--input-file-type",
+            "jsonschema",
+            "--disable-timestamp",
+            "--target-python-version",
+            "3.11",
+            "--type-overrides",
+            '{"Model.kind": "decimal.Decimal", "A": "uuid.UUID"}',
+            "--formatters",
+            "builtin",
+        ),
+    ),
+    LegacyRow(
+        "legacy-custom-type-root-keeps-subscript",
+        (
+            "a Pydantic v2 root model whose value is a class that `customTypePath` names is written "
+            "`RootModel[<class>]` without `arbitrary_types_allowed`, as in 0.104.0, so a class Pydantic builds only "
+            "with the key fails to import; with the option the root takes `RootModel[Any]`, the key and the class on "
+            "`root` (`_counts_classes_named_by_text`, `JsonSchemaParser._custom_type`)"
+        ),
+        fix=7593,
+        witness=(
+            "--input",
+            "tests/data/jsonschema/custom_type_path_roots/root.json",
+            "--input-file-type",
+            "jsonschema",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ),
+        option="--use-root-model-any-for-custom-type-path",
+    ),
+    LegacyRow(
         "legacy-flat-bare-loads",
         (
             "the check of module imports named like a builtin counts every name node of a rendered model as a bare "
@@ -4390,11 +4505,13 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         (
             "the refusal of a class beside a module of its name in its package reads the `__init__.py` that an import "
             "cycle merge leaves as a forwarder of the class with the `--all-exports-scope` re-exports it does not "
-            "write, as a load of the module, and writes the output that 0.90.0 and later write there "
+            "write, as a load of the module, and writes the output there as 0.90.0 and later do; the modules that "
+            "read the module import its models from it (#7573) "
             "(`parser/_passes/_import_edges.py:init_load_edges`, "
-            "`parser/_passes/imports.py:_class_named_like_submodule`)"
+            "`parser/_passes/imports.py:_class_named_like_submodule`, "
+            "`parser/_passes/imports.py:submodules_hidden_by_packages`)"
         ),
-        fix=7573,
+        fix=KEEP,
         witness=(
             "--input",
             "tests/data/jsonschema/submodule_named_like_forwarded_class.json",
@@ -4430,6 +4547,7 @@ UNTESTED: Final[frozenset[str]] = frozenset({
     "legacy-content-parameter-copy",
     "legacy-converter-placeholder-title",
     "legacy-count-ref-member-as-written",
+    "legacy-custom-type-config-at-init",
     "legacy-cycle-walk-reads-values-whole",
     "legacy-dataclass-follows-every-reference",
     "legacy-dataclass-overwrites-engine",

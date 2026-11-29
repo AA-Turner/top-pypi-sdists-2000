@@ -21,7 +21,7 @@ Docs: https://fastcore.fast.ai/docments.html.md"""
 # %% auto #0
 __all__ = ['empty', 'docstring', 'parse_docstring', 'isdataclass', 'get_dataclass_source', 'get_source', 'get_name', 'qual_name',
            'ann_parts', 'docments', 'sig_source', 'extract_docstrings', 'DocmentTbl', 'DocmentList', 'DocmentText',
-           'sig2str', 'can_render', 'ShowDocRenderer', 'MarkdownRenderer']
+           'sig2str', 'can_render', 'ShowDocRenderer', 'split_first_para', 'MarkdownRenderer']
 
 # %% ../nbs/04_docments.ipynb #4c662acc
 import re,ast,inspect,linecache
@@ -64,7 +64,9 @@ def isdataclass(s):
 
 def get_dataclass_source(s):
     "Get source code for dataclass `s`"
-    return getsource(s) if not getattr(s, "__module__") == '__main__' else ""
+    if getattr(s, "__module__", None) == '__main__': return ""
+    try: return getsource(s)
+    except (OSError, TypeError): return ""
 
 def _defines(src, f):
     "Whether `src` begins with function `f`'s decorators or `def`, and its first `def` has `f`'s name"
@@ -153,8 +155,8 @@ def _param_locs(s, returns=True, args_kwargs=False):
             if defn.args.kwarg and args_kwargs: res[defn.args.kwarg.lineno] = defn.args.kwarg.arg
             if returns and defn.returns: res[defn.returns.lineno] = 'return'
             return res
-        elif isdataclass(s):
-            res = {arg.lineno:arg.target.id for arg in defn.body if isinstance(arg, AnnAssign)}
+        elif isinstance(defn, ast.ClassDef):
+            res = {arg.lineno:arg.target.id for arg in defn.body if isinstance(arg, AnnAssign) and isinstance(arg.target, ast.Name)}
             return res
     return None
 
@@ -174,9 +176,27 @@ def _get_comment(line, arg, comments, parms):
 def _get_full(p, docs, eval_str=False):
     anno = p.annotation
     if anno==empty:
-        if p.default!=empty: anno = type(p.default)
+        if p.default is not empty and p.default is not None: anno = type(p.default)
         elif eval_str: anno = None
     return AttrDict(docment=docs.get(p.name), anno=anno, default=p.default, kind=p.kind)
+
+# %% ../nbs/04_docments.ipynb #a79599a4
+def _docment_srcs(s):
+    if isdataclass(s): return [c for c in s.__mro__ if isdataclass(c)]
+    res = []
+    while s is not None:
+        res.append(s)
+        s = getattr(s, '__delwrap__', None)
+    return res
+
+def _merge_comments(srcs, returns=True, args_kwargs=False):
+    docs = {}
+    for src in listify(srcs):
+        p = _param_locs(src, returns=returns, args_kwargs=args_kwargs) or {}
+        c = {o.start[0]:_clean_comment(o.string) for o in _tokens(src) if o.type==COMMENT} if p else {}
+        for k,v in p.items():
+            if docs.get(v) is None: docs[v] = _get_comment(k, v, c, p)
+    return docs
 
 # %% ../nbs/04_docments.ipynb #2e865627
 def ann_parts(anno):
@@ -196,18 +216,11 @@ def _merge_docs(dms, npdocs):
 # %% ../nbs/04_docments.ipynb #9b62ab20
 def docments(s, full=False, eval_str=False, returns=True, args_kwargs=False):
     "Get parameter and return documentation from comments, `Annotated` metadata, and NumPy docstrings"
-    if isclass(s) and not is_dataclass(s): s = s.__init__
+    if isclass(s) and not is_dataclass(s) and s.__init__ is not object.__init__: s = s.__init__
     try: sig = signature_ex(s, eval_str=eval_str)
     except (ValueError, TypeError): return AttrDict()
     nps = parse_docstring(s)
-    docs = {}
-    while s is not None:
-        p = _param_locs(s, returns=returns, args_kwargs=args_kwargs) or {}
-        c = {o.start[0]:_clean_comment(o.string) for o in _tokens(s) if o.type==COMMENT} if p else {}
-        for k,v in p.items():
-            if v not in docs: docs[v] = _get_comment(k, v, c, p)
-        s = getattr(s, '__delwrap__', None)
-
+    docs = _merge_comments(_docment_srcs(s), returns=returns, args_kwargs=args_kwargs)
     res = {k:_get_full(v, docs, eval_str=eval_str) for k,v in sig.parameters.items()}
     if returns: res['return'] = AttrDict(docment=docs.get('return'), anno=sig.return_annotation, default=empty)
     for dm in res.values():
@@ -407,12 +420,19 @@ def _ret_str(self:DocmentText):
     return f"){anno}:{doc}"
 
 # %% ../nbs/04_docments.ipynb #2309edc7
+_TPFLAGS_DISALLOW_INSTANTIATION = 1 << 7
+
 @patch
 def __str__(self:DocmentText):
     o = self.obj
     doc = docstring(o)
     docstr = f'\n    "{doc}"' if self.docstring and doc else ''
-    if not callable(o): return f"{type(o).__name__} instance: {truncstr(repr(o), 80)}{docstr}"
+    if not callable(o):
+        if inspect.isgetsetdescriptor(o) or inspect.ismemberdescriptor(o): return f"@property\ndef {o.__name__}(self):{docstr}"
+        return f"{type(o).__name__} instance: {truncstr(repr(o), 80)}{docstr}"
+    if isclass(o) and (o.__flags__ & _TPFLAGS_DISALLOW_INSTANTIATION):
+        bases = ', '.join(b.__name__ for b in o.__bases__ if b is not object)
+        return (f"class {o.__name__}({bases}):" if bases else f"class {o.__name__}:") + docstr
     is_inst = _callable_instance(o)
     async_ = inspect.iscoroutinefunction(o) or (is_inst and inspect.iscoroutinefunction(o.__call__))
     prefix = 'async def' if async_ else 'def'
@@ -479,9 +499,27 @@ class ShowDocRenderer:
     __repr__ = basic_repr()
 
 # %% ../nbs/04_docments.ipynb #59797eb7
+def split_first_para(
+    s:str, # Docstring or Markdown text
+)->tuple[str, str]: # `(first_paragraph, rest)` with hard-wrapped prose lines in `first_paragraph` joined by spaces
+    "Split `s` into its first paragraph (joining hard-wrapped plain-prose lines) and remaining lines"
+    blks = md_blocks(s or '')
+    i = next((i for i, b in enumerate(blks) if b.kind != 'blank'), None)
+    if i is None: return '', ''
+    b, rest = blks[i], [l for blk in blks[i+1:] for l in blk.lines]
+    if b.kind != 'para': return b.lines[0], '\n'.join(b.lines[1:] + rest)
+    lead = b.lines[0][:len(b.lines[0]) - len(b.lines[0].lstrip())]
+    return lead + ' '.join(l.strip() for l in b.lines), '\n'.join(rest)
+
 def _ital_first(s:str):
-    "Surround first line with * for markdown italics, preserving leading spaces"
-    return re.sub(r'^(\s*)(.+)', r'\1*\2*', s, count=1)
+    "Surround first paragraph with * for markdown italics, preserving leading spaces and unwrapping hard-wrapped prose"
+    blks = md_blocks(s or '')
+    i = next((i for i, b in enumerate(blks) if b.kind != 'blank'), None)
+    if i is None or blks[i].kind != 'para': return s
+    p1, rest = split_first_para(s)
+    lead = p1[:len(p1) - len(p1.lstrip())]
+    p1 = f'{lead}*{p1.lstrip()}*'
+    return f'{p1}\n{rest}' if rest.strip() else p1
 
 # %% ../nbs/04_docments.ipynb #c2aa24dd
 class MarkdownRenderer(ShowDocRenderer):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 from abc import ABC
 from collections import defaultdict
 from collections.abc import Iterable
@@ -8,6 +9,7 @@ from typing import Any
 
 from mutmut.configuration import ForkServerWarmup
 from mutmut.configuration import config
+from mutmut.configuration import get_mutants_dir
 from mutmut.state import state
 from mutmut.stats import save_stats
 from mutmut.utils.file_utils import change_cwd
@@ -15,6 +17,8 @@ from mutmut.utils.format_utils import strip_prefix
 
 if TYPE_CHECKING:
     from coverage import Coverage
+
+    from mutmut.configuration import Config
 
 
 class CollectTestsFailedException(Exception):
@@ -98,27 +102,21 @@ class PytestRunner(TestRunner):
 
         - COLLECT (default): run ``pytest --collect-only`` to import conftest,
           plugins, and test modules (biggest speedup for most projects).
-        - IMPORT: import the modules listed in ``preload_modules_file``.
+        - IMPORT: import the modules listed in ``preload_modules``, then those
+          in ``preload_modules_file``.
         - NONE: import nothing beyond what running a test already needs.
         """
         warmup = config().forkserver_warmup
 
         if warmup == ForkServerWarmup.COLLECT:
-            with change_cwd("mutants"):
+            with change_cwd(get_mutants_dir()):
                 self.execute_pytest(["--collect-only", "-qqq"] + self._pytest_add_cli_args_test_selection)
         elif warmup == ForkServerWarmup.IMPORT:
-            preload_file = config().preload_modules_file
-            if preload_file:
-                import importlib
-
-                with open(preload_file) as f:
-                    for line in f:
-                        module_name = line.strip()
-                        if module_name and not module_name.startswith("#"):
-                            try:
-                                importlib.import_module(module_name)
-                            except ImportError:
-                                pass  # Best effort.
+            for module_name in _preload_module_names(config()):
+                try:
+                    importlib.import_module(module_name)
+                except ImportError:
+                    pass  # Best effort.
         # ForkServerWarmup.NONE -> no-op.
 
     # noinspection PyMethodMayBeStatic
@@ -145,7 +143,18 @@ class PytestRunner(TestRunner):
         return pytest_args
 
     def run_stats(self, *, tests: Iterable[str]) -> int:
+        mutants_dir = get_mutants_dir()
+        prefix = f"{mutants_dir.as_posix().rstrip('/')}/"
+
         class StatsCollector:
+            # noinspection PyMethodMayBeStatic
+            def pytest_collection_finish(self, session: Any) -> None:
+                # Importing test and source modules during collection calls
+                # trampolined functions, but that is not evidence a test calls
+                # them. Drop those hits instead of crediting the first test.
+                unused(session)
+                state()._stats.clear()
+
             # noinspection PyMethodMayBeStatic
             def pytest_runtest_logstart(self, nodeid: str, location: Any) -> None:
                 state().duration_by_test[nodeid] = 0
@@ -154,7 +163,7 @@ class PytestRunner(TestRunner):
             def pytest_runtest_teardown(self, item: Any, nextitem: Any) -> None:
                 unused(nextitem)
                 for function in state()._stats:
-                    state().tests_by_mangled_function_name[function].add(strip_prefix(item.nodeid, prefix="mutants/"))
+                    state().tests_by_mangled_function_name[function].add(strip_prefix(item.nodeid, prefix=prefix))
                 state()._stats.clear()
 
             # noinspection PyMethodMayBeStatic
@@ -165,15 +174,15 @@ class PytestRunner(TestRunner):
 
         stats_collector = StatsCollector()
 
-        with change_cwd("mutants"):
+        with change_cwd(mutants_dir):
             return int(self.execute_pytest(self._pytest_args_regular_run(tests), plugins=[stats_collector]))
 
     def run_tests(self, *, mutant_name: str | None, tests: Iterable[str]) -> int:
-        with change_cwd("mutants"):
+        with change_cwd(get_mutants_dir()):
             return int(self.execute_pytest(self._pytest_args_regular_run(tests)))
 
     def collect_main_test_coverage(self, cov: Coverage) -> int:
-        with change_cwd("mutants"), cov.collect():
+        with change_cwd(get_mutants_dir()), cov.collect():
             self.prepare_main_test_run()
             return int(self.execute_pytest(self._pytest_args_regular_run([])))
 
@@ -196,7 +205,7 @@ class PytestRunner(TestRunner):
 
         pytest_args = ["-x", "-q", "--collect-only"] + self._pytest_add_cli_args_test_selection
 
-        with change_cwd("mutants"):
+        with change_cwd(get_mutants_dir()):
             exit_code = int(self.execute_pytest(pytest_args, plugins=[collector]))
             if exit_code != 0:
                 raise CollectTestsFailedException()
@@ -253,3 +262,12 @@ class HammettRunner(TestRunner):
 
         hammett.Config.workerinput = dict(workerinput=f"_{mutant_name}")
         return int(hammett.main_run_tests(**self.hammett_kwargs, tests=tests))
+
+
+def _preload_module_names(cfg: Config) -> list[str]:
+    """Module names to import before forking: ``preload_modules``, then the file's."""
+    names = list(cfg.preload_modules)
+    if cfg.preload_modules_file:
+        with open(cfg.preload_modules_file) as f:
+            names += [stripped for line in f if (stripped := line.strip()) and not stripped.startswith("#")]
+    return names

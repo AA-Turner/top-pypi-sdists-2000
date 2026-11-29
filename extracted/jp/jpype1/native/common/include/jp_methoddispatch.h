@@ -16,12 +16,14 @@
 #ifndef _JPMETHODDISPATCH_H_
 #define _JPMETHODDISPATCH_H_
 
+#include <atomic>
 #include "jp_class.h"
 
 class JPMethodDispatch : public JPResource
 {
 public:
 
+	// codeql[cpp/commented-out-code] - false positive, this is a docstring
 	/**
 	 * Create a new method based on class and a name;
 	 */
@@ -81,7 +83,7 @@ private:
 	string        m_Name;
 	JPMethodList  m_Overloads;
 	jlong         m_Modifiers;
-	JPMethodCache m_LastCache{};
+	std::atomic<JPMethod*> m_LastOverload{nullptr};
 } ;
 
 #endif // _JPMETHODDISPATCH_H_

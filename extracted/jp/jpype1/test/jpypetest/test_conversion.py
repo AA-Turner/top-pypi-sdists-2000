@@ -15,6 +15,8 @@
 #   See NOTICE file for details.
 #
 # *****************************************************************************
+import warnings
+
 import common
 import jpype
 import _jpype
@@ -45,8 +47,9 @@ class ConversionTestCase(common.JPypeTestCase):
         self.assertEqual(self.jc1._canConvertToJava(1), "none")
 
     def testCanConvertExplicit(self):
+        # Issue #1098: Python int now implicitly converts to Integer (via _derived level)
         self.assertEqual(
-            self.jc2._canConvertToJava(1), "explicit")
+            self.jc2._canConvertToJava(1), "implicit")
 
     def testCanConvertImplicit(self):
         self.assertEqual(
@@ -150,3 +153,54 @@ class ConversionTestCase(common.JPypeTestCase):
         self.assertEqual(jpype.JClass("java.lang.Object")._canConvertToJava(jpype.JClass("java.lang.String")("a")), "derived")
         # Test Java Object specific conversion
         self.assertEqual(jpype.JClass("java.util.List")._canConvertToJava(jpype.JClass("java.util.ArrayList")()), "derived")
+
+    def testBytearrayToByteArray(self):
+        """Test issue #598: bytearray should prefer byte[] over char[]"""
+        # Test that bytearray converts to byte[] with derived match
+        byte_array_class = JArray(JByte)
+        self.assertEqual(byte_array_class._canConvertToJava(bytearray([1, 2, 3])), "derived")
+
+        # Test actual conversion works
+        ba = bytearray([1, 2, 3, 4, 5])
+        ja = byte_array_class(ba)
+        self.assertEqual(len(ja), 5)
+        self.assertEqual(ja[0], 1)
+        self.assertEqual(ja[4], 5)
+
+    def testBytesToByteArray(self):
+        """Test that bytes still work for byte[] conversion"""
+        byte_array_class = JArray(JByte)
+        self.assertEqual(byte_array_class._canConvertToJava(bytes([1, 2, 3])), "implicit")
+
+        # Test actual conversion
+        b = bytes([1, 2, 3, 4, 5])
+        ja = byte_array_class(b)
+        self.assertEqual(len(ja), 5)
+        self.assertEqual(ja[0], 1)
+
+    def testBytesToCharArrayDeprecated(self):
+        """Implicit bytes -> char[] warns; str and explicit decode do not"""
+        String = jpype.JClass("java.lang.String")
+        with self.assertWarnsRegex(jpype.JPypeDeprecationWarning, "char\\[\\]"):
+            self.assertEqual(str(String.copyValueOf("é".encode())), "é")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            self.assertEqual(str(String.copyValueOf("é")), "é")
+            self.assertEqual(str(String.copyValueOf("é".encode().decode())), "é")
+
+    def testBytesToCharArrayWarningAsError(self):
+        String = jpype.JClass("java.lang.String")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with self.assertRaises(jpype.JPypeDeprecationWarning):
+                String.copyValueOf(b"abc")
+
+    def testBytesToCharArrayWarningShownByDefault(self):
+        """The warning survives Python's default ignore::DeprecationWarning"""
+        String = jpype.JClass("java.lang.String")
+        self.assertFalse(issubclass(jpype.JPypeDeprecationWarning, DeprecationWarning))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.resetwarnings()
+            warnings.filterwarnings("ignore", category=DeprecationWarning)
+            String.copyValueOf(b"abc")
+        self.assertEqual([w.category for w in caught], [jpype.JPypeDeprecationWarning])

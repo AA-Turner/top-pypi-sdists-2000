@@ -1,9 +1,9 @@
 
 # THIS FILE IS GENERATED FROM CVXPY SETUP.PY
-short_version = '1.9.3'
-version = '1.9.3'
-full_version = '1.9.3'
-git_revision = 'fba7e1f'
+short_version = '1.9.4'
+version = '1.9.4'
+full_version = '1.9.4'
+git_revision = 'eb47d59'
 commit_count = '0'
 release = True
 if not release:
