@@ -229,6 +229,9 @@ __all__ = (
     "DescribeScheduledInstanceAvailabilityPaginatorName",
     "DescribeScheduledInstancesPaginatorName",
     "DescribeSecondaryInterfacesPaginatorName",
+    "DescribeSecondaryNetworkAclAssociationsPaginatorName",
+    "DescribeSecondaryNetworkAclEntriesPaginatorName",
+    "DescribeSecondaryNetworkAclsPaginatorName",
     "DescribeSecondaryNetworksPaginatorName",
     "DescribeSecondarySubnetsPaginatorName",
     "DescribeSecurityGroupRulesPaginatorName",
@@ -263,6 +266,14 @@ __all__ = (
     "DescribeVerifiedAccessInstanceLoggingConfigurationsPaginatorName",
     "DescribeVerifiedAccessInstancesPaginatorName",
     "DescribeVerifiedAccessTrustProvidersPaginatorName",
+    "DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginatorName",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginatorName",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginatorName",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginatorName",
+    "DescribeVirtualEdgeNetworkGatewayRouteTablesPaginatorName",
+    "DescribeVirtualEdgeNetworkGatewayRoutesPaginatorName",
+    "DescribeVirtualEdgeNetworkGatewaysPaginatorName",
+    "DescribeVirtualEdgeNetworkRouteServerPeersPaginatorName",
     "DescribeVolumeStatusPaginatorName",
     "DescribeVolumesModificationsPaginatorName",
     "DescribeVolumesPaginatorName",
@@ -605,11 +616,22 @@ __all__ = (
     "SearchTransitGatewayRoutesPaginatorName",
     "SecondaryInterfaceStatusType",
     "SecondaryInterfaceTypeType",
+    "SecondaryInterfaceVlanModeType",
+    "SecondaryNetworkAclAddressTypeType",
+    "SecondaryNetworkAclAssociationCreateCompleteWaiterName",
+    "SecondaryNetworkAclAssociationDeleteCompleteWaiterName",
+    "SecondaryNetworkAclAssociationStateType",
+    "SecondaryNetworkAclCreateCompleteWaiterName",
+    "SecondaryNetworkAclDeleteCompleteWaiterName",
+    "SecondaryNetworkAclEntryActionType",
+    "SecondaryNetworkAclEntryDirectionType",
+    "SecondaryNetworkAclStateType",
     "SecondaryNetworkCidrBlockAssociationStateType",
     "SecondaryNetworkCreateCompleteWaiterName",
     "SecondaryNetworkDeleteCompleteWaiterName",
     "SecondaryNetworkStateType",
     "SecondaryNetworkTypeType",
+    "SecondaryNetworkVlanModeType",
     "SecondarySubnetCidrBlockAssociationStateType",
     "SecondarySubnetCreateCompleteWaiterName",
     "SecondarySubnetDeleteCompleteWaiterName",
@@ -715,6 +737,31 @@ __all__ = (
     "VerifiedAccessEndpointStatusCodeType",
     "VerifiedAccessEndpointTypeType",
     "VerifiedAccessLogDeliveryStatusCodeType",
+    "VirtualEdgeNetworkGatewayAllowedAdvertisementStateType",
+    "VirtualEdgeNetworkGatewayAllowedAdvertisementTypeType",
+    "VirtualEdgeNetworkGatewayCreateCompleteWaiterName",
+    "VirtualEdgeNetworkGatewayDeleteCompleteWaiterName",
+    "VirtualEdgeNetworkGatewayRouteAnnouncementTargetType",
+    "VirtualEdgeNetworkGatewayRouteBorderScopeType",
+    "VirtualEdgeNetworkGatewayRouteFilteredReasonType",
+    "VirtualEdgeNetworkGatewayRouteInternetScopeType",
+    "VirtualEdgeNetworkGatewayRouteOriginType",
+    "VirtualEdgeNetworkGatewayRouteReachabilityScopeType",
+    "VirtualEdgeNetworkGatewayRouteStatusType",
+    "VirtualEdgeNetworkGatewayRouteTableAddressTypeType",
+    "VirtualEdgeNetworkGatewayRouteTableAssociationCreateCompleteWaiterName",
+    "VirtualEdgeNetworkGatewayRouteTableAssociationDeleteCompleteWaiterName",
+    "VirtualEdgeNetworkGatewayRouteTableAssociationStateType",
+    "VirtualEdgeNetworkGatewayRouteTableCreateCompleteWaiterName",
+    "VirtualEdgeNetworkGatewayRouteTableDeleteCompleteWaiterName",
+    "VirtualEdgeNetworkGatewayRouteTableStateType",
+    "VirtualEdgeNetworkGatewayRouteTargetTypeType",
+    "VirtualEdgeNetworkGatewayStateType",
+    "VirtualEdgeNetworkRouteServerPeerCreateCompleteWaiterName",
+    "VirtualEdgeNetworkRouteServerPeerDeleteCompleteWaiterName",
+    "VirtualEdgeNetworkRouteServerPeerEndpointType",
+    "VirtualEdgeNetworkRouteServerPeerLivenessDetectionType",
+    "VirtualEdgeNetworkRouteServerPeerStateType",
     "VirtualizationTypeType",
     "VolumeAttachmentStateType",
     "VolumeAttributeNameType",
@@ -1160,6 +1207,11 @@ DescribeScheduledInstanceAvailabilityPaginatorName = Literal[
 ]
 DescribeScheduledInstancesPaginatorName = Literal["describe_scheduled_instances"]
 DescribeSecondaryInterfacesPaginatorName = Literal["describe_secondary_interfaces"]
+DescribeSecondaryNetworkAclAssociationsPaginatorName = Literal[
+    "describe_secondary_network_acl_associations"
+]
+DescribeSecondaryNetworkAclEntriesPaginatorName = Literal["describe_secondary_network_acl_entries"]
+DescribeSecondaryNetworkAclsPaginatorName = Literal["describe_secondary_network_acls"]
 DescribeSecondaryNetworksPaginatorName = Literal["describe_secondary_networks"]
 DescribeSecondarySubnetsPaginatorName = Literal["describe_secondary_subnets"]
 DescribeSecurityGroupRulesPaginatorName = Literal["describe_security_group_rules"]
@@ -1207,6 +1259,28 @@ DescribeVerifiedAccessInstanceLoggingConfigurationsPaginatorName = Literal[
 DescribeVerifiedAccessInstancesPaginatorName = Literal["describe_verified_access_instances"]
 DescribeVerifiedAccessTrustProvidersPaginatorName = Literal[
     "describe_verified_access_trust_providers"
+]
+DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginatorName = Literal[
+    "describe_virtual_edge_network_gateway_allowed_advertisements"
+]
+DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginatorName = Literal[
+    "describe_virtual_edge_network_gateway_route_table_associations"
+]
+DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginatorName = Literal[
+    "describe_virtual_edge_network_gateway_route_table_fib"
+]
+DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginatorName = Literal[
+    "describe_virtual_edge_network_gateway_route_table_rib"
+]
+DescribeVirtualEdgeNetworkGatewayRouteTablesPaginatorName = Literal[
+    "describe_virtual_edge_network_gateway_route_tables"
+]
+DescribeVirtualEdgeNetworkGatewayRoutesPaginatorName = Literal[
+    "describe_virtual_edge_network_gateway_routes"
+]
+DescribeVirtualEdgeNetworkGatewaysPaginatorName = Literal["describe_virtual_edge_network_gateways"]
+DescribeVirtualEdgeNetworkRouteServerPeersPaginatorName = Literal[
+    "describe_virtual_edge_network_route_server_peers"
 ]
 DescribeVolumeStatusPaginatorName = Literal["describe_volume_status"]
 DescribeVolumesModificationsPaginatorName = Literal["describe_volumes_modifications"]
@@ -3034,9 +3108,16 @@ IpamPolicyStateType = Literal[
     "restore-in-progress",
 ]
 IpamPoolAllocationResourceTypeType = Literal[
-    "anycast-ip-list", "custom", "ec2-public-ipv4-pool", "eip", "ipam-pool", "subnet", "vpc"
+    "anycast-ip-list",
+    "custom",
+    "ec2-public-ipv4-pool",
+    "eip",
+    "ipam-pool",
+    "subnet",
+    "virtual-edge-network-gateway-allowed-advertisement",
+    "vpc",
 ]
-IpamPoolAwsServiceType = Literal["ec2", "global-services"]
+IpamPoolAwsServiceType = Literal["ec2", "global-services", "virtual-edge-network"]
 IpamPoolCidrFailureCodeType = Literal["cidr-not-available", "limit-exceeded"]
 IpamPoolCidrStateType = Literal[
     "deprovisioned",
@@ -3524,6 +3605,8 @@ ResourceTypeType = Literal[
     "route-table",
     "secondary-interface",
     "secondary-network",
+    "secondary-network-acl",
+    "secondary-network-acl-association",
     "secondary-subnet",
     "security-group",
     "security-group-rule",
@@ -3551,6 +3634,10 @@ ResourceTypeType = Literal[
     "verified-access-instance",
     "verified-access-policy",
     "verified-access-trust-provider",
+    "virtual-edge-network-gateway",
+    "virtual-edge-network-gateway-route-table",
+    "virtual-edge-network-gateway-route-table-association",
+    "virtual-edge-network-route-server-peer",
     "volume",
     "vpc",
     "vpc-block-public-access-exclusion",
@@ -3605,6 +3692,40 @@ SearchTransitGatewayMulticastGroupsPaginatorName = Literal[
 SearchTransitGatewayRoutesPaginatorName = Literal["search_transit_gateway_routes"]
 SecondaryInterfaceStatusType = Literal["available", "in-use"]
 SecondaryInterfaceTypeType = Literal["secondary"]
+SecondaryInterfaceVlanModeType = Literal["access"]
+SecondaryNetworkAclAddressTypeType = Literal["ipv4", "ipv6"]
+SecondaryNetworkAclAssociationCreateCompleteWaiterName = Literal[
+    "secondary_network_acl_association_create_complete"
+]
+SecondaryNetworkAclAssociationDeleteCompleteWaiterName = Literal[
+    "secondary_network_acl_association_delete_complete"
+]
+SecondaryNetworkAclAssociationStateType = Literal[
+    "create-complete",
+    "create-failed",
+    "create-in-progress",
+    "delete-complete",
+    "delete-failed",
+    "delete-in-progress",
+    "update-complete",
+    "update-failed",
+    "update-in-progress",
+]
+SecondaryNetworkAclCreateCompleteWaiterName = Literal["secondary_network_acl_create_complete"]
+SecondaryNetworkAclDeleteCompleteWaiterName = Literal["secondary_network_acl_delete_complete"]
+SecondaryNetworkAclEntryActionType = Literal["allow", "deny"]
+SecondaryNetworkAclEntryDirectionType = Literal["egress", "ingress"]
+SecondaryNetworkAclStateType = Literal[
+    "create-complete",
+    "create-failed",
+    "create-in-progress",
+    "delete-complete",
+    "delete-failed",
+    "delete-in-progress",
+    "update-complete",
+    "update-failed",
+    "update-in-progress",
+]
 SecondaryNetworkCidrBlockAssociationStateType = Literal[
     "associated",
     "associating",
@@ -3623,7 +3744,8 @@ SecondaryNetworkStateType = Literal[
     "delete-failed",
     "delete-in-progress",
 ]
-SecondaryNetworkTypeType = Literal["rdma"]
+SecondaryNetworkTypeType = Literal["rdma", "virtual-edge"]
+SecondaryNetworkVlanModeType = Literal["access"]
 SecondarySubnetCidrBlockAssociationStateType = Literal[
     "associated",
     "associating",
@@ -3768,6 +3890,7 @@ TransitGatewayAttachmentResourceTypeType = Literal[
     "direct-connect-gateway",
     "network-function",
     "peering",
+    "sse-connect",
     "tgw-peering",
     "vpc",
     "vpn",
@@ -3848,6 +3971,110 @@ VerifiedAccessEndpointStatusCodeType = Literal[
 ]
 VerifiedAccessEndpointTypeType = Literal["cidr", "load-balancer", "network-interface", "rds"]
 VerifiedAccessLogDeliveryStatusCodeType = Literal["failed", "success"]
+VirtualEdgeNetworkGatewayAllowedAdvertisementStateType = Literal[
+    "create-complete",
+    "create-failed",
+    "create-in-progress",
+    "delete-complete",
+    "delete-failed",
+    "delete-in-progress",
+]
+VirtualEdgeNetworkGatewayAllowedAdvertisementTypeType = Literal["aws-global-network", "internet"]
+VirtualEdgeNetworkGatewayCreateCompleteWaiterName = Literal[
+    "virtual_edge_network_gateway_create_complete"
+]
+VirtualEdgeNetworkGatewayDeleteCompleteWaiterName = Literal[
+    "virtual_edge_network_gateway_delete_complete"
+]
+VirtualEdgeNetworkGatewayRouteAnnouncementTargetType = Literal[
+    "aws-global-network", "internet", "local"
+]
+VirtualEdgeNetworkGatewayRouteBorderScopeType = Literal["continental", "global", "region"]
+VirtualEdgeNetworkGatewayRouteFilteredReasonType = Literal[
+    "another-route-preferred",
+    "bogon-or-martian",
+    "dampened",
+    "internal-error",
+    "invalid-prepend-value",
+    "invalid-scope-community-value",
+    "prefix-length-exceeded",
+    "prefix-limit-exceeded",
+    "prefix-not-allowed",
+    "private-prefix-requires-community",
+    "route-propagation-disabled",
+    "transit-violation",
+]
+VirtualEdgeNetworkGatewayRouteInternetScopeType = Literal["city"]
+VirtualEdgeNetworkGatewayRouteOriginType = Literal[
+    "create-virtual-edge-network-gateway-route",
+    "route-server-peer-endpoint-1",
+    "route-server-peer-endpoint-2",
+]
+VirtualEdgeNetworkGatewayRouteReachabilityScopeType = Literal["aws-global-network", "internet"]
+VirtualEdgeNetworkGatewayRouteStatusType = Literal["active", "mismatch"]
+VirtualEdgeNetworkGatewayRouteTableAddressTypeType = Literal["ipv4", "ipv6"]
+VirtualEdgeNetworkGatewayRouteTableAssociationCreateCompleteWaiterName = Literal[
+    "virtual_edge_network_gateway_route_table_association_create_complete"
+]
+VirtualEdgeNetworkGatewayRouteTableAssociationDeleteCompleteWaiterName = Literal[
+    "virtual_edge_network_gateway_route_table_association_delete_complete"
+]
+VirtualEdgeNetworkGatewayRouteTableAssociationStateType = Literal[
+    "create-complete",
+    "create-failed",
+    "create-in-progress",
+    "delete-complete",
+    "delete-failed",
+    "delete-in-progress",
+    "update-complete",
+    "update-failed",
+    "update-in-progress",
+]
+VirtualEdgeNetworkGatewayRouteTableCreateCompleteWaiterName = Literal[
+    "virtual_edge_network_gateway_route_table_create_complete"
+]
+VirtualEdgeNetworkGatewayRouteTableDeleteCompleteWaiterName = Literal[
+    "virtual_edge_network_gateway_route_table_delete_complete"
+]
+VirtualEdgeNetworkGatewayRouteTableStateType = Literal[
+    "create-complete",
+    "create-failed",
+    "create-in-progress",
+    "delete-complete",
+    "delete-failed",
+    "delete-in-progress",
+    "update-complete",
+    "update-failed",
+    "update-in-progress",
+]
+VirtualEdgeNetworkGatewayRouteTargetTypeType = Literal["blackhole", "internet", "subnet"]
+VirtualEdgeNetworkGatewayStateType = Literal[
+    "create-complete",
+    "create-failed",
+    "create-in-progress",
+    "delete-complete",
+    "delete-failed",
+    "delete-in-progress",
+    "update-complete",
+    "update-failed",
+    "update-in-progress",
+]
+VirtualEdgeNetworkRouteServerPeerCreateCompleteWaiterName = Literal[
+    "virtual_edge_network_route_server_peer_create_complete"
+]
+VirtualEdgeNetworkRouteServerPeerDeleteCompleteWaiterName = Literal[
+    "virtual_edge_network_route_server_peer_delete_complete"
+]
+VirtualEdgeNetworkRouteServerPeerEndpointType = Literal["endpoint-1", "endpoint-2"]
+VirtualEdgeNetworkRouteServerPeerLivenessDetectionType = Literal["bfd", "bgp-keepalive"]
+VirtualEdgeNetworkRouteServerPeerStateType = Literal[
+    "create-complete",
+    "create-failed",
+    "create-in-progress",
+    "delete-complete",
+    "delete-failed",
+    "delete-in-progress",
+]
 VirtualizationTypeType = Literal["hvm", "paravirtual"]
 VolumeAttachmentStateType = Literal["attached", "attaching", "busy", "detached", "detaching"]
 VolumeAttributeNameType = Literal["autoEnableIO", "productCodes"]
@@ -3946,6 +4173,7 @@ ServiceName = Literal[
     "apigatewayv2",
     "apiportal",
     "appconfig",
+    "appconfigcloudextension",
     "appconfigdata",
     "appfabric",
     "appflow",
@@ -3955,6 +4183,7 @@ ServiceName = Literal[
     "application-signals",
     "applicationcostprofiler",
     "appmesh",
+    "appmonetization",
     "apprunner",
     "appstream",
     "appsync",
@@ -3967,6 +4196,7 @@ ServiceName = Literal[
     "autoscaling-plans",
     "b2bi",
     "backup",
+    "backup-external",
     "backup-gateway",
     "backupsearch",
     "batch",
@@ -3999,6 +4229,7 @@ ServiceName = Literal[
     "cloud9",
     "cloudcontrol",
     "clouddirectory",
+    "cloudextensions",
     "cloudformation",
     "cloudfront",
     "cloudfront-keyvaluestore",
@@ -4042,6 +4273,8 @@ ServiceName = Literal[
     "controlcatalog",
     "controltower",
     "cost-optimization-hub",
+    "credentialbroker",
+    "credentialbroker-control",
     "cur",
     "customer-profiles",
     "databrew",
@@ -4079,6 +4312,7 @@ ServiceName = Literal[
     "elasticache",
     "elasticbeanstalk",
     "elb",
+    "elb-proxy",
     "elbv2",
     "elementalinference",
     "emr",
@@ -4470,6 +4704,9 @@ PaginatorName = Literal[
     "describe_scheduled_instance_availability",
     "describe_scheduled_instances",
     "describe_secondary_interfaces",
+    "describe_secondary_network_acl_associations",
+    "describe_secondary_network_acl_entries",
+    "describe_secondary_network_acls",
     "describe_secondary_networks",
     "describe_secondary_subnets",
     "describe_security_group_rules",
@@ -4504,6 +4741,14 @@ PaginatorName = Literal[
     "describe_verified_access_instance_logging_configurations",
     "describe_verified_access_instances",
     "describe_verified_access_trust_providers",
+    "describe_virtual_edge_network_gateway_allowed_advertisements",
+    "describe_virtual_edge_network_gateway_route_table_associations",
+    "describe_virtual_edge_network_gateway_route_table_fib",
+    "describe_virtual_edge_network_gateway_route_table_rib",
+    "describe_virtual_edge_network_gateway_route_tables",
+    "describe_virtual_edge_network_gateway_routes",
+    "describe_virtual_edge_network_gateways",
+    "describe_virtual_edge_network_route_server_peers",
     "describe_volume_status",
     "describe_volumes",
     "describe_volumes_modifications",
@@ -4575,6 +4820,10 @@ WaiterName = Literal[
     "nat_gateway_deleted",
     "network_interface_available",
     "password_data_available",
+    "secondary_network_acl_association_create_complete",
+    "secondary_network_acl_association_delete_complete",
+    "secondary_network_acl_create_complete",
+    "secondary_network_acl_delete_complete",
     "secondary_network_create_complete",
     "secondary_network_delete_complete",
     "secondary_subnet_create_complete",
@@ -4588,6 +4837,14 @@ WaiterName = Literal[
     "store_image_task_complete",
     "subnet_available",
     "system_status_ok",
+    "virtual_edge_network_gateway_create_complete",
+    "virtual_edge_network_gateway_delete_complete",
+    "virtual_edge_network_gateway_route_table_association_create_complete",
+    "virtual_edge_network_gateway_route_table_association_delete_complete",
+    "virtual_edge_network_gateway_route_table_create_complete",
+    "virtual_edge_network_gateway_route_table_delete_complete",
+    "virtual_edge_network_route_server_peer_create_complete",
+    "virtual_edge_network_route_server_peer_delete_complete",
     "volume_available",
     "volume_deleted",
     "volume_in_use",

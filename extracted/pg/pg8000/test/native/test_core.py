@@ -3,10 +3,10 @@ from io import BytesIO
 import pytest
 
 from pg8000.core import (
-    Context,
-    CoreConnection,
     NULL_BYTE,
     PASSWORD,
+    Context,
+    CoreConnection,
     _create_message,
     _make_socket,
     _read,
@@ -31,9 +31,9 @@ def test_make_socket(mocker):
 def test_handle_AUTHENTICATION_3(mocker):
     """Shouldn't send a FLUSH message, as FLUSH only used in extended-query"""
 
-    mocker.patch.object(CoreConnection, "__init__", lambda x: None)
-    con = CoreConnection()
-    password = "barbour".encode("utf8")
+    mocker.patch.object(CoreConnection, "__init__", lambda x, y: None)
+    con = CoreConnection("x")
+    password = b"barbour"
     con.password = password
     con._sock = mocker.Mock()
     buf = BytesIO()
@@ -43,15 +43,15 @@ def test_handle_AUTHENTICATION_3(mocker):
 
 
 def test_create_message():
-    msg = _create_message(PASSWORD, "barbour".encode("utf8") + NULL_BYTE)
+    msg = _create_message(PASSWORD, b"barbour" + NULL_BYTE)
     assert msg == b"p\x00\x00\x00\x0cbarbour\x00"
 
 
 def test_handle_ERROR_RESPONSE(mocker):
     """Check it handles invalid encodings in the error messages"""
 
-    mocker.patch.object(CoreConnection, "__init__", lambda x: None)
-    con = CoreConnection()
+    mocker.patch.object(CoreConnection, "__init__", lambda x, y: None)
+    con = CoreConnection("x")
     con._client_encoding = "utf8"
     data = b"S\xc2err" + NULL_BYTE + NULL_BYTE
     context = Context(None)
@@ -61,6 +61,8 @@ def test_handle_ERROR_RESPONSE(mocker):
 
 def test_read(mocker):
     mock_socket = mocker.Mock()
-    mock_socket.read = mocker.Mock(return_value=b"")
+    mock_read = mocker.Mock(return_value=b"")
+    mock_socket.read = mock_read
     with pytest.raises(InterfaceError, match="network error"):
         _read(mock_socket, 5)
+    mock_read.assert_called_once()

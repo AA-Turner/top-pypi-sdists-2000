@@ -32,8 +32,7 @@ from datetime import datetime, timezone
 import os, shutil, tempfile, subprocess, fnmatch, html, io, zipfile
 import asyncio
 
-try: import tomllib
-except ModuleNotFoundError: import tomli as tomllib
+import tomllib
 
 # %% ../nbs/00_core.ipynb #ed04302a
 _all_ = ['APIError']
@@ -145,7 +144,8 @@ class GhApi(OpenAPIClient):
         self.token,self.gh_host = token,gh_host or GH_HOST
         tcls,fcls = (GhSyncTransport,SyncOpFunc) if sync else (GhTransport,OpFunc)
         self.transport = tcls(debug=debug, limit_cb=limit_cb, timeout=timeout, base_headers=self.headers)
-        self.ops = [fcls(o, self.transport, self.gh_host, defaults=_LiveDefaults(kwargs)) for o in pspec.ops]
+        defs = _LiveDefaults(kwargs)
+        self.ops = [fcls(o, self.transport, self.gh_host, defaults=defs) for o in pspec.ops]
         self.func_dict = {f'{o.path}:{o.verb.upper()}':o for o in self.ops}
         self.groups = mk_groups(self.ops)
         for k,v in self.groups.items(): setattr(self, k, v)

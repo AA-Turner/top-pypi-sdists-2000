@@ -1,11 +1,11 @@
 import os
-from contextlib import ExitStack
-from inspect import cleandoc as heredoc
-from glob import glob
-from pathlib import Path
 import shutil
 import sys
 import tempfile
+from contextlib import ExitStack
+from glob import glob
+from inspect import cleandoc as heredoc
+from pathlib import Path
 
 import nox
 import nox.command
@@ -36,12 +36,8 @@ def test_sdist_vendor(session: nox.Session):
     cmd = ["python", "-m", "build", "--sdist", "--no-isolation"]
     session.run(*cmd, env=env, external=True)
 
-    session.run(
-        "python",
-        "-m",
-        "pip",
-        "install",
-        Path("dist") / "namespace_package-0.1.0.tar.gz[dev]",
+    session.install(
+        str(Path("dist") / "namespace_package-0.1.0.tar.gz[dev]"),
         "--no-build-isolation",
         "-v",
         # run in offline mode with a blank cargo home to prove the vendored
@@ -80,6 +76,7 @@ cd examples/rust_with_cffi/
 python3.13 -m pip install crossenv
 python3.13 -m crossenv "/opt/python/cp313-cp313/bin/python3" --cc $TARGET_CC --cxx $TARGET_CXX --sysroot $TARGET_SYSROOT --env LIBRARY_PATH= --manylinux manylinux1 /venv
 . /venv/bin/activate
+export PYO3_CROSS_PYTHON_VERSION=3.13
 
 build-pip install -U 'pip>=23.2.1' 'setuptools>=70.1' 'build>=1'
 cross-pip install -U 'pip>=23.2.1' 'setuptools>=70.1' 'build>=1'
@@ -87,9 +84,6 @@ build-pip install cffi
 cross-expose cffi
 cross-pip install -e ../../
 cross-pip list
-
-export DIST_EXTRA_CONFIG=/tmp/build-opts.cfg
-echo -e "[bdist_wheel]\npy_limited_api=cp37" > $DIST_EXTRA_CONFIG
 
 rm -rf dist/*
 cross-python -m build --no-isolation
@@ -217,10 +211,19 @@ def ruff(session: nox.Session):
     session.run("ruff", "check", ".")
 
 
-@nox.session()
+@nox.session(venv_backend="none")
 def mypy(session: nox.Session):
-    session.install("mypy", "fat_macho", "types-setuptools", ".")
-    session.run("mypy", "setuptools_rust", *session.posargs)
+    session.run(
+        "uv",
+        "run",
+        "--locked",
+        "--only-group",
+        "mypy",
+        "mypy",
+        "setuptools_rust",
+        *session.posargs,
+        external=True,
+    )
 
 
 @nox.session()
@@ -264,15 +267,6 @@ def install_pyodide_emscripten(session: nox.Session):
 def test_examples_emscripten(session: nox.Session):
     session.install(".", "build")
 
-    session.run(
-        "rustup",
-        "component",
-        "add",
-        "rust-src",
-        "--toolchain",
-        "nightly",
-        external=True,
-    )
     examples_dir = Path("examples").absolute()
     test_crates = [
         examples_dir / "html-py-ever",
@@ -297,7 +291,6 @@ pointer_width=32
         for example in test_crates:
             env = os.environ.copy()
             env.update(
-                RUSTUP_TOOLCHAIN="nightly",
                 PYTHONPATH=str(EMSCRIPTEN_DIR),
                 _PYTHON_SYSCONFIGDATA_NAME="_sysconfigdata__emscripten_wasm32-emscripten",
                 _PYTHON_HOST_PLATFORM=f"emscripten_{emscripten_version_joined}_wasm32",

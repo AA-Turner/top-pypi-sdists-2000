@@ -1,8 +1,38 @@
-﻿from . import six
+from . import six
 import json
+import logging
+import math
 
-from .exceptions import JSONRPCError, JSONRPCInvalidRequestException
-from .base import JSONRPCBaseRequest, JSONRPCBaseResponse
+from .exceptions import (
+    JSONRPCError,
+    JSONRPCInvalidRequest,
+    JSONRPCInvalidRequestException,
+)
+from .base import JSONRPCBaseRequest, JSONRPCBaseResponse, serializes
+
+logger = logging.getLogger(__name__)
+
+
+def _validate_id(value):
+    """ Raise ValueError unless value is a valid JSON-RPC 2.0 id.
+
+    The specification allows a String, Number, or Null. bool is rejected
+    explicitly because it is a subclass of int in Python, while JSON true and
+    false are not Numbers. NaN and Infinity are rejected too: json.loads
+    accepts them, but they are not JSON Numbers, would serialize to invalid
+    JSON, and NaN never compares equal to itself, so a client could not match
+    the response to its request.
+
+    """
+    if value is None:
+        return
+
+    if isinstance(value, bool) or not isinstance(
+            value, six.string_types + six.integer_types + (float,)):
+        raise ValueError("id should be string, number or null")
+
+    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+        raise ValueError("id should be string, number or null")
 
 
 class JSONRPC20Request(JSONRPCBaseRequest):
@@ -22,7 +52,7 @@ class JSONRPC20Request(JSONRPCBaseRequest):
         String, Number, or NULL value if included. If it is not included it is
         assumed to be a notification. The value SHOULD normally not be Null
         [1] and Numbers SHOULD NOT contain fractional parts [2].
-    :type _id: str or int or None
+    :type _id: str or int or float or None
 
     :param bool is_notification: Whether request is notification or not. If
         value is True, _id is not included to request. It allows to create
@@ -100,10 +130,7 @@ class JSONRPC20Request(JSONRPCBaseRequest):
 
     @_id.setter
     def _id(self, value):
-        if value is not None and \
-           not isinstance(value, six.string_types + six.integer_types):
-            raise ValueError("id should be string or integer")
-
+        _validate_id(value)
         self._data["id"] = value
 
     @classmethod
@@ -119,27 +146,44 @@ class JSONRPC20Request(JSONRPCBaseRequest):
         if not data:
             raise JSONRPCInvalidRequestException("[] value is not accepted")
 
-        if not all(isinstance(d, dict) for d in data):
+        if not is_batch:
+            return cls._from_element(data[0])
+
+        # Each batch element is parsed on its own: an invalid element gets
+        # its own Invalid Request response and the others still run (#137).
+        requests = []
+        invalid = []
+        for position, d in enumerate(data):
+            try:
+                requests.append(cls._from_element(d))
+            except JSONRPCInvalidRequestException:
+                invalid.append((position, JSONRPC20Response(
+                    error=JSONRPCInvalidRequest()._data)))
+
+        batch = JSONRPC20BatchRequest(*requests)
+        batch.invalid_responses = invalid
+        return batch
+
+    @classmethod
+    def _from_element(cls, d):
+        """ Parse one request object; raise JSONRPCInvalidRequestException."""
+        if not isinstance(d, dict):
             raise JSONRPCInvalidRequestException(
                 "Each request should be an object (dict)")
 
-        result = []
-        for d in data:
-            if not cls.REQUIRED_FIELDS <= set(d.keys()) <= cls.POSSIBLE_FIELDS:
-                extra = set(d.keys()) - cls.POSSIBLE_FIELDS
-                missed = cls.REQUIRED_FIELDS - set(d.keys())
-                msg = "Invalid request. Extra fields: {0}, Missed fields: {1}"
-                raise JSONRPCInvalidRequestException(msg.format(extra, missed))
+        if not cls.REQUIRED_FIELDS <= set(d.keys()) <= cls.POSSIBLE_FIELDS:
+            extra = set(d.keys()) - cls.POSSIBLE_FIELDS
+            missed = cls.REQUIRED_FIELDS - set(d.keys())
+            msg = "Invalid request. Extra fields: {0}, Missed fields: {1}"
+            raise JSONRPCInvalidRequestException(msg.format(extra, missed))
 
-            try:
-                result.append(JSONRPC20Request(
-                    method=d["method"], params=d.get("params"),
-                    _id=d.get("id"), is_notification="id" not in d,
-                ))
-            except ValueError as e:
-                raise JSONRPCInvalidRequestException(str(e))
-
-        return JSONRPC20BatchRequest(*result) if is_batch else result[0]
+        try:
+            return JSONRPC20Request(
+                method=d["method"], params=d.get("params"),
+                _id=d.get("id"), is_notification="id" not in d,
+            )
+        except ValueError as e:
+            raise JSONRPCInvalidRequestException(str(e))
 
 
 class JSONRPC20BatchRequest(object):
@@ -154,6 +198,10 @@ class JSONRPC20BatchRequest(object):
 
     def __init__(self, *requests):
         self.requests = requests
+        # (position, JSONRPC20Response) for batch elements that were not
+        # valid requests; set by JSONRPC20Request.from_data. Positions count
+        # all elements of the batch, valid or not.
+        self.invalid_responses = []
 
     @classmethod
     def from_json(cls, json_str):
@@ -191,7 +239,7 @@ class JSONRPC20Response(JSONRPCBaseResponse):
         It MUST be the same as the value of the id member in the Request
         Object. If there was an error in detecting the id in the Request
         object (e.g. Parse error/Invalid Request), it MUST be Null.
-    :type id: str or int or None
+    :type id: str or int or float or None
 
     Either the result member or error member MUST be included, but both
     members MUST NOT be included.
@@ -228,11 +276,12 @@ class JSONRPC20Response(JSONRPCBaseResponse):
 
     @error.setter
     def error(self, value):
-        self._data.pop('value', None)
         if value:
-            self._data["error"] = value
-            # Test error
+            # Validate before storing, so an invalid error leaves the
+            # response unchanged.
             JSONRPCError(**value)
+            self._data["error"] = value
+            self._data.pop("result", None)
 
     @property
     def _id(self):
@@ -240,16 +289,15 @@ class JSONRPC20Response(JSONRPCBaseResponse):
 
     @_id.setter
     def _id(self, value):
-        if value is not None and \
-           not isinstance(value, six.string_types + six.integer_types):
-            raise ValueError("id should be string or integer")
-
+        _validate_id(value)
         self._data["id"] = value
 
 
 class JSONRPC20BatchResponse(object):
 
     JSONRPC_VERSION = "2.0"
+
+    serialize = staticmethod(json.dumps)
 
     def __init__(self, *responses):
         self.responses = responses
@@ -261,7 +309,30 @@ class JSONRPC20BatchResponse(object):
 
     @property
     def json(self):
-        return json.dumps(self.data)
+        """ Serialized batch response; always valid JSON-RPC.
+
+        A response that cannot be serialized is replaced by its fallback
+        (see JSONRPCBaseResponse.fallback_data); the others are kept.
+
+        .. versionchanged: 1.15.1
+          Uses self.serialize (as single responses do) and never raises on
+          unserializable data.
+
+        """
+        try:
+            return self.serialize(self.data)
+        except Exception:
+            logger.exception(
+                "Could not serialize JSON-RPC batch response, "
+                "sending fallbacks for the failing responses")
+
+        data = []
+        for response in self.responses:
+            response_data = response.data
+            if not serializes(self.serialize, response_data):
+                response_data = response.fallback_data(self.serialize)
+            data.append(response_data)
+        return self.serialize(data)
 
     def __iter__(self):
         return iter(self.responses)

@@ -362,6 +362,8 @@ ATTRIBUTE_FACTS: tuple[AttributeFact, ...] = (
     AttributeFact("DataType", "given_container", FactKind.FACT, (Fact.CONTAINERS,), Phase.PARSE),
     AttributeFact("DataType", "is_custom_type", FactKind.FACT, (Fact.FIELD_TYPES,), Phase.PARSE),
     AttributeFact("DataType", "needs_arbitrary_types", FactKind.FACT, (Fact.FIELD_TYPES,), Phase.PARSE),
+    AttributeFact("DataType", "names_unknown_class", FactKind.FACT, (Fact.FIELD_TYPES,), Phase.PARSE),
+    AttributeFact("DataType", "is_object_python_type_root", FactKind.FACT, (Fact.FIELD_TYPES,), Phase.PARSE),
     AttributeFact(
         "DataType",
         "literals",
@@ -816,6 +818,7 @@ ATTRIBUTE_FACTS: tuple[AttributeFact, ...] = (
         FactKind.FACT,
         (Fact.METADATA,),
         Phase.MODULES,
+        store_ops=("take_explicit_field_extras",),
         access=Access.DICT_KEY,
     ),
     AttributeFact(
@@ -1236,6 +1239,7 @@ STORE_MEMBERS: tuple[StoreMember, ...] = (
     StoreMember("model/base.py", "DataModel", "_write_additional_properties_type", MemberUse.CALL),
     StoreMember("model/base.py", "DataModel", "adopt_base_options", MemberUse.CALL),
     StoreMember("model/base.py", "DataModel", "assign_forward_reference_fields", MemberUse.CALL),
+    StoreMember("model/base.py", "DataModel", "mark_root_model_subclass", MemberUse.CALL),
     StoreMember("model/base.py", "DataModel", "replace_children_in_models", MemberUse.CALL),
     StoreMember("model/base.py", "DataModel", "set_base_class", MemberUse.CALL),
     StoreMember("model/base.py", "DataModel", "set_reference_path", MemberUse.CALL),
@@ -1243,6 +1247,13 @@ STORE_MEMBERS: tuple[StoreMember, ...] = (
     StoreMember("model/base.py", "DataModelFieldBase", "process_const", MemberUse.CALL),
     StoreMember("model/base.py", "DataModelFieldBase", "replace_data_type", MemberUse.CALL),
     StoreMember("model/base.py", "DataModelFieldBase", "unconstrain_union_members", MemberUse.CALL),
+    StoreMember(
+        "model/pydantic_v2/base_model.py",
+        "_PydanticV2Model",
+        "_drop_config",
+        MemberUse.CALL,
+        homes=("model/pydantic_v2/root_model.py",),
+    ),
     StoreMember("reference.py", "Reference", "replace_children_references", MemberUse.CALL),
     StoreMember("types.py", "DataType", "_update_type_null", MemberUse.CALL),
     StoreMember("types.py", "DataType", "remove_reference", MemberUse.CALL),

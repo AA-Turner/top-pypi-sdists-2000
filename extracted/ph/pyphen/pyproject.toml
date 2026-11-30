@@ -8,22 +8,20 @@ description = 'Pure Python module to hyphenate text'
 keywords = ['hyphenation']
 authors = [{name = 'Guillaume Ayoub', email = 'contact@courtbouillon.org'}]
 maintainers = [{name = 'CourtBouillon', email = 'contact@courtbouillon.org'}]
-requires-python = '>=3.10'
+requires-python = '>=3.11'
 readme = {file = 'README.rst', content-type = 'text/x-rst'}
-license = {file = 'LICENSE'}
+license = 'GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1'
+license-files = ['LICENSE']
 classifiers = [
   'Development Status :: 4 - Beta',
   'Intended Audience :: Developers',
-  'License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)',
-  'License :: OSI Approved :: GNU Lesser General Public License v2 or later (LGPLv2+)',
-  'License :: OSI Approved :: Mozilla Public License 1.1 (MPL 1.1)',
   'Programming Language :: Python',
   'Programming Language :: Python :: 3',
-  'Programming Language :: Python :: 3.10',
   'Programming Language :: Python :: 3.11',
   'Programming Language :: Python :: 3.12',
   'Programming Language :: Python :: 3.13',
   'Programming Language :: Python :: 3.14',
+  'Programming Language :: Python :: 3.15',
   'Programming Language :: Python :: Implementation :: CPython',
   'Programming Language :: Python :: Implementation :: PyPy',
   'Topic :: Text Processing',
@@ -40,7 +38,7 @@ Changelog = 'https://github.com/Kozea/Pyphen/releases'
 Donation = 'https://opencollective.com/courtbouillon'
 
 [project.optional-dependencies]
-doc = ['sphinx', 'sphinx_rtd_theme']
+doc = ['sphinx', 'furo']
 test = ['pytest', 'ruff']
 
 [tool.flit.sdist]

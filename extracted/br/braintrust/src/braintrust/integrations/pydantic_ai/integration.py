@@ -2,8 +2,16 @@
 
 from braintrust.integrations.base import BaseIntegration
 
+from ._harness import (
+    HarnessCompactionPatcher,
+    HarnessGuardrailBlockPatcher,
+    HarnessMemoryInjectionPatcher,
+    HarnessModelRouterPatcher,
+)
+from .harness_patchers import StepPersistencePatcher
 from .patchers import (
     AgentPatcher,
+    BackgroundToolExecutionPatcher,
     DirectModelRequestPatcher,
     DirectModelRequestStreamPatcher,
     DirectModelRequestStreamSyncPatcher,
@@ -12,6 +20,7 @@ from .patchers import (
     RetryModelPatcher,
     StreamedResponseSyncStartProducerPatcher,
     SyncStreamBridgeInitPatcher,
+    ToolCallClassificationPatcher,
     ToolManagerFunctionToolPatcher,
 )
 
@@ -33,4 +42,11 @@ class PydanticAIIntegration(BaseIntegration):
         DirectModelRequestStreamPatcher,
         DirectModelRequestStreamSyncPatcher,
         ToolManagerFunctionToolPatcher,
+        StepPersistencePatcher,
+        ToolCallClassificationPatcher,
+        BackgroundToolExecutionPatcher,
+        HarnessCompactionPatcher,
+        HarnessMemoryInjectionPatcher,
+        HarnessGuardrailBlockPatcher,
+        HarnessModelRouterPatcher,
     )

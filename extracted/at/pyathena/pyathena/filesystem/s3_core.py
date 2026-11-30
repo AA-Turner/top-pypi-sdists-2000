@@ -14,443 +14,50 @@ import functools
 import logging
 import math
 import traceback
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any, ClassVar, cast
-from urllib.parse import urlencode
+from urllib.parse import unquote_plus, urlencode
 
 import botocore.exceptions
 from botocore.client import BaseClient
+from botocore.model import OperationModel
 
 from pyathena.filesystem.s3_errors import S3ClientError
+
+# The response models that moved to s3_object stay importable from here.
+from pyathena.filesystem.s3_object import S3Bucket as S3Bucket
+from pyathena.filesystem.s3_object import S3CommonPrefix as S3CommonPrefix
 from pyathena.filesystem.s3_object import (
     S3CompleteMultipartUpload,
+    S3CopyObject,
+    S3DeleteObject,
     S3Metadata,
     S3MultipartUpload,
     S3MultipartUploadPart,
-    S3ObjectVersion,
     S3PutObject,
 )
+from pyathena.filesystem.s3_object import S3DeleteBatch as S3DeleteBatch
+from pyathena.filesystem.s3_object import S3DeleteError as S3DeleteError
+from pyathena.filesystem.s3_object import S3DeleteResult as S3DeleteResult
+from pyathena.filesystem.s3_object import S3ListBucketsPage as S3ListBucketsPage
+from pyathena.filesystem.s3_object import S3ListMultipartUploadsPage as S3ListMultipartUploadsPage
+from pyathena.filesystem.s3_object import S3ListObjectsPage as S3ListObjectsPage
+from pyathena.filesystem.s3_object import S3ListObjectVersionsPage as S3ListObjectVersionsPage
+from pyathena.filesystem.s3_object import S3ObjectSummary as S3ObjectSummary
+from pyathena.filesystem.s3_object import S3ObjectVersion as S3ObjectVersion
 from pyathena.filesystem.s3_path import S3Path
-from pyathena.util import (
+from pyathena.filesystem.s3_retry import (
     THROTTLING_ERROR_CODES,
-    RetryConfig,
-    _with_exceptions,
-    override,
+    RetryPolicy,
+    S3RetryConfig,
+    _PolicyT,
     retry_api_call,
     unstoppable_retries,
+    with_exceptions,
 )
 
 _logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class S3ObjectSummary:
-    """An object listed by ListObjectsV2 (a ``Contents`` entry).
-
-    Attributes:
-        bucket: The bucket of the object.
-        key: The key of the object.
-        size: The size of the object in bytes.
-        etag: The entity tag of the object.
-        last_modified: When the object was last modified.
-        storage_class: The storage class of the object.
-    """
-
-    bucket: str
-    key: str
-    size: int | None = None
-    etag: str | None = None
-    last_modified: datetime | None = None
-    storage_class: str | None = None
-
-    @classmethod
-    def from_response(cls, bucket: str, entry: Mapping[str, Any]) -> S3ObjectSummary:
-        """Build the object from a ``Contents`` entry of ListObjectsV2.
-
-        Args:
-            bucket: The bucket that was listed.
-            entry: The ``Contents`` entry.
-
-        Returns:
-            The listed object.
-        """
-        return cls(
-            bucket=bucket,
-            key=entry["Key"],
-            size=entry.get("Size"),
-            etag=entry.get("ETag"),
-            last_modified=entry.get("LastModified"),
-            storage_class=entry.get("StorageClass"),
-        )
-
-    @property
-    def path(self) -> S3Path:
-        """The path of the object."""
-        return S3Path(self.bucket, self.key)
-
-
-@dataclass(frozen=True)
-class S3CommonPrefix:
-    """A key prefix listed with a delimiter (a ``CommonPrefixes`` entry).
-
-    Attributes:
-        bucket: The bucket that was listed.
-        prefix: The key prefix, ending with the delimiter.
-    """
-
-    bucket: str
-    prefix: str
-
-    @classmethod
-    def from_response(cls, bucket: str, entry: Mapping[str, Any]) -> S3CommonPrefix:
-        """Build the prefix from a ``CommonPrefixes`` entry.
-
-        Args:
-            bucket: The bucket that was listed.
-            entry: The ``CommonPrefixes`` entry.
-
-        Returns:
-            The listed prefix.
-        """
-        return cls(bucket=bucket, prefix=entry["Prefix"])
-
-
-@dataclass(frozen=True)
-class S3Bucket:
-    """A bucket, as listed by ListBuckets or found by HeadBucket.
-
-    Attributes:
-        name: The name of the bucket.
-        creation_date: When the bucket was created, if returned.
-        bucket_region: The region of the bucket, if returned.
-    """
-
-    name: str
-    creation_date: datetime | None = None
-    bucket_region: str | None = None
-
-    @classmethod
-    def from_response(cls, entry: Mapping[str, Any]) -> S3Bucket:
-        """Build the bucket from a ``Buckets`` entry of ListBuckets.
-
-        Args:
-            entry: The ``Buckets`` entry.
-
-        Returns:
-            The listed bucket.
-        """
-        return cls(
-            name=entry["Name"],
-            creation_date=entry.get("CreationDate"),
-            bucket_region=entry.get("BucketRegion"),
-        )
-
-
-@dataclass(frozen=True)
-class S3ListObjectsPage:
-    """One page of a ListObjectsV2 listing.
-
-    Attributes:
-        bucket: The bucket that was listed.
-        objects: The listed objects (``Contents``).
-        common_prefixes: The listed key prefixes (``CommonPrefixes``).
-        key_count: The number of objects and prefixes of the page
-            (``KeyCount``), if returned.
-        is_truncated: Whether more pages follow.
-        next_continuation_token: The token of the next page, if any.
-    """
-
-    bucket: str
-    objects: tuple[S3ObjectSummary, ...] = ()
-    common_prefixes: tuple[S3CommonPrefix, ...] = ()
-    key_count: int | None = None
-    is_truncated: bool = False
-    next_continuation_token: str | None = None
-
-    @classmethod
-    def from_response(cls, bucket: str, response: Mapping[str, Any]) -> S3ListObjectsPage:
-        """Build the page from a ListObjectsV2 response.
-
-        Args:
-            bucket: The bucket that was listed.
-            response: The ListObjectsV2 response.
-
-        Returns:
-            The page.
-        """
-        return cls(
-            bucket=bucket,
-            objects=tuple(
-                S3ObjectSummary.from_response(bucket, c) for c in response.get("Contents", [])
-            ),
-            common_prefixes=tuple(
-                S3CommonPrefix.from_response(bucket, c) for c in response.get("CommonPrefixes", [])
-            ),
-            key_count=response.get("KeyCount"),
-            is_truncated=response.get("IsTruncated", False),
-            next_continuation_token=response.get("NextContinuationToken"),
-        )
-
-
-@dataclass(frozen=True)
-class S3ListObjectVersionsPage:
-    """One page of a ListObjectVersions listing.
-
-    Attributes:
-        bucket: The bucket that was listed.
-        versions: The listed versions (``Versions``).
-        delete_markers: The listed delete markers (``DeleteMarkers``).
-        common_prefixes: The listed key prefixes (``CommonPrefixes``).
-        is_truncated: Whether more pages follow.
-        next_key_marker: The key marker of the next page, if any.
-        next_version_id_marker: The version ID marker of the next page, if
-            any.
-    """
-
-    bucket: str
-    versions: tuple[S3ObjectVersion, ...] = ()
-    delete_markers: tuple[S3ObjectVersion, ...] = ()
-    common_prefixes: tuple[S3CommonPrefix, ...] = ()
-    is_truncated: bool = False
-    next_key_marker: str | None = None
-    next_version_id_marker: str | None = None
-
-    @classmethod
-    def from_response(cls, bucket: str, response: Mapping[str, Any]) -> S3ListObjectVersionsPage:
-        """Build the page from a ListObjectVersions response.
-
-        Args:
-            bucket: The bucket that was listed.
-            response: The ListObjectVersions response.
-
-        Returns:
-            The page.
-        """
-        return cls(
-            bucket=bucket,
-            versions=tuple(
-                S3ObjectVersion(bucket=bucket, is_delete_marker=False, response=v)
-                for v in response.get("Versions", [])
-            ),
-            delete_markers=tuple(
-                S3ObjectVersion(bucket=bucket, is_delete_marker=True, response=m)
-                for m in response.get("DeleteMarkers", [])
-            ),
-            common_prefixes=tuple(
-                S3CommonPrefix.from_response(bucket, c) for c in response.get("CommonPrefixes", [])
-            ),
-            is_truncated=response.get("IsTruncated", False),
-            next_key_marker=response.get("NextKeyMarker"),
-            next_version_id_marker=response.get("NextVersionIdMarker"),
-        )
-
-
-@dataclass(frozen=True)
-class S3ListBucketsPage:
-    """One page of a ListBuckets listing.
-
-    Attributes:
-        buckets: The listed buckets.
-        continuation_token: The token of the next page, if any.
-    """
-
-    buckets: tuple[S3Bucket, ...] = ()
-    continuation_token: str | None = None
-
-    @classmethod
-    def from_response(cls, response: Mapping[str, Any]) -> S3ListBucketsPage:
-        """Build the page from a ListBuckets response.
-
-        Args:
-            response: The ListBuckets response.
-
-        Returns:
-            The page.
-        """
-        return cls(
-            buckets=tuple(S3Bucket.from_response(b) for b in response.get("Buckets", [])),
-            continuation_token=response.get("ContinuationToken"),
-        )
-
-
-@dataclass(frozen=True)
-class S3ListMultipartUploadsPage:
-    """One page of a ListMultipartUploads listing.
-
-    Attributes:
-        bucket: The bucket that was listed.
-        uploads: The listed in-progress multipart uploads (``Uploads``),
-            with the listed bucket as their bucket.
-        is_truncated: Whether more pages follow.
-        next_key_marker: The key marker of the next page, if any.
-        next_upload_id_marker: The upload ID marker of the next page, if any.
-    """
-
-    bucket: str
-    uploads: tuple[S3MultipartUpload, ...] = ()
-    is_truncated: bool = False
-    next_key_marker: str | None = None
-    next_upload_id_marker: str | None = None
-
-    @classmethod
-    def from_response(cls, bucket: str, response: Mapping[str, Any]) -> S3ListMultipartUploadsPage:
-        """Build the page from a ListMultipartUploads response.
-
-        Args:
-            bucket: The bucket that was listed.
-            response: The ListMultipartUploads response.
-
-        Returns:
-            The page.
-        """
-        return cls(
-            bucket=bucket,
-            uploads=tuple(
-                S3MultipartUpload({**u, "Bucket": bucket}) for u in response.get("Uploads", [])
-            ),
-            is_truncated=response.get("IsTruncated", False),
-            next_key_marker=response.get("NextKeyMarker"),
-            next_upload_id_marker=response.get("NextUploadIdMarker"),
-        )
-
-
-@dataclass(frozen=True)
-class S3DeleteBatch:
-    """The objects of one bucket that one DeleteObjects request deletes.
-
-    A batch is valid by construction: it has 1 to ``MAX_KEYS`` objects, each
-    with a key in the bucket of the batch. A path with a version ID deletes
-    that version.
-
-    Attributes:
-        bucket: The bucket of the objects.
-        objects: The paths of the objects to delete.
-        quiet: Whether S3 omits the deleted objects from the response.
-    """
-
-    # https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html
-    MAX_KEYS: ClassVar[int] = 1000
-
-    bucket: str
-    objects: tuple[S3Path, ...]
-    quiet: bool = True
-
-    def __post_init__(self) -> None:
-        """Validate the objects of the batch.
-
-        Raises:
-            ValueError: If the batch has no objects or more than
-                ``MAX_KEYS``, or an object has no key or another bucket.
-        """
-        if not 0 < len(self.objects) <= self.MAX_KEYS:
-            raise ValueError(f"A batch has 1 to {self.MAX_KEYS} objects, not {len(self.objects)}.")
-        for path in self.objects:
-            if not path.key or path.bucket != self.bucket:
-                raise ValueError(f"Not an object of the bucket {self.bucket}: {path.uri}.")
-
-    @classmethod
-    def from_paths(cls, paths: Iterable[S3Path], quiet: bool = True) -> list[S3DeleteBatch]:
-        """Group the paths into batches by bucket, in the order of the paths.
-
-        Args:
-            paths: The paths of the objects to delete.
-            quiet: Whether S3 omits the deleted objects from the responses.
-
-        Returns:
-            The batches of up to ``MAX_KEYS`` objects of one bucket each.
-
-        Raises:
-            ValueError: If a path has no key.
-        """
-        objects: dict[str, list[S3Path]] = {}
-        for path in paths:
-            objects.setdefault(path.bucket, []).append(path)
-        return [
-            cls(bucket=bucket, objects=tuple(paths_[i : i + cls.MAX_KEYS]), quiet=quiet)
-            for bucket, paths_ in objects.items()
-            for i in range(0, len(paths_), cls.MAX_KEYS)
-        ]
-
-
-@dataclass(frozen=True)
-class S3DeleteError:
-    """An object that DeleteObjects could not delete (an ``Errors`` entry).
-
-    ``str()`` gives ``"path (code: message)"``.
-
-    Attributes:
-        path: The path of the object, with the version ID of the request, if
-            any.
-        code: The error code.
-        message: The error message.
-    """
-
-    path: S3Path
-    code: str | None = None
-    message: str | None = None
-
-    @classmethod
-    def from_response(cls, bucket: str, entry: Mapping[str, Any]) -> S3DeleteError:
-        """Build the error from an ``Errors`` entry of DeleteObjects.
-
-        Args:
-            bucket: The bucket of the request.
-            entry: The ``Errors`` entry.
-
-        Returns:
-            The error.
-        """
-        return cls(
-            path=S3Path(bucket, entry["Key"], entry.get("VersionId")),
-            code=entry.get("Code"),
-            message=entry.get("Message"),
-        )
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.path} ({self.code}: {self.message})"
-
-
-@dataclass(frozen=True)
-class S3DeleteResult:
-    """The result of a DeleteObjects request.
-
-    S3 answers a request with 200 also when it could not delete some of the
-    objects, and lists them in ``errors``.
-
-    Attributes:
-        bucket: The bucket of the request.
-        deleted: The deleted objects, with the version ID of the request, if
-            any. Empty for a quiet batch.
-        errors: The objects that S3 could not delete.
-    """
-
-    bucket: str
-    deleted: tuple[S3Path, ...] = ()
-    errors: tuple[S3DeleteError, ...] = ()
-
-    @classmethod
-    def from_response(cls, bucket: str, response: Mapping[str, Any]) -> S3DeleteResult:
-        """Build the result from a DeleteObjects response.
-
-        Args:
-            bucket: The bucket of the request.
-            response: The DeleteObjects response.
-
-        Returns:
-            The result.
-        """
-        return cls(
-            bucket=bucket,
-            deleted=tuple(
-                S3Path(bucket, d["Key"], d.get("VersionId")) for d in response.get("Deleted", [])
-            ),
-            errors=tuple(
-                S3DeleteError.from_response(bucket, e) for e in response.get("Errors", [])
-            ),
-        )
 
 
 @dataclass(frozen=True)
@@ -476,7 +83,12 @@ class S3MultipartCopyPlan:
             copy, with an exclusive end, in part-number order.
         create_params: The parameters of CreateMultipartUpload, with the
             metadata and the tags that CopyObject would write.
-        part_params: The parameters of each UploadPartCopy.
+        part_params: The parameters of each UploadPartCopy. For a source
+            without a pinned version whose HeadObject reported an ETag, they
+            include ``CopySourceIfMatch`` on that ETag unless a condition
+            that it would override is given (see
+            :meth:`S3Core.plan_multipart_copy`). The core adds its
+            ``request_kwargs`` when it sends each request.
         complete_params: The parameters of CompleteMultipartUpload.
         abort_params: The parameters of AbortMultipartUpload.
         annotations: The names of the annotations to copy; empty if the
@@ -489,10 +101,13 @@ class S3MultipartCopyPlan:
     destination: S3Path
     size: int
     ranges: tuple[tuple[int, int], ...] = ()
-    create_params: Mapping[str, Any] = field(default_factory=dict)
-    part_params: Mapping[str, Any] = field(default_factory=dict)
-    complete_params: Mapping[str, Any] = field(default_factory=dict)
-    abort_params: Mapping[str, Any] = field(default_factory=dict)
+    # The parameters are left out of the representation, which logs may
+    # show, as they can hold customer-provided keys (SSECustomerKey,
+    # CopySourceSSECustomerKey).
+    create_params: Mapping[str, Any] = field(default_factory=dict, repr=False)
+    part_params: Mapping[str, Any] = field(default_factory=dict, repr=False)
+    complete_params: Mapping[str, Any] = field(default_factory=dict, repr=False)
+    abort_params: Mapping[str, Any] = field(default_factory=dict, repr=False)
     annotations: tuple[str, ...] = ()
     fits_single_request: bool = False
 
@@ -506,6 +121,17 @@ _COPY_SOURCE_PARAMS = {
     "CopySourceSSECustomerKey": "SSECustomerKey",
     "CopySourceSSECustomerKeyMD5": "SSECustomerKeyMD5",
 }
+
+# The request parameters that authorize the access to an object or a bucket.
+_AUTHORIZATION_PARAMS = frozenset(
+    {
+        "ExpectedBucketOwner",
+        "RequestPayer",
+        "SSECustomerAlgorithm",
+        "SSECustomerKey",
+        "SSECustomerKeyMD5",
+    }
+)
 
 
 class S3Core:
@@ -594,27 +220,29 @@ class S3Core:
     def __init__(
         self,
         client: BaseClient,
-        retry_config: RetryConfig | None = None,
+        retry_config: RetryPolicy | None = None,
         request_kwargs: Mapping[str, Any] | None = None,
     ) -> None:
         """Create the operations on a client.
 
         Args:
             client: The boto3 S3 client to send the requests with.
-            retry_config: The retry policy of the requests; defaults to
-                ``RetryConfig()``. The requests are sent with the policy that
+            retry_config: The retry policy of the requests, such as an
+                :class:`~pyathena.filesystem.s3_retry.S3RetryConfig` or a
+                :class:`pyathena.util.RetryConfig`; defaults to
+                ``S3RetryConfig()``. The requests are sent with the policy that
                 :meth:`resolve_retry_config` returns for it.
             request_kwargs: Parameters sent with every operation that accepts
                 them, such as ``{"RequestPayer": "requester"}``.
         """
         self._client = client
-        self._retry_config = self.resolve_retry_config(
-            retry_config if retry_config else RetryConfig()
+        self._retry_config: RetryPolicy = self.resolve_retry_config(
+            retry_config if retry_config else S3RetryConfig()
         )
         self._request_kwargs = dict(request_kwargs) if request_kwargs else {}
 
     @classmethod
-    def resolve_retry_config(cls, retry_config: RetryConfig) -> RetryConfig:
+    def resolve_retry_config(cls, retry_config: _PolicyT) -> _PolicyT:
         """Resolve the retry policy that S3 requests are sent with.
 
         A policy whose ``exceptions`` are the default codes
@@ -626,13 +254,12 @@ class S3Core:
             retry_config: The retry policy.
 
         Returns:
-            A copy of the policy that also retries ``RETRY_ERROR_CODES`` with
-            the same attempts and waits, or the policy itself.
+            A copy of the policy, of the same type, that also retries
+            ``RETRY_ERROR_CODES`` with the same attempts and waits, or the
+            policy itself.
         """
         if set(retry_config.exceptions) == set(THROTTLING_ERROR_CODES):
-            return _with_exceptions(
-                retry_config, (*retry_config.exceptions, *cls.RETRY_ERROR_CODES)
-            )
+            return with_exceptions(retry_config, (*retry_config.exceptions, *cls.RETRY_ERROR_CODES))
         return retry_config
 
     @property
@@ -641,7 +268,7 @@ class S3Core:
         return self._client
 
     @property
-    def retry_config(self) -> RetryConfig:
+    def retry_config(self) -> RetryPolicy:
         """The retry policy of the requests, with ``RETRY_ERROR_CODES`` if they were added."""
         return self._retry_config
 
@@ -666,11 +293,26 @@ class S3Core:
             that is not an S3 API operation, such as
             ``generate_presigned_url``.
         """
-        operation = self._client.meta.method_to_api_mapping.get(method)
-        if not params or operation is None:
+        model = self._operation_model(method) if params else None
+        if model is None:
             return {}
-        members = self._client.meta.service_model.operation_model(operation).input_shape.members
+        members = model.input_shape.members
         return {k: v for k, v in params.items() if k in members}
+
+    def _operation_model(self, method: str) -> OperationModel | None:
+        """Return the model of the S3 operation of a client method.
+
+        Args:
+            method: The name of the client method, such as ``get_object``.
+
+        Returns:
+            The operation model, or None for a method that is not an S3 API
+            operation, such as ``generate_presigned_url``.
+        """
+        operation = self._client.meta.method_to_api_mapping.get(method)
+        if operation is None:
+            return None
+        return self._client.meta.service_model.operation_model(operation)
 
     def call(self, method: str | Callable[..., Any], **request) -> dict[str, Any]:
         """Send a request with the retry policy and translate its errors.
@@ -682,12 +324,15 @@ class S3Core:
         A callable whose ``__name__`` is not that of a client method is sent
         without them.
 
-        A ``Body`` that is a stream, given to the call or bound by a
-        ``functools.partial``, is sent from the position where the call found
-        it on each attempt of the policy. One whose position cannot be read
-        with ``tell()`` and restored with ``seek()`` is sent once, without the
-        retries of the policy, since a retry would send only the rest of the
-        stream.
+        The streamed payload of the operation, if given as a stream to the
+        call or bound by a ``functools.partial``, is sent from the position
+        where the call found it on each attempt of the policy: the ``Body``
+        of PutObject and UploadPart, the ``AnnotationPayload`` of
+        PutObjectAnnotation, or the ``Body`` of a callable that is not a
+        client method. One whose
+        position cannot be read with ``tell()`` and restored with ``seek()``
+        is sent once, without the retries of the policy, since a retry would
+        send only the rest of the stream.
 
         Args:
             method: The name of the client method, or the method itself.
@@ -715,17 +360,19 @@ class S3Core:
         while isinstance(target, functools.partial):
             bound = {**target.keywords, **bound}
             target = target.func
+        name = getattr(target, "__name__", "")
         if self._request_kwargs:
-            params = self.operation_params(getattr(target, "__name__", ""), self._request_kwargs)
+            params = self.operation_params(name, self._request_kwargs)
             request.update({k: v for k, v in params.items() if k not in request and k not in bound})
         config, send = self._retry_config, func
-        body = request["Body"] if "Body" in request else bound.get("Body")
+        payload = self._streamed_payload_name(name)
+        body = request[payload] if payload in request else bound.get(payload)
         if body is not None and hasattr(body, "read"):
             try:
                 position = body.tell()
                 body.seek(position)
             except (AttributeError, OSError, ValueError):
-                config = _with_exceptions(config, ())
+                config = with_exceptions(config, ())
             else:
                 # Each attempt calls the client again, which sends the stream
                 # from its current position, where the last attempt left it.
@@ -742,13 +389,31 @@ class S3Core:
             raise
         return cast(dict[str, Any], response)
 
+    def _streamed_payload_name(self, method: str) -> str:
+        """Return the name of the streamed payload of a client method.
+
+        Args:
+            method: The name of the client method, such as ``put_object``.
+
+        Returns:
+            The member of the operation's input that botocore streams, such
+            as ``AnnotationPayload`` for PutObjectAnnotation, or ``Body`` for
+            an operation without one or a callable that is not a client
+            method.
+        """
+        model = self._operation_model(method)
+        if model is None or not model.has_streaming_input:
+            return "Body"
+        return cast(str, model.input_shape.serialization["payload"])
+
     @staticmethod
     def _send_rewound(func: Callable[..., Any], body: Any, position: int, **request) -> Any:
-        """Rewind the stream body of a request and send the request.
+        """Rewind the streamed payload of a request and send the request.
 
         Args:
             func: The client method.
-            body: The stream that the request sends as its ``Body``.
+            body: The stream that the request sends as its streamed payload,
+                such as its ``Body``.
             position: The position to rewind the stream to.
             **request: The request parameters.
 
@@ -789,13 +454,14 @@ class S3Core:
             **params: Additional request parameters, sent as given.
 
         Returns:
-            The bucket, with its region if returned.
+            The bucket, with the fields that HeadBucket returned, such as its
+            region.
 
         Raises:
             FileNotFoundError: If the bucket does not exist.
         """
         response = self.call(self._client.head_bucket, Bucket=bucket, **params)
-        return S3Bucket(name=bucket, bucket_region=response.get("BucketRegion"))
+        return S3Bucket.from_head_response(bucket, response)
 
     def get_object(
         self, path: S3Path, range_: tuple[int, int | None] | None = None, **params
@@ -969,13 +635,17 @@ class S3Core:
         response = self.call(self._client.get_bucket_versioning, Bucket=bucket, **params)
         return cast(str | None, response.get("Status"))
 
-    def delete_object(self, path: S3Path, **params) -> None:
+    def delete_object(self, path: S3Path, **params) -> S3DeleteObject:
         """Delete an object, or a version of it, with DeleteObject.
 
         Args:
             path: The path of the object, with the version ID to delete, if
                 any.
             **params: Additional request parameters, sent as given.
+
+        Returns:
+            The result, with the version ID that the request deleted or
+            created, if the bucket is versioned.
 
         Raises:
             ValueError: If the path has no key.
@@ -986,7 +656,8 @@ class S3Core:
         request: dict[str, Any] = {"Bucket": path.bucket, "Key": path.key}
         if path.version_id:
             request.update({"VersionId": path.version_id})
-        self.call(self._client.delete_object, **request, **params)
+        response = self.call(self._client.delete_object, **request, **params)
+        return S3DeleteObject(response)
 
     def delete_objects(self, batch: S3DeleteBatch, **params) -> S3DeleteResult:
         """Delete the objects of a batch with one DeleteObjects request.
@@ -1044,17 +715,6 @@ class S3Core:
         # Keep the request identity for every subsequent upload operation.
         return S3MultipartUpload({**response, "Bucket": path.bucket, "Key": path.key})
 
-    @staticmethod
-    def _multipart_upload_request(upload: S3MultipartUpload) -> dict[str, Any]:
-        """Return the upload identity, rejecting incomplete upload objects."""
-        if not upload.bucket:
-            raise ValueError("The multipart upload has no bucket.")
-        if not upload.key:
-            raise ValueError("The multipart upload has no key.")
-        if not upload.upload_id:
-            raise ValueError("The multipart upload has no upload ID.")
-        return {"Bucket": upload.bucket, "Key": upload.key, "UploadId": upload.upload_id}
-
     def upload_part(
         self, upload: S3MultipartUpload, part_number: int, body: bytes, **params
     ) -> S3MultipartUploadPart:
@@ -1076,7 +736,7 @@ class S3Core:
             ValueError: If the upload has no bucket, key, or upload ID.
         """
         request: dict[str, Any] = {
-            **self._multipart_upload_request(upload),
+            **upload.request_identity(),
             "PartNumber": part_number,
             "Body": body,
         }
@@ -1120,7 +780,7 @@ class S3Core:
             OSError: With ``EINVAL`` for an invalid request, such as a source
                 version that is a delete marker.
         """
-        request = self._multipart_upload_request(upload)
+        request = upload.request_identity()
         if not source.key:
             raise ValueError(f"The source has no key: {source.uri}.")
         copy_source: dict[str, Any] = {"Bucket": source.bucket, "Key": source.key}
@@ -1164,7 +824,7 @@ class S3Core:
         Raises:
             ValueError: If the upload has no bucket, key, or upload ID.
         """
-        request = self._multipart_upload_request(upload)
+        request = upload.request_identity()
         part_fields = {"ETag", "PartNumber"}
         if upload.checksum_algorithm is not None:
             part_fields.add(f"Checksum{upload.checksum_algorithm}")
@@ -1184,7 +844,7 @@ class S3Core:
         """Abort a multipart upload with AbortMultipartUpload.
 
         An abort cleans up, so the stop scopes of the caller do not stop its
-        retries (see :func:`~pyathena.util.unstoppable_retries`).
+        retries (see :func:`~pyathena.filesystem.s3_retry.unstoppable_retries`).
 
         Args:
             upload: The multipart upload returned by creation or listing.
@@ -1197,9 +857,32 @@ class S3Core:
             FileNotFoundError: If the upload does not exist, for example
                 because it was completed or aborted.
         """
-        request = self._multipart_upload_request(upload)
+        request = upload.request_identity()
         with unstoppable_retries():
             self.call(self._client.abort_multipart_upload, **{**params, **request})
+
+    def check_block_size(self, block_size: int) -> None:
+        """Check that a block size is a valid size of the parts of a multipart upload.
+
+        Args:
+            block_size: The size in bytes.
+
+        Raises:
+            ValueError: If the size is not between
+                ``MULTIPART_UPLOAD_MIN_PART_SIZE`` and
+                ``MULTIPART_UPLOAD_MAX_PART_SIZE``, inclusive.
+        """
+        if (
+            not self.MULTIPART_UPLOAD_MIN_PART_SIZE
+            <= block_size
+            <= self.MULTIPART_UPLOAD_MAX_PART_SIZE
+        ):
+            raise ValueError(
+                "Block size must be between "
+                f"5 MiB ({self.MULTIPART_UPLOAD_MIN_PART_SIZE} bytes) and "
+                f"5 GiB ({self.MULTIPART_UPLOAD_MAX_PART_SIZE} bytes), "
+                f"inclusive: {block_size}."
+            )
 
     def part_ranges(self, size: int, block_size: int) -> list[tuple[int, int]]:
         """Split an object into the source ranges of the parts that copy it.
@@ -1263,7 +946,7 @@ class S3Core:
                 f"Use a block size of at least {min_block_size} bytes."
             )
 
-    def copy_object(self, source: S3Path, destination: S3Path, **params) -> None:
+    def copy_object(self, source: S3Path, destination: S3Path, **params) -> S3CopyObject:
         """Copy an object, or a version of it, with CopyObject.
 
         Args:
@@ -1272,6 +955,9 @@ class S3Core:
             destination: The path of the object to write, without a version
                 ID.
             **params: Additional request parameters, sent as given.
+
+        Returns:
+            The result of the copy.
 
         Raises:
             ValueError: If the source or the destination has no key, or the
@@ -1296,7 +982,8 @@ class S3Core:
             "Key": destination.key,
         }
         _logger.debug(f"Copy object from {source.uri} to {destination.uri}.")
-        self.call(self._client.copy_object, **request, **params)
+        response = self.call(self._client.copy_object, **request, **params)
+        return S3CopyObject(response)
 
     def plan_multipart_copy(
         self,
@@ -1310,10 +997,16 @@ class S3Core:
         The source is read with HeadObject. Without a version in the path, a
         version ID other than ``null`` that it reports is the version to
         copy, so that the parts, the tags and the annotations come from the
-        same object even if the source is replaced during the copy. A
-        ``null`` version, which a write can replace, is not pinned. If the
-        reported size fits in a single CopyObject request, nothing else is
-        read and the plan says so.
+        same object even if the source is replaced during the copy. Otherwise,
+        including for a ``null`` version, which a write can replace, each part
+        is copied with ``CopySourceIfMatch`` on the ETag that HeadObject
+        reported, so that a part copy that finds the source replaced fails
+        the copy. A
+        ``CopySourceIfMatch`` or ``CopySourceIfUnmodifiedSince`` of
+        ``params`` or ``request_kwargs`` is sent instead. The tags are read and the annotations
+        listed now; :meth:`copy_object_annotation` reads each annotation
+        after the upload completes. If the reported size fits in a single
+        CopyObject request, nothing else is read and the plan says so.
 
         No multipart request accepts the directives of CopyObject, so the
         plan applies them as CopyObject does. With the COPY metadata
@@ -1323,9 +1016,9 @@ class S3Core:
         read with GetObjectTagging, and the ``Tagging`` of ``params`` is
         ignored. REPLACE uses the values of ``params`` instead. With the COPY
         annotation directive (the default), the annotations are listed with
-        ListObjectAnnotations, unless the source is encrypted with SSE-C or
-        is in a directory bucket, which cannot have annotations; an object in
-        a directory bucket has no tags either. The requests that read the
+        ListObjectAnnotations, unless the source is encrypted with SSE-C. A
+        source in a directory bucket or an access point of one has neither
+        tags nor annotations, and neither request is sent. The requests that read the
         source receive ``RequestPayer``, and the source's expected bucket
         owner and SSE-C parameters (``ExpectedSourceBucketOwner`` and
         ``CopySourceSSECustomer*``) under their names in those requests.
@@ -1341,8 +1034,11 @@ class S3Core:
                 :meth:`part_ranges`.
             **params: The CopyObject parameters of the copy. Each request
                 receives those that it accepts; CreateMultipartUpload also
-                receives those that CopyObject does not accept either, so
-                that botocore rejects them as it would for CopyObject.
+                receives those that neither it nor CopyObject accepts, which
+                botocore rejects as it would for CopyObject. One that
+                CreateMultipartUpload accepts and CopyObject does not, such
+                as ``ChecksumType``, reaches CreateMultipartUpload, while
+                :meth:`copy_object` of a smaller source rejects it.
 
         Returns:
             The plan.
@@ -1360,16 +1056,7 @@ class S3Core:
         if destination.version_id:
             raise ValueError(f"Cannot write to a version: {destination.uri}.")
         block_size = block_size if block_size else self.MULTIPART_UPLOAD_MAX_PART_SIZE
-        if (
-            block_size < self.MULTIPART_UPLOAD_MIN_PART_SIZE
-            or block_size > self.MULTIPART_UPLOAD_MAX_PART_SIZE
-        ):
-            raise ValueError(
-                "Block size must be between "
-                f"5 MiB ({self.MULTIPART_UPLOAD_MIN_PART_SIZE} bytes) and "
-                f"5 GiB ({self.MULTIPART_UPLOAD_MAX_PART_SIZE} bytes), "
-                f"inclusive: {block_size}."
-            )
+        self.check_block_size(block_size)
         metadata_directive = params.get("MetadataDirective", "COPY")
         tagging_directive = params.get("TaggingDirective", "COPY")
         annotation_directive = params.get("AnnotationDirective", "COPY")
@@ -1380,7 +1067,10 @@ class S3Core:
         if annotation_directive not in ("COPY", "EXCLUDE"):
             raise ValueError(f"Invalid AnnotationDirective: {annotation_directive}.")
 
-        source_params = self.copy_source_params(params)
+        # The parameters of the copy, and the request_kwargs added to them;
+        # the source is read with their copy-source parameters.
+        given = {**self._request_kwargs, **params}
+        source_params = self.copy_source_params(given)
         _logger.debug(f"Head object to copy: {source.uri}")
         head = self.head_object(source, **self.operation_params("head_object", source_params))
         if head.content_length is None:
@@ -1423,8 +1113,8 @@ class S3Core:
         copy_params = self.operation_params("copy_object", request)
         create_params = {
             **self.operation_params("create_multipart_upload", request),
-            # A parameter that CopyObject does not accept either is sent as
-            # is, so that botocore rejects it as it does for CopyObject.
+            # A parameter that neither request accepts is sent as is, so
+            # that botocore rejects it as it does for CopyObject.
             **{k: v for k, v in request.items() if k not in copy_params},
         }
         ranges = tuple(self.part_ranges(head.content_length, block_size))
@@ -1437,18 +1127,24 @@ class S3Core:
                 )
             )
             if annotation_directive == "COPY"
-            # The parameters of the copy, or the request_kwargs added to it.
-            and "CopySourceSSECustomerAlgorithm" not in {**self._request_kwargs, **params}
+            and "CopySourceSSECustomerAlgorithm" not in given
             and not source.is_directory_bucket
             else ()
         )
+        part_params = self.operation_params("upload_part_copy", params)
+        if (
+            source.version_id in (None, "null")
+            and head.etag
+            and given.keys().isdisjoint({"CopySourceIfMatch", "CopySourceIfUnmodifiedSince"})
+        ):
+            part_params["CopySourceIfMatch"] = head.etag
         return S3MultipartCopyPlan(
             source=source,
             destination=destination,
             size=head.content_length,
             ranges=ranges,
             create_params=create_params,
-            part_params=self.operation_params("upload_part_copy", params),
+            part_params=part_params,
             complete_params=self.operation_params("complete_multipart_upload", params),
             abort_params=self.operation_params("abort_multipart_upload", params),
             annotations=annotations,
@@ -1539,7 +1235,9 @@ class S3Core:
         _logger.debug(f"Copy object annotation {name} from {source.uri} to {destination.uri}.")
         response = self.call(
             self._client.get_object_annotation,
-            **self.operation_params("get_object_annotation", self.copy_source_params(params)),
+            **self.operation_params(
+                "get_object_annotation", self.copy_source_params({**self._request_kwargs, **params})
+            ),
             **get_request,
         )
         put_request: dict[str, Any] = {
@@ -1652,7 +1350,7 @@ class S3Core:
 
     def replace_object_metadata(
         self, path: S3Path, head: S3Metadata, metadata: Mapping[str, str], **params
-    ) -> None:
+    ) -> S3CopyObject:
         """Replace the user-defined metadata of an object by copying it onto itself.
 
         S3 does not update the metadata of an object in place, so the object
@@ -1661,8 +1359,9 @@ class S3Core:
         versioned bucket. With that directive, S3 does not copy what the
         request omits, so the request also sends the content headers,
         ``Expires``, ``WebsiteRedirectLocation`` and ``StorageClass`` of
-        ``head``, and, unless ``params`` set an encryption parameter, its
-        ``ServerSideEncryption``, ``SSEKMSKeyId`` and ``BucketKeyEnabled``.
+        ``head``, and, unless ``params`` or ``request_kwargs`` set an
+        encryption parameter, its ``ServerSideEncryption``, ``SSEKMSKeyId``
+        and ``BucketKeyEnabled``.
         Fields that are None in ``head`` are not sent; note that
         :class:`~pyathena.filesystem.s3_object.S3Metadata` reports
         ``STANDARD`` when HeadObject omits the storage class. HeadObject does
@@ -1678,6 +1377,9 @@ class S3Core:
                 over the retained fields; one that the copy itself sets,
                 such as ``Metadata``, ``MetadataDirective`` or ``Key``,
                 raises ``TypeError``.
+
+        Returns:
+            The result of the copy.
 
         Raises:
             ValueError: If the path has no key or has a version ID, which a
@@ -1698,7 +1400,7 @@ class S3Core:
             "WebsiteRedirectLocation": head.website_redirect_location,
             "StorageClass": head.storage_class,
         }
-        if not self._SSE_COPY_PARAMS.intersection(params):
+        if self._SSE_COPY_PARAMS.isdisjoint(self._request_kwargs.keys() | params.keys()):
             retained.update(
                 {
                     "ServerSideEncryption": head.server_side_encryption,
@@ -1706,7 +1408,7 @@ class S3Core:
                     "BucketKeyEnabled": head.bucket_key_enabled,
                 }
             )
-        self.copy_object(
+        return self.copy_object(
             path,
             path,
             # botocore accepts only a dict, not another mapping such as an
@@ -1757,6 +1459,19 @@ class S3Core:
                 ExpiresIn=expires_in,
             ),
         )
+
+    @staticmethod
+    def authorization_params(params: Mapping[str, Any]) -> dict[str, Any]:
+        """Select the request parameters that authorize the access to an object or a bucket.
+
+        Args:
+            params: The parameters to select from.
+
+        Returns:
+            ``ExpectedBucketOwner``, ``RequestPayer`` and the SSE-C
+            parameters (``SSECustomer*``), where given.
+        """
+        return {k: v for k, v in params.items() if k in _AUTHORIZATION_PARAMS}
 
     @staticmethod
     def copy_source_params(params: Mapping[str, Any]) -> dict[str, Any]:
@@ -1934,7 +1649,10 @@ class S3Core:
             **params: Additional request parameters, sent as given.
 
         Yields:
-            The pages, until one is not truncated or has no key marker.
+            The pages, until one is not truncated or has no key marker. With
+            ``EncodingType="url"``, in ``params`` or in the core's
+            ``request_kwargs``, S3 encodes the next key marker as it encodes
+            the keys, and it is decoded before it is sent again.
 
         Raises:
             TypeError: If ``params`` has ``KeyMarker`` or ``VersionIdMarker``,
@@ -1956,6 +1674,10 @@ class S3Core:
             if not page.is_truncated or not page.next_key_marker:
                 return
             key_marker = page.next_key_marker
+            if {**self._request_kwargs, **params}.get("EncodingType") == "url":
+                # botocore decodes the keys of a listing only when it sets
+                # EncodingType itself; the request takes the key itself.
+                key_marker = unquote_plus(key_marker)
             version_id_marker = page.next_version_id_marker or ""
 
     def list_multipart_uploads_page(
@@ -2013,7 +1735,10 @@ class S3Core:
             **params: Additional request parameters, sent as given.
 
         Yields:
-            The pages, until one is not truncated or lacks either next marker.
+            The pages, until one is not truncated or has no next key marker.
+            A page with a next key marker but no next upload ID marker, as a
+            directory bucket answers, is followed by the key marker alone,
+            which a directory bucket obfuscates and which is sent as given.
 
         Raises:
             TypeError: If ``params`` has ``KeyMarker`` or ``UploadIdMarker``,
@@ -2032,10 +1757,11 @@ class S3Core:
                 **params,
             )
             yield page
-            if not page.is_truncated or not page.next_key_marker or not page.next_upload_id_marker:
+            if not page.is_truncated or not page.next_key_marker:
                 return
             key_marker = page.next_key_marker
-            upload_id_marker = page.next_upload_id_marker
+            # None sends no upload ID marker.
+            upload_id_marker = page.next_upload_id_marker or None
 
     def list_buckets_page(
         self, continuation_token: str | None = None, **params

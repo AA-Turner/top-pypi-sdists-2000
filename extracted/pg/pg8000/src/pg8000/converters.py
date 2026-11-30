@@ -1,9 +1,11 @@
 from datetime import (
+    UTC,
+    datetime,
+    time,
+    timedelta,
+)
+from datetime import (
     date as Date,
-    datetime as Datetime,
-    time as Time,
-    timedelta as Timedelta,
-    timezone as Timezone,
 )
 from decimal import Decimal
 from enum import Enum
@@ -17,6 +19,7 @@ from ipaddress import (
     ip_network,
 )
 from json import dumps, loads
+from typing import Any
 from uuid import UUID
 
 from dateutil.parser import ParserError, parse
@@ -144,7 +147,7 @@ def date_in(data):
         return data
     else:
         try:
-            return Datetime.strptime(data, "%Y-%m-%d").date()
+            return datetime.strptime(data, "%Y-%m-%d").date()
         except ValueError:
             # pg date can overflow Python Datetime
             return data
@@ -158,7 +161,7 @@ def datetime_out(v):
     if v.tzinfo is None:
         return v.isoformat()
     else:
-        return v.astimezone(Timezone.utc).isoformat()
+        return v.astimezone(UTC).isoformat()
 
 
 def enum_out(v):
@@ -249,8 +252,11 @@ def string_out(v):
 
 
 def time_in(data):
-    pattern = "%H:%M:%S.%f" if "." in data else "%H:%M:%S"
-    return Datetime.strptime(data, pattern).time()
+    if data == "24:00:00":
+        return data
+    else:
+        pattern = "%H:%M:%S.%f" if "." in data else "%H:%M:%S"
+        return datetime.strptime(data, pattern).time()
 
 
 def time_out(v):
@@ -263,7 +269,7 @@ def timestamp_in(data):
 
     try:
         pattern = "%Y-%m-%d %H:%M:%S.%f" if "." in data else "%Y-%m-%d %H:%M:%S"
-        return Datetime.strptime(data, pattern)
+        return datetime.strptime(data, pattern)
     except ValueError:
         try:
             return parse(data)
@@ -278,7 +284,7 @@ def timestamptz_in(data):
 
     try:
         patt = "%Y-%m-%d %H:%M:%S.%f%z" if "." in data else "%Y-%m-%d %H:%M:%S%z"
-        return Datetime.strptime(f"{data}00", patt)
+        return datetime.strptime(f"{data}00", patt)
     except ValueError:
         try:
             return parse(data)
@@ -452,9 +458,7 @@ uuid_array_in = _array_in(uuid_in)
 def array_string_escape(v):
     cs = []
     for c in v:
-        if c == "\\":
-            cs.append("\\")
-        elif c == '"':
+        if c == "\\" or c == '"':
             cs.append("\\")
         cs.append(c)
     val = "".join(cs)
@@ -469,14 +473,14 @@ def array_string_escape(v):
 
 
 @singledispatch
-def array_out(val):
+def array_out(val) -> Any:
     return make_param(PY_TYPES, val)
 
 
 @array_out.register
 def _(val: list):
     result = [array_out(v) for v in val]
-    return f'{{{",".join(result)}}}'
+    return f"{{{','.join(result)}}}"
 
 
 @array_out.register
@@ -514,7 +518,7 @@ def composite_out(val):
 def _(val: tuple):
     result = [composite_out(v) for v in val]
 
-    return f'({",".join(result)})'
+    return f"({','.join(result)})"
 
 
 @composite_out.register
@@ -570,8 +574,8 @@ PY_PG = {
     IPv4Network: INET,
     IPv6Network: INET,
     PGInterval: INTERVAL,
-    Time: TIME,
-    Timedelta: INTERVAL,
+    time: TIME,
+    timedelta: INTERVAL,
     UUID: UUID_TYPE,
     bool: BOOLEAN,
     bytearray: BYTES,
@@ -585,7 +589,7 @@ PY_PG = {
 
 PY_TYPES = {
     Date: date_out,  # date
-    Datetime: datetime_out,
+    datetime: datetime_out,
     Decimal: numeric_out,  # numeric
     Enum: enum_out,  # enum
     IPv4Address: inet_out,  # inet
@@ -594,8 +598,8 @@ PY_TYPES = {
     IPv6Network: inet_out,  # inet
     PGInterval: interval_out,  # interval
     Range: range_out,  # range types
-    Time: time_out,  # time
-    Timedelta: interval_out,  # interval
+    time: time_out,  # time
+    timedelta: interval_out,  # interval
     UUID: uuid_out,  # uuid
     bool: bool_out,  # bool
     bytearray: bytes_out,  # bytea
@@ -811,7 +815,7 @@ def _(value):
 
 
 @literal.register
-def _(value: Datetime):
+def _(value: datetime):
     return f"'{datetime_out(value)}'"
 
 
@@ -821,12 +825,12 @@ def _(value: Date):
 
 
 @literal.register
-def _(value: Time):
+def _(value: time):
     return f"'{time_out(value)}'"
 
 
 @literal.register
-def _(value: Timedelta):
+def _(value: timedelta):
     return f"'{interval_out(value)}'"
 
 

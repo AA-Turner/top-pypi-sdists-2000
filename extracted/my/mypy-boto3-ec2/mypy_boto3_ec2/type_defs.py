@@ -368,8 +368,14 @@ from .literals import (
     RuleActionType,
     ScopeType,
     SecondaryInterfaceStatusType,
+    SecondaryNetworkAclAddressTypeType,
+    SecondaryNetworkAclAssociationStateType,
+    SecondaryNetworkAclEntryActionType,
+    SecondaryNetworkAclEntryDirectionType,
+    SecondaryNetworkAclStateType,
     SecondaryNetworkCidrBlockAssociationStateType,
     SecondaryNetworkStateType,
+    SecondaryNetworkTypeType,
     SecondarySubnetCidrBlockAssociationStateType,
     SecondarySubnetStateType,
     SecurityGroupReferencingSupportValueType,
@@ -457,6 +463,22 @@ from .literals import (
     VerifiedAccessEndpointStatusCodeType,
     VerifiedAccessEndpointTypeType,
     VerifiedAccessLogDeliveryStatusCodeType,
+    VirtualEdgeNetworkGatewayAllowedAdvertisementStateType,
+    VirtualEdgeNetworkGatewayAllowedAdvertisementTypeType,
+    VirtualEdgeNetworkGatewayRouteAnnouncementTargetType,
+    VirtualEdgeNetworkGatewayRouteBorderScopeType,
+    VirtualEdgeNetworkGatewayRouteFilteredReasonType,
+    VirtualEdgeNetworkGatewayRouteOriginType,
+    VirtualEdgeNetworkGatewayRouteReachabilityScopeType,
+    VirtualEdgeNetworkGatewayRouteStatusType,
+    VirtualEdgeNetworkGatewayRouteTableAddressTypeType,
+    VirtualEdgeNetworkGatewayRouteTableAssociationStateType,
+    VirtualEdgeNetworkGatewayRouteTableStateType,
+    VirtualEdgeNetworkGatewayRouteTargetTypeType,
+    VirtualEdgeNetworkGatewayStateType,
+    VirtualEdgeNetworkRouteServerPeerEndpointType,
+    VirtualEdgeNetworkRouteServerPeerLivenessDetectionType,
+    VirtualEdgeNetworkRouteServerPeerStateType,
     VirtualizationTypeType,
     VolumeAttachmentStateType,
     VolumeAttributeNameType,
@@ -508,6 +530,8 @@ __all__ = (
     "AcceptTransitGatewayMulticastDomainAssociationsResultTypeDef",
     "AcceptTransitGatewayPeeringAttachmentRequestTypeDef",
     "AcceptTransitGatewayPeeringAttachmentResultTypeDef",
+    "AcceptTransitGatewaySseConnectAttachmentRequestTypeDef",
+    "AcceptTransitGatewaySseConnectAttachmentResultTypeDef",
     "AcceptTransitGatewayVpcAttachmentRequestTypeDef",
     "AcceptTransitGatewayVpcAttachmentResultTypeDef",
     "AcceptVpcEndpointConnectionsRequestTypeDef",
@@ -958,6 +982,12 @@ __all__ = (
     "CreateRouteTableRequestTypeDef",
     "CreateRouteTableRequestVpcCreateRouteTableTypeDef",
     "CreateRouteTableResultTypeDef",
+    "CreateSecondaryNetworkAclAssociationRequestTypeDef",
+    "CreateSecondaryNetworkAclAssociationResultTypeDef",
+    "CreateSecondaryNetworkAclEntriesRequestTypeDef",
+    "CreateSecondaryNetworkAclEntriesResultTypeDef",
+    "CreateSecondaryNetworkAclRequestTypeDef",
+    "CreateSecondaryNetworkAclResultTypeDef",
     "CreateSecondaryNetworkRequestTypeDef",
     "CreateSecondaryNetworkResultTypeDef",
     "CreateSecondarySubnetRequestTypeDef",
@@ -1040,6 +1070,18 @@ __all__ = (
     "CreateVerifiedAccessTrustProviderOidcOptionsTypeDef",
     "CreateVerifiedAccessTrustProviderRequestTypeDef",
     "CreateVerifiedAccessTrustProviderResultTypeDef",
+    "CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequestTypeDef",
+    "CreateVirtualEdgeNetworkGatewayAllowedAdvertisementResultTypeDef",
+    "CreateVirtualEdgeNetworkGatewayRequestTypeDef",
+    "CreateVirtualEdgeNetworkGatewayResultTypeDef",
+    "CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequestTypeDef",
+    "CreateVirtualEdgeNetworkGatewayRouteTableAssociationResultTypeDef",
+    "CreateVirtualEdgeNetworkGatewayRouteTableRequestTypeDef",
+    "CreateVirtualEdgeNetworkGatewayRouteTableResultTypeDef",
+    "CreateVirtualEdgeNetworkGatewayRoutesRequestTypeDef",
+    "CreateVirtualEdgeNetworkGatewayRoutesResultTypeDef",
+    "CreateVirtualEdgeNetworkRouteServerPeerRequestTypeDef",
+    "CreateVirtualEdgeNetworkRouteServerPeerResultTypeDef",
     "CreateVolumePermissionModificationsTypeDef",
     "CreateVolumePermissionTypeDef",
     "CreateVolumeRequestServiceResourceCreateVolumeTypeDef",
@@ -1200,6 +1242,12 @@ __all__ = (
     "DeleteRouteServerResultTypeDef",
     "DeleteRouteTableRequestRouteTableDeleteTypeDef",
     "DeleteRouteTableRequestTypeDef",
+    "DeleteSecondaryNetworkAclAssociationRequestTypeDef",
+    "DeleteSecondaryNetworkAclAssociationResultTypeDef",
+    "DeleteSecondaryNetworkAclEntriesRequestTypeDef",
+    "DeleteSecondaryNetworkAclEntriesResultTypeDef",
+    "DeleteSecondaryNetworkAclRequestTypeDef",
+    "DeleteSecondaryNetworkAclResultTypeDef",
     "DeleteSecondaryNetworkRequestTypeDef",
     "DeleteSecondaryNetworkResultTypeDef",
     "DeleteSecondarySubnetRequestTypeDef",
@@ -1264,6 +1312,18 @@ __all__ = (
     "DeleteVerifiedAccessInstanceResultTypeDef",
     "DeleteVerifiedAccessTrustProviderRequestTypeDef",
     "DeleteVerifiedAccessTrustProviderResultTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayAllowedAdvertisementRequestTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayAllowedAdvertisementResultTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayRequestTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayResultTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayRouteTableAssociationRequestTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResultTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayRouteTableRequestTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayRouteTableResultTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayRoutesRequestTypeDef",
+    "DeleteVirtualEdgeNetworkGatewayRoutesResultTypeDef",
+    "DeleteVirtualEdgeNetworkRouteServerPeerRequestTypeDef",
+    "DeleteVirtualEdgeNetworkRouteServerPeerResultTypeDef",
     "DeleteVolumeRequestTypeDef",
     "DeleteVolumeRequestVolumeDeleteTypeDef",
     "DeleteVpcBlockPublicAccessExclusionRequestTypeDef",
@@ -1694,6 +1754,19 @@ __all__ = (
     "DescribeSecondaryInterfacesRequestPaginateTypeDef",
     "DescribeSecondaryInterfacesRequestTypeDef",
     "DescribeSecondaryInterfacesResultTypeDef",
+    "DescribeSecondaryNetworkAclAssociationsRequestPaginateTypeDef",
+    "DescribeSecondaryNetworkAclAssociationsRequestTypeDef",
+    "DescribeSecondaryNetworkAclAssociationsRequestWaitExtraTypeDef",
+    "DescribeSecondaryNetworkAclAssociationsRequestWaitTypeDef",
+    "DescribeSecondaryNetworkAclAssociationsResultTypeDef",
+    "DescribeSecondaryNetworkAclEntriesRequestPaginateTypeDef",
+    "DescribeSecondaryNetworkAclEntriesRequestTypeDef",
+    "DescribeSecondaryNetworkAclEntriesResultTypeDef",
+    "DescribeSecondaryNetworkAclsRequestPaginateTypeDef",
+    "DescribeSecondaryNetworkAclsRequestTypeDef",
+    "DescribeSecondaryNetworkAclsRequestWaitExtraTypeDef",
+    "DescribeSecondaryNetworkAclsRequestWaitTypeDef",
+    "DescribeSecondaryNetworkAclsResultTypeDef",
     "DescribeSecondaryNetworksRequestPaginateTypeDef",
     "DescribeSecondaryNetworksRequestTypeDef",
     "DescribeSecondaryNetworksRequestWaitExtraTypeDef",
@@ -1824,6 +1897,38 @@ __all__ = (
     "DescribeVerifiedAccessTrustProvidersRequestPaginateTypeDef",
     "DescribeVerifiedAccessTrustProvidersRequestTypeDef",
     "DescribeVerifiedAccessTrustProvidersResultTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsRequestPaginateTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsRequestTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsResultTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestPaginateTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestWaitExtraTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestWaitTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsResultTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableFibRequestPaginateTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableFibRequestTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableFibResultTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableRibRequestPaginateTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableRibRequestTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableRibResultTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTablesRequestPaginateTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTablesRequestTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTablesRequestWaitExtraTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTablesRequestWaitTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRouteTablesResultTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRoutesRequestPaginateTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRoutesRequestTypeDef",
+    "DescribeVirtualEdgeNetworkGatewayRoutesResultTypeDef",
+    "DescribeVirtualEdgeNetworkGatewaysRequestPaginateTypeDef",
+    "DescribeVirtualEdgeNetworkGatewaysRequestTypeDef",
+    "DescribeVirtualEdgeNetworkGatewaysRequestWaitExtraTypeDef",
+    "DescribeVirtualEdgeNetworkGatewaysRequestWaitTypeDef",
+    "DescribeVirtualEdgeNetworkGatewaysResultTypeDef",
+    "DescribeVirtualEdgeNetworkRouteServerPeersRequestPaginateTypeDef",
+    "DescribeVirtualEdgeNetworkRouteServerPeersRequestTypeDef",
+    "DescribeVirtualEdgeNetworkRouteServerPeersRequestWaitExtraTypeDef",
+    "DescribeVirtualEdgeNetworkRouteServerPeersRequestWaitTypeDef",
+    "DescribeVirtualEdgeNetworkRouteServerPeersResultTypeDef",
     "DescribeVolumeAttributeRequestTypeDef",
     "DescribeVolumeAttributeRequestVolumeDescribeAttributeTypeDef",
     "DescribeVolumeAttributeResultTypeDef",
@@ -2492,6 +2597,8 @@ __all__ = (
     "InstanceRequirementsUnionTypeDef",
     "InstanceRequirementsWithMetadataRequestTypeDef",
     "InstanceSecondaryInterfaceAttachmentTypeDef",
+    "InstanceSecondaryInterfaceIpv6AddressRequestTypeDef",
+    "InstanceSecondaryInterfaceIpv6AddressTypeDef",
     "InstanceSecondaryInterfacePrivateIpAddressRequestTypeDef",
     "InstanceSecondaryInterfacePrivateIpAddressTypeDef",
     "InstanceSecondaryInterfaceSpecificationRequestTypeDef",
@@ -2631,6 +2738,8 @@ __all__ = (
     "LaunchTemplatePlacementTypeDef",
     "LaunchTemplatePrivateDnsNameOptionsRequestTypeDef",
     "LaunchTemplatePrivateDnsNameOptionsTypeDef",
+    "LaunchTemplateSecondaryInterfaceIpv6AddressRequestTypeDef",
+    "LaunchTemplateSecondaryInterfaceIpv6AddressTypeDef",
     "LaunchTemplateSpecificationTypeDef",
     "LaunchTemplateSpotMarketOptionsRequestTypeDef",
     "LaunchTemplateSpotMarketOptionsTypeDef",
@@ -3037,6 +3146,8 @@ __all__ = (
     "RejectTransitGatewayMulticastDomainAssociationsResultTypeDef",
     "RejectTransitGatewayPeeringAttachmentRequestTypeDef",
     "RejectTransitGatewayPeeringAttachmentResultTypeDef",
+    "RejectTransitGatewaySseConnectAttachmentRequestTypeDef",
+    "RejectTransitGatewaySseConnectAttachmentResultTypeDef",
     "RejectTransitGatewayVpcAttachmentRequestTypeDef",
     "RejectTransitGatewayVpcAttachmentResultTypeDef",
     "RejectVpcEndpointConnectionsRequestTypeDef",
@@ -3204,12 +3315,23 @@ __all__ = (
     "SearchTransitGatewayRoutesResultTypeDef",
     "SecondaryInterfaceAttachmentTypeDef",
     "SecondaryInterfaceIpv4AddressTypeDef",
+    "SecondaryInterfaceIpv6AddressTypeDef",
     "SecondaryInterfacePrivateIpAddressSpecificationRequestTypeDef",
     "SecondaryInterfacePrivateIpAddressSpecificationTypeDef",
     "SecondaryInterfaceTypeDef",
+    "SecondaryNetworkAclAssociationTypeDef",
+    "SecondaryNetworkAclEntryIcmpTypeCodeRequestTypeDef",
+    "SecondaryNetworkAclEntryIcmpTypeCodeTypeDef",
+    "SecondaryNetworkAclEntryKeyRequestTypeDef",
+    "SecondaryNetworkAclEntryPortRangeRequestTypeDef",
+    "SecondaryNetworkAclEntryPortRangeTypeDef",
+    "SecondaryNetworkAclEntryRequestTypeDef",
+    "SecondaryNetworkAclEntryTypeDef",
+    "SecondaryNetworkAclTypeDef",
     "SecondaryNetworkIpv4CidrBlockAssociationTypeDef",
     "SecondaryNetworkTypeDef",
     "SecondarySubnetIpv4CidrBlockAssociationTypeDef",
+    "SecondarySubnetIpv6CidrBlockAssociationTypeDef",
     "SecondarySubnetTypeDef",
     "SecureBlobAttributeValueTypeDef",
     "SecurityGroupCreateTagsRequestTypeDef",
@@ -3449,6 +3571,25 @@ __all__ = (
     "VerifiedAccessTrustProviderCondensedTypeDef",
     "VerifiedAccessTrustProviderTypeDef",
     "VgwTelemetryTypeDef",
+    "VirtualEdgeNetworkGatewayAllowedAdvertisementTypeDef",
+    "VirtualEdgeNetworkGatewayRouteFibEntryTypeDef",
+    "VirtualEdgeNetworkGatewayRouteRequestTypeDef",
+    "VirtualEdgeNetworkGatewayRouteRibEntryTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTableAssociationBgpOptionsRequestTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTableAssociationBgpOptionsTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTableAssociationRouteFilterRequestTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTableAssociationRouteFilterTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTableAssociationTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTableTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTargetRequestTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTargetTypeDef",
+    "VirtualEdgeNetworkGatewayRouteTypeDef",
+    "VirtualEdgeNetworkGatewayTypeDef",
+    "VirtualEdgeNetworkRouteServerPeerBfdConfigurationRequestTypeDef",
+    "VirtualEdgeNetworkRouteServerPeerBfdConfigurationTypeDef",
+    "VirtualEdgeNetworkRouteServerPeerBgpOptionsRequestTypeDef",
+    "VirtualEdgeNetworkRouteServerPeerBgpOptionsTypeDef",
+    "VirtualEdgeNetworkRouteServerPeerTypeDef",
     "VolumeAttachmentResponseTypeDef",
     "VolumeAttachmentTypeDef",
     "VolumeCreateTagsRequestTypeDef",
@@ -3571,6 +3712,11 @@ class AcceptTransitGatewayMulticastDomainAssociationsRequestTypeDef(TypedDict):
 
 
 class AcceptTransitGatewayPeeringAttachmentRequestTypeDef(TypedDict):
+    TransitGatewayAttachmentId: str
+    DryRun: NotRequired[bool]
+
+
+class AcceptTransitGatewaySseConnectAttachmentRequestTypeDef(TypedDict):
     TransitGatewayAttachmentId: str
     DryRun: NotRequired[bool]
 
@@ -5206,6 +5352,28 @@ class CreateVerifiedAccessTrustProviderOidcOptionsTypeDef(TypedDict):
     Scope: NotRequired[str]
 
 
+class CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayId: str
+    DryRun: NotRequired[bool]
+    IpamPoolId: NotRequired[str]
+    Ipv4CidrBlock: NotRequired[str]
+    Ipv4NetmaskLength: NotRequired[int]
+    Ipv6CidrBlock: NotRequired[str]
+    Ipv6NetmaskLength: NotRequired[int]
+    Types: NotRequired[Sequence[VirtualEdgeNetworkGatewayAllowedAdvertisementTypeType]]
+
+
+class VirtualEdgeNetworkGatewayAllowedAdvertisementTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayId: NotRequired[str]
+    IpamPoolId: NotRequired[str]
+    Ipv4CidrBlock: NotRequired[str]
+    Ipv6CidrBlock: NotRequired[str]
+    OwnerId: NotRequired[str]
+    State: NotRequired[VirtualEdgeNetworkGatewayAllowedAdvertisementStateType]
+    StateReason: NotRequired[str]
+    Types: NotRequired[list[VirtualEdgeNetworkGatewayAllowedAdvertisementTypeType]]
+
+
 class CreateVolumePermissionTypeDef(TypedDict):
     UserId: NotRequired[str]
     Group: NotRequired[Literal["all"]]
@@ -5681,6 +5849,23 @@ class DeleteRouteTableRequestTypeDef(TypedDict):
     DryRun: NotRequired[bool]
 
 
+class DeleteSecondaryNetworkAclAssociationRequestTypeDef(TypedDict):
+    SecondaryNetworkAclAssociationId: str
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+
+
+class SecondaryNetworkAclEntryKeyRequestTypeDef(TypedDict):
+    Direction: NotRequired[SecondaryNetworkAclEntryDirectionType]
+    RuleNumber: NotRequired[int]
+
+
+class DeleteSecondaryNetworkAclRequestTypeDef(TypedDict):
+    SecondaryNetworkAclId: str
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+
+
 class DeleteSecondaryNetworkRequestTypeDef(TypedDict):
     SecondaryNetworkId: str
     ClientToken: NotRequired[str]
@@ -5866,6 +6051,44 @@ class DeleteVerifiedAccessTrustProviderRequestTypeDef(TypedDict):
     VerifiedAccessTrustProviderId: str
     DryRun: NotRequired[bool]
     ClientToken: NotRequired[str]
+
+
+class DeleteVirtualEdgeNetworkGatewayAllowedAdvertisementRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayId: str
+    DryRun: NotRequired[bool]
+    Ipv4CidrBlock: NotRequired[str]
+    Ipv6CidrBlock: NotRequired[str]
+
+
+class DeleteVirtualEdgeNetworkGatewayRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayId: str
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+
+
+class DeleteVirtualEdgeNetworkGatewayRouteTableAssociationRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociationId: str
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+
+
+class DeleteVirtualEdgeNetworkGatewayRouteTableRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: str
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+
+
+class DeleteVirtualEdgeNetworkGatewayRoutesRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: str
+    DryRun: NotRequired[bool]
+    Ipv4DestinationCidrBlocks: NotRequired[Sequence[str]]
+    Ipv6DestinationCidrBlocks: NotRequired[Sequence[str]]
+
+
+class DeleteVirtualEdgeNetworkRouteServerPeerRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeerId: str
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
 
 
 class DeleteVolumeRequestTypeDef(TypedDict):
@@ -8122,6 +8345,15 @@ class InstanceSecondaryInterfaceAttachmentTypeDef(TypedDict):
     DeviceIndex: NotRequired[int]
     Status: NotRequired[AttachmentStatusType]
     NetworkCardIndex: NotRequired[int]
+    EnaQueueCount: NotRequired[int]
+
+
+class InstanceSecondaryInterfaceIpv6AddressRequestTypeDef(TypedDict):
+    Ipv6Address: NotRequired[str]
+
+
+class InstanceSecondaryInterfaceIpv6AddressTypeDef(TypedDict):
+    Ipv6Address: NotRequired[str]
 
 
 class InstanceSecondaryInterfacePrivateIpAddressRequestTypeDef(TypedDict):
@@ -8464,8 +8696,16 @@ class LaunchTemplateInstanceMetadataOptionsTypeDef(TypedDict):
     InstanceMetadataTags: NotRequired[LaunchTemplateInstanceMetadataTagsStateType]
 
 
+class LaunchTemplateSecondaryInterfaceIpv6AddressRequestTypeDef(TypedDict):
+    Ipv6Address: NotRequired[str]
+
+
 class SecondaryInterfacePrivateIpAddressSpecificationRequestTypeDef(TypedDict):
     PrivateIpAddress: NotRequired[str]
+
+
+class LaunchTemplateSecondaryInterfaceIpv6AddressTypeDef(TypedDict):
+    Ipv6Address: NotRequired[str]
 
 
 class SecondaryInterfacePrivateIpAddressSpecificationTypeDef(TypedDict):
@@ -9513,6 +9753,11 @@ class RejectTransitGatewayPeeringAttachmentRequestTypeDef(TypedDict):
     DryRun: NotRequired[bool]
 
 
+class RejectTransitGatewaySseConnectAttachmentRequestTypeDef(TypedDict):
+    TransitGatewayAttachmentId: str
+    DryRun: NotRequired[bool]
+
+
 class RejectTransitGatewayVpcAttachmentRequestTypeDef(TypedDict):
     TransitGatewayAttachmentId: str
     DryRun: NotRequired[bool]
@@ -9882,6 +10127,7 @@ class SecondaryInterfaceAttachmentTypeDef(TypedDict):
     AttachTime: NotRequired[datetime]
     DeleteOnTermination: NotRequired[bool]
     DeviceIndex: NotRequired[int]
+    EnaQueueCount: NotRequired[int]
     InstanceId: NotRequired[str]
     InstanceOwnerId: NotRequired[str]
     NetworkCardIndex: NotRequired[int]
@@ -9890,6 +10136,36 @@ class SecondaryInterfaceAttachmentTypeDef(TypedDict):
 
 class SecondaryInterfaceIpv4AddressTypeDef(TypedDict):
     PrivateIpAddress: NotRequired[str]
+
+
+class SecondaryInterfaceIpv6AddressTypeDef(TypedDict):
+    Ipv6Address: NotRequired[str]
+
+
+SecondaryNetworkAclEntryIcmpTypeCodeRequestTypeDef = TypedDict(
+    "SecondaryNetworkAclEntryIcmpTypeCodeRequestTypeDef",
+    {
+        "Code": NotRequired[int],
+        "Type": NotRequired[int],
+    },
+)
+SecondaryNetworkAclEntryIcmpTypeCodeTypeDef = TypedDict(
+    "SecondaryNetworkAclEntryIcmpTypeCodeTypeDef",
+    {
+        "Code": NotRequired[int],
+        "Type": NotRequired[int],
+    },
+)
+
+
+class SecondaryNetworkAclEntryPortRangeRequestTypeDef(TypedDict):
+    From: NotRequired[int]
+    To: NotRequired[int]
+
+
+class SecondaryNetworkAclEntryPortRangeTypeDef(TypedDict):
+    From: NotRequired[int]
+    To: NotRequired[int]
 
 
 class SecondaryNetworkIpv4CidrBlockAssociationTypeDef(TypedDict):
@@ -9902,6 +10178,13 @@ class SecondaryNetworkIpv4CidrBlockAssociationTypeDef(TypedDict):
 class SecondarySubnetIpv4CidrBlockAssociationTypeDef(TypedDict):
     AssociationId: NotRequired[str]
     CidrBlock: NotRequired[str]
+    State: NotRequired[SecondarySubnetCidrBlockAssociationStateType]
+    StateReason: NotRequired[str]
+
+
+class SecondarySubnetIpv6CidrBlockAssociationTypeDef(TypedDict):
+    AssociationId: NotRequired[str]
+    Ipv6CidrBlock: NotRequired[str]
     State: NotRequired[SecondarySubnetCidrBlockAssociationStateType]
     StateReason: NotRequired[str]
 
@@ -10280,6 +10563,40 @@ class VgwTelemetryTypeDef(TypedDict):
     Status: NotRequired[TelemetryStatusType]
     StatusMessage: NotRequired[str]
     CertificateArn: NotRequired[str]
+
+
+class VirtualEdgeNetworkGatewayRouteTargetTypeDef(TypedDict):
+    SecondarySubnetId: NotRequired[str]
+    SecondaryInterfaceId: NotRequired[str]
+    Ipv4Address: NotRequired[str]
+    Ipv6Address: NotRequired[str]
+    Weight: NotRequired[int]
+
+
+class VirtualEdgeNetworkGatewayRouteTargetRequestTypeDef(TypedDict):
+    SecondarySubnetId: NotRequired[str]
+    SecondaryInterfaceId: NotRequired[str]
+    Ipv4Address: NotRequired[str]
+    Ipv6Address: NotRequired[str]
+    Weight: NotRequired[int]
+
+
+class VirtualEdgeNetworkGatewayRouteTableAssociationRouteFilterRequestTypeDef(TypedDict):
+    MaxPrefixLength: NotRequired[int]
+
+
+class VirtualEdgeNetworkGatewayRouteTableAssociationRouteFilterTypeDef(TypedDict):
+    MaxPrefixLength: NotRequired[int]
+
+
+class VirtualEdgeNetworkRouteServerPeerBfdConfigurationRequestTypeDef(TypedDict):
+    Duration: NotRequired[int]
+    Multiplier: NotRequired[int]
+
+
+class VirtualEdgeNetworkRouteServerPeerBfdConfigurationTypeDef(TypedDict):
+    Duration: NotRequired[int]
+    Multiplier: NotRequired[int]
 
 
 class VolumeAttachmentTypeDef(TypedDict):
@@ -11900,6 +12217,32 @@ class RouteTableCreateTagsRequestTypeDef(TypedDict):
     DryRun: NotRequired[bool]
 
 
+class SecondaryNetworkAclAssociationTypeDef(TypedDict):
+    SecondaryNetworkAclAssociationId: NotRequired[str]
+    SecondaryNetworkAclAssociationArn: NotRequired[str]
+    SecondaryNetworkAclId: NotRequired[str]
+    SecondarySubnetId: NotRequired[str]
+    OwnerId: NotRequired[str]
+    AvailabilityZoneId: NotRequired[str]
+    AvailabilityZone: NotRequired[str]
+    State: NotRequired[SecondaryNetworkAclAssociationStateType]
+    StateReason: NotRequired[str]
+    Tags: NotRequired[list[TagTypeDef]]
+
+
+class SecondaryNetworkAclTypeDef(TypedDict):
+    SecondaryNetworkAclId: NotRequired[str]
+    SecondaryNetworkAclArn: NotRequired[str]
+    SecondaryNetworkId: NotRequired[str]
+    OwnerId: NotRequired[str]
+    AvailabilityZoneId: NotRequired[str]
+    AvailabilityZone: NotRequired[str]
+    AddressType: NotRequired[SecondaryNetworkAclAddressTypeType]
+    State: NotRequired[SecondaryNetworkAclStateType]
+    StateReason: NotRequired[str]
+    Tags: NotRequired[list[TagTypeDef]]
+
+
 class SecurityGroupCreateTagsRequestTypeDef(TypedDict):
     Tags: Sequence[TagTypeDef]
     DryRun: NotRequired[bool]
@@ -12089,6 +12432,31 @@ class TrunkInterfaceAssociationTypeDef(TypedDict):
     InterfaceProtocol: NotRequired[InterfaceProtocolTypeType]
     VlanId: NotRequired[int]
     GreKey: NotRequired[int]
+    Tags: NotRequired[list[TagTypeDef]]
+
+
+class VirtualEdgeNetworkGatewayRouteTableTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: NotRequired[str]
+    VirtualEdgeNetworkGatewayRouteTableArn: NotRequired[str]
+    VirtualEdgeNetworkGatewayId: NotRequired[str]
+    OwnerId: NotRequired[str]
+    AddressType: NotRequired[VirtualEdgeNetworkGatewayRouteTableAddressTypeType]
+    AvailabilityZoneId: NotRequired[str]
+    AvailabilityZone: NotRequired[str]
+    State: NotRequired[VirtualEdgeNetworkGatewayRouteTableStateType]
+    StateReason: NotRequired[str]
+    Tags: NotRequired[list[TagTypeDef]]
+
+
+class VirtualEdgeNetworkGatewayTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayId: NotRequired[str]
+    VirtualEdgeNetworkGatewayArn: NotRequired[str]
+    OwnerId: NotRequired[str]
+    SecondaryNetworkId: NotRequired[str]
+    AvailabilityZoneId: NotRequired[str]
+    AvailabilityZone: NotRequired[str]
+    State: NotRequired[VirtualEdgeNetworkGatewayStateType]
+    StateReason: NotRequired[str]
     Tags: NotRequired[list[TagTypeDef]]
 
 
@@ -13439,6 +13807,28 @@ class ModifyVerifiedAccessGroupPolicyRequestTypeDef(TypedDict):
     SseSpecification: NotRequired[VerifiedAccessSseSpecificationRequestTypeDef]
 
 
+class CreateVirtualEdgeNetworkGatewayAllowedAdvertisementResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayAllowedAdvertisement: (
+        VirtualEdgeNetworkGatewayAllowedAdvertisementTypeDef
+    )
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteVirtualEdgeNetworkGatewayAllowedAdvertisementResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayAllowedAdvertisement: (
+        VirtualEdgeNetworkGatewayAllowedAdvertisementTypeDef
+    )
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayAllowedAdvertisements: list[
+        VirtualEdgeNetworkGatewayAllowedAdvertisementTypeDef
+    ]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
 class CreateVolumePermissionModificationsTypeDef(TypedDict):
     Add: NotRequired[Sequence[CreateVolumePermissionTypeDef]]
     Remove: NotRequired[Sequence[CreateVolumePermissionTypeDef]]
@@ -13500,6 +13890,12 @@ class DeleteLaunchTemplateVersionsResponseErrorItemTypeDef(TypedDict):
 class FailedQueuedPurchaseDeletionTypeDef(TypedDict):
     Error: NotRequired[DeleteQueuedReservedInstancesErrorTypeDef]
     ReservedInstancesId: NotRequired[str]
+
+
+class DeleteSecondaryNetworkAclEntriesRequestTypeDef(TypedDict):
+    SecondaryNetworkAclId: str
+    DryRun: NotRequired[bool]
+    Entries: NotRequired[Sequence[SecondaryNetworkAclEntryKeyRequestTypeDef]]
 
 
 class DeregisterImageResultTypeDef(TypedDict):
@@ -15230,6 +15626,49 @@ class DescribeSecondaryInterfacesRequestTypeDef(TypedDict):
     SecondaryInterfaceIds: NotRequired[Sequence[str]]
 
 
+class DescribeSecondaryNetworkAclAssociationsRequestPaginateTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    SecondaryNetworkAclAssociationIds: NotRequired[Sequence[str]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeSecondaryNetworkAclAssociationsRequestTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    SecondaryNetworkAclAssociationIds: NotRequired[Sequence[str]]
+
+
+class DescribeSecondaryNetworkAclEntriesRequestPaginateTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeSecondaryNetworkAclEntriesRequestTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+
+
+class DescribeSecondaryNetworkAclsRequestPaginateTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    SecondaryNetworkAclIds: NotRequired[Sequence[str]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeSecondaryNetworkAclsRequestTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    SecondaryNetworkAclIds: NotRequired[Sequence[str]]
+
+
 class DescribeSecondaryNetworksRequestPaginateTypeDef(TypedDict):
     DryRun: NotRequired[bool]
     Filters: NotRequired[Sequence[FilterTypeDef]]
@@ -15742,6 +16181,122 @@ class DescribeVerifiedAccessTrustProvidersRequestTypeDef(TypedDict):
     NextToken: NotRequired[str]
     Filters: NotRequired[Sequence[FilterTypeDef]]
     DryRun: NotRequired[bool]
+
+
+class DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsRequestPaginateTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsRequestTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestPaginateTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociationIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociationIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableFibRequestPaginateTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: str
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableFibRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: str
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableRibRequestPaginateTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: str
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableRibRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: str
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTablesRequestPaginateTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTablesRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkGatewayRoutesRequestPaginateTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRoutesRequestTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkGatewaysRequestPaginateTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewaysRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkRouteServerPeersRequestPaginateTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeerIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkRouteServerPeersRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeerIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
 
 
 class DescribeVolumeStatusRequestPaginateTypeDef(TypedDict):
@@ -16592,6 +17147,42 @@ class DescribeNetworkInterfacesRequestWaitTypeDef(TypedDict):
     WaiterConfig: NotRequired[WaiterConfigTypeDef]
 
 
+class DescribeSecondaryNetworkAclAssociationsRequestWaitExtraTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    SecondaryNetworkAclAssociationIds: NotRequired[Sequence[str]]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeSecondaryNetworkAclAssociationsRequestWaitTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    SecondaryNetworkAclAssociationIds: NotRequired[Sequence[str]]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeSecondaryNetworkAclsRequestWaitExtraTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    SecondaryNetworkAclIds: NotRequired[Sequence[str]]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeSecondaryNetworkAclsRequestWaitTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    SecondaryNetworkAclIds: NotRequired[Sequence[str]]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
 class DescribeSecondaryNetworksRequestWaitExtraTypeDef(TypedDict):
     DryRun: NotRequired[bool]
     Filters: NotRequired[Sequence[FilterTypeDef]]
@@ -16689,6 +17280,78 @@ class DescribeSubnetsRequestWaitTypeDef(TypedDict):
     NextToken: NotRequired[str]
     MaxResults: NotRequired[int]
     DryRun: NotRequired[bool]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestWaitExtraTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociationIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestWaitTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociationIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTablesRequestWaitExtraTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTablesRequestWaitTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewaysRequestWaitExtraTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkGatewaysRequestWaitTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkRouteServerPeersRequestWaitExtraTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeerIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class DescribeVirtualEdgeNetworkRouteServerPeersRequestWaitTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeerIds: NotRequired[Sequence[str]]
+    DryRun: NotRequired[bool]
+    Filters: NotRequired[Sequence[FilterTypeDef]]
+    MaxResults: NotRequired[int]
+    NextToken: NotRequired[str]
     WaiterConfig: NotRequired[WaiterConfigTypeDef]
 
 
@@ -17746,9 +18409,13 @@ class InstanceSecondaryInterfaceSpecificationRequestTypeDef(TypedDict):
         Sequence[InstanceSecondaryInterfacePrivateIpAddressRequestTypeDef]
     ]
     PrivateIpAddressCount: NotRequired[int]
+    Ipv6Addresses: NotRequired[Sequence[InstanceSecondaryInterfaceIpv6AddressRequestTypeDef]]
+    Ipv6AddressCount: NotRequired[int]
     SecondarySubnetId: NotRequired[str]
     InterfaceType: NotRequired[Literal["secondary"]]
     NetworkCardIndex: NotRequired[int]
+    EnaQueueCount: NotRequired[int]
+    VlanMode: NotRequired[Literal["access"]]
 
 
 class InstanceSecondaryInterfaceTypeDef(TypedDict):
@@ -17762,6 +18429,8 @@ class InstanceSecondaryInterfaceTypeDef(TypedDict):
     SecondarySubnetId: NotRequired[str]
     SecondaryNetworkId: NotRequired[str]
     InterfaceType: NotRequired[Literal["secondary"]]
+    Ipv6Addresses: NotRequired[list[InstanceSecondaryInterfaceIpv6AddressTypeDef]]
+    VlanMode: NotRequired[Literal["access"]]
 
 
 class InstanceStatusSummaryTypeDef(TypedDict):
@@ -18042,6 +18711,10 @@ class LaunchTemplateInstanceSecondaryInterfaceSpecificationRequestTypeDef(TypedD
     SecondarySubnetId: NotRequired[str]
     InterfaceType: NotRequired[Literal["secondary"]]
     NetworkCardIndex: NotRequired[int]
+    Ipv6Addresses: NotRequired[Sequence[LaunchTemplateSecondaryInterfaceIpv6AddressRequestTypeDef]]
+    Ipv6AddressCount: NotRequired[int]
+    EnaQueueCount: NotRequired[int]
+    VlanMode: NotRequired[Literal["access"]]
 
 
 class LaunchTemplateInstanceSecondaryInterfaceSpecificationTypeDef(TypedDict):
@@ -18052,6 +18725,10 @@ class LaunchTemplateInstanceSecondaryInterfaceSpecificationTypeDef(TypedDict):
     SecondarySubnetId: NotRequired[str]
     InterfaceType: NotRequired[Literal["secondary"]]
     NetworkCardIndex: NotRequired[int]
+    Ipv6Addresses: NotRequired[list[LaunchTemplateSecondaryInterfaceIpv6AddressTypeDef]]
+    Ipv6AddressCount: NotRequired[int]
+    EnaQueueCount: NotRequired[int]
+    VlanMode: NotRequired[Literal["access"]]
 
 
 class ListSnapshotsInRecycleBinResultTypeDef(TypedDict):
@@ -18627,25 +19304,59 @@ class SecondaryInterfaceTypeDef(TypedDict):
     SecondaryInterfaceType: NotRequired[Literal["secondary"]]
     SecondarySubnetId: NotRequired[str]
     SecondaryNetworkId: NotRequired[str]
-    SecondaryNetworkType: NotRequired[Literal["rdma"]]
+    SecondaryNetworkType: NotRequired[SecondaryNetworkTypeType]
     SourceDestCheck: NotRequired[bool]
     Status: NotRequired[SecondaryInterfaceStatusType]
     Tags: NotRequired[list[TagTypeDef]]
+    Ipv6Addresses: NotRequired[list[SecondaryInterfaceIpv6AddressTypeDef]]
+    VlanMode: NotRequired[Literal["access"]]
 
 
+SecondaryNetworkAclEntryRequestTypeDef = TypedDict(
+    "SecondaryNetworkAclEntryRequestTypeDef",
+    {
+        "Action": NotRequired[SecondaryNetworkAclEntryActionType],
+        "Direction": NotRequired[SecondaryNetworkAclEntryDirectionType],
+        "IcmpTypeCode": NotRequired[SecondaryNetworkAclEntryIcmpTypeCodeRequestTypeDef],
+        "Ipv4CidrBlock": NotRequired[str],
+        "Ipv6CidrBlock": NotRequired[str],
+        "PortRange": NotRequired[SecondaryNetworkAclEntryPortRangeRequestTypeDef],
+        "Protocol": NotRequired[int],
+        "RuleNumber": NotRequired[int],
+    },
+)
+SecondaryNetworkAclEntryTypeDef = TypedDict(
+    "SecondaryNetworkAclEntryTypeDef",
+    {
+        "SecondaryNetworkAclId": NotRequired[str],
+        "RuleNumber": NotRequired[int],
+        "Protocol": NotRequired[int],
+        "PortRange": NotRequired[SecondaryNetworkAclEntryPortRangeTypeDef],
+        "IcmpTypeCode": NotRequired[SecondaryNetworkAclEntryIcmpTypeCodeTypeDef],
+        "Ipv4CidrBlock": NotRequired[str],
+        "Ipv6CidrBlock": NotRequired[str],
+        "Direction": NotRequired[SecondaryNetworkAclEntryDirectionType],
+        "Action": NotRequired[SecondaryNetworkAclEntryActionType],
+        "OwnerId": NotRequired[str],
+    },
+)
 SecondaryNetworkTypeDef = TypedDict(
     "SecondaryNetworkTypeDef",
     {
         "SecondaryNetworkId": NotRequired[str],
         "SecondaryNetworkArn": NotRequired[str],
         "OwnerId": NotRequired[str],
-        "Type": NotRequired[Literal["rdma"]],
+        "Type": NotRequired[SecondaryNetworkTypeType],
+        "VlanMode": NotRequired[Literal["access"]],
         "State": NotRequired[SecondaryNetworkStateType],
         "StateReason": NotRequired[str],
         "Ipv4CidrBlockAssociations": NotRequired[
             list[SecondaryNetworkIpv4CidrBlockAssociationTypeDef]
         ],
         "Tags": NotRequired[list[TagTypeDef]],
+        "AvailabilityZone": NotRequired[str],
+        "AvailabilityZoneId": NotRequired[str],
+        "DefaultNativeVlan": NotRequired[int],
     },
 )
 
@@ -18654,7 +19365,7 @@ class SecondarySubnetTypeDef(TypedDict):
     SecondarySubnetId: NotRequired[str]
     SecondarySubnetArn: NotRequired[str]
     SecondaryNetworkId: NotRequired[str]
-    SecondaryNetworkType: NotRequired[Literal["rdma"]]
+    SecondaryNetworkType: NotRequired[SecondaryNetworkTypeType]
     OwnerId: NotRequired[str]
     AvailabilityZoneId: NotRequired[str]
     AvailabilityZone: NotRequired[str]
@@ -18662,6 +19373,7 @@ class SecondarySubnetTypeDef(TypedDict):
     State: NotRequired[SecondarySubnetStateType]
     StateReason: NotRequired[str]
     Tags: NotRequired[list[TagTypeDef]]
+    Ipv6CidrBlockAssociations: NotRequired[list[SecondarySubnetIpv6CidrBlockAssociationTypeDef]]
 
 
 class SecurityGroupRuleUpdateTypeDef(TypedDict):
@@ -19057,6 +19769,79 @@ class VerifiedAccessLogOptionsTypeDef(TypedDict):
     KinesisDataFirehose: NotRequired[VerifiedAccessLogKinesisDataFirehoseDestinationOptionsTypeDef]
     LogVersion: NotRequired[str]
     IncludeTrustContext: NotRequired[bool]
+
+
+class VirtualEdgeNetworkGatewayRouteFibEntryTypeDef(TypedDict):
+    Ipv4DestinationCidrBlock: NotRequired[str]
+    Ipv6DestinationCidrBlock: NotRequired[str]
+    TargetType: NotRequired[VirtualEdgeNetworkGatewayRouteTargetTypeType]
+    Targets: NotRequired[list[VirtualEdgeNetworkGatewayRouteTargetTypeDef]]
+    Mtu: NotRequired[int]
+
+
+class VirtualEdgeNetworkGatewayRouteRibEntryTypeDef(TypedDict):
+    Ipv4DestinationCidrBlock: NotRequired[str]
+    Ipv6DestinationCidrBlock: NotRequired[str]
+    TargetType: NotRequired[VirtualEdgeNetworkGatewayRouteTargetTypeType]
+    Targets: NotRequired[list[VirtualEdgeNetworkGatewayRouteTargetTypeDef]]
+    AnnouncementTarget: NotRequired[VirtualEdgeNetworkGatewayRouteAnnouncementTargetType]
+    BorderScope: NotRequired[VirtualEdgeNetworkGatewayRouteBorderScopeType]
+    InternetScope: NotRequired[Literal["city"]]
+    PrependCount: NotRequired[int]
+    RoutePreference: NotRequired[int]
+    Origin: NotRequired[VirtualEdgeNetworkGatewayRouteOriginType]
+    Status: NotRequired[VirtualEdgeNetworkGatewayRouteStatusType]
+    AsPathLength: NotRequired[int]
+    Med: NotRequired[int]
+    LocalPref: NotRequired[int]
+    Mtu: NotRequired[int]
+    Filtered: NotRequired[bool]
+    FilteredReason: NotRequired[VirtualEdgeNetworkGatewayRouteFilteredReasonType]
+
+
+class VirtualEdgeNetworkGatewayRouteTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: NotRequired[str]
+    Ipv4DestinationCidrBlock: NotRequired[str]
+    Ipv6DestinationCidrBlock: NotRequired[str]
+    TargetType: NotRequired[VirtualEdgeNetworkGatewayRouteTargetTypeType]
+    Targets: NotRequired[list[VirtualEdgeNetworkGatewayRouteTargetTypeDef]]
+    ReachabilityScopes: NotRequired[list[VirtualEdgeNetworkGatewayRouteReachabilityScopeType]]
+    RoutePreference: NotRequired[int]
+    Mtu: NotRequired[int]
+    OwnerId: NotRequired[str]
+
+
+class VirtualEdgeNetworkGatewayRouteRequestTypeDef(TypedDict):
+    Ipv4DestinationCidrBlock: NotRequired[str]
+    Ipv6DestinationCidrBlock: NotRequired[str]
+    TargetType: NotRequired[VirtualEdgeNetworkGatewayRouteTargetTypeType]
+    Targets: NotRequired[Sequence[VirtualEdgeNetworkGatewayRouteTargetRequestTypeDef]]
+    ReachabilityScopes: NotRequired[Sequence[VirtualEdgeNetworkGatewayRouteReachabilityScopeType]]
+    RoutePreference: NotRequired[int]
+
+
+class VirtualEdgeNetworkGatewayRouteTableAssociationBgpOptionsRequestTypeDef(TypedDict):
+    RoutePropagationEnabled: NotRequired[bool]
+    RouteFilter: NotRequired[
+        VirtualEdgeNetworkGatewayRouteTableAssociationRouteFilterRequestTypeDef
+    ]
+
+
+class VirtualEdgeNetworkGatewayRouteTableAssociationBgpOptionsTypeDef(TypedDict):
+    RoutePropagationEnabled: NotRequired[bool]
+    RouteFilter: NotRequired[VirtualEdgeNetworkGatewayRouteTableAssociationRouteFilterTypeDef]
+
+
+class VirtualEdgeNetworkRouteServerPeerBgpOptionsRequestTypeDef(TypedDict):
+    PeerAsn: int
+    PeerLivenessDetection: NotRequired[VirtualEdgeNetworkRouteServerPeerLivenessDetectionType]
+    BfdConfiguration: NotRequired[VirtualEdgeNetworkRouteServerPeerBfdConfigurationRequestTypeDef]
+
+
+class VirtualEdgeNetworkRouteServerPeerBgpOptionsTypeDef(TypedDict):
+    PeerAsn: NotRequired[int]
+    PeerLivenessDetection: NotRequired[VirtualEdgeNetworkRouteServerPeerLivenessDetectionType]
+    BfdConfiguration: NotRequired[VirtualEdgeNetworkRouteServerPeerBfdConfigurationTypeDef]
 
 
 class VolumeResponseTypeDef(TypedDict):
@@ -19655,6 +20440,42 @@ class ModifyRouteServerResultTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 
+class CreateSecondaryNetworkAclAssociationResultTypeDef(TypedDict):
+    SecondaryNetworkAclAssociation: SecondaryNetworkAclAssociationTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteSecondaryNetworkAclAssociationResultTypeDef(TypedDict):
+    SecondaryNetworkAclAssociation: SecondaryNetworkAclAssociationTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeSecondaryNetworkAclAssociationsResultTypeDef(TypedDict):
+    SecondaryNetworkAclAssociations: list[SecondaryNetworkAclAssociationTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
+class CreateSecondaryNetworkAclResultTypeDef(TypedDict):
+    SecondaryNetworkAcl: SecondaryNetworkAclTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteSecondaryNetworkAclResultTypeDef(TypedDict):
+    SecondaryNetworkAcl: SecondaryNetworkAclTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeSecondaryNetworkAclsResultTypeDef(TypedDict):
+    SecondaryNetworkAcls: list[SecondaryNetworkAclTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
 class GetSecurityGroupsForVpcResultTypeDef(TypedDict):
     SecurityGroupForVpcs: list[SecurityGroupForVpcTypeDef]
     ResponseMetadata: ResponseMetadataTypeDef
@@ -19825,6 +20646,42 @@ class AssociateTrunkInterfaceResultTypeDef(TypedDict):
 
 class DescribeTrunkInterfaceAssociationsResultTypeDef(TypedDict):
     InterfaceAssociations: list[TrunkInterfaceAssociationTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
+class CreateVirtualEdgeNetworkGatewayRouteTableResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTable: VirtualEdgeNetworkGatewayRouteTableTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteVirtualEdgeNetworkGatewayRouteTableResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTable: VirtualEdgeNetworkGatewayRouteTableTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTablesResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTables: list[VirtualEdgeNetworkGatewayRouteTableTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
+class CreateVirtualEdgeNetworkGatewayResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGateway: VirtualEdgeNetworkGatewayTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteVirtualEdgeNetworkGatewayResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGateway: VirtualEdgeNetworkGatewayTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeVirtualEdgeNetworkGatewaysResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGateways: list[VirtualEdgeNetworkGatewayTypeDef]
     ResponseMetadata: ResponseMetadataTypeDef
     NextToken: NotRequired[str]
 
@@ -21801,6 +22658,28 @@ class DescribeSecondaryInterfacesResultTypeDef(TypedDict):
     NextToken: NotRequired[str]
 
 
+class CreateSecondaryNetworkAclEntriesRequestTypeDef(TypedDict):
+    Entries: Sequence[SecondaryNetworkAclEntryRequestTypeDef]
+    SecondaryNetworkAclId: str
+    DryRun: NotRequired[bool]
+
+
+class CreateSecondaryNetworkAclEntriesResultTypeDef(TypedDict):
+    SecondaryNetworkAclEntries: list[SecondaryNetworkAclEntryTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteSecondaryNetworkAclEntriesResultTypeDef(TypedDict):
+    SecondaryNetworkAclEntries: list[SecondaryNetworkAclEntryTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeSecondaryNetworkAclEntriesResultTypeDef(TypedDict):
+    SecondaryNetworkAclEntries: list[SecondaryNetworkAclEntryTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
 class CreateSecondaryNetworkResultTypeDef(TypedDict):
     SecondaryNetwork: SecondaryNetworkTypeDef
     ClientToken: str
@@ -22057,10 +22936,20 @@ class TrafficMirrorFilterTypeDef(TypedDict):
     Tags: NotRequired[list[TagTypeDef]]
 
 
+class AcceptTransitGatewaySseConnectAttachmentResultTypeDef(TypedDict):
+    TransitGatewayAttachment: TransitGatewayAttachmentTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
 class DescribeTransitGatewayAttachmentsResultTypeDef(TypedDict):
     TransitGatewayAttachments: list[TransitGatewayAttachmentTypeDef]
     ResponseMetadata: ResponseMetadataTypeDef
     NextToken: NotRequired[str]
+
+
+class RejectTransitGatewaySseConnectAttachmentResultTypeDef(TypedDict):
+    TransitGatewayAttachment: TransitGatewayAttachmentTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
 
 
 class TransitGatewayConnectPeerTypeDef(TypedDict):
@@ -22395,6 +23284,71 @@ class ModifyVerifiedAccessInstanceLoggingConfigurationRequestTypeDef(TypedDict):
     AccessLogs: VerifiedAccessLogOptionsTypeDef
     DryRun: NotRequired[bool]
     ClientToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableFibResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRoutes: list[VirtualEdgeNetworkGatewayRouteFibEntryTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableRibResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRoutes: list[VirtualEdgeNetworkGatewayRouteRibEntryTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
+class CreateVirtualEdgeNetworkGatewayRoutesResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRoutes: list[VirtualEdgeNetworkGatewayRouteTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteVirtualEdgeNetworkGatewayRoutesResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRoutes: list[VirtualEdgeNetworkGatewayRouteTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeVirtualEdgeNetworkGatewayRoutesResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRoutes: list[VirtualEdgeNetworkGatewayRouteTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
+class CreateVirtualEdgeNetworkGatewayRoutesRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: str
+    Routes: Sequence[VirtualEdgeNetworkGatewayRouteRequestTypeDef]
+    DryRun: NotRequired[bool]
+
+
+class VirtualEdgeNetworkGatewayRouteTableAssociationTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociationId: NotRequired[str]
+    VirtualEdgeNetworkGatewayRouteTableAssociationArn: NotRequired[str]
+    VirtualEdgeNetworkGatewayRouteTableId: NotRequired[str]
+    SecondarySubnetId: NotRequired[str]
+    OwnerId: NotRequired[str]
+    AvailabilityZoneId: NotRequired[str]
+    AvailabilityZone: NotRequired[str]
+    BgpOptions: NotRequired[VirtualEdgeNetworkGatewayRouteTableAssociationBgpOptionsTypeDef]
+    State: NotRequired[VirtualEdgeNetworkGatewayRouteTableAssociationStateType]
+    StateReason: NotRequired[str]
+    Tags: NotRequired[list[TagTypeDef]]
+
+
+class VirtualEdgeNetworkRouteServerPeerTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeerId: NotRequired[str]
+    VirtualEdgeNetworkRouteServerPeerArn: NotRequired[str]
+    SecondarySubnetId: NotRequired[str]
+    OwnerId: NotRequired[str]
+    AvailabilityZoneId: NotRequired[str]
+    AvailabilityZone: NotRequired[str]
+    AmazonSideAsn: NotRequired[int]
+    Ipv4PeerAddressRange: NotRequired[str]
+    Ipv6PeerAddressRange: NotRequired[str]
+    BgpOptions: NotRequired[VirtualEdgeNetworkRouteServerPeerBgpOptionsTypeDef]
+    State: NotRequired[VirtualEdgeNetworkRouteServerPeerStateType]
+    StateReason: NotRequired[str]
+    Tags: NotRequired[list[TagTypeDef]]
+    RouteServerEndpoint: NotRequired[VirtualEdgeNetworkRouteServerPeerEndpointType]
 
 
 class CopyVolumesResultTypeDef(TypedDict):
@@ -23246,22 +24200,43 @@ class CreateRouteTableRequestVpcCreateRouteTableTypeDef(TypedDict):
     DryRun: NotRequired[bool]
 
 
-class CreateSecondaryNetworkRequestTypeDef(TypedDict):
-    Ipv4CidrBlock: str
-    NetworkType: Literal["rdma"]
+class CreateSecondaryNetworkAclAssociationRequestTypeDef(TypedDict):
+    SecondaryNetworkAclId: str
+    SecondarySubnetId: str
     ClientToken: NotRequired[str]
     DryRun: NotRequired[bool]
     TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
 
 
+class CreateSecondaryNetworkAclRequestTypeDef(TypedDict):
+    SecondaryNetworkId: str
+    AddressType: NotRequired[SecondaryNetworkAclAddressTypeType]
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+    TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+
+
+class CreateSecondaryNetworkRequestTypeDef(TypedDict):
+    NetworkType: SecondaryNetworkTypeType
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+    Ipv4CidrBlock: NotRequired[str]
+    VlanMode: NotRequired[Literal["access"]]
+    TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+    AvailabilityZone: NotRequired[str]
+    AvailabilityZoneId: NotRequired[str]
+    DefaultNativeVlan: NotRequired[int]
+
+
 class CreateSecondarySubnetRequestTypeDef(TypedDict):
-    Ipv4CidrBlock: str
     SecondaryNetworkId: str
     ClientToken: NotRequired[str]
     AvailabilityZone: NotRequired[str]
     AvailabilityZoneId: NotRequired[str]
     DryRun: NotRequired[bool]
+    Ipv4CidrBlock: NotRequired[str]
     TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+    Ipv6CidrBlock: NotRequired[str]
 
 
 class CreateSecurityGroupRequestServiceResourceCreateSecurityGroupTypeDef(TypedDict):
@@ -23572,6 +24547,42 @@ class CreateVerifiedAccessTrustProviderRequestTypeDef(TypedDict):
     NativeApplicationOidcOptions: NotRequired[
         CreateVerifiedAccessNativeApplicationOidcOptionsTypeDef
     ]
+
+
+class CreateVirtualEdgeNetworkGatewayRequestTypeDef(TypedDict):
+    SecondaryNetworkId: str
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+    TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+
+
+class CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableId: str
+    SecondarySubnetId: str
+    BgpOptions: NotRequired[VirtualEdgeNetworkGatewayRouteTableAssociationBgpOptionsRequestTypeDef]
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+    TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+
+
+class CreateVirtualEdgeNetworkGatewayRouteTableRequestTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayId: str
+    ClientToken: NotRequired[str]
+    AddressType: NotRequired[VirtualEdgeNetworkGatewayRouteTableAddressTypeType]
+    DryRun: NotRequired[bool]
+    TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+
+
+class CreateVirtualEdgeNetworkRouteServerPeerRequestTypeDef(TypedDict):
+    AmazonSideAsn: int
+    BgpOptions: VirtualEdgeNetworkRouteServerPeerBgpOptionsRequestTypeDef
+    SecondarySubnetId: str
+    ClientToken: NotRequired[str]
+    DryRun: NotRequired[bool]
+    Ipv4PeerAddressRange: NotRequired[str]
+    Ipv6PeerAddressRange: NotRequired[str]
+    TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+    RouteServerEndpoint: NotRequired[VirtualEdgeNetworkRouteServerPeerEndpointType]
 
 
 class CreateVolumeRequestServiceResourceCreateVolumeTypeDef(TypedDict):
@@ -24758,6 +25769,48 @@ class ModifyVerifiedAccessEndpointResultTypeDef(TypedDict):
 class VerifiedAccessInstanceLoggingConfigurationTypeDef(TypedDict):
     VerifiedAccessInstanceId: NotRequired[str]
     AccessLogs: NotRequired[VerifiedAccessLogsTypeDef]
+
+
+class CreateVirtualEdgeNetworkGatewayRouteTableAssociationResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociation: (
+        VirtualEdgeNetworkGatewayRouteTableAssociationTypeDef
+    )
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociation: (
+        VirtualEdgeNetworkGatewayRouteTableAssociationTypeDef
+    )
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsResultTypeDef(TypedDict):
+    VirtualEdgeNetworkGatewayRouteTableAssociations: list[
+        VirtualEdgeNetworkGatewayRouteTableAssociationTypeDef
+    ]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
+
+
+class CreateVirtualEdgeNetworkRouteServerPeerResultTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeer: VirtualEdgeNetworkRouteServerPeerTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteVirtualEdgeNetworkRouteServerPeerResultTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeer: VirtualEdgeNetworkRouteServerPeerTypeDef
+    ClientToken: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DescribeVirtualEdgeNetworkRouteServerPeersResultTypeDef(TypedDict):
+    VirtualEdgeNetworkRouteServerPeers: list[VirtualEdgeNetworkRouteServerPeerTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    NextToken: NotRequired[str]
 
 
 class DescribeVolumeStatusResultTypeDef(TypedDict):

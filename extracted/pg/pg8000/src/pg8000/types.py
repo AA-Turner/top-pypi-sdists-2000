@@ -1,48 +1,53 @@
 from datetime import timedelta as Timedelta
+from types import MappingProxyType
 
 
 class PGInterval:
-    UNIT_MAP = {
-        "millennia": "millennia",
-        "millennium": "millennia",
-        "centuries": "centuries",
-        "century": "centuries",
-        "decades": "decades",
-        "decade": "decades",
-        "years": "years",
-        "year": "years",
-        "months": "months",
-        "month": "months",
-        "mon": "months",
-        "mons": "months",
-        "weeks": "weeks",
-        "week": "weeks",
-        "days": "days",
-        "day": "days",
-        "hours": "hours",
-        "hour": "hours",
-        "minutes": "minutes",
-        "minute": "minutes",
-        "mins": "minutes",
-        "secs": "seconds",
-        "seconds": "seconds",
-        "second": "seconds",
-        "microseconds": "microseconds",
-        "microsecond": "microseconds",
-    }
+    UNIT_MAP = MappingProxyType(
+        {
+            "millennia": "millennia",
+            "millennium": "millennia",
+            "centuries": "centuries",
+            "century": "centuries",
+            "decades": "decades",
+            "decade": "decades",
+            "years": "years",
+            "year": "years",
+            "months": "months",
+            "month": "months",
+            "mon": "months",
+            "mons": "months",
+            "weeks": "weeks",
+            "week": "weeks",
+            "days": "days",
+            "day": "days",
+            "hours": "hours",
+            "hour": "hours",
+            "minutes": "minutes",
+            "minute": "minutes",
+            "mins": "minutes",
+            "secs": "seconds",
+            "seconds": "seconds",
+            "second": "seconds",
+            "microseconds": "microseconds",
+            "microsecond": "microseconds",
+        }
+    )
 
-    ISO_LOOKUP = {
-        True: {
-            "Y": "years",
-            "M": "months",
-            "D": "days",
-        },
-        False: {
-            "H": "hours",
-            "M": "minutes",
-            "S": "seconds",
-        },
-    }
+    ISO_LOOKUP = MappingProxyType(
+        {
+            True: {
+                "Y": "years",
+                "M": "months",
+                "D": "days",
+            },
+            False: {
+                "H": "hours",
+                "M": "minutes",
+                "S": "seconds",
+            },
+        }
+    )
 
     @classmethod
     def from_str_iso_8601(cls, interval_str):

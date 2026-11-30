@@ -76,6 +76,7 @@ from ._gen.toolbox import (
 from ._gen.toolbox import (
     TerminalSize as ToolboxTerminalSize,
 )
+from ._read_retry import remember_retry_after
 from ._timestamps import parse_optional_timestamp, rfc3339_timestamp
 from ._timestamps import parse_timestamp as parse_wire_timestamp
 from .errors import DaytonaError, UnsupportedOperationError, create_error, redirect_error
@@ -107,6 +108,7 @@ from .types import (
     NamedImageSource,
     ProcessInfo,
     ProcessKind,
+    ProcessSignal,
     ProcessStateFilter,
     RegistryImageSource,
     ReplaceResult,
@@ -177,9 +179,7 @@ class RequestSpec:
 def parse_error_payload(status_code: int, payload: JsonObject) -> DaytonaError:
     # ``error`` is a message fallback for bodies without a standard envelope.
     # It never becomes a ``code``: dispatch stays on ``code``/``source``/status.
-    message = (
-        _optional_str(payload.get("message")) or _optional_str(payload.get("error")) or f"HTTP {status_code}"
-    )
+    message = _prose(payload.get("message")) or _prose(payload.get("error")) or f"HTTP {status_code}"
     retry_after_seconds = _optional_int(payload.get("retry_after_seconds"))
     retry_after_ms = payload.get("retryAfterMs")
     return create_error(
@@ -348,16 +348,25 @@ def parse_json_bytes(content: bytes) -> JsonValue:
     return loads_json(content.decode("utf-8"))
 
 
-def error_from_response(status_code: int, body: bytes, *, content_type: Optional[str]) -> DaytonaError:
+def error_from_response(
+    status_code: int, body: bytes, *, content_type: Optional[str], retry_after: Optional[str] = None
+) -> DaytonaError:
     """The status's typed error, with the code and details of the body when
     it is a JSON object declared as ``application/json``; any other body is
     only the message. A JSON body nested deeper than :data:`JSON_MAX_DEPTH`
     is unreadable, as an oversized one is: the error carries no code or
-    details from it.
+    details from it. ``retry_after`` (the ``Retry-After`` header) is kept as
+    the retry hint of the wait reads (:mod:`._read_retry`).
 
     The SDK never follows a redirect: a 3xx response is a
     :class:`DaytonaError` carrying its status (source ``SDK``), whatever its
     body says."""
+    error = _error_from_response(status_code, body, content_type)
+    remember_retry_after(error, retry_after)
+    return error
+
+
+def _error_from_response(status_code: int, body: bytes, content_type: Optional[str]) -> DaytonaError:
     if 300 <= status_code < 400:
         return redirect_error(status_code)
     payload: Optional[JsonObject] = None
@@ -374,7 +383,10 @@ def error_from_response(status_code: int, body: bytes, *, content_type: Optional
             decoded = None
         payload = decoded if isinstance(decoded, dict) else None
     if payload is None:
-        payload = {"message": body.decode("utf-8", errors="replace") or f"HTTP {status_code}"}
+        # Not an envelope (not JSON, or a JSON value that is not an object):
+        # its text is the message, unless blank (TypeScript and Go agree).
+        text = body.decode("utf-8", errors="replace")
+        payload = {"message": text if text.strip() else f"HTTP {status_code}"}
     return parse_error_payload(status_code, payload)
 
 
@@ -429,14 +441,72 @@ def enum_str(member: Enum) -> str:
     return str(member.value)
 
 
+# The SDK's own wording for the pydantic error types a malformed response
+# raises, the same as TypeScript's mappers ("x must be an integer", "logs is
+# required"), so no validation-library text reaches an error message.
+_VALIDATION_TYPE_TEXT: Final[Mapping[str, str]] = {
+    "missing": "is required",
+    "string_type": "must be a string",
+    "int_type": "must be an integer",
+    "int_parsing": "must be an integer",
+    "int_from_float": "must be an integer",
+    "bool_type": "must be a boolean",
+    "bool_parsing": "must be a boolean",
+    "float_type": "must be a number",
+    "float_parsing": "must be a number",
+    "finite_number": "must be a finite number",
+    "list_type": "must be a list",
+    "tuple_type": "must be a list",
+    "set_type": "must be a list",
+    "dict_type": "must be an object",
+    "model_type": "must be an object",
+    "model_attributes_type": "must be an object",
+    "datetime_type": "must be an RFC 3339 timestamp",
+    "datetime_parsing": "must be an RFC 3339 timestamp",
+    "datetime_from_date_parsing": "must be an RFC 3339 timestamp",
+}
+_VALIDATION_BOUND_TEXT: Final[Mapping[str, tuple[str, str]]] = {
+    "greater_than_equal": ("ge", "must be at least {}"),
+    "greater_than": ("gt", "must be greater than {}"),
+    "less_than_equal": ("le", "must be at most {}"),
+    "less_than": ("lt", "must be less than {}"),
+    "string_too_short": ("min_length", "must be at least {} characters long"),
+    "string_too_long": ("max_length", "must be at most {} characters long"),
+    "too_short": ("min_length", "must have at least {} items"),
+    "too_long": ("max_length", "must have at most {} items"),
+    "literal_error": ("expected", "must be {}"),
+    "enum": ("expected", "must be {}"),
+}
+
+
+def _validation_error_text(error_type: str, ctx: Mapping[str, object]) -> str:
+    text = _VALIDATION_TYPE_TEXT.get(error_type)
+    if text is not None:
+        return text
+    bound = _VALIDATION_BOUND_TEXT.get(error_type)
+    if bound is not None and bound[0] in ctx:
+        return bound[1].format(ctx[bound[0]])
+    if error_type == "value_error" and "error" in ctx:
+        return str(ctx["error"])
+    return "is invalid"
+
+
 def _first_validation_error_line(error: ValidationError) -> str:
     details = error.errors(include_url=False)
     if not details:
-        return str(error).splitlines()[0]
+        return "is invalid"
     first = details[0]
     path = ".".join(str(part) for part in first["loc"])
-    message = first["msg"]
-    return f"{path}: {message}" if path else message
+    # As TypeScript's mappers: an absent or null field "is required"; a null
+    # list item is a wrong-typed value, not a missing one.
+    field_is_null = (
+        bool(first["loc"]) and isinstance(first["loc"][-1], str) and first.get("input", ...) is None
+    )
+    if first["type"] == "missing" or (first["type"] in _VALIDATION_TYPE_TEXT and field_is_null):
+        text = "is required"
+    else:
+        text = _validation_error_text(first["type"], first.get("ctx") or {})
+    return f"{path} {text}" if path else text
 
 
 def _missing_required_key(value: JsonValue, model_type: object, path: str) -> Optional[str]:
@@ -565,9 +635,7 @@ def _expect_model_from_dict(
         missing = _missing_required_key(value, model_type, "")
         if missing is not None:
             # A list item's path keeps its index; a nested key reads `a.b`.
-            raise create_error(
-                f"expected {description}: {missing}: Field required", 400, "BAD_REQUEST", "SDK"
-            )
+            raise create_error(f"expected {description}: {missing} is required", 400, "BAD_REQUEST", "SDK")
         violation = field_violation(value, model_type)
         if violation is not None:
             raise create_error(f"{description} {violation}", 400, "BAD_REQUEST", "SDK")
@@ -979,6 +1047,13 @@ def _optional_int(value: JsonValue) -> Optional[int]:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _prose(value: JsonValue) -> Optional[str]:
+    """An envelope's ``message`` / ``error`` text; blank text is no prose (the
+    TypeScript and Go SDKs agree)."""
+    text = _optional_str(value)
+    return text if text is not None and text.strip() else None
+
+
 def _optional_str(value: JsonValue) -> Optional[str]:
     # A generated str-enum member (from a model's to_dict()) is its plain value.
     if isinstance(value, Enum):
@@ -1130,6 +1205,29 @@ def expect_status_response(value: TransportPayload) -> GitStatus:
 # the caller past its budget by more than this.
 WAIT_READ_SLACK_SECONDS = 5.0
 
+# Longest server hold of one process wait request: the create hold of
+# ``run()`` and every ``/wait`` round. A longer caller budget, or none, is
+# waited out in rounds, so no request stays open (and quiet) for the whole
+# wait. A ``/wait`` round (or the record read after it) that an intermediary
+# drops costs one round, which the wait retries; the create request is never
+# retried.
+PROCESS_WAIT_ROUND_SECONDS = 30.0
+
+
+def process_wait_hold(remaining: Optional[float]) -> float:
+    """The server hold of one wait round in seconds: the remaining caller
+    budget (``None``: no deadline) capped at :data:`PROCESS_WAIT_ROUND_SECONDS`."""
+    if remaining is None:
+        return PROCESS_WAIT_ROUND_SECONDS
+    return min(remaining, PROCESS_WAIT_ROUND_SECONDS)
+
+
+def process_record_read_timeout(remaining: Optional[float]) -> float:
+    """The read bound of the record read that follows a ``timed_out`` wait
+    round: one round's hold (never below zero, the budget may be spent) plus
+    slack, so it cannot hold the wait longer than a round either."""
+    return max(0.0, process_wait_hold(remaining)) + WAIT_READ_SLACK_SECONDS
+
 
 def bounded_request_timeout(timeout: Optional[float]) -> Optional[float]:
     """Per-request HTTP timeout for a caller budget.
@@ -1164,11 +1262,24 @@ def process_create_spec(
     request_timeout: Optional[float] = None,
     tag: Optional[str] = None,
 ) -> RequestSpec:
+    if command is not None:
+        process_command(command)
+    if code is not None:
+        interpreter_code(code)
+    if language is not None:
+        interpreter_language(language)
     chosen = [command is not None, argv is not None, code is not None]
     if kind in ("pty", "session") and sum(1 for item in chosen if item) == 0:
         pass
     elif sum(1 for item in chosen if item) != 1:
-        raise create_error("provide exactly one of command, argv, or code", 400, "BAD_REQUEST", "SDK")
+        # Named after the public method's own parameters: without code this
+        # is exec / start, which take command or argv.
+        message = (
+            "provide exactly one of command or argv"
+            if code is None
+            else "provide exactly one of command, argv, or code"
+        )
+        raise create_error(message, 400, "BAD_REQUEST", "SDK")
     if code is not None and user is not None:
         raise UnsupportedOperationError(
             "user is not supported for code processes; the kernel runs as the sandbox user",
@@ -1237,21 +1348,20 @@ def process_create_spec(
             timeout=bounded_request_timeout(request_timeout),
             unbounded_read=request_timeout == 0,
         )
-    # waitMs holds the request for the caller budget. The HTTP
-    # read must outlive that hold (budget + slack) so the server's expiry
-    # answers first — but a positive budget still bounds it, so a stalled
-    # request cannot hold the caller indefinitely. waitMs=0 = unbounded read.
+    # waitMs (positive, at most one wait round: ``run()`` caps it at
+    # PROCESS_WAIT_ROUND_SECONDS) holds the request. The HTTP read must
+    # outlive that hold (hold + slack) so the server's expiry answers first,
+    # but the hold still bounds it, so a stalled request cannot hold the
+    # caller indefinitely.
     params: Dict[str, JsonValue] = {"waitMs": wait_ms}
     if inline_logs:
         params["logs"] = "text"
-    bounded = None if wait_ms == 0 else wait_ms / 1000 + WAIT_READ_SLACK_SECONDS
     return RequestSpec(
         "POST",
         "/processes",
         params=params,
         json_body=body,
-        timeout=bounded,
-        unbounded_read=bounded is None,
+        timeout=wait_ms / 1000 + WAIT_READ_SLACK_SECONDS,
     )
 
 
@@ -1333,6 +1443,36 @@ def process_list_spec(
     return RequestSpec("GET", "/processes", params=params)
 
 
+INVALID_ENV_KEY_REASON: Final = "env key is not a valid variable name"
+
+
+def check_env_key(key: object) -> str:
+    """A sandbox environment variable name (``create(env=...)``,
+    ``update_env``): a non-empty string without ``=``, NUL, CR, LF or a
+    surrogate code point (no UTF-8 form). Which
+    names the platform reserves is checked by the API, which answers with a
+    400 naming the key."""
+    if not isinstance(key, str):
+        raise create_error("env keys must be strings", 400, "BAD_REQUEST", "SDK")
+    if not key or any(invalid in key for invalid in ("=", "\0", "\n", "\r")):
+        raise create_error(INVALID_ENV_KEY_REASON, 400, "BAD_REQUEST", "SDK")
+    if has_surrogate(key):
+        raise create_error("env keys must not contain a lone surrogate", 400, "BAD_REQUEST", "SDK")
+    return key
+
+
+def check_env_value(value: object) -> str:
+    """A sandbox environment variable value: a string without NUL or a
+    surrogate code point (no UTF-8 form)."""
+    if not isinstance(value, str):
+        raise create_error("env values must be strings", 400, "BAD_REQUEST", "SDK")
+    if "\0" in value:
+        raise create_error("env values must not contain NUL", 400, "BAD_REQUEST", "SDK")
+    if has_surrogate(value):
+        raise create_error("env values must not contain a lone surrogate", 400, "BAD_REQUEST", "SDK")
+    return value
+
+
 def _process_env(env: object) -> Dict[str, str]:
     """A process ``env``: a mapping of strings (anything else is refused, not mangled)."""
     if not isinstance(env, Mapping) or not all(
@@ -1348,6 +1488,28 @@ _PROCESS_TAG: Final = re.compile(r"[A-Za-z0-9._-]{1,128}")
 # (``timeoutMs`` 1-60000), in seconds.
 KILL_ALL_DEFAULT_TIMEOUT_SECONDS: Final = 10
 KILL_ALL_MAX_TIMEOUT_SECONDS: Final = 60
+
+
+def process_command(command: object) -> str:
+    """A shell command string, refused before any request otherwise."""
+    if not isinstance(command, str):
+        raise create_error("command must be a string", 400, "BAD_REQUEST", "SDK")
+    return command
+
+
+def interpreter_code(code: object) -> str:
+    """Interpreter source code: a string (empty is allowed)."""
+    if not isinstance(code, str):
+        raise create_error("code must be a string", 400, "BAD_REQUEST", "SDK")
+    return code
+
+
+def interpreter_language(language: object) -> str:
+    """An interpreter language: any non-empty string (the sandbox decides
+    which languages it supports)."""
+    if not isinstance(language, str) or not language:
+        raise create_error("language must be a non-empty string", 400, "BAD_REQUEST", "SDK")
+    return language
 
 
 def process_tag(value: object) -> str:
@@ -1424,10 +1586,14 @@ def checked_seconds(value: object, name: str = "timeout") -> float | int:
     ``OverflowError``.
     """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise create_error(f"{name} must be a non-negative finite number", 400, "BAD_REQUEST", "SDK")
+        raise create_error(
+            f"{name} must be a non-negative finite number of seconds", 400, "BAD_REQUEST", "SDK"
+        )
     # Narrowed to int | float from here on.
     if (isinstance(value, float) and not math.isfinite(value)) or value < 0:
-        raise create_error(f"{name} must be a non-negative finite number", 400, "BAD_REQUEST", "SDK")
+        raise create_error(
+            f"{name} must be a non-negative finite number of seconds", 400, "BAD_REQUEST", "SDK"
+        )
     return value
 
 
@@ -1517,21 +1683,18 @@ def timeout_seconds_from_millis(timeout_millis: JsonValue | None) -> Optional[fl
     return None
 
 
-def wait_spec(process_id: str, *, timeout: Optional[float], unbounded: bool = False) -> RequestSpec:
-    params: Dict[str, JsonValue] = {}
-    timeout_millis = 0 if unbounded else timeout_millis_from_seconds(timeout)
-    if timeout_millis is not None:
-        params["timeoutMs"] = timeout_millis
-    # A positive caller budget bounds the transport read too — a stalled
-    # request must not block wait() past its documented budget. Unbounded
-    # waits keep the unbounded read.
-    bounded = None if unbounded or timeout is None or timeout == 0 else timeout + WAIT_READ_SLACK_SECONDS
+def wait_spec(process_id: str, *, timeout: Optional[float]) -> RequestSpec:
+    """One ``/wait`` round. ``timeout`` is the caller's remaining budget in
+    seconds (``None``: no deadline); the round holds at most
+    :data:`PROCESS_WAIT_ROUND_SECONDS`, and its read is bounded by that hold
+    plus slack, so a stalled request ends with the round."""
+    hold = process_wait_hold(timeout)
+    timeout_millis = timeout_millis_from_seconds(hold)
     return RequestSpec(
         "GET",
         f"/processes/{path_segment(process_id, 'process id')}/wait",
-        params=params,
-        timeout=bounded,
-        unbounded_read=bounded is None,
+        params={"timeoutMs": timeout_millis},
+        timeout=hold + WAIT_READ_SLACK_SECONDS,
     )
 
 
@@ -1840,19 +2003,62 @@ def stdin_spec(process_id: str, data: Union[str, bytes], *, eof: bool) -> Reques
     return RequestSpec("POST", f"/processes/{path_segment(process_id, 'process id')}/stdin", json_body=body)
 
 
+PROCESS_SIGNALS: Final[tuple[str, ...]] = get_args(ProcessSignal)
+
+# The longest escalation delay the toolbox takes (``escalateAfterMs``).
+ESCALATE_AFTER_MAX_MS: Final = 600_000
+
+
+def process_signal_name(value: object, name: str) -> str:
+    """A signal the SDK can send: a bare name (``TERM``, not ``SIGTERM``),
+    matched case-insensitively and sent upper-case."""
+    # ASCII only: Unicode case mapping would read "kıll" as KILL.
+    signal = value.upper() if isinstance(value, str) and value.isascii() else None
+    if signal not in PROCESS_SIGNALS:
+        raise create_error(
+            f"{name} must be one of {', '.join(PROCESS_SIGNALS)} (a bare name, without the SIG prefix), "
+            f"got {value!r}",
+            400,
+            "BAD_REQUEST",
+            "SDK",
+        )
+    return signal
+
+
 def signal_spec(
     process_id: str,
     *,
-    signal: str,
-    escalate_after_ms: Optional[int],
-    escalate_to: str,
+    signal: object,
+    escalate_after: Optional[float],
+    escalate_to: object,
 ) -> RequestSpec:
+    """``kill()``'s request. ``escalate_to`` is ``None`` when the caller
+    omitted it (``KILL`` when escalating); naming it without
+    ``escalate_after`` is refused, as it would never be sent."""
     # The wire takes SIGTERM-style names; the SDK surface uses bare names
     # (TERM/INT/...) in both languages, so the prefix is added here.
-    body: JsonObject = {"signal": f"SIG{signal}"}
-    if escalate_after_ms is not None:
+    body: JsonObject = {"signal": f"SIG{process_signal_name(signal, 'signal')}"}
+    if escalate_after is None:
+        if escalate_to is not None:
+            raise create_error("escalate_to needs escalate_after", 400, "BAD_REQUEST", "SDK")
+    else:
+        seconds = checked_seconds(escalate_after, "escalate_after")
+        # Rounded up to whole milliseconds, as sent, before the cap applies.
+        escalate_after_ms = (
+            ESCALATE_AFTER_MAX_MS + 1
+            if seconds > ESCALATE_AFTER_MAX_MS
+            else timeout_millis_from_seconds(seconds, "escalate_after")
+        )
+        if escalate_after_ms is None or escalate_after_ms > ESCALATE_AFTER_MAX_MS:
+            raise create_error(
+                f"escalate_after must be at most {ESCALATE_AFTER_MAX_MS // 1000} seconds",
+                400,
+                "BAD_REQUEST",
+                "SDK",
+            )
         body["escalateAfterMs"] = escalate_after_ms
-        body["escalateTo"] = f"SIG{escalate_to}"
+        target = "KILL" if escalate_to is None else process_signal_name(escalate_to, "escalate_to")
+        body["escalateTo"] = f"SIG{target}"
     return RequestSpec("POST", f"/processes/{path_segment(process_id, 'process id')}/signals", json_body=body)
 
 
@@ -1875,10 +2081,17 @@ def preview_port(port: object) -> int:
     return port
 
 
-def check_label_keys(labels: Mapping[str, str]) -> None:
-    """Refuse an empty label key before any request: the API refuses it."""
+def check_labels(labels: Mapping[str, str]) -> None:
+    """Refuse labels the API cannot read, before any request, with the
+    messages of TypeScript's ``assertLabelKeys``: an empty key, then a key or
+    a value with a surrogate code point (no UTF-8 form), in label order."""
     if "" in labels:
         raise create_error("label keys must not be empty", 400, "BAD_REQUEST", "SDK")
+    for key, value in labels.items():
+        if has_surrogate(key):
+            raise create_error("label keys must not contain a lone surrogate", 400, "BAD_REQUEST", "SDK")
+        if has_surrogate(value):
+            raise create_error("label values must not contain a lone surrogate", 400, "BAD_REQUEST", "SDK")
 
 
 # The largest terminal dimension the sandbox takes (an unsigned 16-bit value).
@@ -2139,15 +2352,27 @@ _STATE_WIRE_STATUSES: Dict[str, Tuple[str, ...]] = {
 
 def _wire_statuses(states: object) -> str:
     """The search ``status`` filter for SDK states: each state's API status names, comma-joined."""
-    items = [states] if isinstance(states, str) else list(states) if isinstance(states, Sequence) else None
+    if isinstance(states, str):
+        items: list[object] = [states]
+    elif isinstance(states, Sequence) and not isinstance(states, (bytes, bytearray)):
+        items = list(states)
+    else:
+        raise create_error(
+            "states must be a sandbox state or a list of sandbox states", 400, "BAD_REQUEST", "SDK"
+        )
     if not items:
         raise create_error("states must name at least one sandbox state", 400, "BAD_REQUEST", "SDK")
     wire: list[str] = []
     for state in items:
         statuses = _STATE_WIRE_STATUSES.get(state) if isinstance(state, str) else None
         if statuses is None:
+            if not isinstance(state, str):
+                raise create_error("states entries must be strings", 400, "BAD_REQUEST", "SDK")
+            # As JSON.stringify: non-ASCII literal, a lone surrogate escaped
+            # (it has no UTF-8 form, so printing the message would fail).
+            shown = json.dumps(state, ensure_ascii=False).encode("utf-8", "backslashreplace").decode("utf-8")
             raise create_error(
-                f"states entries must be known sandbox states, got {state!r}", 400, "BAD_REQUEST", "SDK"
+                f"states entries must be known sandbox states, got {shown}", 400, "BAD_REQUEST", "SDK"
             )
         wire.extend(status for status in statuses if status not in wire)
     return ",".join(wire)
@@ -2214,6 +2439,12 @@ def _comma_list(name: str, value: object) -> str:
     return ",".join(texts)
 
 
+def region_filter(region: str) -> str:
+    """One selected region as the search ``region_ids`` filter (as TypeScript's
+    ``regionFilter``): a comma would name several regions, so it is refused."""
+    return _comma_list("region", region)
+
+
 def has_surrogate(value: str) -> bool:
     """Whether ``value`` holds a surrogate code point, which has no UTF-8 form
     (the HTTP client would raise ``UnicodeEncodeError`` encoding it)."""
@@ -2240,12 +2471,29 @@ def header_text(value: str, name: str) -> str:
     blank value or ``local`` as the default region (not sent)."""
     if not value:
         raise create_error(f"{name} must be a non-empty string", 400, "BAD_REQUEST", "SDK")
-    if not all(" " <= char <= "~" for char in value) or value[0] == " " or value[-1] == " ":
+    if not all(" " <= char <= "~" for char in value):
+        raise create_error(f"{name} must be printable ASCII", 400, "BAD_REQUEST", "SDK")
+    if value[0] == " " or value[-1] == " ":
+        raise create_error(f"{name} must have no leading or trailing whitespace", 400, "BAD_REQUEST", "SDK")
+    return value
+
+
+#: The longest idempotency key the API accepts, in bytes (a key is printable
+#: ASCII, so also in characters).
+MAX_IDEMPOTENCY_KEY_BYTES: Final = 256
+
+
+def idempotency_key_text(value: object, name: str = "idempotency_key") -> str:
+    """An explicit idempotency key (sandbox creates, reservations): a string
+    that follows :func:`header_text`'s rule and is at most 256 bytes, else
+    :class:`BadRequestError` naming ``name``, before any request. TypeScript
+    and Go apply the same rule."""
+    if not isinstance(value, str):
+        raise create_error(f"{name} must be a string", 400, "BAD_REQUEST", "SDK")
+    header_text(value, name)
+    if len(value) > MAX_IDEMPOTENCY_KEY_BYTES:
         raise create_error(
-            f"{name} must be printable ASCII with no leading or trailing whitespace",
-            400,
-            "BAD_REQUEST",
-            "SDK",
+            f"{name} must be at most {MAX_IDEMPOTENCY_KEY_BYTES} bytes", 400, "BAD_REQUEST", "SDK"
         )
     return value
 
@@ -2343,7 +2591,7 @@ def search_params(query: SearchSandboxesOptions) -> Dict[str, JsonValue]:
                 raise create_error("labels must be a mapping of string to string", 400, "BAD_REQUEST", "SDK")
             if not value:
                 raise create_error("labels must name at least one pair", 400, "BAD_REQUEST", "SDK")
-            check_label_keys(value)
+            check_labels(value)
             params[wire] = json.dumps(dict(value), separators=(",", ":"))
         elif f.name in _SEARCH_TIMESTAMP_FIELDS:
             params[wire] = query_text(search_timestamp(value), f.name)

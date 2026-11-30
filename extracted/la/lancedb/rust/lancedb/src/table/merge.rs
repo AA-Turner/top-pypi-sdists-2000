@@ -75,6 +75,7 @@ pub struct MergeInsertBuilder {
     pub(crate) when_not_matched_by_source_delete: bool,
     pub(crate) when_not_matched_by_source_delete_filt: Option<MergeFilter>,
     pub(crate) timeout: Option<Duration>,
+    pub(crate) retries: Option<u8>,
     pub(crate) use_index: bool,
     pub(crate) use_rte: Option<bool>,
     pub(crate) validate_single_shard: bool,
@@ -91,10 +92,19 @@ impl MergeInsertBuilder {
             when_not_matched_by_source_delete: false,
             when_not_matched_by_source_delete_filt: None,
             timeout: None,
+            retries: None,
             use_index: true,
             use_rte: None,
             validate_single_shard: true,
         }
+    }
+
+    /// Override the remote transport retry budget for this operation. `0`
+    /// disables retries. Ambiguous write results are never replayed. This is
+    /// independent of local transaction conflict retries.
+    pub fn retries(&mut self, retries: u8) -> &mut Self {
+        self.retries = Some(retries);
+        self
     }
 
     /// Rows that exist in both the source table (new data) and
@@ -239,11 +249,13 @@ impl MergeInsertBuilder {
         Ok(())
     }
 
-    /// The existing columns a matched row takes from `source`: every source
-    /// column but the join keys, which a match leaves equal. An insert-only
-    /// merge rewrites none; its new rows get Function outputs from the next
-    /// refresh, as appended rows do.
-    pub(crate) fn function_guarded_columns(&self, source: &Fields) -> Vec<String> {
+    /// The source columns a matched row writes: every column but the join
+    /// keys, which a match leaves equal. Function inputs stay writable; the
+    /// merge records their changed signatures so the next refresh recomputes
+    /// the affected rows. Computed outputs and assignment columns remain
+    /// protected by the direct-write guard. An insert-only merge writes none;
+    /// its new rows get Function outputs from the next refresh.
+    pub(crate) fn matched_source_columns(&self, source: &Fields) -> Vec<String> {
         if !self.when_matched_update_all {
             return Vec::new();
         }
@@ -341,10 +353,10 @@ pub(crate) async fn execute_merge_insert(
 ) -> Result<MergeResult> {
     params.canonicalize_filters()?;
     let schema = table.schema().await?;
-    super::computed_columns::ensure_not_function_bound(
+    let matched_columns = params.matched_source_columns(new_data.schema().fields());
+    super::computed_columns::ensure_not_written(
         schema.as_ref(),
-        "merge_insert",
-        params.function_guarded_columns(new_data.schema().fields()),
+        matched_columns.iter().map(String::as_str),
     )?;
     // Normalize blob layouts and JSON extension metadata just as on append.
     // Keep arrow.json text labelled until Lance encodes it as JSONB.
@@ -385,6 +397,8 @@ pub(crate) async fn execute_merge_insert(
     }
 
     let dataset = table.dataset.get().await?;
+    let source_schema = source.schema();
+    let on = params.on.clone();
     let mut builder = LanceMergeInsertBuilder::try_new(dataset.clone(), params.on)?;
     match (
         params.when_matched_update_all,
@@ -432,8 +446,21 @@ pub(crate) async fn execute_merge_insert(
         Either::Right(job.execute(source).map_err(|e| e.into()))
     };
     let (new_dataset, stats) = future.await?;
+    let mut new_dataset = new_dataset.as_ref().clone();
+    if let Err(error) = super::freshness::preserve_function_freshness(
+        &mut new_dataset,
+        super::freshness::FunctionWrite::Merge {
+            source_schema: &source_schema,
+            on: &on,
+            num_inserted_rows: stats.num_inserted_rows,
+        },
+    )
+    .await
+    {
+        log::warn!("merge committed but Function freshness could not be preserved: {error}");
+    }
     let version = new_dataset.manifest().version;
-    table.dataset.update(new_dataset.as_ref().clone());
+    table.dataset.update(new_dataset);
     Ok(MergeResult {
         version,
         num_updated_rows: stats.num_updated_rows,
@@ -945,10 +972,11 @@ mod tests {
         assert_eq!(table.count_rows(None).await.unwrap(), 2);
     }
 
-    /// A matched row takes every non-key source column, so the merge is
-    /// refused only when one of those is a binding's input or output.
+    /// A matched row takes every non-key source column. Function inputs are
+    /// writable and become stale for the next refresh; computed outputs stay
+    /// protected, and a mixed input/output source is rejected before commit.
     #[tokio::test]
-    async fn merge_update_on_a_function_table_refuses_only_bound_columns() {
+    async fn merge_update_allows_function_inputs_but_protects_outputs() {
         let table = crate::table::computed_columns::test_support::bound_table_from(
             arrow_array::record_batch!(
                 ("id", Int32, [1]),
@@ -973,18 +1001,47 @@ mod tests {
 
         let mut merge = table.merge_insert(&["id"]);
         merge.when_matched_update_all(None);
-        let err = merge
+        let result = merge
             .execute(reader(
                 arrow_array::record_batch!(("id", Int32, [1]), ("title", Utf8, ["z"])).unwrap(),
             ))
             .await
-            .unwrap_err();
-        assert!(
-            matches!(&err, crate::Error::InvalidInput { message }
-                if message.contains("merge_insert of 'title'")
-                    && message.contains("a Function binding reads or writes it")),
-            "{err:?}"
+            .unwrap();
+        assert_eq!(result.num_updated_rows, 1);
+        assert_eq!(
+            table
+                .count_rows(Some("title = 'z' AND search_text = 'a b'".into()))
+                .await
+                .unwrap(),
+            1
         );
+
+        let version = table.version().await.unwrap();
+        for source in [
+            arrow_array::record_batch!(("id", Int32, [1]), ("search_text", Utf8, ["uncomputed"]))
+                .unwrap(),
+            arrow_array::record_batch!(
+                ("id", Int32, [1]),
+                ("title", Utf8, ["must not commit"]),
+                ("search_text", Utf8, ["uncomputed"])
+            )
+            .unwrap(),
+        ] {
+            let mut merge = table.merge_insert(&["id"]);
+            merge.when_matched_update_all(None);
+            let err = merge.execute(reader(source)).await.unwrap_err();
+            assert!(
+                matches!(&err, crate::Error::InvalidInput { message }
+                    if message.contains("is computed")
+                        && message.contains("cannot be written directly")),
+                "{err:?}"
+            );
+            assert_eq!(table.version().await.unwrap(), version);
+            assert_eq!(
+                table.count_rows(Some("title = 'z'".into())).await.unwrap(),
+                1
+            );
+        }
     }
 }
 
@@ -1453,6 +1510,132 @@ mod lsm_tests {
         );
     }
 
+    /// Another process re-initializing the MemWAL retires this process's
+    /// cached writer: its rows are not read, and the next write opens a
+    /// writer for the new MemWAL.
+    ///
+    /// `disable_rte` refuses while the writer holds rows, so the MemWAL index
+    /// is dropped through Lance directly, standing in for a write that lands
+    /// after that check. The writer's rows are lost to the base table either
+    /// way; what this pins is that they are not served from a directory the
+    /// index no longer names.
+    #[tokio::test]
+    async fn lsm_writer_of_a_retired_mem_wal_is_replaced() {
+        use lance::index::DatasetIndexExt;
+
+        let dir = tempdir().unwrap();
+        let uri = dir.path().to_str().unwrap();
+        let conn = connect(uri)
+            .read_consistency_interval(std::time::Duration::ZERO)
+            .execute()
+            .await
+            .unwrap();
+        let table = conn
+            .create_table("t", id_value_reader(vec![1, 2, 3]))
+            .execute()
+            .await
+            .unwrap();
+        table.set_unenforced_primary_key(["id"]).await.unwrap();
+        table.enable_rte(RTEWriteSpec::unsharded()).await.unwrap();
+        lsm_upsert(&table, vec![4, 5]).await;
+        let retired_dir_id = mem_wal_dir_id(&table).await;
+
+        let mut dataset = lance::Dataset::open(&table.uri().await.unwrap())
+            .await
+            .unwrap();
+        dataset
+            .drop_index(lance_index::mem_wal::MEM_WAL_INDEX_NAME)
+            .await
+            .unwrap();
+        let other = connect(uri)
+            .execute()
+            .await
+            .unwrap()
+            .open_table("t")
+            .execute()
+            .await
+            .unwrap();
+        other.enable_rte(RTEWriteSpec::unsharded()).await.unwrap();
+        let dir_id = mem_wal_dir_id(&table).await;
+        assert_ne!(dir_id, retired_dir_id);
+
+        let ids = || async {
+            let rows = collect_id_value(table.query().execute().await.unwrap()).await;
+            rows.into_iter().map(|(id, _)| id).collect::<Vec<_>>()
+        };
+        assert_eq!(ids().await, vec![1, 2, 3]);
+
+        lsm_upsert(&table, vec![6]).await;
+        assert_eq!(ids().await, vec![1, 2, 3, 6]);
+        let native = table.as_native().unwrap();
+        assert!(
+            native
+                .dataset
+                .shard_writer()
+                .read_snapshot(&dir_id)
+                .await
+                .unwrap()
+                .is_some(),
+            "the write opened a writer for the new MemWAL"
+        );
+    }
+
+    /// `disable_rte` refuses while the MemWAL holds rows the base table does
+    /// not, since a MemWAL installed later would not read them.
+    #[tokio::test]
+    async fn lsm_disable_is_refused_while_rows_are_unmerged() {
+        let dir = tempdir().unwrap();
+        let table = id_value_table(&dir).await;
+        table.enable_rte(RTEWriteSpec::unsharded()).await.unwrap();
+        lsm_upsert(&table, vec![4, 5]).await;
+
+        let err = table.disable_rte().await.unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("not been merged into the base table"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(
+            table.get_rte_spec().await.unwrap(),
+            Some(RTEWriteSpec::unsharded())
+        );
+        let rows = collect_id_value(table.query().execute().await.unwrap()).await;
+        assert_eq!(
+            rows.into_iter().map(|(id, _)| id).collect::<Vec<_>>(),
+            vec![1, 2, 3, 4, 5]
+        );
+    }
+
+    /// Rows another process's writer has acknowledged but not flushed are in
+    /// its WAL only, and still refuse `disable_rte`.
+    #[tokio::test]
+    async fn lsm_disable_is_refused_while_another_writer_holds_rows() {
+        let dir = tempdir().unwrap();
+        let table = id_value_table(&dir).await;
+        table.enable_rte(RTEWriteSpec::unsharded()).await.unwrap();
+        lsm_upsert(&table, vec![4, 5]).await;
+
+        let other = connect(dir.path().to_str().unwrap())
+            .execute()
+            .await
+            .unwrap()
+            .open_table("t")
+            .execute()
+            .await
+            .unwrap();
+        let err = other.disable_rte().await.unwrap_err();
+        assert!(
+            err.to_string().contains("0 SSTable(s) not merged")
+                && !err.to_string().contains(" 0 WAL entry(ies) not flushed"),
+            "unexpected error: {err}"
+        );
+        let rows = collect_id_value(table.query().execute().await.unwrap()).await;
+        assert_eq!(
+            rows.into_iter().map(|(id, _)| id).collect::<Vec<_>>(),
+            vec![1, 2, 3, 4, 5]
+        );
+    }
+
     #[tokio::test]
     async fn base_table_adapter_use_rte_false_scans_the_base_only() {
         use crate::table::datafusion::BaseTableAdapter;
@@ -1728,9 +1911,10 @@ mod lsm_tests {
 
     /// A spec is replaced by unsetting it and setting the new one.
     ///
-    /// `disable_rte` drains the open writer, so the rows it held
-    /// survive the replacement, and the writer the next write opens builds its
-    /// MemTables from the new set.
+    /// The writer the next write opens builds its MemTables from the new set.
+    /// Unsetting is refused while the MemWAL holds unmerged rows (see
+    /// `lsm_disable_is_refused_while_rows_are_unmerged`), so nothing is
+    /// written before the replacement.
     #[tokio::test]
     async fn lsm_spec_is_replaced_by_unsetting_it_first() {
         use crate::index::Index;
@@ -1745,13 +1929,11 @@ mod lsm_tests {
             .unwrap();
         let fts_index = table.list_indices().await.unwrap()[0].name.clone();
 
-        // Installed maintaining nothing, then written to: the writer opens with
-        // no FTS index.
+        // Installed maintaining nothing.
         table
             .enable_rte(RTEWriteSpec::unsharded().with_maintained_indexes(Vec::new()))
             .await
             .unwrap();
-        upsert_text(&table, vec![(99, "zebra")]).await;
 
         // Setting over an installed spec is refused; unset, then set.
         let err = table
@@ -2065,7 +2247,7 @@ mod lsm_tests {
         }
         fn insert_batches(
             &self,
-            batches: &[lance::dataset::mem_wal::write::StoredBatch],
+            batches: &[lance::dataset::mem_wal::memtable::batch_store::StoredBatch],
         ) -> lance_core::Result<()> {
             self.0.insert_batches(batches)
         }
@@ -2137,7 +2319,7 @@ mod lsm_tests {
         }
         fn training_criteria(&self) -> lance_index::scalar::registry::TrainingCriteria {
             use lance_index::scalar::registry::{TrainingCriteria, TrainingOrdering};
-            TrainingCriteria::new(TrainingOrdering::Values).with_row_id()
+            TrainingCriteria::new(TrainingOrdering::Values).with_row_addr()
         }
         fn validate(
             &self,
@@ -2181,24 +2363,8 @@ mod lsm_tests {
             &self,
             ctx: &lance::dataset::mem_wal::index::FlushContext<'_>,
         ) -> lance_core::Result<lance::dataset::mem_wal::index::FlushOutcome> {
-            // BTree now trains on row addresses, while Bitmap still takes row IDs.
-            // These coincide in the flushed generation, which uses physical IDs.
-            assert!(!ctx.generation()?.dataset.manifest().uses_stable_row_ids());
-            let batches = self
-                .0
-                .to_training_batches(ctx.batch_size)?
-                .into_iter()
-                .map(|batch| {
-                    assert_eq!(batch.schema().field(1).name(), lance_core::ROW_ADDR);
-                    let schema = Arc::new(Schema::new(vec![
-                        batch.schema().field(0).clone(),
-                        Field::new(lance_core::ROW_ID, DataType::UInt64, false),
-                    ]));
-                    RecordBatch::try_new(schema, batch.columns().to_vec())
-                })
-                .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(lance::dataset::mem_wal::index::FlushOutcome::from_batches(
-                batches,
+                self.0.to_training_batches(ctx.batch_size)?,
             ))
         }
     }
@@ -2285,7 +2451,7 @@ mod lsm_tests {
             .unwrap()
             .dataset
             .shard_writer()
-            .read_snapshot()
+            .read_snapshot(&mem_wal_dir_id(&table).await)
             .await
             .unwrap()
             .expect("the merge opened a writer");
@@ -2304,6 +2470,20 @@ mod lsm_tests {
         assert_sstables_answer_through_region_bitmap(&table, vec![10, 11]).await;
     }
 
+    /// The `dir_id` of the table's current MemWAL, read from storage.
+    async fn mem_wal_dir_id(table: &Table) -> String {
+        use lance::dataset::mem_wal::DatasetMemWalExt;
+
+        lance::Dataset::open(&table.uri().await.unwrap())
+            .await
+            .unwrap()
+            .mem_wal_index_details()
+            .await
+            .unwrap()
+            .expect("the table has a MemWAL")
+            .dir_id
+    }
+
     /// The SSTables each shard's manifest publishes.
     async fn published_sstables(table: &Table) -> Vec<lance::Dataset> {
         use lance::dataset::mem_wal::ShardManifestStore;
@@ -2312,13 +2492,15 @@ mod lsm_tests {
         let (store, base) = lance_io::object_store::ObjectStore::from_uri(&uri)
             .await
             .unwrap();
-        let mem_wal = std::path::Path::new(&uri).join("_mem_wal");
+        let dir_id = mem_wal_dir_id(table).await;
+        let mem_wal = std::path::Path::new(&uri)
+            .join(lance::dataset::mem_wal::util::mem_wal_dir_name(&dir_id));
         let mut sstables = Vec::new();
         for shard in std::fs::read_dir(&mem_wal).unwrap() {
             let Ok(shard_id) = shard.unwrap().file_name().to_string_lossy().parse() else {
                 continue;
             };
-            let manifest = ShardManifestStore::new(store.clone(), &base, shard_id, 2)
+            let manifest = ShardManifestStore::new(store.clone(), &base, &dir_id, shard_id, 2)
                 .latest()
                 .await
                 .unwrap()
@@ -2433,7 +2615,7 @@ mod lsm_tests {
             .unwrap()
             .dataset
             .shard_writer()
-            .read_snapshot()
+            .read_snapshot(&mem_wal_dir_id(&table).await)
             .await
             .unwrap()
             .expect("the merge opened a writer");

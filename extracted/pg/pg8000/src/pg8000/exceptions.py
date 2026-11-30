@@ -6,8 +6,6 @@ class Error(Exception):
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
 
-    pass
-
 
 class InterfaceError(Error):
     """Generic exception raised for errors that are related to the database
@@ -19,8 +17,6 @@ class InterfaceError(Error):
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
 
-    pass
-
 
 class DatabaseError(Error):
     """Generic exception raised for errors that are related to the database.
@@ -28,5 +24,3 @@ class DatabaseError(Error):
     This exception is part of the `DBAPI 2.0 specification
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
-
-    pass

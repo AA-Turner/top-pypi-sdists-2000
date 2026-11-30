@@ -6,17 +6,14 @@ try:
     from django.conf.urls import url  # Django <4.0
 except ImportError:
     from django.urls import re_path as url  # Django >=4.0
-    
+
 from django.conf import settings
 from django.http import HttpResponse, HttpResponseNotAllowed
 import json
 import logging
-import time
 
-from ..exceptions import JSONRPCInvalidRequestException
-from ..jsonrpc import JSONRPCRequest
 from ..manager import JSONRPCResponseManager
-from ..utils import DatetimeDecimalEncoder
+from ..utils import DatetimeDecimalEncoder, render_method_map
 from ..dispatcher import Dispatcher
 
 
@@ -51,7 +48,10 @@ class JSONRPCAPI(object):
         """ JSON-RPC 2.0 handler."""
 
         def inject_request(jsonrpc_request):
-            jsonrpc_request.params = jsonrpc_request.params or {}
+            if jsonrpc_request.params is None:
+                # Not "params or {}": an empty list must stay a list, since
+                # JSON-RPC 1.0 params can't be an object.
+                jsonrpc_request.params = {}
             if isinstance(jsonrpc_request.params, dict):
                 jsonrpc_request.params.update(request=request)
             if isinstance(jsonrpc_request.params, list):
@@ -60,13 +60,9 @@ class JSONRPCAPI(object):
         if request.method != "POST":
             return HttpResponseNotAllowed(["POST"])
 
-        request_str = request.body.decode('utf8')
-        try:
-            jsonrpc_request = JSONRPCRequest.from_json(request_str)
-        except (TypeError, ValueError, JSONRPCInvalidRequestException):
-            response = JSONRPCResponseManager.handle(
-                request_str, self.dispatcher)
-        else:
+        jsonrpc_request, response = JSONRPCResponseManager.parse_request(
+            request.body)
+        if jsonrpc_request is not None:
             requests = getattr(jsonrpc_request, 'requests', [jsonrpc_request])
             for jsonrpc_req in requests:
                 inject_request(jsonrpc_req)
@@ -77,6 +73,8 @@ class JSONRPCAPI(object):
         if response:
             response.serialize = response_serialize
             response = response.json
+        else:
+            response = ""  # notifications only: no body (was "None")
 
         return HttpResponse(response, content_type="application/json")
 
@@ -86,11 +84,7 @@ class JSONRPCAPI(object):
         :return str:
 
         """
-        result = "<h1>JSON-RPC map</h1><pre>{0}</pre>".format("\n\n".join([
-            "{0}: {1}".format(fname, f.__doc__)
-            for fname, f in self.dispatcher.items()
-        ]))
-        return HttpResponse(result)
+        return HttpResponse(render_method_map(self.dispatcher))
 
 
 api = JSONRPCAPI()

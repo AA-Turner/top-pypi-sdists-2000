@@ -82,6 +82,7 @@ from datamodel_code_generator.parser._facts import Phase
 from datamodel_code_generator.parser._passes._keys import (
     _RAW_SCHEMA_DEFAULT_KEY,
     _RAW_SCHEMA_DEFAULT_UNDEFINED,
+    _RAW_SCHEMA_EXPLICIT_FIELD_EXTRAS_KEY,
     _SITE_CONSTRAINTS_KEY,
 )
 from datamodel_code_generator.parser._phases import FinalFacts, ModuleFacts
@@ -199,6 +200,7 @@ NO_SITE_EFFECT: frozenset[str] = frozenset({
     "drop_union_operator",
     "force_field_assignment",
     "mark_forward_references",
+    "mark_root_model_subclass",
     "mark_serialized_as_any",
     "mark_target_null",
     "override_type_import",
@@ -232,6 +234,7 @@ NO_SITE_EFFECT: frozenset[str] = frozenset({
     "set_module_models",
     "set_type_discriminator",
     "set_type_expressions",
+    "take_explicit_field_extras",
     "update_model_reference",
     "use_assignment_for_forward_references",
     "use_typing_generics",
@@ -1515,6 +1518,14 @@ class GenerationStore:  # noqa: PLR0904
         return restored
 
     @staticmethod
+    def take_explicit_field_extras(field_: DataModelFieldBase) -> Collection[str]:
+        """Return and drop the extras the property of an override declares itself, else the extras of the field.
+
+        The field keeps its revision: nothing but this operation reads them.
+        """
+        return field_.__dict__.pop(_RAW_SCHEMA_EXPLICIT_FIELD_EXTRAS_KEY, field_.extras)
+
+    @staticmethod
     def adopt_base_options(model: DataModel) -> None:
         """Run the model's ``adopt_base_options`` hook: it takes the options of the generated bases it flattens."""
         model.adopt_base_options()
@@ -1530,6 +1541,12 @@ class GenerationStore:  # noqa: PLR0904
     def mark_forward_references(model: DataModel) -> None:
         """Make a model write its fields for the quoted forward references they hold: unions with ``Union``."""
         model.has_forward_reference = True
+        bump_model(model)
+
+    @staticmethod
+    def mark_root_model_subclass(model: DataModel) -> None:
+        """Run the model's ``mark_root_model_subclass`` hook: it keeps a root model class it adds nothing to as base."""
+        model.mark_root_model_subclass()
         bump_model(model)
 
     @staticmethod
@@ -2309,7 +2326,8 @@ class GenerationStore:  # noqa: PLR0904
         """
         model_ids = {id(candidate) for candidate in models}
         cache_owners = []
-        for child in data_type_children(model.reference):
+        users: list[DataType] = data_type_children(model.reference)
+        for child in users:
             cache_owners_for_child = self._cache_owners_for_data_type(child)
             owner_models = cache_owners_for_child[1]
             if isinstance(owner_models, tuple):
@@ -2578,6 +2596,10 @@ class GraphBuilder:
         """Make a model write its fields for quoted forward references through the store."""
         self._store.mark_forward_references(model)
 
+    def mark_root_model_subclass(self, model: DataModel) -> None:
+        """Make a model a root model class, as the subclass of one it adds nothing to, through the store."""
+        self._store.mark_root_model_subclass(model)
+
     def mark_serialized_as_any(self, model: DataModel, wrapped: bool) -> None:  # noqa: FBT001
         """Record whether a type naming ``model`` is wrapped in ``SerializeAsAny`` through the store."""
         self._store.mark_serialized_as_any(model, wrapped)
@@ -2823,6 +2845,10 @@ class GraphBuilder:
     def swap_data_type(self, data_type: DataType, new_data_type: DataType, *, refresh: Refresh = "now") -> None:
         """Put ``new_data_type`` where ``data_type`` is in its parent: a field's type or a member of a data type."""
         self._store.swap_data_type(data_type, new_data_type, refresh=refresh)
+
+    def take_explicit_field_extras(self, field_: DataModelFieldBase) -> Collection[str]:
+        """Return and drop the extras the property of an override declares itself through the store."""
+        return self._store.take_explicit_field_extras(field_)
 
     def update_model_reference(
         self, model: DataModel, *, new_path: str | None = None, new_file_path: Path | None = None

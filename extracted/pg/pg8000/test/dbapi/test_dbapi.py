@@ -52,13 +52,13 @@ def test_parallel_queries(db_table):
         row = c1.fetchone()
         if row is None:
             break
-        f1, f2, f3 = row
+        f1, _f2, _f3 = row
         c2.execute("SELECT f1, f2, f3 FROM t1 WHERE f1 > %s", (f1,))
         while 1:
             row = c2.fetchone()
             if row is None:
                 break
-            f1, f2, f3 = row
+            f1, _f2, _f3 = row
 
 
 def test_qmark(mocker, db_table):
@@ -69,7 +69,7 @@ def test_qmark(mocker, db_table):
         row = c1.fetchone()
         if row is None:
             break
-        f1, f2, f3 = row
+        _f1, _f2, _f3 = row
 
 
 def test_numeric(mocker, db_table):
@@ -80,7 +80,7 @@ def test_numeric(mocker, db_table):
         row = c1.fetchone()
         if row is None:
             break
-        f1, f2, f3 = row
+        _f1, _f2, _f3 = row
 
 
 def test_named(mocker, db_table):
@@ -91,7 +91,7 @@ def test_named(mocker, db_table):
         row = c1.fetchone()
         if row is None:
             break
-        f1, f2, f3 = row
+        _f1, _f2, _f3 = row
 
 
 def test_format(mocker, db_table):
@@ -102,7 +102,7 @@ def test_format(mocker, db_table):
         row = c1.fetchone()
         if row is None:
             break
-        f1, f2, f3 = row
+        _f1, _f2, _f3 = row
 
 
 def test_pyformat(mocker, db_table):
@@ -113,7 +113,7 @@ def test_pyformat(mocker, db_table):
         row = c1.fetchone()
         if row is None:
             break
-        f1, f2, f3 = row
+        _f1, _f2, _f3 = row
 
 
 def test_arraysize(db_table):

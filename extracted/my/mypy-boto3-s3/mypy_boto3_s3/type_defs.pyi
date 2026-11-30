@@ -33,6 +33,7 @@ from .literals import (
     BucketAbacStatusType,
     BucketAccelerateStatusType,
     BucketCannedACLType,
+    BucketDefaultStorageClassType,
     BucketLocationConstraintType,
     BucketLogsPermissionType,
     BucketNamespaceType,
@@ -62,6 +63,7 @@ from .literals import (
     MetricsStatusType,
     MFADeleteStatusType,
     MFADeleteType,
+    MultipartUploadStatusType,
     ObjectAttributesType,
     ObjectCannedACLType,
     ObjectLockEventHoldType,
@@ -177,6 +179,7 @@ __all__ = (
     "CreateSessionOutputTypeDef",
     "CreateSessionRequestTypeDef",
     "DefaultRetentionTypeDef",
+    "DefaultStorageClassConfigurationTypeDef",
     "DeleteBucketAnalyticsConfigurationRequestTypeDef",
     "DeleteBucketCorsRequestBucketCorsDeleteTypeDef",
     "DeleteBucketCorsRequestTypeDef",
@@ -238,6 +241,8 @@ __all__ = (
     "GetBucketAnalyticsConfigurationRequestTypeDef",
     "GetBucketCorsOutputTypeDef",
     "GetBucketCorsRequestTypeDef",
+    "GetBucketDefaultStorageClassOutputTypeDef",
+    "GetBucketDefaultStorageClassRequestTypeDef",
     "GetBucketEncryptionOutputTypeDef",
     "GetBucketEncryptionRequestTypeDef",
     "GetBucketIntelligentTieringConfigurationOutputTypeDef",
@@ -300,6 +305,8 @@ __all__ = (
     "GetObjectTaggingRequestTypeDef",
     "GetObjectTorrentOutputTypeDef",
     "GetObjectTorrentRequestTypeDef",
+    "GetPartOutputTypeDef",
+    "GetPartRequestTypeDef",
     "GetPublicAccessBlockOutputTypeDef",
     "GetPublicAccessBlockRequestTypeDef",
     "GlacierJobParametersTypeDef",
@@ -456,6 +463,7 @@ __all__ = (
     "PutBucketAnalyticsConfigurationRequestTypeDef",
     "PutBucketCorsRequestBucketCorsPutTypeDef",
     "PutBucketCorsRequestTypeDef",
+    "PutBucketDefaultStorageClassRequestTypeDef",
     "PutBucketEncryptionRequestTypeDef",
     "PutBucketIntelligentTieringConfigurationRequestTypeDef",
     "PutBucketInventoryConfigurationRequestTypeDef",
@@ -855,6 +863,9 @@ class EventHoldDurationTypeDef(TypedDict):
     Days: NotRequired[int]
     Years: NotRequired[int]
 
+class DefaultStorageClassConfigurationTypeDef(TypedDict):
+    DefaultStorageClass: BucketDefaultStorageClassType
+
 class DeleteBucketAnalyticsConfigurationRequestTypeDef(TypedDict):
     Bucket: str
     Id: str
@@ -1016,6 +1027,10 @@ class GetBucketAnalyticsConfigurationRequestTypeDef(TypedDict):
     ExpectedBucketOwner: NotRequired[str]
 
 class GetBucketCorsRequestTypeDef(TypedDict):
+    Bucket: str
+    ExpectedBucketOwner: NotRequired[str]
+
+class GetBucketDefaultStorageClassRequestTypeDef(TypedDict):
     Bucket: str
     ExpectedBucketOwner: NotRequired[str]
 
@@ -1191,6 +1206,16 @@ class GetObjectTorrentRequestTypeDef(TypedDict):
     Key: str
     RequestPayer: NotRequired[Literal["requester"]]
     ExpectedBucketOwner: NotRequired[str]
+
+class GetPartRequestTypeDef(TypedDict):
+    Bucket: str
+    Key: str
+    UploadId: str
+    PartNumber: int
+    Range: NotRequired[str]
+    RequestPayer: NotRequired[Literal["requester"]]
+    ExpectedBucketOwner: NotRequired[str]
+    ChecksumMode: NotRequired[Literal["ENABLED"]]
 
 class PublicAccessBlockConfigurationTypeDef(TypedDict):
     BlockPublicAcls: NotRequired[bool]
@@ -1707,6 +1732,31 @@ class GetObjectOutputTypeDef(TypedDict):
 
 class GetObjectTorrentOutputTypeDef(TypedDict):
     Body: StreamingBody
+    RequestCharged: Literal["requester"]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class GetPartOutputTypeDef(TypedDict):
+    Body: StreamingBody
+    AcceptRanges: str
+    ContentLength: int
+    ETag: str
+    MultipartUploadStatus: MultipartUploadStatusType
+    ChecksumCRC32: str
+    ChecksumCRC32C: str
+    ChecksumCRC64NVME: str
+    ChecksumSHA1: str
+    ChecksumSHA256: str
+    ChecksumSHA512: str
+    ChecksumMD5: str
+    ChecksumXXHASH64: str
+    ChecksumXXHASH3: str
+    ChecksumXXHASH128: str
+    VersionId: str
+    ContentRange: str
+    ServerSideEncryption: ServerSideEncryptionType
+    SSEKMSKeyId: str
+    BucketKeyEnabled: bool
+    StorageClass: StorageClassType
     RequestCharged: Literal["requester"]
     ResponseMetadata: ResponseMetadataTypeDef
 
@@ -2751,6 +2801,17 @@ class ObjectLockRetentionTypeDef(TypedDict):
     RetainUntilDate: NotRequired[TimestampTypeDef]
     EventHold: NotRequired[ObjectLockEventHoldType]
     EventHoldDuration: NotRequired[EventHoldDurationTypeDef]
+
+class GetBucketDefaultStorageClassOutputTypeDef(TypedDict):
+    DefaultStorageClassConfiguration: DefaultStorageClassConfigurationTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class PutBucketDefaultStorageClassRequestTypeDef(TypedDict):
+    Bucket: str
+    DefaultStorageClassConfiguration: DefaultStorageClassConfigurationTypeDef
+    ContentMD5: NotRequired[str]
+    ChecksumAlgorithm: NotRequired[ChecksumAlgorithmType]
+    ExpectedBucketOwner: NotRequired[str]
 
 class DeleteObjectsOutputTypeDef(TypedDict):
     Deleted: list[DeletedObjectTypeDef]

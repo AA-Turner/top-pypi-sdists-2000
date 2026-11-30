@@ -1,7 +1,11 @@
 """ Test utility functionality."""
-from ..utils import JSONSerializable, DatetimeDecimalEncoder, is_invalid_params
+from ..utils import (
+    JSONSerializable, DatetimeDecimalEncoder, is_invalid_params,
+    render_method_map,
+)
 
 import datetime
+import functools
 import decimal
 import json
 import sys
@@ -128,3 +132,79 @@ class TestUtils(unittest.TestCase):
                 is_invalid_params(lambda a: None, 0)
 
         assert mock_func.call_count == 1
+
+
+class Service(object):
+    def method(self, a, b=0):
+        pass
+
+    @classmethod
+    def class_method(cls, a):
+        pass
+
+
+class TestIsInvalidParamsCallables(unittest.TestCase):
+
+    """ is_invalid_params for callables other than plain functions (#47)."""
+
+    def test_bound_method(self):
+        method = Service().method
+        self.assertFalse(is_invalid_params(method, 1))
+        self.assertFalse(is_invalid_params(method, 1, 2))
+        self.assertFalse(is_invalid_params(method, a=1))
+        self.assertTrue(is_invalid_params(method))
+        self.assertTrue(is_invalid_params(method, 1, 2, 3))
+        self.assertTrue(is_invalid_params(method, c=1))
+
+    def test_classmethod(self):
+        self.assertFalse(is_invalid_params(Service.class_method, 1))
+        self.assertTrue(is_invalid_params(Service.class_method, 1, 2))
+
+    def test_star_args(self):
+        func = lambda a, *args: None  # noqa: E731
+        self.assertFalse(is_invalid_params(func, 1))
+        self.assertFalse(is_invalid_params(func, 1, 2, 3))
+        self.assertTrue(is_invalid_params(func))
+        self.assertTrue(is_invalid_params(func, b=1))
+
+    def test_star_kwargs(self):
+        func = lambda a, **kwargs: None  # noqa: E731
+        self.assertFalse(is_invalid_params(func, 1, b=2))
+        self.assertFalse(is_invalid_params(func, a=1, b=2))
+        self.assertTrue(is_invalid_params(func, 1, 2))
+
+    def test_star_args_and_kwargs(self):
+        func = lambda *args, **kwargs: None  # noqa: E731
+        self.assertFalse(is_invalid_params(func))
+        self.assertFalse(is_invalid_params(func, 1, 2, b=3))
+
+    def test_callable_object_and_partial(self):
+        class Callable(object):
+            def __call__(self, a):
+                pass
+
+        self.assertFalse(is_invalid_params(Callable(), 1))
+        self.assertTrue(is_invalid_params(Callable(), 1, 2))
+
+        partial = functools.partial(lambda a, b: None, 1)
+        self.assertFalse(is_invalid_params(partial, 2))
+        self.assertTrue(is_invalid_params(partial, 2, 3))
+
+    def test_builtin_is_invalid_params(self):
+        # TypeError from C code is about the arguments it received.
+        self.assertTrue(is_invalid_params(len, [1]))
+
+
+class TestRenderMethodMap(unittest.TestCase):
+
+    def test_escapes_names_and_docstrings(self):
+        def method():
+            """ <b>bold</b> & "quoted" """
+
+        html = render_method_map({"<i>name</i>": method, "nodoc": lambda: 0})
+        self.assertTrue(html.startswith("<h1>JSON-RPC map</h1><pre>"))
+        self.assertNotIn("<b>", html)
+        self.assertNotIn("<i>", html)
+        self.assertIn("&lt;i&gt;name&lt;/i&gt;:", html)
+        self.assertIn("&lt;b&gt;bold&lt;/b&gt; &amp; &quot;quoted&quot;", html)
+        self.assertIn("nodoc: None", html)

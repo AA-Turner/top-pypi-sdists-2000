@@ -2,9 +2,8 @@ from os import environ
 
 import pytest
 
-from test.utils import parse_server_version
-
 import pg8000.native
+from test.utils import parse_server_version
 
 
 @pytest.fixture(scope="class")

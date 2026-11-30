@@ -36,6 +36,7 @@ class OpenAIEmbeddings(TextEmbeddingFunction):
     embedding_function = openai.create(
         name="<ollama-embedding-model-name>",
         base_url="http://localhost:11434",
+        dim=768,  # the model's embedding dimension; required for unlisted names
         )
     ```
 
@@ -77,8 +78,15 @@ class OpenAIEmbeddings(TextEmbeddingFunction):
             return self.dim or 3072
         elif self.name == "text-embedding-3-small":
             return self.dim or 1536
+        elif self.dim:
+            # A name not listed above, e.g. a model served behind an
+            # OpenAI-compatible `base_url`: `dim` is its embedding size
+            return self.dim
         else:
-            raise ValueError(f"Unknown model name {self.name}")
+            raise ValueError(
+                f"Unknown model name {self.name}: set `dim` to the model's "
+                "embedding dimension"
+            )
 
     def generate_embeddings(
         self, texts: Union[List[str], "np.ndarray"]
@@ -91,14 +99,17 @@ class OpenAIEmbeddings(TextEmbeddingFunction):
         texts: list[str] or np.ndarray (of str)
             The texts to embed
         """
-        openai = attempt_import_or_raise("openai")
-
         valid_texts = []
         valid_indices = []
         for idx, text in enumerate(texts):
             if text:
                 valid_texts.append(text)
                 valid_indices.append(idx)
+
+        if not valid_texts:
+            return [None] * len(texts)
+
+        openai = attempt_import_or_raise("openai")
 
         # TODO retry, rate limit, token limit
         def embed_batch(texts_batch, indices_batch):

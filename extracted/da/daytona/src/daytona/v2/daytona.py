@@ -47,17 +47,21 @@ from ._body_limit import DEFAULT_MAX_RESPONSE_BYTES, validated_max_response_byte
 from ._core import (
     INT32_MAX,
     MAX_BOUNDED_TIMEOUT_SECONDS,
+    MAX_IDEMPOTENCY_KEY_BYTES,
     MAX_SAFE_INTEGER,
     MAX_WIRE_WAIT_SECONDS,
     WAIT_READ_SLACK_SECONDS,
     RequestSpec,
     artifact_ref_from_wire,
     assert_lifecycle_class_support,
-    check_label_keys,
+    check_env_key,
+    check_env_value,
+    check_labels,
     expect_object,
     finite_number,
     gib_to_mib,
     header_text,
+    idempotency_key_text,
     image_options_body,
     lifecycle_body,
     page_params,
@@ -65,6 +69,8 @@ from ._core import (
     parse_search_page,
     parse_timestamp,
     path_segment,
+    query_text,
+    region_filter,
     region_selector,
     rfc3339_timestamp,
     sandbox_state,
@@ -75,6 +81,7 @@ from ._events import WaitHub, attach_hub, detach_hub, endpoint_from_headers
 from ._gen.api import Sandbox as SandboxDto
 from ._gen.api import SandboxListItem
 from ._otel import load_opentelemetry_support
+from ._pages import iter_pages
 from ._transport import DEFAULT_REQUEST_TIMEOUT_SECONDS, AsyncTransport
 from .errors import (
     AuthenticationError,
@@ -83,6 +90,7 @@ from .errors import (
     ConnectionError,
     DaytonaError,
     ImageBuildFailedError,
+    ImageBuildTimeoutError,
     SandboxCreateConnectionError,
     SandboxCreateRequestTimeoutError,
     create_error,
@@ -91,6 +99,7 @@ from .image import ImageBuilder
 from .network_policy import serialize_network_policy_input
 from .sandbox import (
     AsyncSandbox,
+    _check_toolbox_override_url,
     _lifecycle_wire_timestamps,
     _scoped_toolbox_url,
     _wait_without_raising_for_its_end,
@@ -200,7 +209,9 @@ class AsyncDaytona:
         # events hub key carries no region either.
         self._target = "local"
         self._request_timeout = resolved.request_timeout
-        shared_hub = config.shared_hub if config is not None else True
+        # None is not refused (2.2.0 ran with it); what it means is the pending
+        # null-as-unset decision, so it keeps its current reading.
+        shared_hub = _optional_bool("shared_hub", config.shared_hub) if config is not None else True
         events_config = _resolve_events_config(config.events if config is not None else None)
         # `_source` is the X-Daytona-Source label; Daytona passes "sdk-python"
         # because it drives this class through a bridge and would otherwise be
@@ -341,13 +352,39 @@ class AsyncDaytona:
         parameters. An explicit ``idempotency_key`` always wins.
 
         **Visible resources.** ``resources`` sizes the sandbox (cores and GiB;
-        see :class:`Resources`). Burstable sandboxes start with the burst
-        ceiling (``resources.cpu_max`` / ``memory_max``, or the deployment cap
-        when omitted), so ``nproc`` and ``/proc/meminfo`` report that ceiling,
-        not the guaranteed ``cpu``. Tools that size themselves from the CPU
-        count (``pytest -n auto``, ``make -j$(nproc)``) start one worker per
-        visible CPU. Pass an explicit worker count when you need the guarantee
-        instead of the ceiling.
+        see :class:`Resources`). A sandbox boots with its CPU limit,
+        ``resources.cpu_max * 2`` vCPUs (the deployment cap when omitted), so
+        ``nproc`` reports that, not the guaranteed ``cpu``. Tools that
+        size themselves from the CPU count (``pytest -n auto``,
+        ``make -j$(nproc)``) start one worker per visible CPU; pass an explicit
+        worker count when you need the guarantee instead of the limit. Memory
+        can instead start small and grow on demand up to ``memory_max`` (the
+        deployment cap when omitted):
+        ``/proc/meminfo`` and ``free`` then show the memory present now (about
+        the guaranteed ``memory`` plus some headroom at first), not the limit,
+        while :meth:`AsyncSandbox.metrics` reports the limit as the total.
+        Programs that size themselves from total memory at startup (a JVM's
+        default heap, for example) see the smaller figure; size them
+        explicitly.
+
+        **Returned metadata.** The handle holds what the create response
+        reports (id, name, state, image, reservation, and the lifecycle policy
+        when the response carries one) plus what the request fixed (the class,
+        the region, an ``img_`` / ``snap_`` id you passed). The rest (``cpu``,
+        ``memory``, ``disk`` and their limits, ``labels``, ``user``, ...) is
+        ``None`` (unknown, not empty) until a detail read. A create returns
+        with no wait and no read when its response already reports the sandbox
+        started, when ``wait_seconds=0``, or when the server's hold
+        (``wait_cap_seconds``) used up a finite ``wait_seconds``. Otherwise
+        its wait reads as every wait does: a wait decided by a target event
+        from the sandbox events stream makes no further request; a terminal
+        event (``error``, ``destroying``) gets one confirming read, except
+        after a ``destroyed`` report or once the budget is spent, and when
+        that read is skipped or fails the handle carries the reported state;
+        a wait the stream leaves undecided reads the sandbox while it polls.
+        So call :meth:`AsyncSandbox.refresh_data` before reading them. The same holds
+        for :meth:`create_from_snapshot`, :meth:`create_from_build` and
+        :meth:`create_macos`.
 
         ``network_policy`` sets the sandbox's egress policy from its first boot
         (``None`` sends an explicit "no policy"); change it later with
@@ -415,7 +452,7 @@ class AsyncDaytona:
             source_kind="image",
             source=image,
             name=name,
-            env=_dict_or_none(env, "env"),
+            env=_create_env(env),
             labels=_dict_or_none(labels, "labels"),
             resources=resources,
             ports=ports,
@@ -569,7 +606,7 @@ class AsyncDaytona:
             source_kind="image",
             source=resolved_image,
             name=name,
-            env=_dict_or_none(env, "env"),
+            env=_create_env(env),
             labels=_dict_or_none(labels, "labels"),
             secrets=secrets,
             ports=ports,
@@ -638,9 +675,11 @@ class AsyncDaytona:
         24.8 days = no deadline). A failed
         build (image status ``failed`` or ``error``) raises
         :class:`ImageBuildFailedError` and a build that outlasts
-        ``build_timeout`` raises :class:`RequestTimeoutError`; in both cases
-        no sandbox exists. Then the sandbox is created exactly as by
-        :meth:`create` with the same keywords — ``wait_seconds`` is the create's
+        ``build_timeout`` raises :class:`ImageBuildTimeoutError` (a
+        :class:`RequestTimeoutError`); both carry the image's ``image_id``, and
+        in both cases no sandbox exists (the timed-out build keeps running).
+        Then the sandbox is created exactly as by :meth:`create` with the same
+        keywords — ``wait_seconds`` is the create's
         own wait, and the create never raises because of how that wait ended.
 
         ``persistent=True`` keeps disk across stop/start and memory and processes
@@ -691,8 +730,16 @@ class AsyncDaytona:
             build_timeout = wait_budget_seconds(build_timeout, name="build_timeout") or None
         build_region = region_selector(region if region is not None else self._target)
 
-        def build_timed_out(cause: Optional[BaseException] = None) -> DaytonaError:
-            error = create_error("image build did not finish before timeout", 408, "REQUEST_TIMEOUT", "SDK")
+        def build_timed_out(image_id: str, cause: Optional[BaseException] = None) -> DaytonaError:
+            # The server keeps building: the id lets the caller follow, wait on
+            # or delete the image.
+            error = ImageBuildTimeoutError(
+                "image build did not finish before timeout",
+                status_code=408,
+                code="REQUEST_TIMEOUT",
+                source="SDK",
+                image_id=image_id,
+            )
             error.__cause__ = cause
             return error
 
@@ -707,10 +754,15 @@ class AsyncDaytona:
         while image.status not in ("ready", "failed", "error"):
             remaining = None if deadline is None else deadline - _clock.monotonic()
             if remaining is not None and remaining <= 0:
-                raise build_timed_out()
+                raise build_timed_out(image.id)
             poll_started = _clock.monotonic()
             try:
-                image = await self.images.get(image.id, wait="ready", timeout=remaining)
+                # Without a build budget, holds repeat without a deadline (a
+                # value above the timer maximum), retrying transient reads,
+                # never the single hold a ``None`` timeout makes.
+                image = await self.images.get(
+                    image.id, wait="ready", timeout=_UNBOUNDED_WAIT_S if remaining is None else remaining
+                )
             except DaytonaError as error:
                 # Only the client's own deadline is the build timeout; a server
                 # 408 keeps its source, as in TypeScript.
@@ -721,7 +773,7 @@ class AsyncDaytona:
                     deadline or 0
                 )
                 if own_timeout and deadline is not None and wait_ran_out:
-                    raise build_timed_out(error) from error
+                    raise build_timed_out(image.id, error) from error
                 raise
             if image.status not in ("ready", "failed", "error"):
                 # A server that answers the long poll early is not polled in a loop.
@@ -933,8 +985,9 @@ class AsyncDaytona:
         ``access_token`` is a sandbox access token the handle sends to sandbox
         services instead of minting its own; the handle never replaces it.
 
-        Both are checked before any request: ``toolbox_url`` must be a
-        non-blank string, and ``access_token`` (sent as a bearer credential)
+        Both are checked before any request: ``toolbox_url`` must be an
+        absolute ``http``/``https`` URL with a host and no query or fragment
+        (a ``{sandbox_id}`` placeholder only in its path), and ``access_token`` (sent as a bearer credential)
         non-empty printable ASCII with no surrounding whitespace, never
         stripped; ``None`` omits either.
         """
@@ -962,18 +1015,23 @@ class AsyncDaytona:
         ``destroying`` are left out. A deployment without search raises
         :class:`SearchNotConfiguredError` (501).
 
-        ``region`` scopes the read the way it scopes a create: it is sent as
-        the same ``x-daytona-region`` selector ``create*()`` sends, and
-        ``"local"`` (or omitting it) means the default region — so the
-        lookup uses the same regional API endpoint as the named create.
+        ``region`` selects a region the way it selects one for a create: a
+        named region returns only sandboxes in that region (sent as the
+        search's ``region_ids`` filter, alongside the same
+        ``x-daytona-region`` selector ``create*()`` sends; an unknown region
+        is the API's 400). ``"local"``, a blank value or omitting it applies no
+        region filter: every region is searched, as before.
         """
         if not isinstance(name, str) or not name.strip():
             raise create_error("name must be a non-blank string", 400, "BAD_REQUEST", "SDK")
+        query_text(name, "name")
         # The same selector create*() sends: blank or "local" is the default region.
         selector = region_selector(region if region is not None else self._target)
         headers: Dict[str, str] = {"x-daytona-region": selector} if selector is not None else {}
         found: list[AsyncSandbox] = []
         params: Dict[str, JsonValue] = {"labels": json.dumps({_NAME_LABEL: name}), "limit": 100}
+        if selector is not None:
+            params["region_ids"] = region_filter(selector)
         seen_cursors: set[str] = set()
         while True:
             payload = await self._api.send(
@@ -1252,19 +1310,18 @@ class AsyncDaytona:
         cursor: Optional[str] = None,
         limit: Optional[int] = None,
     ) -> AsyncIterator[AsyncSandbox]:
-        """Every sandbox, walking :meth:`list` page by page (``limit`` is the page size)."""
-        seen_cursors: set[str] = set()
-        page_cursor = cursor
-        if page_cursor is not None:
-            seen_cursors.add(page_cursor)
-        while True:
-            page = await self.list(cursor=page_cursor, limit=limit)
-            for item in page.items:
-                yield item
-            if not page.next_cursor or page.next_cursor == page_cursor or page.next_cursor in seen_cursors:
-                return
-            seen_cursors.add(page.next_cursor)
-            page_cursor = page.next_cursor
+        """Every sandbox, walking :meth:`list` page by page (``limit`` is the page size).
+
+        A page read that fails transiently (a dropped connection, or HTTP
+        429 other than ``LIMIT_EXCEEDED``, 502, 503 or 504) is tried again,
+        up to three reads; a server retry hint above 10 seconds ends the walk
+        without a retry. The error the walk itself raises carries
+        ``page_cursor``, the cursor of the page that failed:
+        ``iter(cursor=error.page_cursor)`` resumes with that page, after the
+        items already yielded (``None``: the walk's first page).
+        """
+        async for item in iter_pages(lambda page_cursor: self.list(cursor=page_cursor, limit=limit), cursor):
+            yield item
 
     async def start(self, sandbox: Union[AsyncSandbox, str], /, *, timeout: float = 60) -> None:
         """Start a sandbox by handle or id; see :meth:`AsyncSandbox.start`."""
@@ -1281,6 +1338,10 @@ class AsyncDaytona:
     async def resume(self, sandbox: Union[AsyncSandbox, str], /, *, timeout: float = 60) -> None:
         """Resume a sandbox by handle or id; see :meth:`AsyncSandbox.resume`."""
         await self._resolve_with_hub(sandbox).resume(timeout=timeout)
+
+    async def restart(self, sandbox: Union[AsyncSandbox, str], /, *, timeout: float = 60) -> None:
+        """Restart a sandbox by handle or id; see :meth:`AsyncSandbox.restart`."""
+        await self._resolve_with_hub(sandbox).restart(timeout=timeout)
 
     async def delete(self, sandbox: Union[AsyncSandbox, str], /, *, timeout: float = 60) -> None:
         """Delete a sandbox by handle or id and wait until it is destroyed; see :meth:`AsyncSandbox.delete`."""
@@ -1322,6 +1383,7 @@ class AsyncDaytona:
                 auth=self._auth,
                 identity=self._hub_identity,
                 max_response_bytes=self._max_response_bytes,
+                request_timeout=self._request_timeout,
             )
         return self._hub
 
@@ -1331,12 +1393,22 @@ class AsyncDaytona:
             sb._hub = self._acquire_hub()
         return sb
 
+    def _begin_close(self) -> None:
+        """End the retry pauses of this client's waits with
+        :class:`ClientClosedError` (on the client's loop; the sync client runs
+        it before it waits for in-flight calls)."""
+        for transport in (self._api, self._toolbox):
+            begin_close = getattr(transport, "begin_close", None)
+            if callable(begin_close):
+                begin_close()
+
     async def close(self) -> None:
         """Close HTTP resources; new requests on this client or its handles raise
         ``ClientClosedError``. Close the root to let later ``root.v2`` access
         build a fresh client.
         """
         self._closed = True
+        self._begin_close()
         hub, self._hub = self._hub, None
         if hub is not None:
             await detach_hub(
@@ -1467,7 +1539,8 @@ def _resolve_config(config: Optional[DaytonaConfig]) -> _ResolvedConfig:
     # the 0.x SDK). Ambient values are trimmed and a blank one is unset; a
     # slash-only URL is unset too.
     api_url = (_ambient("DAYTONA_V2_API_URL") or "").rstrip("/") or DEFAULT_V2_API_URL
-    # Explicit values are used as given; an explicitly empty one is an error,
+    # Explicit values are used as given (a credential trimmed of surrounding
+    # whitespace, see _credential); an explicitly empty one is an error,
     # never "unset". An explicit credential wins over the ambient environment:
     # jwt_token suppresses DAYTONA_API_KEY and api_key suppresses
     # DAYTONA_JWT_TOKEN, so an exported key never collides with the credential
@@ -1476,33 +1549,36 @@ def _resolve_config(config: Optional[DaytonaConfig]) -> _ResolvedConfig:
         value: object = getattr(config, name)
         if value is not None and (not isinstance(value, str) or value == ""):
             raise create_error(f"{name} must be a non-empty string when provided", 400, "BAD_REQUEST", "SDK")
-    api_key = (
-        config.api_key
-        if config.api_key is not None
-        else (None if config.jwt_token is not None else _ambient("DAYTONA_API_KEY"))
-    )
-    jwt_token = (
-        config.jwt_token
-        if config.jwt_token is not None
-        else (None if config.api_key is not None else _ambient("DAYTONA_JWT_TOKEN"))
-    )
+    # An explicit credential of either kind suppresses both ambient ones,
+    # which are then never read.
+    explicit = config.api_key is not None or config.jwt_token is not None
+    api_key = _credential("api_key", config.api_key, "DAYTONA_API_KEY", read_ambient=not explicit)
+    jwt_token = _credential("jwt_token", config.jwt_token, "DAYTONA_JWT_TOKEN", read_ambient=not explicit)
     if api_key and jwt_token:
         raise create_error(
-            "exactly one of api_key or jwt_token must be configured",
+            "configure exactly one of api_key or jwt_token (in DaytonaConfig or as DAYTONA_API_KEY / DAYTONA_JWT_TOKEN)",
             400,
             "BAD_REQUEST",
             "SDK",
         )
     if not api_key and not jwt_token:
         raise AuthenticationError(
-            "api_key or jwt_token is required", status_code=401, code="UNAUTHORIZED", source="SDK"
+            "configure api_key or jwt_token (in DaytonaConfig or as DAYTONA_API_KEY / DAYTONA_JWT_TOKEN)",
+            status_code=401,
+            code="UNAUTHORIZED",
+            source="SDK",
         )
     project_id = config.project_id if config.project_id is not None else _ambient("DAYTONA_PROJECT_ID")
     if jwt_token and not project_id:
-        raise create_error("jwt_token requires project_id", 400, "BAD_REQUEST", "SDK")
-    otel_enabled = (
-        config.otel_enabled if config.otel_enabled is not None else _env_truthy("DAYTONA_OTEL_ENABLED")
-    )
+        raise create_error(
+            "jwt_token requires project_id (in DaytonaConfig or as DAYTONA_PROJECT_ID)",
+            400,
+            "BAD_REQUEST",
+            "SDK",
+        )
+    otel_enabled = _optional_bool("otel_enabled", config.otel_enabled)
+    if otel_enabled is None:
+        otel_enabled = _env_truthy("DAYTONA_OTEL_ENABLED")
     return _ResolvedConfig(
         api_url=api_url,
         api_key=api_key,
@@ -1515,6 +1591,28 @@ def _resolve_config(config: Optional[DaytonaConfig]) -> _ResolvedConfig:
         else validated_max_response_bytes("max_response_bytes", config.max_response_bytes),
         request_timeout=_resolve_request_timeout(config.request_timeout),
     )
+
+
+def _credential(name: str, explicit: Optional[str], env_var: str, *, read_ambient: bool) -> Optional[str]:
+    """The credential the client sends as ``Authorization: Bearer <credential>``.
+
+    Surrounding HTTP whitespace (space, tab, CR, LF) is trimmed from an explicit
+    value, as from an ambient one (which ``_ambient`` trims), so a key read
+    from a file with its trailing newline works. What remains must be
+    printable ASCII: otherwise a ``BadRequestError`` naming the field or the
+    variable, never the value, before any request (TypeScript and Go check the
+    same way).
+    """
+    if explicit is not None:
+        trimmed = explicit.strip(_HTTP_WHITESPACE)
+        if not trimmed:
+            raise create_error(f"{name} must not be blank", 400, "BAD_REQUEST", "SDK")
+        return header_text(trimmed, name)
+    ambient = _ambient(env_var) if read_ambient else None
+    return None if ambient is None else header_text(ambient, env_var)
+
+
+_HTTP_WHITESPACE: Final = " \t\r\n"
 
 
 def _ambient(env_var: str) -> Optional[str]:
@@ -1543,7 +1641,7 @@ def _non_negative_seconds(name: str, value: object) -> float | int:
     )
     if not valid:
         raise create_error(
-            f"{name} must be a non-negative number of seconds (0 = no limit)", 400, "BAD_REQUEST", "SDK"
+            f"{name} must be a non-negative finite number of seconds", 400, "BAD_REQUEST", "SDK"
         )
     assert isinstance(value, (int, float))
     return value
@@ -1563,6 +1661,11 @@ def _resolve_events_config(config: Optional[SandboxEventsConfig]) -> Optional[Sa
     """
     if config is None:
         return config
+    if not isinstance(config, SandboxEventsConfig):
+        raise create_error(
+            f"events must be a SandboxEventsConfig, got {type(config).__name__}", 400, "BAD_REQUEST", "SDK"
+        )
+    _optional_bool("events.enabled", config.enabled)
     reconcile = _clamped_seconds(
         "events.reconcile_interval", config.reconcile_interval, _MAX_RECONCILE_INTERVAL_SECONDS
     )
@@ -1578,6 +1681,14 @@ def _clamped_seconds(name: str, value: Optional[float], ceiling: float) -> Optio
         return None
     seconds = _non_negative_seconds(name, value)
     return ceiling if seconds > ceiling else value
+
+
+def _optional_bool(name: str, value: object) -> Optional[bool]:
+    """``value`` when it is a ``bool`` or ``None``; anything else (a string
+    such as ``"no"`` would read as true) is the SDK's ``BadRequestError``."""
+    if value is not None and not isinstance(value, bool):
+        raise create_error(f"{name} must be a boolean", 400, "BAD_REQUEST", "SDK")
+    return value
 
 
 def _env_truthy(env_var: str) -> bool:
@@ -1609,6 +1720,17 @@ def _dict_or_none(value: Optional[Mapping[str, str]], label: str) -> Optional[di
     return dict(value)
 
 
+def _create_env(env: Optional[Mapping[str, str]]) -> Optional[dict[str, str]]:
+    """``create*(env=...)``: a string mapping whose names and values follow
+    ``update_env``'s rule, refused before any request otherwise."""
+    copied = _dict_or_none(env, "env")
+    if copied is not None:
+        for key, value in copied.items():
+            check_env_key(key)
+            check_env_value(value)
+    return copied
+
+
 def _merge_create_params(**overrides: CreateConfigValue) -> CreateConfig:
     merged: CreateConfig = {}
     for key, value in overrides.items():
@@ -1619,6 +1741,8 @@ def _merge_create_params(**overrides: CreateConfigValue) -> CreateConfig:
 
 #: The least time between two build polls when the server answers early.
 _BUILD_POLL_INTERVAL_S: Final = 1.0
+#: A wait budget above the timer maximum: repeat holds without a deadline.
+_UNBOUNDED_WAIT_S: Final = MAX_WIRE_WAIT_SECONDS + 1
 
 
 # Omitted macOS sizes use the server defaults. Supplied sizes must be within
@@ -1664,8 +1788,6 @@ def _macos_mib(gib: object, *, axis: str, floor_mib: int) -> Optional[int]:
 # ``labels == {"name": name, …}``. ``AsyncDaytona.find_by_name`` reads it back.
 _NAME_LABEL: Final = "name"
 
-#: Longest idempotency key the API accepts, in characters.
-_MAX_IDEMPOTENCY_KEY_LEN: Final = 256
 _NAME_KEY_PREFIX: Final = "name:"
 _NAME_KEY_HASH_PREFIX: Final = "name:sha256:"
 
@@ -1687,7 +1809,7 @@ def _idempotency_key_for_name(name: str) -> str:
     literal = _NAME_KEY_PREFIX + name
     if (
         name == name.strip()
-        and len(literal) <= _MAX_IDEMPOTENCY_KEY_LEN
+        and len(literal) <= MAX_IDEMPOTENCY_KEY_BYTES
         and all(" " <= char <= "~" for char in name)
     ):
         return literal
@@ -1705,10 +1827,13 @@ def _named_create(name: CreateConfigValue | None) -> Optional[str]:
 
 def _check_connect_options(toolbox_url: object, access_token: object) -> None:
     """``get()``'s connect options, as TypeScript checks them: ``None`` is
-    omitted; a toolbox URL is a non-blank string; an access token follows the
-    header rule (it is sent as a bearer credential), never stripped."""
-    if toolbox_url is not None and (not isinstance(toolbox_url, str) or not toolbox_url.strip()):
-        raise create_error("toolbox_url must be a non-empty string", 400, "BAD_REQUEST", "SDK")
+    omitted; a toolbox URL is a non-blank string and an absolute http(s) URL
+    with a host and no query or fragment; an access token follows the header
+    rule (it is sent as a bearer credential), never stripped."""
+    if toolbox_url is not None:
+        if not isinstance(toolbox_url, str) or not toolbox_url.strip():
+            raise create_error("toolbox_url must be a non-empty string", 400, "BAD_REQUEST", "SDK")
+        _check_toolbox_override_url(toolbox_url, "toolbox_url")
     if access_token is not None:
         if not isinstance(access_token, str):
             raise create_error("access_token must be a string", 400, "BAD_REQUEST", "SDK")
@@ -1717,9 +1842,7 @@ def _check_connect_options(toolbox_url: object, access_token: object) -> None:
 
 def _resolve_idempotency_key(idempotency_key: Optional[str], name: CreateConfigValue | None = None) -> str:
     if idempotency_key is not None:
-        if not isinstance(idempotency_key, str):
-            raise create_error("idempotency_key must be a string", 400, "BAD_REQUEST", "SDK")
-        return header_text(idempotency_key, "idempotency_key")
+        return idempotency_key_text(idempotency_key)
     named = _named_create(name)
     if named is not None:
         return _idempotency_key_for_name(named)
@@ -1735,7 +1858,7 @@ def _labels_with_name(config: CreateConfig) -> dict[str, str] | None:
     """
     labels = _string_map(config.get("labels"))
     if labels is not None:
-        check_label_keys(labels)
+        check_labels(labels)
     named = _named_create(config.get("name"))
     if named is None:
         return labels
@@ -1789,6 +1912,9 @@ def _create_body(config: CreateConfig) -> CreateBody:
     given_name = config.get("name")
     if isinstance(given_name, str) and not given_name.strip():
         raise create_error("name must be a non-empty string when given", 400, "BAD_REQUEST", "SDK")
+    if isinstance(given_name, str):
+        # It is stamped as the name label too, so it follows the label rule.
+        query_text(given_name, "name")
     # The platform's architectures (the contract's CpuArchitecture), as for the
     # image option: SDK inputs are closed.
     if config.get("cpu_arch") is not None and config.get("cpu_arch") not in ("amd64", "arm64"):
@@ -2053,14 +2179,15 @@ def _is_volume_mount(item: object) -> bool:
 
 
 def _is_port_mapping(item: object) -> bool:
-    return (
-        isinstance(item, PortMapping)
-        and isinstance(item.port, int)
-        and not isinstance(item.port, bool)
-        and 1 <= item.port <= 65535
-        # The contract's PortProtocol values only: SDK inputs are closed.
-        and item.proto in ("tcp", "udp")
-    )
+    if not isinstance(item, PortMapping):
+        return False
+    # Each field gets its own message, as in TypeScript and Go.
+    if isinstance(item.port, bool) or not isinstance(item.port, int) or not 1 <= item.port <= 65535:
+        raise _bad_create_value("ports[].port must be an integer in 1..65535")
+    # The contract's PortProtocol values only: SDK inputs are closed.
+    if item.proto not in ("tcp", "udp"):
+        raise _bad_create_value("ports[].proto must be 'tcp' or 'udp'")
+    return True
 
 
 def _volume_mounts(value: CreateConfigValue | None) -> Sequence[VolumeMount] | None:
@@ -2071,9 +2198,7 @@ def _volume_mounts(value: CreateConfigValue | None) -> Sequence[VolumeMount] | N
 
 
 def _port_requests(value: CreateConfigValue | None) -> Sequence[PortMapping] | None:
-    items = _list_items(
-        value, _is_port_mapping, "ports must be a list of PortMapping(port=...) with a port in 1..65535"
-    )
+    items = _list_items(value, _is_port_mapping, "ports must be a list of PortMapping(port=...)")
     return None if items is None else [item for item in items if isinstance(item, PortMapping)]
 
 

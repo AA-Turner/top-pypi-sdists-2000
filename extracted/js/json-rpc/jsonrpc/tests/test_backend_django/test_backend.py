@@ -3,14 +3,23 @@ from __future__ import absolute_import
 import os
 
 try:
-    from django.core.urlresolvers import RegexURLPattern
     from django.test import TestCase
+    try:
+        from django.urls import URLPattern as RegexURLPattern  # Django>=2.0
+    except ImportError:
+        from django.core.urlresolvers import RegexURLPattern  # Django<2.0
 except ImportError:
     import unittest
     raise unittest.SkipTest('Django not found for testing')
 
 from ...backend.django import JSONRPCAPI, api
 import json
+import sys
+
+if sys.version_info < (3, 3):
+    from mock import patch
+else:
+    from unittest.mock import patch
 
 
 class TestDjangoBackend(TestCase):
@@ -63,6 +72,88 @@ class TestDjangoBackend(TestCase):
         self.assertEqual(response.status_code, 200)
         data = json.loads(response.content.decode('utf8'))
         self.assertEqual(data['result'], json_data['params'][0])
+
+    def test_unserializable_result_is_json_rpc_error(self):
+        # #139 / #46: used to raise TypeError, i.e. HTTP 500.
+        @api.dispatcher.add_method
+        def unserializable(request):
+            return object()
+
+        response = self.client.post('', json.dumps({
+            "id": "0", "jsonrpc": "2.0", "method": "unserializable",
+        }), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content.decode('utf8'))
+        self.assertEqual(data["error"]["code"], -32603)
+        self.assertEqual(data["id"], "0")
+
+    def test_resource_map_escapes_html(self):
+        @api.dispatcher.add_method
+        def xss(request):
+            """ <script>alert(1)</script> & co"""
+
+        data = self.client.get('/map').content.decode('utf8')
+        self.assertNotIn("<script>", data)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt; &amp; co", data)
+
+    def test_invalid_utf8_is_parse_error(self):
+        # Used to raise UnicodeDecodeError, i.e. HTTP 500.
+        response = self.client.post(
+            '', b'\xff\xfe', content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content.decode('utf8'))
+        self.assertEqual(data['error']['code'], -32700)
+
+    def test_invalid_request_is_parsed_once(self):
+        from ...jsonrpc import JSONRPCRequest
+        with patch.object(JSONRPCRequest, 'from_data',
+                          wraps=JSONRPCRequest.from_data) as from_data:
+            response = self.client.post(
+                '', '{"jsonrpc": "2.0", "method": 1, "id": 1}',
+                content_type='application/json')
+        self.assertEqual(from_data.call_count, 1)
+        data = json.loads(response.content.decode('utf8'))
+        self.assertEqual(data['error']['code'], -32600)
+
+    def test_batch_with_invalid_element(self):
+        @api.dispatcher.add_method
+        def upper(request, name):
+            return name.upper()
+
+        response = self.client.post('', json.dumps([
+            {"jsonrpc": "2.0", "method": "upper", "params": ["a"], "id": 1},
+            1,
+        ]), content_type='application/json')
+        data = json.loads(response.content.decode('utf8'))
+        self.assertEqual(data[0]["result"], "A")
+        self.assertEqual(data[1]["error"]["code"], -32600)
+
+    def test_notification_has_empty_body(self):
+        # Used to send the body "None" (not JSON).
+        for body in ('{"jsonrpc": "2.0", "method": "dummy"}',
+                     '{"method": "dummy", "params": [], "id": null}'):
+            @api.dispatcher.add_method
+            def dummy(request):
+                return ""
+
+            response = self.client.post(
+                '', body, content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.content, b'')
+
+    def test_rpc10_empty_params(self):
+        # Used to fail with HTTP 500: [] was replaced by {} before injecting
+        # the request, and 1.0 params can't be an object.
+        @api.dispatcher.add_method
+        def no_args(request):
+            return "ok"
+
+        response = self.client.post(
+            '', '{"method": "no_args", "params": [], "id": 1}',
+            content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content.decode('utf8'))
+        self.assertEqual(data, {"result": "ok", "error": None, "id": 1})
 
     def test_method_not_allowed(self):
         response = self.client.get(

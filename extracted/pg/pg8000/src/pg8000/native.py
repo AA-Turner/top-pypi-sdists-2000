@@ -1,5 +1,6 @@
 from collections import defaultdict
 from enum import Enum, auto
+from typing import Any
 
 from pg8000.converters import (
     BIGINT,
@@ -17,9 +18,9 @@ from pg8000.converters import (
     INTEGER_ARRAY,
     INTERVAL,
     JSON,
+    JSON_ARRAY,
     JSONB,
     JSONB_ARRAY,
-    JSON_ARRAY,
     MACADDR,
     NAME,
     NAME_ARRAY,
@@ -27,7 +28,6 @@ from pg8000.converters import (
     NUMERIC,
     NUMERIC_ARRAY,
     OID,
-    PGInterval,
     STRING,
     TEXT,
     TEXT_ARRAY,
@@ -39,6 +39,7 @@ from pg8000.converters import (
     VARCHAR,
     VARCHAR_ARRAY,
     XID,
+    PGInterval,
     identifier,
     literal,
     make_params,
@@ -86,11 +87,13 @@ class State(Enum):
     IN_PN = auto()  # inside parameter name eg. :name
     IN_CO = auto()  # inside inline comment eg. --
     IN_DQ = auto()  # inside dollar-quoted string eg. $$...$$
-    IN_DP = auto()  # inside dollar parameter eg. $1
+    IN_BQ = auto()  # inside block quote eg. /* ... */
 
 
 def to_statement(query):
     in_quote_escape = False
+    tag = None
+    nesting_level = []
     placeholders = []
     output_query = []
     state = State.OUT
@@ -104,7 +107,7 @@ def to_statement(query):
         if state == State.OUT:
             if c == "'":
                 output_query.append(c)
-                if prev_c == "E":
+                if prev_c is not None and prev_c in "Ee":
                     state = State.IN_ES
                 else:
                     state = State.IN_SQ
@@ -115,14 +118,23 @@ def to_statement(query):
                 output_query.append(c)
                 if prev_c == "-":
                     state = State.IN_CO
+            elif c == "*":
+                output_query.append(c)
+                if prev_c == "/":
+                    state = State.IN_BQ
+                    nesting_level = [None]
             elif c == "$":
                 output_query.append(c)
-                if prev_c == "$":
-                    state = State.IN_DQ
-                elif next_c.isdigit():
-                    state = State.IN_DP
-                    placeholders.append("")
-            elif c == ":" and next_c not in ":=" and prev_c != ":":
+                state = State.IN_DQ
+                nesting_level = []
+                tag = ""
+
+            elif (
+                c == ":"
+                and next_c is not None
+                and next_c.isidentifier()
+                and prev_c != ":"
+            ):
                 state = State.IN_PN
                 placeholders.append("")
             else:
@@ -144,9 +156,14 @@ def to_statement(query):
             output_query.append(c)
 
         elif state == State.IN_ES:
-            if c == "'" and prev_c != "\\":
-                # check for escaped single-quote
-                state = State.OUT
+            if in_quote_escape:
+                in_quote_escape = False
+            else:
+                if c == "\\":
+                    in_quote_escape = True
+
+                if c == "'":
+                    state = State.OUT
             output_query.append(c)
 
         elif state == State.IN_PN:
@@ -160,29 +177,37 @@ def to_statement(query):
                 except ValueError:
                     output_query.append(f"${len(placeholders)}")
 
-        elif state == State.IN_DP:
-            placeholders[-1] += c
-            output_query.append(c)
-            if next_c is None or not next_c.isdigit():
-                try:
-                    placeholders[-1] = int(placeholders[-1]) - 1
-                except ValueError:
-                    raise InterfaceError(
-                        f"Expected an integer for the $ placeholder but found "
-                        f"'{placeholders[-1]}'"
-                    )
-                state = State.OUT
-
         elif state == State.IN_CO:
             output_query.append(c)
             if c == "\n":
                 state = State.OUT
 
         elif state == State.IN_DQ:
+            if c == "$":
+                if tag is None:
+                    tag = ""
+                else:
+                    if tag in nesting_level:
+                        idx = nesting_level.index(tag)
+                        nesting_level = nesting_level[:idx]
+                        if len(nesting_level) == 0:
+                            state = State.OUT
+                    else:
+                        nesting_level.append(tag)
+                    tag = None
+            else:
+                if tag is not None:
+                    tag += c
             output_query.append(c)
-            if c == "$" and prev_c == "$":
-                state = State.OUT
 
+        elif state == State.IN_BQ:
+            output_query.append(c)
+            if c == "/" and prev_c == "*":
+                nesting_level.pop()
+                if len(nesting_level) == 0:
+                    state = State.OUT
+            elif c == "*" and prev_c == "/":
+                nesting_level.append(None)
         prev_c = c
 
     for reserved in ("types", "stream"):
@@ -230,7 +255,7 @@ class Connection(CoreConnection):
             return None
         return context.row_count
 
-    def run(self, sql, stream=None, types=None, **params):
+    def run(self, sql, stream=None, types=None, **params) -> Any:
         if len(params) == 0 and stream is None:
             self._context = self.execute_simple(sql)
         else:
@@ -278,10 +303,7 @@ __all__ = [
     "BYTES",
     "CHAR",
     "CHAR_ARRAY",
-    "Connection",
     "DATE",
-    "DatabaseError",
-    "Error",
     "FLOAT",
     "FLOAT_ARRAY",
     "INET",
@@ -289,7 +311,6 @@ __all__ = [
     "INTEGER",
     "INTEGER_ARRAY",
     "INTERVAL",
-    "InterfaceError",
     "JSON",
     "JSONB",
     "JSONB_ARRAY",
@@ -301,8 +322,6 @@ __all__ = [
     "NUMERIC",
     "NUMERIC_ARRAY",
     "OID",
-    "PGInterval",
-    "Range",
     "STRING",
     "TEXT",
     "TEXT_ARRAY",
@@ -314,6 +333,12 @@ __all__ = [
     "VARCHAR",
     "VARCHAR_ARRAY",
     "XID",
+    "Connection",
+    "DatabaseError",
+    "Error",
+    "InterfaceError",
+    "PGInterval",
+    "Range",
     "identifier",
     "literal",
 ]

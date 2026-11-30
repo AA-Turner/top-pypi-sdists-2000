@@ -4,10 +4,9 @@ from pg8000 import DatabaseError, InterfaceError, ProgrammingError, connect
 
 
 def testUnixSocketMissing():
-    conn_params = {"unix_sock": "/file-does-not-exist", "user": "doesn't-matter"}
 
     with pytest.raises(InterfaceError):
-        connect(**conn_params)
+        connect(unix_sock="/file-does-not-exist", user="doesn't-matter")
 
 
 def test_internet_socket_connection_refused():
@@ -114,7 +113,9 @@ def test_broken_pipe_read(con, db_kwargs):
     cur1 = db1.cursor()
     cur2 = con.cursor()
     cur1.execute("select pg_backend_pid()")
-    pid1 = cur1.fetchone()[0]
+    result = cur1.fetchone()
+    assert result is not None
+    pid1 = result[0]
 
     cur2.execute("select pg_terminate_backend(%s)", (pid1,))
     with pytest.raises(InterfaceError, match="network error"):
@@ -131,12 +132,14 @@ def test_broken_pipe_flush(con, db_kwargs):
     cur1 = db1.cursor()
     cur2 = con.cursor()
     cur1.execute("select pg_backend_pid()")
-    pid1 = cur1.fetchone()[0]
+    result = cur1.fetchone()
+    assert result is not None
+    pid1 = result[0]
 
     cur2.execute("select pg_terminate_backend(%s)", (pid1,))
     try:
         cur1.execute("select 1")
-    except BaseException:
+    except BaseException:  # noqa: S110, BLE001
         pass
 
     # Can do an assert_raises when we're on 3.8 or above
@@ -164,8 +167,9 @@ def testApplicatioName(db_kwargs):
             "select application_name from pg_stat_activity "
             " where pid = pg_backend_pid()"
         )
-
-        application_name = cur.fetchone()[0]
+        result = cur.fetchone()
+        assert result is not None
+        application_name = result[0]
         assert application_name == app_name
 
 

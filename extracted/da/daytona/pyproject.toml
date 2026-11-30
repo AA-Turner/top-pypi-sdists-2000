@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "daytona"
-version = "2.3.0"
+version = "2.4.0"
 description = "Daytona Python SDK."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -63,12 +63,12 @@ v0-sdk = [
   "opentelemetry-instrumentation-aiohttp-client>=0.59b0",
   "urllib3>=2.1.0,<3.0.0",
   "python-socketio[asyncio-client,client]>=5.0.0,<6.0.0",
-  "daytona_api_client==0.234.0",
-  "daytona_api_client_async==0.234.0",
-  "daytona_toolbox_api_client==0.234.0",
-  "daytona_toolbox_api_client_async==0.234.0",
-  "daytona_analytics_api_client==0.234.0",
-  "daytona_analytics_api_client_async==0.234.0",
+  "daytona_api_client==0.234.1",
+  "daytona_api_client_async==0.234.1",
+  "daytona_toolbox_api_client==0.234.1",
+  "daytona_toolbox_api_client_async==0.234.1",
+  "daytona_analytics_api_client==0.234.1",
+  "daytona_analytics_api_client_async==0.234.1",
 ]
 otel = [
   "opentelemetry-api>=1.45.2,<2",
@@ -100,10 +100,12 @@ packages = ["src/daytona"]
 include = [
   "/src",
   "/tests",
-  # The two generator scripts the tests import (the sync-surface drift check
-  # and the sensitive-field rule), so the sdist's test suite collects.
+  # The generator scripts the tests import (the sync-surface drift check,
+  # the sensitive-field rule and the nullable-reference rewrite), so the
+  # sdist's test suite collects.
   "/gen/gen_sync.py",
   "/gen/mark_sensitive.py",
+  "/gen/nullable_refs.py",
   "/README.md",
   "/pyproject.toml",
 ]

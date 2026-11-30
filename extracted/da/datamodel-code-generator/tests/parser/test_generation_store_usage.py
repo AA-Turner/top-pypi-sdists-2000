@@ -167,6 +167,7 @@ def test_checker_uses_generation_store_api_surface() -> None:
             "inline_shared",
             "insert_field",
             "mark_forward_references",
+            "mark_root_model_subclass",
             "mark_serialized_as_any",
             "mark_target_null",
             "name_additional_properties_classes",
@@ -212,6 +213,7 @@ def test_checker_uses_generation_store_api_surface() -> None:
             "set_type_discriminator",
             "set_type_expressions",
             "swap_data_type",
+            "take_explicit_field_extras",
             "update_model_reference",
             "use_assignment_for_forward_references",
             "use_typing_generics",
@@ -283,7 +285,7 @@ def test_fact_vocabulary_and_table_shape() -> None:
         "MemberUse": ("CALL", "READ", "WRITE"),
     })
     assert Counter(row.kind.name for row in ATTRIBUTE_FACTS) == snapshot(
-        Counter({"FACT": 76, "PRESENTATION": 61, "BOOKKEEPING": 35, "CACHE": 11})
+        Counter({"FACT": 78, "PRESENTATION": 61, "BOOKKEEPING": 35, "CACHE": 11})
     )
     assert [(row.owner, row.attribute, row.store_ops, row.access.name) for row in ATTRIBUTE_FACTS] == [
         (row.owner, row.attribute, row.store_ops, row.access) for row in checker.ATTRIBUTE_FACTS

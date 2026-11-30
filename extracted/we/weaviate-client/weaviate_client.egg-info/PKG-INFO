@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: weaviate-client
-Version: 4.23.1
+Version: 4.25.1
 Summary: A python native Weaviate client
 Home-page: https://github.com/weaviate/weaviate-python-client
 Author: Weaviate
@@ -9,18 +9,21 @@ License: BSD 3-clause
 Project-URL: Documentation, https://weaviate-python-client.readthedocs.io
 Project-URL: Source, https://github.com/weaviate/weaviate-python-client
 Project-URL: Tracker, https://github.com/weaviate/weaviate-python-client/issues
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/x-rst; charset=UTF-8
 License-File: LICENSE
 Requires-Dist: httpx<0.29.0,>=0.26.0
+Requires-Dist: certifi>=2026.10.19
 Requires-Dist: validators<1.0.0,>=0.34.0
-Requires-Dist: authlib<2.0.0,>=1.6.7
+Requires-Dist: authlib<2.0.0,>=1.7.1
 Requires-Dist: pydantic<3.0.0,>=2.12.0
-Requires-Dist: grpcio<1.80.0,>=1.59.5
-Requires-Dist: protobuf<7.0.0,>=4.21.6
+Requires-Dist: grpcio<2.0.0,>=1.59.5; sys_platform != "emscripten"
+Requires-Dist: protobuf<8.0.0,>=4.21.6
 Requires-Dist: packaging>=21.0
 Provides-Extra: agents
 Requires-Dist: weaviate-agents<2.0.0,>=1.0.0; extra == "agents"
+Provides-Extra: grpc-web
+Requires-Dist: weaviate-client-web; sys_platform == "emscripten" and extra == "grpc-web"
 Dynamic: license-file
 
 Weaviate python client
@@ -44,7 +47,7 @@ Weaviate python client
 
 A python native client for easy interaction with a Weaviate instance.
 
-The client is tested for python 3.9 and higher.
+The client is tested for python 3.11 and higher.
 
 Visit the official `Weaviate <https://weaviate.io/>`_ website for more information about the Weaviate and how to use it in production.
 

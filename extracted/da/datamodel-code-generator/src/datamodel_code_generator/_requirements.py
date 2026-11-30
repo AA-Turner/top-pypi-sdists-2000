@@ -40,6 +40,7 @@ PythonConstruct: TypeAlias = Literal[
     "python.type_alias_annotation",
     "python.kw_only_dataclass",
     "python.dataclass_weakref_slot",
+    "python.dataclass_slots_skip_base_slots",
     "python.typed_dict_required",
     "python.typed_dict_not_required",
     "python.builtin_generic_strings",
@@ -112,6 +113,7 @@ PydanticConstruct: TypeAlias = Literal[
     "pydantic.type_statement",
     "pydantic.encoded_text_constraints",
     "pydantic.dataclass_own_name",
+    "pydantic.dataclass_declaring_namespace",
     "pydantic.protected_namespaces",
     "pydantic.type_alias_module_namespace",
     "pydantic.annotated_forward_ref",
@@ -120,6 +122,7 @@ PydanticConstruct: TypeAlias = Literal[
     "pydantic.validate_by_alias",
     "pydantic.serialize_by_alias",
     "pydantic.experimental_missing_sentinel",
+    "pydantic.dataclass_own_field_wrapping",
     "pydantic.dataclass_signature_order",
     "pydantic.root_model_tag",
     "pydantic.missing_sentinel",
@@ -156,6 +159,7 @@ _ROWS: Final[tuple[Requirement, ...]] = (
     Requirement("python.type_alias_annotation", "python", "3.10"),
     Requirement("python.kw_only_dataclass", "python", "3.10"),
     Requirement("python.dataclass_weakref_slot", "python", "3.11"),
+    Requirement("python.dataclass_slots_skip_base_slots", "python", "3.11"),
     Requirement(
         "python.typed_dict_required", "python", "3.11", form="typing.Required", backport="typing_extensions.Required"
     ),
@@ -238,7 +242,7 @@ _ROWS: Final[tuple[Requirement, ...]] = (
         config_key="coerce_numbers_to_str",
     ),
     Requirement("pydantic.dataclass_alias", "pydantic", "2.4"),
-    Requirement("pydantic.regex_engine", "pydantic", "2.5", label="regex_engine", config_key="regex_engine"),
+    Requirement("pydantic.regex_engine", "pydantic", "2.9", label="regex_engine", config_key="regex_engine"),
     Requirement("pydantic.json_value", "pydantic", "2.5", form="pydantic.JsonValue", label="pydantic.JsonValue"),
     Requirement(
         "pydantic.attribute_docstrings",
@@ -255,6 +259,7 @@ _ROWS: Final[tuple[Requirement, ...]] = (
     Requirement("pydantic.type_statement", "pydantic", "2.10", label="a type statement"),
     Requirement("pydantic.encoded_text_constraints", "pydantic", "2.10"),
     Requirement("pydantic.dataclass_own_name", "pydantic", "2.10"),
+    Requirement("pydantic.dataclass_declaring_namespace", "pydantic", "2.10"),
     Requirement("pydantic.protected_namespaces", "pydantic", "2.10"),
     Requirement("pydantic.type_alias_module_namespace", "pydantic", "2.10"),
     Requirement("pydantic.annotated_forward_ref", "pydantic", "2.11"),
@@ -274,6 +279,7 @@ _ROWS: Final[tuple[Requirement, ...]] = (
         "pydantic.serialize_by_alias", "pydantic", "2.11", label="serialize_by_alias", config_key="serialize_by_alias"
     ),
     Requirement("pydantic.experimental_missing_sentinel", "pydantic", "2.12", "unsupported"),
+    Requirement("pydantic.dataclass_own_field_wrapping", "pydantic", "2.12", "unsupported"),
     Requirement("pydantic.dataclass_signature_order", "pydantic", "2.13", "unsupported"),
     Requirement("pydantic.root_model_tag", "pydantic", "2.13", "unsupported"),
     Requirement("pydantic.missing_sentinel", "pydantic", "2.14", "unsupported", form="pydantic.MISSING"),
@@ -303,6 +309,22 @@ def _padded_version_key(key: tuple[int, ...]) -> tuple[int, ...]:
 _PADDED_MINIMUM_KEYS: Final[Mapping[Construct, tuple[int, ...]]] = MappingProxyType({
     construct: _padded_version_key(key) for construct, key in _MINIMUM_KEYS.items()
 })
+
+
+_TARGET_FORMS: Final[Mapping[str, str]] = MappingProxyType({TargetPydanticVersion.V2.value: "2.1"})
+"""The release whose forms an explicit target writes, where it is not the target's own release.
+
+Target ``2`` is tested on Pydantic 2.8.2 and later and writes the forms of Pydantic 2.1 (``StringConstraints``), which
+every release it is tested on reads alike, so its floor (``pydantic_floor``) counts from 2.1. A row still compares the
+target's own release (``_pydantic_version_meets``): its output keeps what every release of the target binds, such as
+the inherited defaults that Pydantic 2.0 sets on a dataclass (``pydantic.dataclass_body_namespace``).
+"""
+
+
+def _target_forms(target: TargetPydanticVersion | str) -> str:
+    """Return the release whose forms an explicit target Pydantic version writes (``_TARGET_FORMS``)."""
+    version = target.value if isinstance(target, TargetPydanticVersion) else target
+    return _TARGET_FORMS.get(version, version)
 
 
 @cache
@@ -343,9 +365,10 @@ def pydantic_floor(
 ) -> PydanticFloor | None:
     """Return the floor of the constructs a run writes, each with its owner, when it is above the explicit target.
 
-    Versions compare padded, so ``2`` equals ``2.0``. Owners keep the order they were first written in.
+    Versions compare padded, so ``2.1`` equals ``2.1.0``; a target compares as the release whose forms it writes
+    (``_target_forms``). Owners keep the order they were first written in.
     """
-    target_key = _padded_version_key(_pydantic_version_key(target))
+    target_key = _padded_version_key(_pydantic_version_key(_target_forms(target)))
     owners: dict[PydanticConstruct, dict[str, None]] = {}
     for construct, owner in used:
         if target_key < _PADDED_MINIMUM_KEYS[construct]:

@@ -395,6 +395,55 @@ class TestJSONRPC10Response(unittest.TestCase):
         with self.assertRaises(ValueError):
             JSONRPC10Response(**wrong_params)
 
+    def test_setting_error_replaces_non_null_result_with_null(self):
+        for result in ("ok", "", 0, False, [], {}):
+            response = JSONRPC10Response(result=result, _id=1)
+            response.error = {"code": 1, "message": "error"}
+            self.assertIsNone(response.data["result"])
+            self.assertEqual(
+                response.data["error"],
+                {"code": 1, "message": "error"},
+            )
+
+    def test_setting_error_keeps_explicit_null_result(self):
+        response = JSONRPC10Response(**self.response_error_params)
+        self.assertIsNone(response.data["result"])
+        self.assertEqual(
+            response.data["error"],
+            {"code": 1, "message": "error"},
+        )
+
+    def test_invalid_error_leaves_response_unchanged(self):
+        for error in ({"code": "1", "message": "error"}, {"code": 1}, "error"):
+            response = JSONRPC10Response(result="ok", _id=1)
+            with self.assertRaises((TypeError, ValueError)):
+                response.error = error
+            self.assertEqual(response.data,
+                             {"result": "ok", "error": None, "id": 1})
+
+    def test_setting_empty_error_keeps_result(self):
+        response = JSONRPC10Response(**self.response_success_params)
+        self.assertEqual(response.data["result"], "")
+        self.assertIsNone(response.data["error"])
+
+    def test_data_success_has_null_error(self):
+        # JSON-RPC 1.0: error must be null if there was no error (#113).
+        r = JSONRPC10Response(result=1, _id=1)
+        self.assertEqual(json.loads(r.json), {
+            "result": 1,
+            "error": None,
+            "id": 1,
+        })
+
+    def test_data_error_has_null_result(self):
+        # JSON-RPC 1.0: result must be null in case of an error (#113).
+        r = JSONRPC10Response(error={"code": 1, "message": "error"}, _id=1)
+        self.assertEqual(json.loads(r.json), {
+            "result": None,
+            "error": {"code": 1, "message": "error"},
+            "id": 1,
+        })
+
     def _test_validation_incorrect_result_and_error(self):
         # @todo: remove
         # It is OK because result is an mepty string, it is still result
@@ -410,6 +459,7 @@ class TestJSONRPC10Response(unittest.TestCase):
         self.assertEqual(json.loads(r.json), r.data)
         self.assertEqual(r.data, {
             "result": "",
+            "error": None,
             "id": 0,
         })
 

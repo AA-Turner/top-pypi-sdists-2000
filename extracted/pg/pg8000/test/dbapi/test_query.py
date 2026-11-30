@@ -1,4 +1,4 @@
-from datetime import datetime as Datetime, timezone as Timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -45,10 +45,10 @@ def test_parallel_queries(db_table):
     c2 = db_table.cursor()
     c1.execute("SELECT f1, f2, f3 FROM t1")
     for row in c1.fetchall():
-        f1, f2, f3 = row
+        f1, _f2, _f3 = row
         c2.execute("SELECT f1, f2, f3 FROM t1 WHERE f1 > %s", (f1,))
         for row in c2.fetchall():
-            f1, f2, f3 = row
+            f1, _f2, _f3 = row
 
 
 def test_parallel_open_portals(con):
@@ -104,7 +104,7 @@ def test_insert_returning(db_table):
 
     # Test with multiple rows...
     cursor.execute(
-        "INSERT INTO t2 (data) VALUES (%s), (%s), (%s) " "RETURNING id",
+        "INSERT INTO t2 (data) VALUES (%s), (%s), (%s) RETURNING id",
         ("test2", "test3", "test4"),
     )
     assert cursor.rowcount == 3
@@ -180,7 +180,7 @@ def test_executemany(db_table):
 
     cursor.executemany(
         "select CAST(%s AS TIMESTAMP)",
-        ((Datetime(2014, 5, 7, tzinfo=Timezone.utc),), (Datetime(2014, 5, 7),)),
+        ((datetime(2014, 5, 7, tzinfo=UTC),), (datetime(2014, 5, 7),)),
     )
 
 

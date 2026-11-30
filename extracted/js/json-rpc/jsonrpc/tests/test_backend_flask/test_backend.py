@@ -57,6 +57,60 @@ class TestFlaskBackend(unittest.TestCase):
         data = json.loads(response.data.decode('utf8'))
         self.assertEqual(data['result'], '')
 
+    def test_unserializable_result_is_json_rpc_error(self):
+        # #139: used to raise TypeError, i.e. HTTP 500.
+        api = JSONRPCAPI()
+
+        @api.dispatcher.add_method
+        def unserializable():
+            return object()
+
+        client = self._get_test_client(api)
+        response = client.post('/', data=json.dumps({
+            "id": "0", "jsonrpc": "2.0", "method": "unserializable",
+        }), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf8'))
+        self.assertEqual(data["error"]["code"], -32603)
+        self.assertEqual(data["id"], "0")
+
+    def test_resource_map_escapes_html(self):
+        api = JSONRPCAPI()
+
+        @api.dispatcher.add_method
+        def xss():
+            """ <script>alert(1)</script> & co"""
+
+        data = self._get_test_client(api).get('/map').data.decode('utf8')
+        self.assertNotIn("<script>", data)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt; &amp; co", data)
+
+    def test_invalid_utf8_is_parse_error(self):
+        response = self.client.post(
+            '/', data=b'\xff\xfe', content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data.decode('utf8'))
+        self.assertEqual(data['error']['code'], -32700)
+
+    def test_invalid_request_is_parsed_once(self):
+        from ...jsonrpc import JSONRPCRequest
+        with patch.object(JSONRPCRequest, 'from_data',
+                          wraps=JSONRPCRequest.from_data) as from_data:
+            response = self.client.post(
+                '/', data='{"jsonrpc": "2.0", "method": 1, "id": 1}',
+                content_type='application/json')
+        self.assertEqual(from_data.call_count, 1)
+        data = json.loads(response.data.decode('utf8'))
+        self.assertEqual(data['error']['code'], -32600)
+
+    def test_notification_has_empty_body(self):
+        for body in ('{"jsonrpc": "2.0", "method": "dummy"}',
+                     '{"method": "dummy", "params": [], "id": null}'):
+            response = self.client.post(
+                '/', data=body, content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data, b'')
+
     def test_method_not_allowed(self):
         response = self.client.get(
             '/',
@@ -76,15 +130,40 @@ class TestFlaskBackend(unittest.TestCase):
         self.assertEqual(data['error']['message'], 'Parse error')
 
     def test_wrong_content_type(self):
-        response = self.client.post(
-            '/',
-            data=self.REQUEST,
-            content_type='application/x-www-form-urlencoded',
-        )
+        # #140: check_content_type (default True) is enforced.
+        for content_type in ('application/x-www-form-urlencoded',
+                             'text/plain', 'multipart/form-data', None):
+            kwargs = {'data': self.REQUEST}
+            if content_type:
+                kwargs['content_type'] = content_type
+            response = self.client.post('/', **kwargs)
+            self.assertEqual(response.status_code, 415, content_type)
+            self.assertIn(b'application/json', response.data)
+
+    def test_json_content_types(self):
+        for content_type in ('application/json',
+                             'application/json; charset=utf-8',
+                             'Application/JSON',
+                             'application/json-rpc',
+                             'application/jsonrequest'):
+            response = self.client.post(
+                '/', data=self.REQUEST, content_type=content_type)
+            self.assertEqual(response.status_code, 200, content_type)
+            data = json.loads(response.data.decode('utf8'))
+            self.assertEqual(data['result'], '')
+
+    def test_not_check_content_type_text_plain_and_empty(self):
+        client = self._get_test_client(JSONRPCAPI(check_content_type=False))
+        response = client.post(
+            '/', data=self.REQUEST, content_type='text/plain')
+        self.assertEqual(json.loads(response.data.decode('utf8'))['result'],
+                         '')
+
+        # No body at all: Parse error, not an IndexError (HTTP 500).
+        response = client.post('/')
         self.assertEqual(response.status_code, 200)
         data = json.loads(response.data.decode('utf8'))
         self.assertEqual(data['error']['code'], -32700)
-        self.assertEqual(data['error']['message'], 'Parse error')
 
     def test_invalid_request(self):
         response = self.client.post(

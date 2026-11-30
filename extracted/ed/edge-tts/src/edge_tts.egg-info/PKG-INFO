@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: edge-tts
-Version: 7.4.1
+Version: 7.4.2
 Summary: Use Microsoft Edge's online text-to-speech service from Python or the command line
 Author-email: rany <ranygh@riseup.net>
 License-Expression: LGPL-3.0-only AND MIT

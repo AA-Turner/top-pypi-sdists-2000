@@ -47,7 +47,6 @@ from jsonschema.validators import validator_for
 from packaging import version
 from pydantic import VERSION as PYDANTIC_VERSION
 from pydantic import PydanticUserError, TypeAdapter, ValidationError
-from pydantic_core import SchemaError
 from referencing import Registry, Resource
 from referencing.exceptions import Unresolvable
 
@@ -7256,6 +7255,241 @@ def test_main_pydantic_v2_dataclass_reference_alias_defaults(
         expected_attribute_path=("chained", "id"),
         expected_attribute_value=3,
     )
+
+
+_PYDANTIC_V2_DATACLASS_TARGET_2 = ("--output-model-type", "pydantic_v2.dataclass", "--target-pydantic-version", "2")
+_PARENT_PAYLOADS = ('{"parent": {}}', '{"parent": "x"}')
+
+
+@pytest.mark.parametrize(
+    ("shape", "extra_args", "model_name", "payloads"),
+    [
+        pytest.param("nullable", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="nullable"),
+        pytest.param("nullable", ["--target-python-version", "3.12"], "Event", _PARENT_PAYLOADS, id="nullable-py312"),
+        pytest.param(
+            "nullable",
+            ["--target-python-version", "3.14"],
+            "Event",
+            _PARENT_PAYLOADS,
+            id="nullable-py314",
+            marks=needs("native-deferred-annotations"),
+        ),
+        pytest.param(
+            "nullable",
+            ["--target-python-version", "3.10", "--collapse-root-models"],
+            "Event",
+            _PARENT_PAYLOADS,
+            id="nullable-collapse",
+        ),
+        pytest.param(
+            "nullable",
+            ["--target-python-version", "3.10", "--no-use-union-operator"],
+            "Event",
+            _PARENT_PAYLOADS,
+            id="nullable-no-union-operator",
+        ),
+        pytest.param("union_member", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="union_member"),
+        pytest.param(
+            "list", ["--target-python-version", "3.10"], "Event", ('{"parent": [{}]}', '{"parent": ["x"]}'), id="list"
+        ),
+        pytest.param(
+            "dict", ["--target-python-version", "3.10"], "Event", ('{"parent": {}}', '{"parent": 1}'), id="dict"
+        ),
+        pytest.param(
+            "required",
+            ["--target-python-version", "3.10"],
+            "Event",
+            ('{"kids": [{"kids": []}]}', '{"kids": ["x"]}'),
+            id="required",
+        ),
+        pytest.param("chain", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="chain"),
+        pytest.param(
+            "unquoted_chain", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="unquoted_chain"
+        ),
+        pytest.param("union_alias", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="union_alias"),
+        pytest.param(
+            "union_alias", ["--target-python-version", "3.12"], "Event", _PARENT_PAYLOADS, id="union_alias-py312"
+        ),
+        pytest.param(
+            "acyclic",
+            ["--target-python-version", "3.10"],
+            "Holder",
+            ('{"x": {"n": 1}}', '{"x": {"n": "a"}}'),
+            id="acyclic",
+        ),
+        pytest.param(
+            "described_alias", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="described_alias"
+        ),
+        pytest.param(
+            "nullable_alias", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="nullable_alias"
+        ),
+        pytest.param(
+            "two_users",
+            ["--target-python-version", "3.10"],
+            "Event",
+            ('{"parent": {"e": {}}}', '{"parent": {"e": "x"}}'),
+            id="two_users",
+        ),
+        pytest.param("root_self", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="root_self"),
+        pytest.param(
+            "field_default", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="field_default"
+        ),
+        pytest.param(
+            "field_default",
+            ["--target-python-version", "3.10", "--use-annotated"],
+            "Event",
+            _PARENT_PAYLOADS,
+            id="field_default-use-annotated",
+        ),
+        pytest.param(
+            "constrained_union",
+            ["--target-python-version", "3.10"],
+            "Event",
+            ('{"parent": "abc"}', '{"parent": "abcd"}'),
+            id="constrained_union",
+        ),
+        pytest.param(
+            "container_member", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="container_member"
+        ),
+        pytest.param(
+            "container_union", ["--target-python-version", "3.10"], "Event", _PARENT_PAYLOADS, id="container_union"
+        ),
+    ],
+)
+def test_main_evaluated_alias_of_forward_reference(
+    output_file: Path, shape: str, extra_args: list[str], model_name: str, payloads: tuple[str, str]
+) -> None:
+    """Keep out of ``|`` the name of an alias that the compatibility form binds to a quoted name (#7650).
+
+    For ``--target-pydantic-version 2`` a pydantic dataclass alias of another model is ``EventRef: TypeAlias =
+    "Event"``, so the name is the string ``"Event"`` at runtime and ``EventRef | None`` failed at import. Every union
+    that joins such a name, through a chain of aliases too, writes ``Union`` and ``Optional``, as for a quoted name;
+    a container, a union of containers that hold the name (``list[EventRef] | None`` evaluates), an alias with an
+    annotation and a ``TypeAliasType`` alias write what they did.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / f"evaluated_alias_forward_ref_{shape}.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[*_PYDANTIC_V2_DATACLASS_TARGET_2, *extra_args, "--formatters", "builtin", "--disable-timestamp"],
+        force_exec_validation=True,
+    )
+    with _generated_model(output_file, f"generated_evaluated_alias_{shape}", model_name) as model:
+        verdicts = [_decode_with_generated_model("pydantic_v2.dataclass", model, payload) for payload in payloads]
+    assert_output("\n".join(verdicts) + "\n", name="payloads")
+
+
+@pytest.mark.parametrize(
+    ("output_model_type", "shape"),
+    [
+        pytest.param("msgspec.Struct", "nullable", id="msgspec-nullable"),
+        pytest.param("msgspec.Struct", "union_alias", id="msgspec-union_alias"),
+        pytest.param("dataclasses.dataclass", "nullable", id="dataclass-nullable"),
+        pytest.param("dataclasses.dataclass", "union_alias", id="dataclass-union_alias"),
+        pytest.param("msgspec.Struct", "nullable_wrapper", id="msgspec-nullable_wrapper"),
+        pytest.param("dataclasses.dataclass", "nullable_wrapper", id="dataclass-nullable_wrapper"),
+        pytest.param("msgspec.Struct", "container_member", id="msgspec-container_member"),
+        pytest.param("dataclasses.dataclass", "container_member", id="dataclass-container_member"),
+        pytest.param(
+            "typing.TypedDict",
+            "container_member",
+            id="typeddict-container_member",
+            marks=needs("typed-dict-validation"),
+        ),
+        pytest.param("msgspec.Struct", "container_union", id="msgspec-container_union"),
+        pytest.param("dataclasses.dataclass", "container_union", id="dataclass-container_union"),
+        pytest.param("typing.TypedDict", "dashed", id="typeddict-functional", marks=needs("typed-dict-validation")),
+        pytest.param("typing.TypedDict", "field_default", id="typeddict-class", marks=needs("typed-dict-validation")),
+    ],
+)
+def test_main_evaluated_alias_of_forward_reference_other_backends(
+    output_file: Path, output_model_type: str, shape: str
+) -> None:
+    """Keep the name of an alias of a model defined later out of ``|`` for the other backends too (#7650).
+
+    ``EventRef: TypeAlias = "Event"`` is the string ``"Event"``: an alias body ``EventRef | int`` and a functional
+    TypedDict failed at import, and ``EventRef | None`` in a class failed in ``typing.get_type_hints`` and in every
+    msgspec decode. Those unions write ``Union`` and ``Optional``. ``MaybeEvent: TypeAlias = Optional["Event"]``, of
+    a nullable ``oneOf``, is a typing object, so ``MaybeEvent | int | None`` evaluates and stays as 0.105.0 wrote it,
+    as does a union of containers that hold the name (``list[EventRef] | int``); a union inside the brackets of a
+    container writes ``Union`` and ``Optional`` there (``list[Union[EventRef, int]] | None``).
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / f"evaluated_alias_forward_ref_{shape}.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            output_model_type,
+            "--target-python-version",
+            "3.10",
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+        ],
+        force_exec_validation=True,
+    )
+    key = "parent-event" if shape == "dashed" else "parent"
+    with _generated_model(output_file, f"generated_evaluated_alias_{shape}", "Event") as model:
+        type_hints = get_type_hints(model)
+        verdicts = [
+            _decode_with_generated_model(output_model_type, model, payload)
+            for payload in (f'{{"{key}": {{}}}}', f'{{"{key}": "x"}}')
+        ]
+    assert_output(f"{sorted(type_hints)}\n" + "\n".join(verdicts) + "\n", name="payloads")
+
+
+@pytest.mark.parametrize(
+    ("shape", "output_model_type", "extra_args"),
+    [
+        pytest.param("", "pydantic_v2.dataclass", ["--target-pydantic-version", "2"], id="pydantic_v2-dataclass"),
+        pytest.param("", "dataclasses.dataclass", [], id="dataclass"),
+        pytest.param("", "msgspec.Struct", [], id="msgspec"),
+        pytest.param(
+            "_container",
+            "pydantic_v2.dataclass",
+            ["--target-pydantic-version", "2"],
+            id="container-pydantic_v2-dataclass",
+        ),
+        pytest.param("_container", "dataclasses.dataclass", [], id="container-dataclass"),
+        pytest.param("_container", "msgspec.Struct", ["--use-exact-imports"], id="container-msgspec-exact-imports"),
+    ],
+)
+def test_main_evaluated_alias_of_forward_reference_modular(
+    output_dir: Path, shape: str, output_model_type: str, extra_args: list[str]
+) -> None:
+    """Keep the name of an alias of a model defined later out of ``|`` where another module names it (#7650).
+
+    ``b.py`` names ``a.EventRef``, whose value is the string ``"Event"``, through its module: ``a.EventRef | None``
+    failed at import of a pydantic dataclass and in ``typing.get_type_hints`` of the others, as ``Again | None`` did
+    for ``Again: TypeAlias = a.EventRef``; they write ``Optional`` and ``Union``. ``a.Nothing``, an alias of None, is
+    written without a second None, as in its own module. A union of containers that hold the name (``list[a.EventRef]
+    | None``) evaluates and stays as 0.105.0 wrote it. The hints of ``b.Holder`` evaluate where the namespace of
+    ``a.py`` gives ``"Event"``.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / f"evaluated_alias_forward_ref_modular{shape}",
+        output_path=output_dir,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            output_model_type,
+            *extra_args,
+            "--target-python-version",
+            "3.10",
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+        ],
+        force_exec_validation=True,
+    )
+    with _generated_package_module(output_dir, "b") as module:
+        namespace = vars(sys.modules[f"{output_dir.name}.a"])
+        type_hints = get_type_hints(module.Holder, localns=namespace)
+        verdicts = [
+            _decode_with_generated_model(output_model_type, namespace["Event"], payload) for payload in _PARENT_PAYLOADS
+        ]
+    assert_output(f"{sorted(type_hints)}\n" + "\n".join(verdicts) + "\n", name="payloads")
 
 
 def test_main_generate_pydantic_v2_dataclass_nested(output_file: Path) -> None:
@@ -18268,6 +18502,38 @@ def test_main_jsonschema_property_names_min_max_length(output_file: Path) -> Non
     )
 
 
+def test_main_jsonschema_property_names_string_constraints_target2(output_file: Path) -> None:
+    """Annotate the constrained key of a map with ``StringConstraints`` under ``--target-pydantic-version 2``.
+
+    Target ``2`` writes the forms of Pydantic 2.1, which has ``StringConstraints``; the key keeps the length limits of
+    ``propertyNames``, so a key of two characters is accepted and one of a single character rejected, as the schema
+    does.
+    """
+    input_path = JSON_SCHEMA_DATA_PATH / "property_names_min_max_length.json"
+    run_main_and_assert(
+        input_path=input_path,
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--use-annotated",
+            "--target-pydantic-version",
+            "2",
+        ],
+    )
+    valid = {"ab": 1}
+    invalid = {"a": 1}
+    validator = Draft7Validator(json.loads(input_path.read_text(encoding="utf-8")))
+    validator.validate(valid)
+    with pytest.raises(SchemaValidationError):
+        validator.validate(invalid)
+    with _generated_model(output_file, "property_names_string_constraints_target2", "LengthKeys") as model:
+        model.model_validate(valid)
+        with pytest.raises(ValidationError):
+            model.model_validate(invalid)
+
+
 def test_main_jsonschema_property_names_no_additional(output_file: Path) -> None:
     """Test propertyNames without additionalProperties generates dict with Any value type."""
     run_main_and_assert(
@@ -24084,7 +24350,6 @@ def test_main_jsonschema_use_serialization_alias_alias_generator_target_pydantic
             "--target-pydantic-version",
             "2",
         ],
-        skip_code_validation=not installed_pydantic_runs_target("2"),
     )
 
 
@@ -26398,10 +26663,6 @@ def test_main_lookaround_anyof_nullable_pydantic_v2_dataclass_json_validation(ou
     )
 
 
-_STRING_PATTERN_TARGET_RUNTIME = pytest.mark.skipif(
-    not installed_pydantic_runs_target("2.5"),
-    reason="String lookaround patterns take the engine from a model config, which needs Pydantic 2.5",
-)
 _TARGET_2_12_RUNTIME = pytest.mark.skipif(
     not installed_pydantic_runs_target("2.12"), reason="The target needs Pydantic 2.12"
 )
@@ -26415,7 +26676,6 @@ _TARGET_2_12_RUNTIME = pytest.mark.skipif(
             "2",
             ("value", "root"),
             id="base-model-target-2",
-            marks=_STRING_PATTERN_TARGET_RUNTIME,
         ),
         pytest.param(
             "pydantic_v2.BaseModel",
@@ -26429,7 +26689,6 @@ _TARGET_2_12_RUNTIME = pytest.mark.skipif(
             "2",
             ("value",),
             id="dataclass-target-2",
-            marks=_STRING_PATTERN_TARGET_RUNTIME,
         ),
         pytest.param(
             "pydantic_v2.dataclass",
@@ -29225,6 +29484,204 @@ def test_x_python_type_object_root_import_directory(output_dir: Path) -> None:
             a_module.Box(logger)
         with pytest.raises(ValidationError):
             b_module.Other.model_validate({"box": logger})
+
+
+_CLASS_HOLDERS = JSON_SCHEMA_DATA_PATH / "x_python_type_object_class_holders"
+
+
+def _held_logger() -> object:
+    return logging.getLogger("x_python_type_object_class_holders")
+
+
+def _held_ast_list() -> object:
+    return ast.List(elts=[], ctx=ast.Load())
+
+
+def _held_range() -> object:
+    return range(3)
+
+
+def _held_memoryview() -> object:
+    return memoryview(b"ab")
+
+
+def _held_slice() -> object:
+    return slice(1, 2)
+
+
+@pytest.mark.allow_direct_assert("the generated model's values are the payload facts under test")
+@pytest.mark.parametrize(
+    ("schema", "extra_args", "payload", "held"),
+    [
+        pytest.param("ref_min_properties.json", [], lambda value: {"b": value}, _held_logger, id="ref-min-properties"),
+        pytest.param("ref_max_properties.json", [], lambda value: {"b": value}, _held_logger, id="ref-max-properties"),
+        pytest.param("inline.json", [], lambda value: {"b": value}, _held_logger, id="inline"),
+        pytest.param("items.json", [], lambda value: {"b": [value]}, _held_logger, id="items"),
+        pytest.param("inline_items.json", [], lambda value: {"b": [value]}, _held_logger, id="inline-items"),
+        pytest.param("union_member.json", [], lambda value: {"b": value}, _held_logger, id="union-member"),
+        pytest.param("required.json", [], lambda value: {"b": value}, _held_logger, id="required"),
+        pytest.param(
+            "inline_map_value.json", [], lambda value: {"b": {"k": value}}, _held_logger, id="inline-map-value"
+        ),
+        pytest.param("ast_list.json", [], lambda value: {"b": value}, _held_ast_list, id="ast-list"),
+        pytest.param("root_range.json", [], lambda value: value, _held_range, id="root-range"),
+        pytest.param("root_memoryview.json", [], lambda value: value, _held_memoryview, id="root-memoryview"),
+        pytest.param("field_slice.json", [], lambda value: {"b": value}, _held_slice, id="field-slice"),
+        pytest.param(
+            "ref_max_properties.json",
+            ["--use-annotated"],
+            lambda value: {"b": value},
+            _held_logger,
+            id="use-annotated",
+        ),
+        pytest.param(
+            "ref_max_properties.json",
+            ["--output-model-type", "pydantic_v2.dataclass"],
+            lambda value: {"b": value},
+            _held_logger,
+            id="pydantic-dataclass",
+        ),
+        pytest.param(
+            "ref_max_properties.json",
+            ["--collapse-root-models"],
+            lambda value: {"b": value},
+            _held_logger,
+            id="collapse-root-models",
+        ),
+        pytest.param(
+            "ref_max_properties.json",
+            ["--use-root-model-any-for-custom-type-path"],
+            lambda value: {"b": value},
+            _held_logger,
+            id="root-model-any-option",
+        ),
+        pytest.param(
+            "ref_max_properties.json",
+            ["--use-x-python-type-as-written"],
+            lambda value: {"b": value},
+            _held_logger,
+            id="as-written",
+        ),
+        pytest.param(
+            "ref_max_properties.json", ["--use-type-alias"], lambda value: {"b": value}, _held_logger, id="type-alias"
+        ),
+        pytest.param(
+            "root_holding_class.json",
+            ["--collapse-root-models"],
+            lambda value: {"b": [value]},
+            _held_logger,
+            id="root-holding-class-collapsed",
+        ),
+    ],
+)
+def test_x_python_type_object_class_holders_import(
+    schema: str,
+    extra_args: list[str],
+    payload: ABCCallable[[object], dict[str, object]],
+    held: ABCCallable[[], object],
+    output_file: Path,
+) -> None:
+    """Allow arbitrary types in a model holding an x-python-type class that no object fits (#7624).
+
+    A field, an array item, a union member or a map value typed by an object schema whose x-python-type names a class
+    the generator does not know (a ``$ref`` with a sibling keyword, which parses a merged copy, or an inline schema)
+    makes its model allow arbitrary types, as a ``customTypePath`` class does, so the module imports and the model
+    holds an instance of the class. A known name is read by its import: ``ast.List`` is not ``typing.List``.
+    """
+    run_main_and_assert(
+        input_path=_CLASS_HOLDERS / schema,
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=extra_args,
+    )
+    value = held()
+    with _generated_model(output_file, "_generated_x_python_type_object_class_holders", "Holder") as holder:
+        adapter = TypeAdapter(holder)
+        assert adapter.dump_python(adapter.validate_python(payload(value)), exclude_none=True) == payload(value)
+        with pytest.raises(ValidationError):
+            adapter.validate_python(payload({}))
+
+
+_NO_PAYLOADS: tuple[dict[str, object], dict[str, object]] | None = None
+_CONTROLS_PAYLOADS = ({"path": Path("/tmp/x"), "noType": 1}, {"path": 5})
+_KNOWN_CLASSES_PAYLOADS = (
+    {"count": 3, "names": ["a"], "tag": "a", "root": 5, "od": {"a": 1}},
+    {"count": "x"},
+)
+
+
+@pytest.mark.allow_direct_assert("the generated model's values are the payload facts under test")
+@pytest.mark.parametrize(
+    ("schema", "extra_args", "payloads"),
+    [
+        pytest.param("controls.json", [], _CONTROLS_PAYLOADS, id="controls"),
+        pytest.param(
+            "controls.json",
+            ["--output-model-type", "pydantic_v2.dataclass"],
+            _CONTROLS_PAYLOADS,
+            id="controls-pydantic-dataclass",
+        ),
+        pytest.param("known_classes.json", [], _KNOWN_CLASSES_PAYLOADS, id="known-classes"),
+        pytest.param(
+            "known_classes.json",
+            ["--use-root-model-type-alias"],
+            _KNOWN_CLASSES_PAYLOADS,
+            id="known-classes-root-model-type-alias",
+        ),
+        pytest.param(
+            "known_classes.json",
+            ["--use-root-model-type-alias", "--collapse-root-models"],
+            _KNOWN_CLASSES_PAYLOADS,
+            id="known-classes-root-model-type-alias-collapsed",
+        ),
+        pytest.param("root_buildable.json", [], ({"b": []}, {"b": [5]}), id="root-holding-buildable"),
+        pytest.param("root_holding_class.json", [], _NO_PAYLOADS, id="root-holding-class"),
+        pytest.param("ref_max_properties.json", ["--output-model-type", "msgspec.Struct"], _NO_PAYLOADS, id="msgspec"),
+        pytest.param("inline.json", ["--output-model-type", "msgspec.Struct"], _NO_PAYLOADS, id="inline-msgspec"),
+        pytest.param(
+            "ref_max_properties.json", ["--output-model-type", "typing.TypedDict"], _NO_PAYLOADS, id="typed-dict"
+        ),
+        pytest.param(
+            "ref_max_properties.json",
+            ["--output-model-type", "dataclasses.dataclass"],
+            _NO_PAYLOADS,
+            id="dataclass",
+        ),
+    ],
+)
+def test_x_python_type_object_class_holders_written(
+    schema: str,
+    extra_args: list[str],
+    payloads: tuple[dict[str, object], dict[str, object]] | None,
+    output_file: Path,
+) -> None:
+    """Write the holders of a class that the key does not concern as before (#7624).
+
+    A plain ``$ref``, a ``$ref`` with a sibling that keeps the reference (description, title, default) or inside an
+    allOf, an x-python-type on a string, on no type or a type list, and targets without a Pydantic config are written
+    as before. A class the generator knows on an object (a builtin, a typing form by its import, a ``Literal``) needs
+    no key on a root, which is ``RootModel[<class>]``, and a root of a class Pydantic builds keeps its base. Under
+    ``--use-root-model-type-alias`` such a root stays a class, as in 0.105.0, also where ``--collapse-root-models``
+    inlines the other roots (#7666). A given container such as ``collections.OrderedDict`` is read by its import,
+    which no typing module binds, so it is a class the generator does not know: its holder allows arbitrary types and
+    a root of it keeps ``RootModel[Any]`` with the key, as in 0.105.0. A root holding an unknown class keeps
+    ``RootModel[<class>]`` without the key, as in 0.105.0 (row ``legacy-custom-type-root-keeps-subscript``), so
+    ``Many`` fails at import.
+    The modules of the Pydantic outputs that import accept a valid payload and reject an invalid one.
+    """
+    run_main_and_assert(
+        input_path=_CLASS_HOLDERS / schema,
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=extra_args,
+    )
+    if payloads is not None:
+        valid, invalid = payloads
+        with _generated_model(output_file, "_generated_x_python_type_object_class_holders_written", "Holder") as holder:
+            adapter = TypeAdapter(holder)
+            assert adapter.dump_python(adapter.validate_python(valid), exclude_none=True) == valid
+            with pytest.raises(ValidationError):
+                adapter.validate_python(invalid)
 
 
 @pytest.mark.parametrize(
@@ -37584,10 +38041,6 @@ def test_explicit_alias_names_namespace_prefix(
         ],
         name="model",
     )
-    if PYDANTIC_VERSION in {"2.0", "2.0.0"}:
-        with pytest.raises(NameError, match='has conflict with protected namespace "model_"'):
-            _assert_python_module_importable(output_file, "namespace_output", "AliasNames")
-        return
     if external_method:
         # External attributes are unknown during generation; this collision also failed before alias checking.
         with pytest.raises((NameError, ValueError), match=r"conflicts with member .*\.model_foo"):
@@ -38487,9 +38940,23 @@ _DATACLASS_BASES_SAMPLE = {
     "str": 1,
     "tag": "abc",
 }
+_DATACLASS_BASES_SIGNATURE_FACTS = {"diamond_modules": ("native-deferred-annotations",)}
+"""The facts the runtime signatures of a case depend on, beside the fields and values every Python gives alike.
+
+Python 3.14 annotates a dataclass's ``__init__`` with the annotation of a field that the nearest class of the method
+resolution order declares, where older ones take the annotation of the collected field: ``Concert(Gig, Show)``
+signs ``date`` with ``Show``'s ``int``, and its field stays ``Gig``'s ``int | None``.
+"""
 _SLOTS = ["--dataclass-arguments", '{"slots": true}']
 _TARGET_2 = ["--target-pydantic-version", "2"]
 _CLASS_SAMPLE = {"Place": "p", "where": "w", "Concert.where": {"name": "x"}, "x": 1}
+_REJECTED_SAMPLES = {
+    "class_own_field_modules": ("venue", "Concert", {"where": 3}),
+    "import_own_field_modules": ("venue", "Concert", {"when": "never"}),
+    "class_self_base_modules": ("venue", "Concert", {"parent": 3}),
+    "class_self_base_grandchild_modules": ("encore", "Encore", {"Event": "e", "parent": {"parent": 3}}),
+}
+"""By directory input, a module, a dataclass of it and a payload its schema rejects, which the dataclass rejects."""
 
 
 def _dataclass_bases_observations(output_dir: Path, sample: dict[str, object]) -> str:
@@ -38562,6 +39029,7 @@ def _dataclass_bases_values(cls: type, sample: dict[str, object]) -> dict[str, o
             marks=needs("type-statements"),
         ),
         pytest.param("no_redeclare", "pydantic_v2.dataclass", [], {}, id="no_redeclare"),
+        pytest.param("no_redeclare", "pydantic_v2.dataclass", _SLOTS, {}, id="no_redeclare-slots"),
         pytest.param("own_and_inherited", "pydantic_v2.dataclass", [], {"Place.str": "s"}, id="own_and_inherited"),
         pytest.param("import_cycle", "pydantic_v2.dataclass", [], {}, id="import_cycle"),
         pytest.param("qualifier_required", "pydantic_v2.dataclass", [], {}, id="required_base"),
@@ -38709,6 +39177,45 @@ def _dataclass_bases_values(cls: type, sample: dict[str, object]) -> dict[str, o
             {"postal_address": {"city": "p"}},
             id="field_alias-target2-default_kwarg",
         ),
+        pytest.param("diamond_modules", "pydantic_v2.dataclass", [], {"date": 1}, id="diamond_modules"),
+        pytest.param(
+            "chain_modules",
+            "pydantic_v2.dataclass",
+            ["--field-constraints"],
+            {"time": "10:00", "ends": "12:00:00"},
+            id="chain_modules",
+        ),
+        pytest.param(
+            "custom_template_assignment",
+            "pydantic_v2.dataclass",
+            ["--custom-template-dir", str(DATA_PATH / "templates_dataclass_required_assignment")],
+            {},
+            id="custom_template_assignment",
+        ),
+        pytest.param(
+            "class_own_field_modules",
+            "pydantic_v2.dataclass",
+            _TARGET_2,
+            {"Place": "p", "where": {"name": "x"}},
+            id="class_own_field_modules-target2",
+        ),
+        pytest.param(
+            "import_own_field_modules", "pydantic_v2.dataclass", _TARGET_2, {}, id="import_own_field_modules-target2"
+        ),
+        pytest.param(
+            "class_self_base_modules",
+            "pydantic_v2.dataclass",
+            _TARGET_2,
+            {"Event": "e", "parent": {"parent": None}},
+            id="class_self_base_modules-target2",
+        ),
+        pytest.param(
+            "class_self_base_grandchild_modules",
+            "pydantic_v2.dataclass",
+            _TARGET_2,
+            {"Event": "e", "title": "t", "parent": {"parent": None}},
+            id="class_self_base_grandchild_modules-target2",
+        ),
     ],
 )
 def test_field_name_bindings_of_dataclass_bases(
@@ -38722,11 +39229,32 @@ def test_field_name_bindings_of_dataclass_bases(
     ``alias_of_*`` cases a base declares a field named like the alias that the names a class hides were given before,
     so the alias is renamed again and the annotations write the last one.
 
+    On Python 3.10 a dataclass with slots holds a slot of every field it collects, those of its bases too, so a name
+    the subclass loads that an inherited field is named like takes an alias for the target 3.10 on every Pydantic
+    release (``no_redeclare-slots``, ``no_redeclare-target2-slots``).
+
     With ``--target-pydantic-version 2`` the annotations of every field of the class body count too: Pydantic 2.0
     sets the default of each inherited field on the subclass before it evaluates them, so a name the subclass loads
     that an inherited default binds (a module, a builtin, a class of a module) is imported or bound under an alias.
-    A required field, one redeclared required on the way (``required_redeclare``) and the other outputs bind none
-    and keep their text.
+    A required field and the other outputs bind none and keep their text. One redeclared required on the way
+    (``required_redeclare``) leaves its ``FieldInfo`` on the class between, which Pydantic 2.6 to 2.11 copy into
+    the subclass before they evaluate its annotations, so the module of the subclass imports ``user`` under an alias.
+
+    ``diamond_modules`` puts each class of a diamond in its own module: the class that inherits the default of
+    ``date`` through one base and the ``FieldInfo`` of a required ``date`` through the other binds ``None`` (from
+    Pydantic 2.1) or the ``FieldInfo`` (2.6 to 2.11), and its module imports ``date`` under an alias.
+    ``chain_modules`` is a single chain whose base in another module has a required ``Field()`` named ``time``.
+    In ``custom_template_assignment`` a custom template assigns ``Field(...)`` to the required ``date`` of the base,
+    which the builtin template leaves unassigned: the class body binds what the rendered template assigns, so the
+    module of the subclass imports ``date`` under an alias.
+
+    Before 2.10 Pydantic evaluates every inherited field of a dataclass again in the class it builds, so a field of
+    the subclass named like a class or import the base's annotation loads hides it there: in the ``*_own_field_modules``
+    cases with ``--target-pydantic-version 2`` the base's module writes the annotation through an alias, which is a
+    ``NameError`` in the subclass's module that Pydantic tolerates. In ``class_self_base_modules`` and
+    ``class_self_base_grandchild_modules`` the name is the base itself, whose alias its module binds after it, so the
+    base is built at its first use. The dataclasses of ``_REJECTED_SAMPLES`` reject the payload there as their schemas
+    do.
     """
     run_main_and_assert(
         input_path=_DATACLASS_BASES_PATH / case,
@@ -38742,10 +39270,37 @@ def test_field_name_bindings_of_dataclass_bases(
             *args,
         ],
     )
-    assert_output(_dataclass_bases_observations(output_dir, {**_DATACLASS_BASES_SAMPLE, **sample}), suffix=".json")
+    assert_output(
+        _dataclass_bases_observations(output_dir, {**_DATACLASS_BASES_SAMPLE, **sample}),
+        suffix=".json",
+        varies_with=_DATACLASS_BASES_SIGNATURE_FACTS.get(case, ()),
+    )
+    if (rejected := _REJECTED_SAMPLES.get(case)) is not None:
+        module_name, class_name, payload = rejected
+        with _generated_package_module(output_dir, module_name) as module, pytest.raises(ValidationError):
+            TypeAdapter(getattr(module, class_name)).validate_python(payload)
 
 
 _CLASS_PAYLOAD = {"Place": "p", "where": {"name": "x"}}
+_DIAMOND_PAYLOAD = {"list": 1, "tags": ["a"]}
+_REJECTED_PAYLOADS = {
+    "class_own_field.json": {"where": 3},
+    "class_own_field_required.json": {"Place": "p", "where": 3},
+    "builtin_own_field.json": {"tags": [3]},
+    "class_own_field_grandchild.json": {"where": 3},
+    "class_own_field_in_list.json": {"places": [3]},
+    "class_own_field_redeclared.json": {"where": 3},
+    "class_side_base_field.json": {"where": 3},
+    "class_self_base.json": {"parent": 3},
+    "class_self_base_required.json": {"Event": "e", "parent": 3},
+    "class_self_base_grandchild.json": {"Event": "e", "parent": {"parent": 3}},
+    "class_self_base_two_subclasses.json": {"parent": 3},
+    "class_self_base_in_list.json": {"children": [3]},
+    "class_self_middle.json": {"next": 3},
+    "class_subclass_self.json": {"encore": 3},
+}
+"""By input, a payload its schema rejects, which the generated ``Concert`` rejects too."""
+_SELF_BASE_PAYLOAD = {"Event": "e", "parent": {"parent": None}}
 
 
 @pytest.mark.parametrize(
@@ -38764,6 +39319,7 @@ _CLASS_PAYLOAD = {"Place": "p", "where": {"name": "x"}}
         pytest.param("class_in_union.json", [], _CLASS_PAYLOAD, id="class_in_union"),
         pytest.param("class_of_the_module.json", ["--no-use-union-operator"], _CLASS_PAYLOAD, id="class_optional"),
         pytest.param("class_required.json", [], {"where": {"name": "x"}}, id="class_required"),
+        pytest.param("class_required.json", _SLOTS, {"where": {"name": "x"}}, id="class_required-slots"),
         pytest.param("class_required_base.json", [], {"Place": "p"}, id="class_required_base"),
         pytest.param("class_base_default.json", [], _CLASS_PAYLOAD, id="class_base_default"),
         pytest.param("class_no_redeclare.json", [], {"other": {"name": "x"}}, id="class_no_redeclare"),
@@ -38814,6 +39370,88 @@ _CLASS_PAYLOAD = {"Place": "p", "where": {"name": "x"}}
         pytest.param(
             "diamond_required_side.json", _TARGET_2, {"str": 1, "label": "7"}, id="diamond_required_side-target2"
         ),
+        pytest.param("diamond_required_side.json", [], {"str": 1, "label": "7"}, id="diamond_required_side"),
+        pytest.param("diamond_redeclared.json", [], _DIAMOND_PAYLOAD, id="diamond_redeclared"),
+        pytest.param(
+            "diamond_redeclared.json",
+            ["--target-pydantic-version", "2.14"],
+            _DIAMOND_PAYLOAD,
+            id="diamond_redeclared-target2.14",
+        ),
+        pytest.param(
+            "diamond_redeclared.json", ["--no-use-union-operator"], _DIAMOND_PAYLOAD, id="diamond_redeclared-optional"
+        ),
+        pytest.param("diamond_deeper.json", [], _DIAMOND_PAYLOAD, id="diamond_deeper"),
+        pytest.param("diamond_subclass_redeclared.json", [], _DIAMOND_PAYLOAD, id="diamond_subclass_redeclared"),
+        pytest.param("diamond_subclass_own.json", [], _DIAMOND_PAYLOAD, id="diamond_subclass_own"),
+        pytest.param(
+            "diamond_subclass_own.json",
+            ["--target-pydantic-version", "2.12"],
+            _DIAMOND_PAYLOAD,
+            id="diamond_subclass_own-target2.12",
+        ),
+        pytest.param("chain_required_redeclared.json", [], _DIAMOND_PAYLOAD, id="chain_required_redeclared"),
+        pytest.param("class_own_field.json", [], _CLASS_PAYLOAD, id="class_own_field"),
+        pytest.param("class_own_field.json", _TARGET_2, _CLASS_PAYLOAD, id="class_own_field-target2"),
+        pytest.param("class_own_field.json", [*_TARGET_2, *_SLOTS], _CLASS_PAYLOAD, id="class_own_field-target2-slots"),
+        pytest.param(
+            "class_own_field.json",
+            [*_TARGET_2, "--no-use-union-operator"],
+            _CLASS_PAYLOAD,
+            id="class_own_field-target2-optional",
+        ),
+        pytest.param("class_own_field_required.json", _TARGET_2, _CLASS_PAYLOAD, id="class_own_field_required-target2"),
+        pytest.param("builtin_own_field.json", _TARGET_2, _DIAMOND_PAYLOAD, id="builtin_own_field-target2"),
+        pytest.param(
+            "class_own_field_grandchild.json", _TARGET_2, _CLASS_PAYLOAD, id="class_own_field_grandchild-target2"
+        ),
+        pytest.param(
+            "class_own_field_in_list.json",
+            _TARGET_2,
+            {"Place": "p", "places": [{"name": "x"}]},
+            id="class_own_field_in_list-target2",
+        ),
+        pytest.param(
+            "class_own_field_redeclared.json",
+            _TARGET_2,
+            {**_CLASS_PAYLOAD, "title": "t"},
+            id="class_own_field_redeclared-target2",
+        ),
+        pytest.param("class_side_base_field.json", _TARGET_2, _CLASS_PAYLOAD, id="class_side_base_field-target2"),
+        pytest.param("class_self_base.json", [], _SELF_BASE_PAYLOAD, id="self_base"),
+        pytest.param("class_self_base.json", _TARGET_2, _SELF_BASE_PAYLOAD, id="self_base-target2"),
+        pytest.param("class_self_base.json", [*_TARGET_2, *_SLOTS], _SELF_BASE_PAYLOAD, id="self_base-target2-slots"),
+        pytest.param(
+            "class_self_base.json",
+            [*_TARGET_2, "--no-use-union-operator"],
+            _SELF_BASE_PAYLOAD,
+            id="self_base-target2-optional",
+        ),
+        pytest.param("class_self_base_required.json", _TARGET_2, _SELF_BASE_PAYLOAD, id="self_base_required-target2"),
+        pytest.param(
+            "class_self_base_grandchild.json", _TARGET_2, _SELF_BASE_PAYLOAD, id="self_base_grandchild-target2"
+        ),
+        pytest.param(
+            "class_self_base_two_subclasses.json",
+            _TARGET_2,
+            _SELF_BASE_PAYLOAD,
+            id="self_base_two_subclasses-target2",
+        ),
+        pytest.param(
+            "class_self_base_in_list.json",
+            _TARGET_2,
+            {"Event": "x", "children": [{"children": []}]},
+            id="self_base_in_list-target2",
+        ),
+        pytest.param(
+            "class_self_middle.json", _TARGET_2, {"Show": "x", "next": {"next": None}}, id="self_middle-target2"
+        ),
+        pytest.param(
+            "class_subclass_self.json",
+            _TARGET_2,
+            {"Concert": "d", "encore": {"Concert": "c"}},
+            id="subclass_self-target2",
+        ),
     ],
 )
 def test_field_name_bindings_of_dataclass_base_of_the_module(
@@ -38831,9 +39469,31 @@ def test_field_name_bindings_of_dataclass_base_of_the_module(
 
     The ``-target2`` cases redeclare nothing: Pydantic 2.0 evaluates the subclass's annotations with the inherited
     defaults bound, so ``str`` and an earlier class of the module take an alias, also in ``Optional[str]`` and
-    ``list[Place]``, which import there but name ``None``. ``diamond_required_side`` takes the required ``str`` that
-    the merged dataclass fields give it, so nothing changes, and ``class_self_and_earlier`` loads the class itself
-    beside ``Place``: no alias bound before the class names it, so the annotation keeps its text.
+    ``list[Place]``, which import there but name ``None``. ``class_self_and_earlier`` loads the class itself beside
+    ``Place``: no alias bound before the class names it, so the annotation keeps its text.
+
+    Python finds an inherited name in the nearest base that holds it, which is the ``FieldInfo`` of a required
+    ``Field()`` where that base redeclares the field. Pydantic 2.6 to 2.11 copy it into the class, so ``str`` takes an
+    alias in ``diamond_required_side``, where Pydantic 2.0 takes the required ``str`` that the merged dataclass fields
+    give it, and so does ``list`` in ``chain_required_redeclared``, a single chain. From Pydantic 2.1 a class whose
+    ``__dataclass_fields__`` collect a default of ``None`` through its other base (``diamond_redeclared``,
+    ``diamond_deeper``) sets that on the class instead, which a target of 2.14 still evaluates. ``Encore`` inherits
+    from that class: Pydantic 2.10 and later evaluate its redeclared ``tags`` in the class as a base too
+    (``diamond_subclass_redeclared``), and Pydantic 2.6 to 2.11 copy the ``FieldInfo`` into ``Encore`` again
+    (``diamond_subclass_own``), which a target of 2.12 does not admit.
+
+    Before 2.10 Pydantic evaluates every inherited field of a dataclass again in the class it builds, so a field of
+    the subclass named like a class, builtin or import the base's annotation loads hides it there: in the
+    ``*_own_field*`` and ``class_side_base_field`` cases with ``--target-pydantic-version 2`` the base's module writes
+    the annotation through an alias, ``class_own_field_redeclared`` that of the class between that redeclares the
+    field, ``class_side_base_field`` for a name the other base binds. Unset, the target admits no such release and
+    the text stays (``class_own_field``). With slots on Python 3.10 the subclass holds a slot of the ``Place`` field
+    it inherits, so its own annotation loads ``Place`` through the alias (``class_required-slots``). In the ``self_*``
+    and ``subclass_self`` cases the subclass's field hides the class whose annotation loads it (the base, a base
+    between in ``self_middle``) or the subclass itself: the module binds the alias after that class, so the annotation
+    is a forward reference that Pydantic resolves in the module at the first use of the class. Unset, the target admits
+    no such release and the text stays (``self_base``). The models of the ``_REJECTED_PAYLOADS`` inputs reject the
+    payload there as their schemas do.
     """
     run_main_and_assert(
         input_path=_DATACLASS_BASES_PATH / input_name,
@@ -38855,6 +39515,102 @@ def test_field_name_bindings_of_dataclass_base_of_the_module(
             json.dumps(asdict(TypeAdapter(model).validate_python(payload)), indent=2, default=str) + "\n",
             suffix=".json",
         )
+        if (rejected := _REJECTED_PAYLOADS.get(input_name)) is not None:
+            with pytest.raises(ValidationError):
+                TypeAdapter(model).validate_python(rejected)
+
+
+_BUILTIN_PAYLOAD = {"str": 1, "label": "7"}
+_BUILTIN_REJECTED = {"str": "x"}
+
+
+@pytest.mark.parametrize(
+    ("input_name", "slotted", "args", "payload", "rejected"),
+    [
+        pytest.param("builtin_no_redeclare.json", ["Concert"], [], _BUILTIN_PAYLOAD, _BUILTIN_REJECTED, id="subclass"),
+        pytest.param(
+            "builtin_no_redeclare.json",
+            ["Concert"],
+            ["--target-python-version", "3.12"],
+            _BUILTIN_PAYLOAD,
+            _BUILTIN_REJECTED,
+            id="subclass-py312",
+            marks=needs("type-statements"),
+        ),
+        pytest.param("builtin_no_redeclare.json", ["Event"], [], _BUILTIN_PAYLOAD, _BUILTIN_REJECTED, id="base"),
+        pytest.param(
+            "builtin_no_redeclare.json", ["Event", "Concert"], [], _BUILTIN_PAYLOAD, _BUILTIN_REJECTED, id="both"
+        ),
+        pytest.param(
+            "builtin_no_redeclare.json",
+            ["Event", "Concert"],
+            ["--target-python-version", "3.10"],
+            _BUILTIN_PAYLOAD,
+            _BUILTIN_REJECTED,
+            id="both-py310",
+        ),
+        pytest.param(
+            "builtin_no_redeclare.json",
+            ["Event", "Concert"],
+            _TARGET_2,
+            _BUILTIN_PAYLOAD,
+            _BUILTIN_REJECTED,
+            id="both-target2",
+        ),
+        pytest.param("diamond.json", ["Concert"], [], _BUILTIN_PAYLOAD, _BUILTIN_REJECTED, id="diamond-subclass"),
+        pytest.param("diamond.json", ["Gig", "Concert"], [], _BUILTIN_PAYLOAD, _BUILTIN_REJECTED, id="diamond-side"),
+        pytest.param(
+            "class_no_redeclare.json", ["Concert"], [], {"other": {"name": "x"}}, {"other": 3}, id="class-subclass"
+        ),
+    ],
+)
+def test_field_name_bindings_of_dataclass_slots_beside_bases(
+    output_file: Path,
+    tmp_path: Path,
+    input_name: str,
+    slotted: list[str],
+    args: list[str],
+    payload: dict[str, object],
+    rejected: dict[str, object],
+) -> None:
+    """Import a module whose dataclasses with slots, given per class, inherit a field named like a name they load.
+
+    A dataclass with slots holds a slot of every field it collects, so ``Concert`` binds the inherited ``str`` (or
+    ``Place``) to a ``member_descriptor`` where Pydantic evaluates its own annotations, and the module imports the name
+    under an alias. From Python 3.11 the class writes no slot of a field that a class of its method resolution order
+    holds a slot of already: with slots on ``Event`` too (``both``), or on ``Gig``, the base of the diamond between
+    (``diamond-side``), the annotation keeps its text, which a target of Python 3.10 does not admit
+    (``both-py310``). With slots on the base only, the subclass binds no slot at all. With
+    ``--target-pydantic-version 2`` Pydantic 2.0 sets the inherited default of ``str`` on the subclass, so the name
+    takes the alias whatever holds the slot (``both-target2``).
+    """
+    extra_template_data = tmp_path / "extra-template-data.json"
+    extra_template_data.write_text(
+        json.dumps({name: {"dataclass_arguments": {"slots": True}} for name in slotted}), encoding="utf-8"
+    )
+    run_main_and_assert(
+        input_path=_DATACLASS_BASES_PATH / input_name,
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            "pydantic_v2.dataclass",
+            *(() if "--target-python-version" in args else ("--target-python-version", "3.11")),
+            "--extra-template-data",
+            str(extra_template_data),
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+            *args,
+        ],
+    )
+    with _generated_model(output_file, "dataclass_slots_beside_bases", "Concert") as model:
+        assert_output(
+            json.dumps(asdict(TypeAdapter(model).validate_python(payload)), indent=2, default=str) + "\n",
+            suffix=".json",
+        )
+        with pytest.raises(ValidationError):
+            TypeAdapter(model).validate_python(rejected)
 
 
 def test_field_name_bindings_of_dataclass_base_field_named_like_the_subclass(output_file: Path) -> None:
@@ -38862,8 +39618,8 @@ def test_field_name_bindings_of_dataclass_base_field_named_like_the_subclass(out
 
     Pydantic 2.10 and later evaluate ``Concert | None`` where the class body of the base binds ``Concert`` to
     ``None``, so the module did not import. The subclass is bound beside the class as ``Concert_aliased`` and the
-    annotation names that. It is a forward reference, which Pydantic 2.1 to 2.5 never resolve (their dataclasses fail
-    at first use, as every forward reference does there, where the old output imported on them).
+    annotation names that. It is a forward reference, which Pydantic resolves in the module at the first use of the
+    class.
     """
     run_main_and_assert(
         input_path=_DATACLASS_BASES_PATH / "class_self_name.json",
@@ -40467,26 +41223,6 @@ def test_root_alias_constraints(
             assert_input_unchanged=True,
             **options,
         )
-    if case == "lookaround":
-        try:
-            with _generated_model(
-                DATA_PATH / "python/root_alias_constraints/native_lookaround.py",
-                "native_lookaround_control",
-                "NativeLookaround",
-            ) as native_model:
-                native_model.model_validate("a")
-        except SchemaError as native_error:
-            assert_output(str(native_error) + "\n", name="native_error")
-            with ExitStack() as stack, pytest.raises(SchemaError) as generated_error:
-                stack.enter_context(_generated_model(output_file, "generated_lookaround_probe", "Root"))
-            assert_output(str(generated_error.value) + "\n", name="generated_error")
-            validator = Draft7Validator(json.loads(source.read_text()))
-            payloads = json.loads((DATA_PATH / "python/root_alias_constraints/cases.json").read_text())[case]
-            assert_output(
-                json.dumps([{"payload": p, "native": validator.is_valid(p)} for p in payloads], indent=2) + "\n",
-                name="native",
-            )
-            return
     validator = Draft7Validator(json.loads(source.read_text()))
     payloads = json.loads((DATA_PATH / "python/root_alias_constraints/cases.json").read_text())[case]
     results = []
@@ -40641,15 +41377,6 @@ def test_root_alias_null_constraints(
     payloads = json.loads((DATA_PATH / "payloads/root_alias_null_values.json").read_text())
     validator = Draft7Validator(json.loads(source.read_text()))
     assert_output(json.dumps([validator.is_valid(value) for value in payloads]) + "\n", name="native")
-    try:
-        with _generated_model(DATA_PATH / "python/root_alias_constraints/native_null.py", "native_null", "NativeNull"):
-            pass
-    except AssertionError as native_error:
-        assert_output(str(native_error) + "\n", name="native_error")
-        with ExitStack() as stack, pytest.raises(AssertionError) as generated_error:
-            stack.enter_context(_generated_model(output_file, "generated_null_alias", "Root"))
-        assert_output(str(generated_error.value) + "\n", name="native_error")
-        return
     for value in payloads[1:]:
         assert_generated_model_json_validation(
             output_file,
@@ -40706,22 +41433,6 @@ def test_numeric_allof_types(
     assert_output(json.dumps([str(item.message) for item in captured], indent=2) + "\n", name="warnings")
     payloads = json.loads((DATA_PATH / "python/numeric_allof_types/cases.json").read_text())[case]
     validator = Draft7Validator(schema)
-    if case in json.loads((DATA_PATH / "python/numeric_allof_types/native_null_cases.json").read_text()):
-        try:
-            with _generated_model(
-                DATA_PATH / "python/numeric_allof_types/native_null.py", "native_null_control", "NativeNull"
-            ) as native_model:
-                native_model.model_validate(None)
-        except AssertionError as native_error:
-            assert_output(str(native_error) + "\n", name="native_error")
-            with ExitStack() as stack, pytest.raises(AssertionError) as generated_error:
-                stack.enter_context(_generated_model(output_file, "numeric_allof_type_probe", "Root"))
-            assert_output(str(generated_error.value) + "\n", name="native_error")
-            assert_output(
-                json.dumps([{"payload": p, "native": validator.is_valid(p)} for p in payloads], indent=2) + "\n",
-                name="native",
-            )
-            return
     results = []
     with _generated_model(output_file, "numeric_allof_type_probe", "Root") as model:
         for payload in payloads:
@@ -40828,17 +41539,6 @@ def test_numeric_null_custom_template(output_file: Path, entrypoint: str) -> Non
             field_constraints=True,
             custom_template_dir=template_dir,
         )
-    try:
-        with _generated_model(
-            DATA_PATH / "python/numeric_allof_types/native_null.py", "native_null_control", "NativeNull"
-        ):
-            pass
-    except AssertionError as native_error:
-        assert_output(str(native_error) + "\n", name="native_error")
-        with ExitStack() as stack, pytest.raises(AssertionError) as generated_error:
-            stack.enter_context(_generated_model(output_file, "numeric_custom_null", "Root"))
-        assert_output(str(generated_error.value) + "\n", name="native_error")
-        return
     assert_generated_model_json_validation(
         output_file,
         module_name="numeric_custom_null",

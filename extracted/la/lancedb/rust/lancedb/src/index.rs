@@ -16,7 +16,8 @@ use crate::{DistanceType, Error, Result, job::Job, table::BaseTable};
 use self::{
     scalar::{
         BTreeIndexBuilder, BitmapIndexBuilder, BloomFilterIndexBuilder, FmIndexBuilder,
-        LabelListIndexBuilder, NGramIndexBuilder, RTreeIndexBuilder, ZoneMapIndexBuilder,
+        LabelListIndexBuilder, NGramIndexBuilder, PluginIndexBuilder, RTreeIndexBuilder,
+        ZoneMapIndexBuilder,
     },
     vector::{
         IvfHnswFlatIndexBuilder, IvfHnswPqIndexBuilder, IvfHnswSqIndexBuilder, IvfPqIndexBuilder,
@@ -49,7 +50,7 @@ pub enum Index {
     Bitmap(BitmapIndexBuilder),
 
     /// [LabelListIndexBuilder] is a scalar index that can be used on `List<T>` columns to
-    /// support queries with `array_contains_all` and `array_contains_any`
+    /// support queries with `array_has_all` and `array_has_any`
     /// using an underlying bitmap index.
     LabelList(LabelListIndexBuilder),
 
@@ -73,6 +74,24 @@ pub enum Index {
     /// An R-tree index accelerates spatial intersection filters on GeoArrow geometries.
     /// Native creation requires the `geo` feature.
     RTree(RTreeIndexBuilder),
+
+    /// Configure a scalar index of a type recognized by a registered database plugin.
+    ///
+    /// Select the type by name and provide optional JSON parameters with
+    /// [`PluginIndexBuilder`]. Prefer a dedicated variant when one is available.
+    ///
+    /// ```
+    /// use lancedb::index::{Index, scalar::PluginIndexBuilder};
+    ///
+    /// # async fn create_zonemap(table: &lancedb::Table) -> lancedb::Result<()> {
+    /// table
+    ///     .create_index(&["timestamp"], Index::Plugin(PluginIndexBuilder::new("zonemap")?))
+    ///     .execute()
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    Plugin(PluginIndexBuilder),
 
     /// Full text search index using BM25.
     ///
@@ -220,6 +239,7 @@ pub struct IndexBuilder {
     pub(crate) index: Index,
     pub(crate) columns: Vec<String>,
     pub(crate) replace: bool,
+    pub(crate) exist_ok: bool,
     pub(crate) wait_timeout: Option<Duration>,
     pub(crate) train: bool,
     pub(crate) name: Option<String>,
@@ -232,6 +252,7 @@ impl IndexBuilder {
             index,
             columns,
             replace: true,
+            exist_ok: false,
             train: true,
             wait_timeout: None,
             name: None,
@@ -321,6 +342,21 @@ impl IndexBuilder {
     /// ```
     pub fn train(mut self, v: bool) -> Self {
         self.train = v;
+        self
+    }
+
+    /// Preserve an existing index with the requested name. Defaults to false.
+    /// This takes precedence over `replace`; a skipped creation does not rebuild.
+    ///
+    /// ```no_run
+    /// # async fn example(table: &lancedb::Table) -> lancedb::Result<()> {
+    /// table.create_index(&["id"], lancedb::index::Index::Auto)
+    ///     .exist_ok(true).execute().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn exist_ok(mut self, exist_ok: bool) -> Self {
+        self.exist_ok = exist_ok;
         self
     }
 
@@ -482,46 +518,47 @@ pub struct IndexConfig {
     ///
     /// An index may be made up of multiple segments, each with their own UUID.
     /// This is the UUID of the first segment. `None` if it could not be
-    /// determined (e.g. for remote tables, which do not yet surface this).
+    /// determined (e.g. in LanceDB Enterprise, which does not yet surface this).
     pub index_uuid: Option<String>,
     /// The protobuf type URL, a precise type identifier for the index.
     ///
-    /// `None` if unavailable (e.g. for remote tables).
+    /// `None` if unavailable (e.g. in LanceDB Enterprise).
     pub type_url: Option<String>,
     /// When the index was created, taken as the minimum creation time across
     /// all segments.
     ///
     /// `None` if unavailable, such as for indices created before creation
-    /// timestamps were tracked, or for remote tables.
+    /// timestamps were tracked, or in LanceDB Enterprise.
     pub created_at: Option<DateTime<Utc>>,
     /// The number of rows indexed, across all segments.
     ///
     /// This is approximate and may include rows that have since been deleted.
-    /// `None` if unavailable (e.g. for remote tables).
+    /// `None` if unavailable (e.g. in LanceDB Enterprise when the server
+    /// does not report it).
     pub num_indexed_rows: Option<u64>,
     /// The number of rows in the table that are not yet covered by this index.
     ///
     /// Computed as the table's total row count minus [`Self::num_indexed_rows`].
     /// Optimizing the index will fold these rows into it. `None` if unavailable
-    /// (e.g. for remote tables).
+    /// (e.g. in LanceDB Enterprise when the server does not report it).
     pub num_unindexed_rows: Option<u64>,
     /// The total size in bytes of all index files across all segments.
     ///
     /// `None` if size information is unavailable, such as for indices created
-    /// before file sizes were tracked, or for remote tables.
+    /// before file sizes were tracked, or in LanceDB Enterprise.
     pub size_bytes: Option<u64>,
     /// The number of segments that make up the index.
     ///
-    /// `None` if unavailable (e.g. for remote tables).
+    /// `None` if unavailable (e.g. in LanceDB Enterprise).
     pub num_segments: Option<u32>,
     /// The on-disk index format version, taken from the first segment.
     ///
-    /// `None` if unavailable (e.g. for remote tables).
+    /// `None` if unavailable (e.g. in LanceDB Enterprise).
     pub index_version: Option<i32>,
     /// Index-type-specific details, serialized as JSON.
     ///
     /// The shape of this JSON varies by index type. `None` if the details
-    /// could not be produced (e.g. no plugin available) or for remote tables.
+    /// could not be produced (e.g. no plugin available) or in LanceDB Enterprise.
     pub index_details: Option<String>,
 }
 

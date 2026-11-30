@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Mapping
 from itertools import product
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
-from sqlalchemy import exc, select, types, util
+from sqlalchemy import exc, select, type_coerce, types, util
 from sqlalchemy.sql import operators, visitors
 from sqlalchemy.sql import util as sql_util
 from sqlalchemy.sql.compiler import (
@@ -28,8 +29,14 @@ from sqlalchemy.sql.elements import (
     _textual_label_reference,
 )
 from sqlalchemy.sql.schema import Column
-from sqlalchemy.sql.selectable import CompoundSelect, ScalarSelect
+from sqlalchemy.sql.selectable import (
+    CompoundSelect,
+    FromClauseAlias,
+    ScalarSelect,
+    TableClause,
+)
 
+from pyathena.connection import Connection
 from pyathena.model import (
     AthenaFileFormat,
     AthenaPartitionTransform,
@@ -53,6 +60,7 @@ from pyathena.util import override
 if TYPE_CHECKING:
     from sqlalchemy import (
         CheckConstraint,
+        Dialect,
         ForeignKeyConstraint,
         PrimaryKeyConstraint,
         Table,
@@ -61,7 +69,7 @@ if TYPE_CHECKING:
     from sqlalchemy.sql.ddl import CreateTable
     from sqlalchemy.sql.functions import Function
     from sqlalchemy.sql.selectable import GenerativeSelect
-    from sqlalchemy.sql.type_api import TypeEngine
+    from sqlalchemy.sql.type_api import TypeEngine, _LiteralProcessorType
 
     from pyathena.sqlalchemy.base import AthenaDialect
 
@@ -609,6 +617,28 @@ class AthenaDMLTypeCompiler(GenericTypeCompiler):
         return self.visit_array(type_, **kw)
 
 
+class _AthenaLambda(types.String):
+    """The type of a bind parameter that holds the text of a lambda expression."""
+
+    @override
+    def literal_processor(self, dialect: Dialect) -> _LiteralProcessorType[Any]:
+        """Return a processor that renders the lambda text as SQL, not as a string.
+
+        Args:
+            dialect: The dialect rendering the value.
+
+        Returns:
+            The processor, which doubles ``%`` for paramstyles that need it.
+        """
+        double_percents = dialect.identifier_preparer._double_percents
+
+        def process(value: Any) -> str:
+            text = str(value)
+            return text.replace("%", "%%") if double_percents else text
+
+        return process
+
+
 class AthenaStatementCompiler(SQLCompiler):
     """SQL statement compiler for Amazon Athena queries.
 
@@ -628,6 +658,13 @@ class AthenaStatementCompiler(SQLCompiler):
         AWS Athena SQL Reference:
         https://docs.aws.amazon.com/athena/latest/ug/ddl-sql-reference.html
     """
+
+    _TIME_TRAVEL_HINTS: ClassVar[tuple[str, ...]] = (
+        "FOR TIMESTAMP AS OF",
+        "FOR SYSTEM_TIME AS OF",
+        "FOR VERSION AS OF",
+        "FOR SYSTEM_VERSION AS OF",
+    )
 
     @util.memoized_property
     def _array_type_inspector(self):
@@ -987,10 +1024,21 @@ class AthenaStatementCompiler(SQLCompiler):
         return outer._annotate({"_pyathena_array_result": True})
 
     def visit_filter_func(self, fn: Function[Any], **kw: Any) -> str:
-        """Compile Athena filter() function with lambda expressions.
+        """Render Athena ``filter()`` with a lambda expression.
 
-        Supports syntax: filter(array_expr, lambda_expr)
-        Example: filter(ARRAY[1, 2, 3], x -> x > 1)
+        A string or untyped bind parameter second argument, such as the string
+        ``"x -> x > 1"``, is the text of the lambda and is rendered unquoted, so
+        pass only trusted text. Other arguments are compiled as they are.
+
+        Args:
+            fn: The function expression.
+            **kw: Compiler keyword arguments.
+
+        Returns:
+            The ``filter()`` function call, such as ``filter(ARRAY[1, 2, 3], x -> x > 1)``.
+
+        Raises:
+            CompileError: If the function does not have exactly two arguments.
         """
         if len(fn.clauses.clauses) != 2:
             raise exc.CompileError(
@@ -1003,10 +1051,16 @@ class AthenaStatementCompiler(SQLCompiler):
         # Process the array expression normally
         array_sql = self.process(array_expr, **kw)
 
-        # Process lambda expression - handle string literals as lambda expressions
-        if isinstance(lambda_expr, BindParameter) and isinstance(lambda_expr.value, str):
-            # Handle string literal lambda expressions like 'x -> x > 0'
-            lambda_sql = lambda_expr.value
+        if isinstance(lambda_expr, BindParameter) and isinstance(
+            lambda_expr.type, (types.String, types.NullType)
+        ):
+            # A string bind value such as 'x -> x > 0' is the lambda itself. The
+            # value is not part of the statement cache key, so it is rendered as a
+            # literal_execute parameter when the statement runs, not into the
+            # cached SQL. The bind type is part of the key, so the choice is too.
+            lambda_sql = self.process(
+                type_coerce(lambda_expr, _AthenaLambda()), **{**kw, "literal_execute": True}
+            )
         else:
             # Process as regular SQL expression
             lambda_sql = self.process(lambda_expr, **kw)
@@ -1126,22 +1180,40 @@ class AthenaStatementCompiler(SQLCompiler):
 
     @override
     def format_from_hint_text(self, sqltext, table, hint, iscrud):
-        hint_upper = hint.upper()
-        if (
-            any(
-                [
-                    hint_upper.startswith("FOR TIMESTAMP AS OF"),
-                    hint_upper.startswith("FOR SYSTEM_TIME AS OF"),
-                    hint_upper.startswith("FOR VERSION AS OF"),
-                    hint_upper.startswith("FOR SYSTEM_VERSION AS OF"),
-                ]
-            )
-            and "AS" in sqltext
-        ):
-            _, alias = sqltext.split(" AS ", 1)
-            return f"{table.original.fullname} {hint} AS {alias}"
+        """Place a time-travel hint of an aliased table before the alias.
 
-        return f"{sqltext} {hint}"
+        Athena reads ``FOR ... AS OF`` between a table and its alias.
+        ``SQLCompiler.visit_alias()`` passes the rendered table followed by the
+        alias, so the hint goes before that alias suffix and the table keeps its
+        quoting and schema translation. Other hints, unaliased tables, and
+        subqueries keep SQLAlchemy's placement after the text.
+
+        Args:
+            sqltext: The rendered FROM element.
+            table: The element that the hint applies to.
+            hint: The hint text.
+            iscrud: Whether the element is the target of a DML statement.
+
+        Returns:
+            The FROM element with the hint.
+        """
+        element = table
+        while isinstance(element, FromClauseAlias):
+            element = element.element
+        if (
+            element is not table
+            and isinstance(element, TableClause)
+            and hint.upper().startswith(self._TIME_TRAVEL_HINTS)
+        ):
+            # SQLCompiler's own alias name, as visit_alias() rendered it,
+            # without what a subclass hook may append.
+            suffix = self.get_render_as_alias_suffix(
+                SQLCompiler.visit_alias(self, table, ashint=True)
+            )
+            prefix = sqltext.removesuffix(suffix)
+            if prefix != sqltext:
+                return super().format_from_hint_text(prefix, table, hint, iscrud) + suffix
+        return super().format_from_hint_text(sqltext, table, hint, iscrud)
 
 
 class AthenaDDLCompiler(DDLCompiler):
@@ -1191,8 +1263,20 @@ class AthenaDDLCompiler(DDLCompiler):
         return self._preparer
 
     @preparer.setter
-    def preparer(self, value: IdentifierPreparer):
-        pass
+    def preparer(self, value: IdentifierPreparer) -> None:
+        """Keep a DDL preparer and replace any other preparer with one.
+
+        ``Compiler.__init__`` assigns the dialect's DML preparer and then, for a
+        ``schema_translate_map``, a copy of the current preparer that renders
+        schema placeholders. Keeping that copy translates the schema while
+        quoting with backticks and the DDL reserved words.
+
+        Args:
+            value: The preparer to use.
+        """
+        if not isinstance(value, AthenaDDLIdentifierPreparer):
+            value = AthenaDDLIdentifierPreparer(self.dialect)
+        self._preparer = value
 
     def __init__(
         self,
@@ -1214,7 +1298,6 @@ class AthenaDDLCompiler(DDLCompiler):
             compile_kwargs: Compiler keyword arguments. ``None`` is replaced with
                 an empty mapping.
         """
-        self._preparer = AthenaDDLIdentifierPreparer(dialect)
         super().__init__(
             dialect=dialect,
             statement=statement,
@@ -1223,15 +1306,26 @@ class AthenaDDLCompiler(DDLCompiler):
             compile_kwargs=compile_kwargs or util.immutabledict(),
         )
 
-    def _escape_comment(self, value: str) -> str:
+    def _escape_string_literal(self, value: str) -> str:
+        """Return ``value`` as a single-quoted DDL string literal.
+
+        Backslashes and single quotes are escaped with a backslash, and percent
+        signs are doubled for the ``pyformat`` parameter style, because the
+        cursor formats DDL statements with their (empty) parameters.
+
+        Args:
+            value: The string to quote.
+
+        Returns:
+            The quoted string literal.
+        """
         value = value.replace("\\", "\\\\").replace("'", r"\'")
-        # DDL statements raise a KeyError if the placeholders aren't escaped
         if self.dialect.identifier_preparer._double_percents:
             value = value.replace("%", "%%")
         return f"'{value}'"
 
     def _get_comment_specification(self, comment: str) -> str:
-        return f"COMMENT {self._escape_comment(comment)}"
+        return f"COMMENT {self._escape_string_literal(comment)}"
 
     def _get_bucket_count(
         self, dialect_opts: _DialectArgDict, connect_opts: Mapping[str, Any]
@@ -1310,7 +1404,27 @@ class AthenaDDLCompiler(DDLCompiler):
         return "\n".join(text)
 
     @staticmethod
-    def _is_s3_tables_catalog(connect_opts: Mapping[str, Any]) -> bool:
+    def _get_cursor_option(
+        connect_opts: Mapping[str, Any], name: str, connection_value: Any
+    ) -> Any:
+        """Return an option of the cursor that runs the statement.
+
+        The connection's ``cursor_kwargs`` override the connection's value, as
+        they do for the cursors that run SQLAlchemy statements.
+
+        Args:
+            connect_opts: The dialect connection options.
+            name: The cursor option name.
+            connection_value: The connection's value of the option.
+
+        Returns:
+            The value from ``cursor_kwargs``, or ``connection_value`` without one.
+        """
+        cursor_kwargs = cast(Mapping[str, Any], connect_opts.get("cursor_kwargs") or {})
+        return cursor_kwargs.get(name, connection_value)
+
+    @classmethod
+    def _is_s3_tables_catalog(cls, connect_opts: Mapping[str, Any]) -> bool:
         """Return whether the connection targets an Amazon S3 Tables catalog.
 
         S3 Tables are queried by setting the connection ``catalog_name`` to
@@ -1324,11 +1438,15 @@ class AthenaDDLCompiler(DDLCompiler):
             connect_opts: The dialect connection options.
 
         Returns:
-            True if ``catalog_name`` names an S3 Tables catalog.
+            True if the cursor's ``catalog_name``, which ``cursor_kwargs`` can
+            override, names an S3 Tables catalog.
         """
         if not connect_opts:
             return False
-        catalog = connect_opts.get("catalog_name") or ""
+        catalog = (
+            cls._get_cursor_option(connect_opts, "catalog_name", connect_opts.get("catalog_name"))
+            or ""
+        )
         # Athena resolves catalog names case-insensitively.
         return catalog.lower().startswith(S3_TABLES_CATALOG_PREFIX)
 
@@ -1387,19 +1505,77 @@ class AthenaDDLCompiler(DDLCompiler):
                 "remove the dialect keyword argument `awsathena_location`"
             )
 
+    @classmethod
+    def _get_s3_staging_dir(cls, connect_opts: Mapping[str, Any]) -> str | None:
+        """Return the S3 staging directory of the cursor that runs the statement.
+
+        The connection falls back to the ``AWS_ATHENA_S3_STAGING_DIR``
+        environment variable when ``s3_staging_dir`` is not given, and
+        ``cursor_kwargs`` override the connection's value.
+
+        Args:
+            connect_opts: The dialect connection options.
+
+        Returns:
+            The staging directory, or ``None`` when the cursor has none.
+        """
+        s3_staging_dir = connect_opts.get("s3_staging_dir")
+        if s3_staging_dir is None:
+            s3_staging_dir = os.getenv(Connection._ENV_S3_STAGING_DIR)
+        return (
+            cast(str | None, cls._get_cursor_option(connect_opts, "s3_staging_dir", s3_staging_dir))
+            or None
+        )
+
     def _get_table_location(
         self, table: Table, dialect_opts: _DialectArgDict, connect_opts: Mapping[str, Any]
     ) -> str | None:
+        """Return the location of a table, ending with a slash.
+
+        The dialect keyword argument ``awsathena_location`` gives the location.
+        Without it, the location is ``<base>/<schema>/<table>/``, where the base
+        is the ``location`` connection option or the S3 staging directory, and
+        the schema is the table's schema after the ``schema_translate_map``.
+        For a table left without a schema, or mapped to ``None``, it is the
+        dialect's default schema: the database that the engine's first
+        connection runs unqualified statements in.
+        Before the engine connects, the dialect has no default schema, so a
+        table left without a schema uses the ``schema_name`` of the connection
+        options, taken from ``cursor_kwargs`` over the connection, or Athena's
+        ``default`` database.
+
+        Args:
+            table: The table being created.
+            dialect_opts: The table's ``awsathena_*`` dialect options.
+            connect_opts: The dialect connection options.
+
+        Returns:
+            The location, or ``None`` when no option gives one.
+        """
         if dialect_opts["location"]:
             location = cast(str, dialect_opts["location"])
             location += "/" if not location.endswith("/") else ""
         elif connect_opts:
-            base_location = (
-                cast(str, connect_opts["location"])
-                if "location" in connect_opts
-                else cast(str, connect_opts.get("s3_staging_dir"))
+            base_location = cast(str | None, connect_opts.get("location")) or (
+                self._get_s3_staging_dir(connect_opts)
             )
-            schema = table.schema if table.schema else connect_opts["schema_name"]
+            if not base_location:
+                return None
+            base_location += "/" if not base_location.endswith("/") else ""
+            schema = table.schema
+            if self.schema_translate_map and schema in self.schema_translate_map:
+                schema = self.schema_translate_map[schema]
+            # The location of a table left without a schema, or mapped to None,
+            # names the default schema; SQLAlchemy qualifies a None target with
+            # the same name.
+            schema = (
+                schema
+                or self.dialect.default_schema_name
+                or self._get_cursor_option(
+                    connect_opts, "schema_name", connect_opts.get("schema_name")
+                )
+                or "default"
+            )
             location = f"{base_location}{schema}/{table.name}/"
         else:
             location = None
@@ -1411,7 +1587,7 @@ class AthenaDDLCompiler(DDLCompiler):
         location = self._get_table_location(table, dialect_opts, connect_opts)
         text = []
         if location:
-            text.append(f"LOCATION '{location}'")
+            text.append(f"LOCATION {self._escape_string_literal(location)}")
         else:
             if connect_opts:
                 raise exc.CompileError(

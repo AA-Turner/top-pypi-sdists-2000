@@ -36,16 +36,18 @@ from typing import (
     Union,
 )
 from urllib.parse import quote, urlsplit
-from weakref import WeakValueDictionary
+from weakref import WeakSet, WeakValueDictionary
 
 from . import _clock
 from ._auth import ProjectTokenAuth
 from ._body_limit import DEFAULT_MAX_RESPONSE_BYTES
 from ._core import RequestSpec, expect_object, loads_json, sandbox_state
+from ._read_retry import ReadRetry, retryable_read_error
 from ._transport import AsyncTransport, _request_deadline
 from ._wait import WAIT_FOR_STATE_MIN_INTERVAL_S
 from .errors import (
     AuthenticationError,
+    ClientClosedError,
     DaytonaError,
     ForbiddenError,
     NotFoundError,
@@ -265,10 +267,26 @@ def wait_query_key(wire_state: str, terminal_states: Iterable[str]) -> str:
 
 @dataclass(frozen=True)
 class WaitOutcome:
-    """What a wait resolved with: the decoded state and the wire status."""
+    """What a wait resolved with: the decoded state, the wire status and the
+    sandbox's error message (``None`` when it has none)."""
 
     state: SandboxState
     raw_state: str
+    reason: Optional[str] = None
+    # Resolved from the state the hub already held when the wait registered,
+    # not from a frame received since.
+    held: bool = False
+
+
+# Terminal errors a wait was rejected with from the state the hub already
+# held when it registered (see `held_rejection`).
+_HELD_REJECTIONS: WeakSet[SandboxTerminalStateError] = WeakSet()
+
+
+def held_rejection(error: SandboxTerminalStateError) -> bool:
+    """Whether the hub rejected a wait with ``error`` from the state it already
+    held when the wait registered, not from a frame received since."""
+    return error in _HELD_REJECTIONS
 
 
 @dataclass
@@ -352,6 +370,8 @@ class _SocketState:
     # its target state emits no further event to wait for).
     states: Dict[str, SandboxState] = field(default_factory=dict)
     raw_states: Dict[str, str] = field(default_factory=dict)
+    # The error message the latest frame carried, per id; absent when it carried none.
+    reasons: Dict[str, str] = field(default_factory=dict)
     # Set when a waiter registers; the socket loop sleeps on it while it has
     # nothing to subscribe instead of polling.
     wake: asyncio.Event = field(default_factory=asyncio.Event)
@@ -425,6 +445,7 @@ class WaitHub:
         loop: asyncio.AbstractEventLoop | None = None,
         auth: Optional[ProjectTokenAuth] = None,
         max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+        request_timeout: Optional[float] = None,
     ) -> None:
         self._api_url = api_url.rstrip("/")
         self._api_key = api_key
@@ -461,9 +482,15 @@ class WaitHub:
         # instance because the hub outlives any one ``Daytona``.
         # `auth`: a JWT-configured client's project-token exchange, so the
         # ticket mint is authenticated the same way (there is no API key then).
-        # `max_response_bytes`: the attaching client's cap on buffered bodies.
+        # `max_response_bytes` / `request_timeout`: the attaching client's cap
+        # on buffered bodies and its request timeout.
         self._api = AsyncTransport(
-            self._api_url, api_key or None, source=source, auth=auth, max_response_bytes=max_response_bytes
+            self._api_url,
+            api_key or None,
+            source=source,
+            request_timeout=request_timeout,
+            auth=auth,
+            max_response_bytes=max_response_bytes,
         )
 
     @property
@@ -530,6 +557,7 @@ class WaitHub:
             sock.waited_since.clear()
             sock.states.clear()
             sock.raw_states.clear()
+            sock.reasons.clear()
             sock.versions.clear()
             sock.snapshot_pending.clear()
             sock.pending_subscribe_ids.clear()
@@ -639,6 +667,13 @@ class WaitHub:
                 source_raw_state = source.raw_states.get(sandbox_id)
                 if source_raw_state is not None:
                     destination.raw_states[sandbox_id] = source_raw_state
+                # The reason belongs to the state it came with: a source state
+                # without one clears the destination's.
+                source_reason = source.reasons.get(sandbox_id)
+                if source_reason is not None:
+                    destination.reasons[sandbox_id] = source_reason
+                elif source_state is not None:
+                    destination.reasons.pop(sandbox_id, None)
             if sandbox_id in source.refused_retry_ids:
                 destination.refused_retry_ids.add(sandbox_id)
 
@@ -647,6 +682,7 @@ class WaitHub:
         source.waited_since.clear()
         source.states.clear()
         source.raw_states.clear()
+        source.reasons.clear()
         source.snapshot_pending.clear()
         self._clear_pending_subscribe_ids(source)
         source.refused_retry_ids.clear()
@@ -718,6 +754,7 @@ class WaitHub:
         region_hint: Optional[str] = None,
         sandbox_poll_fn: Optional[Callable[[], Awaitable[WaitOutcome]]] = None,
         on_observed: Optional[Callable[[WaitOutcome], None]] = None,
+        read_retry: Optional[ReadRetry] = None,
     ) -> WaitOutcome:
         """Wait for a predicate on sandbox_id.
 
@@ -725,6 +762,9 @@ class WaitHub:
         ``sandbox_poll_fn`` — if provided — is used as the fallback poller
         instead of the hub's own HTTP client, so callers can supply the
         sandbox's own transport-aware ``refresh_data`` as the poll source.
+        ``read_retry`` lets the fallback poll loop retry ``sandbox_poll_fn``'s
+        transient failures (:mod:`._read_retry`); the hub's own fallback
+        (without ``sandbox_poll_fn``) does not use it.
         """
         deadline = None if (timeout is None or timeout == 0) else _clock.monotonic() + timeout
 
@@ -734,7 +774,9 @@ class WaitHub:
         async def _use_fallback() -> WaitOutcome:
             rem = _remaining()
             if sandbox_poll_fn is not None:
-                return await _run_poll_loop(sandbox_id, predicate, deadline=deadline, fn=sandbox_poll_fn)
+                return await _run_poll_loop(
+                    sandbox_id, predicate, deadline=deadline, fn=sandbox_poll_fn, retry=read_retry
+                )
             return await self._fallback_wait(sandbox_id, predicate, timeout=rem)
 
         # A closed hub runs no socket loop, so a waiter registered on it would
@@ -775,14 +817,21 @@ class WaitHub:
             if verdict == "resolve":
                 self._cancel_waiter_probe(waiter)
                 _remove_waiter(self._waiters, waiter)
-                return WaitOutcome(held, sock.raw_states.get(sandbox_id, ""))
+                return WaitOutcome(
+                    held, sock.raw_states.get(sandbox_id, ""), sock.reasons.get(sandbox_id), held=True
+                )
             if verdict == "reject":
                 self._cancel_waiter_probe(waiter)
                 _remove_waiter(self._waiters, waiter)
                 # The wire status the hub holds with the state, as TypeScript.
-                raise SandboxTerminalStateError(
-                    sandbox_id, held, raw_state=sock.raw_states.get(sandbox_id) or None
+                rejection = SandboxTerminalStateError(
+                    sandbox_id,
+                    held,
+                    raw_state=sock.raw_states.get(sandbox_id) or None,
+                    reason=sock.reasons.get(sandbox_id),
                 )
+                _HELD_REJECTIONS.add(rejection)
+                raise rejection
         waiter.registered_at = _clock.monotonic()
         # The newest waiter's start: a fresh wait (a start() next to an old
         # background wait, say) gets the young schedule, not the old wait's.
@@ -893,10 +942,10 @@ class WaitHub:
             raw = str(data.get("status") or "")
             state = sandbox_state(raw)
             result = _evaluate(predicate, state, sandbox_id)
+            reason = data.get("error")
             if result == "resolve":
-                return WaitOutcome(state, raw)
+                return WaitOutcome(state, raw, reason if isinstance(reason, str) and reason else None)
             if result == "reject":
-                reason = data.get("error")
                 raise SandboxTerminalStateError(
                     sandbox_id, state, raw_state=raw, reason=reason if isinstance(reason, str) else None
                 )
@@ -984,7 +1033,8 @@ class WaitHub:
         except Exception as exc:
             if not self._waiter_still_pending(waiter):
                 return
-            if isinstance(exc, (NotFoundError, AuthenticationError, ForbiddenError)):
+            # A closed client ends its waits, as a refused credential does.
+            if isinstance(exc, (NotFoundError, AuthenticationError, ForbiddenError, ClientClosedError)):
                 self._cancel_waiter_probe(waiter)
                 _remove_waiter(self._waiters, waiter)
                 self._maybe_unsubscribe_for_id(waiter.sandbox_id)
@@ -1015,7 +1065,9 @@ class WaitHub:
         else:
             if not waiter.future.done():
                 waiter.future.set_exception(
-                    SandboxTerminalStateError(waiter.sandbox_id, outcome.state, raw_state=outcome.raw_state)
+                    SandboxTerminalStateError(
+                        waiter.sandbox_id, outcome.state, raw_state=outcome.raw_state, reason=outcome.reason
+                    )
                 )
         self._maybe_unsubscribe_for_id(waiter.sandbox_id)
 
@@ -1037,6 +1089,7 @@ class WaitHub:
                         waiter.sandbox_id,
                         outcome.state,
                         raw_state=outcome.raw_state,
+                        reason=outcome.reason,
                     )
                 )
         self._maybe_unsubscribe_for_id(waiter.sandbox_id)
@@ -1153,6 +1206,7 @@ class WaitHub:
         for sandbox_id in list(sock.subscriptions):
             sock.states.pop(sandbox_id, None)
             sock.raw_states.pop(sandbox_id, None)
+            sock.reasons.pop(sandbox_id, None)
 
     async def _mint_ticket(self, sock: _SocketState) -> Tuple[str, str]:
         """``POST /events/{region}/ticket``. A 404 selects long-poll fallback;
@@ -1283,7 +1337,13 @@ class WaitHub:
                 decoded = sandbox_state(raw)
                 sock.states[sid] = decoded
                 sock.raw_states[sid] = raw
-                self._dispatch_state(sock, sid, WaitOutcome(decoded, raw))
+                error = frame.get("error")
+                reason = error if isinstance(error, str) and error else None
+                if reason is None:
+                    sock.reasons.pop(sid, None)
+                else:
+                    sock.reasons[sid] = reason
+                self._dispatch_state(sock, sid, WaitOutcome(decoded, raw, reason))
             elif ftype == "error":
                 sid = frame.get("id")
                 code = frame.get("code")
@@ -1338,7 +1398,9 @@ class WaitHub:
             if result == "resolve":
                 to_resolve.append(w)
             elif result == "reject":
-                err = SandboxTerminalStateError(sandbox_id, state, raw_state=outcome.raw_state)
+                err = SandboxTerminalStateError(
+                    sandbox_id, state, raw_state=outcome.raw_state, reason=outcome.reason
+                )
                 to_reject.append((w, err))
 
         for w in to_resolve:
@@ -1587,6 +1649,7 @@ class WaitHub:
         sock.waited_since.pop(sandbox_id, None)
         sock.states.pop(sandbox_id, None)
         sock.raw_states.pop(sandbox_id, None)
+        sock.reasons.pop(sandbox_id, None)
         sock.versions.pop(sandbox_id, None)
         sock.snapshot_pending.pop(sandbox_id, None)
         sock.refused_retry_ids.discard(sandbox_id)
@@ -1698,6 +1761,7 @@ class WaitHub:
         sock.waited_since.clear()
         sock.states.clear()
         sock.raw_states.clear()
+        sock.reasons.clear()
         sock.versions.clear()
         sock.snapshot_pending.clear()
         self._clear_pending_subscribe_ids(sock)
@@ -1716,6 +1780,7 @@ class WaitHub:
         sock.waited_since.clear()
         sock.states.clear()
         sock.raw_states.clear()
+        sock.reasons.clear()
         sock.versions.clear()
         sock.snapshot_pending.clear()
         self._clear_pending_subscribe_ids(sock)
@@ -1737,6 +1802,7 @@ class WaitHub:
         sock.waited_since.clear()
         sock.states.clear()
         sock.raw_states.clear()
+        sock.reasons.clear()
         sock.versions.clear()
         sock.snapshot_pending.clear()
         self._clear_pending_subscribe_ids(sock)
@@ -1756,6 +1822,7 @@ async def _run_poll_loop(
     *,
     deadline: Optional[float],
     fn: Callable[[], Awaitable[WaitOutcome]],
+    retry: Optional[ReadRetry] = None,
 ) -> WaitOutcome:
     while True:
         remaining = None if deadline is None else deadline - _clock.monotonic()
@@ -1765,13 +1832,22 @@ async def _run_poll_loop(
                 status_code=408,
                 code="REQUEST_TIMEOUT",
                 source="SDK",
-            )
-        outcome = await fn()
+            ) from (None if retry is None else retry.last_error)
+        try:
+            outcome = await fn()
+        except DaytonaError as error:
+            # ``fn`` records its failure in ``retry`` and waits out the
+            # back-off before its next read.
+            if retry is None or not retryable_read_error(error):
+                raise
+            continue
         result = _evaluate(predicate, outcome.state, sandbox_id)
         if result == "resolve":
             return outcome
         if result == "reject":
-            raise SandboxTerminalStateError(sandbox_id, outcome.state, raw_state=outcome.raw_state or None)
+            raise SandboxTerminalStateError(
+                sandbox_id, outcome.state, raw_state=outcome.raw_state or None, reason=outcome.reason
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -1807,8 +1883,9 @@ def _hub_identity(
     request_timeout: Optional[float] = None,
 ) -> Tuple[object, ...]:
     """What a shared hub is keyed on: clients that differ in any of it (their
-    body cap, or the request timeout the hub's token exchange copies) get
-    their own hub, so each client's limits apply to its hub's requests."""
+    body cap, or the request timeout the hub's transport and token exchange
+    copy) get their own hub, so each client's limits apply to its hub's
+    requests."""
     effective = config if config is not None else SandboxEventsConfig()
     return (
         _normalize_hub_url_identity(api_url),
@@ -1834,7 +1911,10 @@ def attach_hub(
     auth: Optional[ProjectTokenAuth] = None,
     identity: Optional[str] = None,
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+    request_timeout: Optional[float] = None,
 ) -> WaitHub:
+    if request_timeout is None and auth is not None:
+        request_timeout = auth._request_timeout
     key: Optional[Tuple[int, Tuple[object, ...]]] = None
     running_loop: asyncio.AbstractEventLoop | None = None
     if shared:
@@ -1848,7 +1928,7 @@ def attach_hub(
                     target,
                     config,
                     max_response_bytes,
-                    auth._request_timeout if auth is not None else None,
+                    request_timeout,
                 ),
             )
         except RuntimeError:
@@ -1885,6 +1965,7 @@ def attach_hub(
         loop=running_loop,
         auth=hub_auth,
         max_response_bytes=max_response_bytes,
+        request_timeout=request_timeout,
     )
     hub._attach()
     if key is not None:

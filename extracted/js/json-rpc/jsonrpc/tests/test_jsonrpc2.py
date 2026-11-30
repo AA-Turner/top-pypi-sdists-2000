@@ -123,8 +123,23 @@ class TestJSONRPC20Request(unittest.TestCase):
 
     def test_id_validation_float(self):
         self.request_params.update({"_id": 0.1})
+        request = JSONRPC20Request(**self.request_params)
+        self.assertEqual(request._id, 0.1)
+
+    def test_id_validation_bool(self):
+        self.request_params.update({"_id": True})
         with self.assertRaises(ValueError):
             JSONRPC20Request(**self.request_params)
+
+        self.request_params.update({"_id": False})
+        with self.assertRaises(ValueError):
+            JSONRPC20Request(**self.request_params)
+
+    def test_id_validation_non_finite_float(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            self.request_params.update({"_id": value})
+            with self.assertRaises(ValueError):
+                JSONRPC20Request(**self.request_params)
 
     def test_id_validation_incorrect(self):
         self.request_params.update({"_id": []})
@@ -453,6 +468,35 @@ class TestJSONRPC20Request(unittest.TestCase):
         self.assertEqual(request._id, "id")
         self.assertFalse(request.is_notification)
 
+    def test_from_json_request_float_id(self):
+        str_json = json.dumps({
+            "method": "add",
+            "jsonrpc": "2.0",
+            "id": 1.5,
+        })
+
+        request = JSONRPC20Request.from_json(str_json)
+        self.assertEqual(request._id, 1.5)
+        self.assertFalse(request.is_notification)
+
+    def test_from_json_invalid_request_bool_id(self):
+        str_json = json.dumps({
+            "method": "add",
+            "jsonrpc": "2.0",
+            "id": True,
+        })
+
+        with self.assertRaises(JSONRPCInvalidRequestException):
+            JSONRPC20Request.from_json(str_json)
+
+    def test_from_json_invalid_request_non_finite_id(self):
+        # json.loads accepts these non-standard literals; they are not Numbers
+        # and would be echoed back as invalid JSON.
+        for literal in ("NaN", "Infinity", "-Infinity"):
+            str_json = '{"method": "add", "jsonrpc": "2.0", "id": %s}' % literal
+            with self.assertRaises(JSONRPCInvalidRequestException):
+                JSONRPC20Request.from_json(str_json)
+
     def test_from_json_invalid_request_jsonrpc(self):
         str_json = json.dumps({
             "method": "add",
@@ -578,6 +622,20 @@ class TestJSONRPC20Response(unittest.TestCase):
         with self.assertRaises(ValueError):
             response.result = ""
 
+    def test_setting_error_removes_result(self):
+        response = JSONRPC20Response(result="ok", _id=1)
+        response.error = {"code": 1, "message": "error"}
+        self.assertNotIn("result", response.data)
+        self.assertEqual(
+            response.data["error"],
+            {"code": 1, "message": "error"},
+        )
+
+    def test_setting_empty_error_keeps_result(self):
+        response = JSONRPC20Response(result="ok", error=None, _id=1)
+        self.assertEqual(response.data["result"], "ok")
+        self.assertNotIn("error", response.data)
+
     def test_validation_error_correct(self):
         JSONRPC20Response(**self.response_error_params)
 
@@ -615,7 +673,34 @@ class TestJSONRPC20Response(unittest.TestCase):
             response._id = {}
 
         with self.assertRaises(ValueError):
-            response._id = 0.1
+            response._id = True
+
+        with self.assertRaises(ValueError):
+            response._id = False
+
+    def test_validation_id_float(self):
+        response = JSONRPC20Response(**self.response_success_params)
+        response._id = 0.1
+        self.assertEqual(response._id, 0.1)
+
+    def test_validation_id_non_finite_float(self):
+        response = JSONRPC20Response(**self.response_success_params)
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ValueError):
+                response._id = value
+
+    def test_invalid_error_leaves_response_unchanged(self):
+        for error in ({"code": "1", "message": "error"},   # code not int
+                      {"code": 1},                           # no message
+                      {"code": 1, "message": "e", "x": 1},   # unknown key
+                      "error"):                              # not a dict
+            response = JSONRPC20Response(result="ok", _id=1)
+            with self.assertRaises((TypeError, ValueError)):
+                response.error = error
+            self.assertEqual(response.data, {
+                "jsonrpc": "2.0", "result": "ok", "id": 1})
+            self.assertIsNone(response.error)
+            response.result = "still settable"
 
     def test_data_result(self):
         r = JSONRPC20Response(result="")

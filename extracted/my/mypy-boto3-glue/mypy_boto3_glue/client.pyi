@@ -242,6 +242,7 @@ from .type_defs import (
     GetBlueprintRunResponseTypeDef,
     GetBlueprintRunsRequestTypeDef,
     GetBlueprintRunsResponseTypeDef,
+    GetCatalogDiscoveryOutputTypeDef,
     GetCatalogImportStatusRequestTypeDef,
     GetCatalogImportStatusResponseTypeDef,
     GetCatalogRequestTypeDef,
@@ -330,6 +331,8 @@ from .type_defs import (
     GetJobsResponseTypeDef,
     GetJobUpgradeAnalysisRequestTypeDef,
     GetJobUpgradeAnalysisResponseTypeDef,
+    GetLineageNodeRequestTypeDef,
+    GetLineageNodeResponseTypeDef,
     GetMappingRequestTypeDef,
     GetMappingResponseTypeDef,
     GetMaterializedViewRefreshTaskRunRequestTypeDef,
@@ -378,6 +381,8 @@ from .type_defs import (
     GetSystemLogsForJobRunResponseTypeDef,
     GetSystemLogsForSessionRequestTypeDef,
     GetSystemLogsForSessionResponseTypeDef,
+    GetSystemTableRequestTypeDef,
+    GetSystemTableResponseTypeDef,
     GetTableOptimizerRequestTypeDef,
     GetTableOptimizerResponseTypeDef,
     GetTableRequestTypeDef,
@@ -487,12 +492,15 @@ from .type_defs import (
     ListWorkflowsResponseTypeDef,
     ModifyIntegrationRequestTypeDef,
     ModifyIntegrationResponseTypeDef,
+    PostLineageEventRequestTypeDef,
     PublishDataQualityResultV2RequestTypeDef,
     PublishDataQualityResultV2ResponseTypeDef,
     PutAssetRequestTypeDef,
     PutAssetResponseTypeDef,
     PutAttachmentRequestTypeDef,
     PutAttachmentResponseTypeDef,
+    PutCatalogDiscoveryInputTypeDef,
+    PutCatalogDiscoveryOutputTypeDef,
     PutDataCatalogEncryptionSettingsRequestTypeDef,
     PutDataCatalogExportConfigurationInputTypeDef,
     PutDataCatalogExportConfigurationOutputTypeDef,
@@ -606,6 +614,7 @@ from .type_defs import (
     UpdateSchemaResponseTypeDef,
     UpdateSourceControlFromJobRequestTypeDef,
     UpdateSourceControlFromJobResponseTypeDef,
+    UpdateSystemTableRequestTypeDef,
     UpdateTableOptimizerRequestTypeDef,
     UpdateTableRequestTypeDef,
     UpdateTriggerRequestTypeDef,
@@ -1788,6 +1797,15 @@ class GlueClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#get_catalog)
         """
 
+    def get_catalog_discovery(self) -> GetCatalogDiscoveryOutputTypeDef:
+        """
+        Retrieves the catalog discovery mode for the Glue Data Catalog in your account,
+        and any problems with the last change to it.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/get_catalog_discovery.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#get_catalog_discovery)
+        """
+
     def get_catalog_import_status(
         self, **kwargs: Unpack[GetCatalogImportStatusRequestTypeDef]
     ) -> GetCatalogImportStatusResponseTypeDef:
@@ -2224,6 +2242,17 @@ class GlueClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#get_jobs)
         """
 
+    def get_lineage_node(
+        self, **kwargs: Unpack[GetLineageNodeRequestTypeDef]
+    ) -> GetLineageNodeResponseTypeDef:
+        """
+        Retrieves a lineage node from the Glue Data Catalog, with the nodes immediately
+        upstream and downstream of it.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/get_lineage_node.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#get_lineage_node)
+        """
+
     def get_ml_task_run(
         self, **kwargs: Unpack[GetMLTaskRunRequestTypeDef]
     ) -> GetMLTaskRunResponseTypeDef:
@@ -2457,6 +2486,17 @@ class GlueClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/get_system_logs_for_session.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#get_system_logs_for_session)
+        """
+
+    def get_system_table(
+        self, **kwargs: Unpack[GetSystemTableRequestTypeDef]
+    ) -> GetSystemTableResponseTypeDef:
+        """
+        Retrieves the status and configuration of a single Glue system table for the
+        account in the current Region.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/get_system_table.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#get_system_table)
         """
 
     def get_table(self, **kwargs: Unpack[GetTableRequestTypeDef]) -> GetTableResponseTypeDef:
@@ -3013,6 +3053,16 @@ class GlueClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#modify_integration)
         """
 
+    def post_lineage_event(
+        self, **kwargs: Unpack[PostLineageEventRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Publishes a lineage event to the Glue Data Catalog.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/post_lineage_event.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#post_lineage_event)
+        """
+
     def publish_data_quality_result_v2(
         self, **kwargs: Unpack[PublishDataQualityResultV2RequestTypeDef]
     ) -> PublishDataQualityResultV2ResponseTypeDef:
@@ -3039,6 +3089,17 @@ class GlueClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/put_attachment.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#put_attachment)
+        """
+
+    def put_catalog_discovery(
+        self, **kwargs: Unpack[PutCatalogDiscoveryInputTypeDef]
+    ) -> PutCatalogDiscoveryOutputTypeDef:
+        """
+        Turns business context and search on or off for the Glue Data Catalog in your
+        account.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/put_catalog_discovery.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#put_catalog_discovery)
         """
 
     def put_data_catalog_encryption_settings(
@@ -3732,6 +3793,17 @@ class GlueClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/update_source_control_from_job.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#update_source_control_from_job)
+        """
+
+    def update_system_table(
+        self, **kwargs: Unpack[UpdateSystemTableRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Updates the status of a single Glue system table for the account in the current
+        Region.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/glue/client/update_system_table.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_glue/client/#update_system_table)
         """
 
     def update_table(self, **kwargs: Unpack[UpdateTableRequestTypeDef]) -> dict[str, Any]:

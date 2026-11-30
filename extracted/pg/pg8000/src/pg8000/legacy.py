@@ -1,4 +1,3 @@
-from datetime import date as Date, time as Time
 from itertools import islice
 from warnings import warn
 
@@ -27,9 +26,7 @@ from pg8000.converters import (
     NUMERIC,
     NUMERIC_ARRAY,
     OID,
-    PGInterval,
     PY_PG,
-    Range,
     STRING,
     TEXT,
     TEXT_ARRAY,
@@ -41,28 +38,38 @@ from pg8000.converters import (
     VARCHAR,
     VARCHAR_ARRAY,
     XID,
-    interval_in as timedelta_in,
+    PGInterval,
+    Range,
     make_params,
+)
+from pg8000.converters import (
+    interval_in as timedelta_in,
+)
+from pg8000.converters import (
     pg_interval_in as pginterval_in,
+)
+from pg8000.converters import (
     pg_interval_out as pginterval_out,
 )
 from pg8000.core import (
-    Context,
-    CoreConnection,
     IN_FAILED_TRANSACTION,
     IN_TRANSACTION,
+    Context,
+    CoreConnection,
     ver,
 )
 from pg8000.dbapi import (
     BINARY,
     Binary,
     DataError,
+    Date,
     DateFromTicks,
     IntegrityError,
     InternalError,
     NotSupportedError,
     OperationalError,
     ProgrammingError,
+    Time,
     TimeFromTicks,
     Timestamp,
     TimestampFromTicks,
@@ -245,6 +252,9 @@ class Cursor:
 
             .. versionadded:: 1.9.11
         """
+        if self._c is None:
+            raise InterfaceError("Cursor closed")
+
         try:
             if not self._c._in_transaction and not self._c.autocommit:
                 self._c.execute_simple("begin transaction")
@@ -261,13 +271,11 @@ class Cursor:
             self._row_iter = iter(rows)
 
             self._input_oids = ()
-        except AttributeError as e:
-            if self._c is None:
-                raise InterfaceError("Cursor closed")
-            elif self._c._sock is None:
+        except AttributeError:
+            if self._c._sock is None:
                 raise InterfaceError("connection is closed")
             else:
-                raise e
+                raise
         except DatabaseError as e:
             msg = e.args[0]
             if isinstance(msg, dict):
@@ -306,13 +314,16 @@ class Cursor:
         for parameters in param_sets:
             self._input_oids = input_oids
             self.execute(operation, parameters)
+            assert self._context is not None
             rowcounts.append(self._context.row_count)
 
         if len(rowcounts) == 0:
             self._context = Context(None)
         elif -1 in rowcounts:
+            assert self._context is not None
             self._context.row_count = -1
         else:
+            assert self._context is not None
             self._context.row_count = sum(rowcounts)
 
         return self
@@ -409,23 +420,21 @@ class Cursor:
         <http://www.python.org/dev/peps/pep-0249/>`_, however, it is not
         implemented by pg8000.
         """
-        pass
 
     def __next__(self):
+        if self._context is None:
+            raise ProgrammingError("A query hasn't been issued.")
+        if self._row_iter is None:
+            raise InterfaceError("A query hasn't been issued")
         try:
             return next(self._row_iter)
-        except AttributeError:
+        except StopIteration:
             if self._context is None:
                 raise ProgrammingError("A query hasn't been issued.")
-            else:
-                raise
-        except StopIteration as e:
-            if self._context is None:
-                raise ProgrammingError("A query hasn't been issued.")
-            elif len(self._context.columns) == 0:
+            elif self._context.rows is None:
                 raise ProgrammingError("no result set")
             else:
-                raise e
+                raise
 
 
 class Connection(CoreConnection):
@@ -463,7 +472,7 @@ class Connection(CoreConnection):
         self.autocommit = False
 
     def _getError(self, error):
-        warn("DB-API extension connection.%s used" % error.__name__, stacklevel=3)
+        warn(f"DB-API extension connection.{error.__name__} used", stacklevel=3)
         return error
 
     def cursor(self):
@@ -503,8 +512,9 @@ class Connection(CoreConnection):
 
     def run(self, sql, stream=None, **params):
         self._run_cursor.execute(sql, params, stream=stream)
+        assert self._run_cursor._context is not None
         if self._run_cursor._context.rows is None:
-            return tuple()
+            return ()
         else:
             return tuple(self._run_cursor._context.rows)
 
@@ -547,7 +557,8 @@ class Connection(CoreConnection):
         This function is part of the `DBAPI 2.0 specification
         <http://www.python.org/dev/peps/pep-0249/>`_.
         """
-        q = "PREPARE TRANSACTION '%s';" % (self._xid[1],)
+        assert self._xid is not None
+        q = f"PREPARE TRANSACTION '{self._xid[1]}';"
         self.execute_unnamed(q)
 
     def tpc_commit(self, xid=None):
@@ -574,11 +585,11 @@ class Connection(CoreConnection):
         if xid is None:
             raise ProgrammingError("Cannot tpc_commit() without a TPC transaction!")
 
+        previous_autocommit_mode = self.autocommit
         try:
-            previous_autocommit_mode = self.autocommit
             self.autocommit = True
             if xid in self.tpc_recover():
-                self.execute_unnamed("COMMIT PREPARED '%s';" % (xid[1],))
+                self.execute_unnamed(f"COMMIT PREPARED '{xid[1]}';")
             else:
                 # a single-phase commit
                 self.commit()
@@ -608,12 +619,12 @@ class Connection(CoreConnection):
                 "Cannot tpc_rollback() without a TPC prepared transaction!"
             )
 
+        previous_autocommit_mode = self.autocommit
         try:
-            previous_autocommit_mode = self.autocommit
             self.autocommit = True
             if xid in self.tpc_recover():
                 # a two-phase rollback
-                self.execute_unnamed("ROLLBACK PREPARED '%s';" % (xid[1],))
+                self.execute_unnamed(f"ROLLBACK PREPARED '{xid[1]}';")
             else:
                 # a single-phase rollback
                 self.rollback()
@@ -628,8 +639,8 @@ class Connection(CoreConnection):
         This function is part of the `DBAPI 2.0 specification
         <http://www.python.org/dev/peps/pep-0249/>`_.
         """
+        previous_autocommit_mode = self.autocommit
         try:
-            previous_autocommit_mode = self.autocommit
             self.autocommit = True
             curs = self.cursor()
             curs.execute("select gid FROM pg_prepared_xacts")
@@ -671,7 +682,9 @@ def to_statement(query):
                 output_query.append(c)
                 if prev_c == "-":
                     state = INSIDE_CO
-            elif c == ":" and next_c not in ":=" and prev_c != ":":
+            elif (
+                c == ":" and next_c is not None and next_c not in ":=" and prev_c != ":"
+            ):
                 state = INSIDE_PN
                 placeholders.append("")
             else:
@@ -733,6 +746,8 @@ class PreparedStatement:
         )
 
     def run(self, **vals):
+        if self.con is None:
+            raise InterfaceError("Cursor closed")
         params = make_params(self.con.py_types, self.make_args(vals))
 
         try:
@@ -741,17 +756,17 @@ class PreparedStatement:
             self._context = self.con.execute_named(
                 self.name_bin, params, self.row_desc, self.input_funcs, self.operation
             )
-        except AttributeError as e:
-            if self.con is None:
-                raise InterfaceError("Cursor closed")
-            elif self.con._sock is None:
+        except AttributeError:
+            if self.con._sock is None:
                 raise InterfaceError("connection is closed")
             else:
-                raise e
+                raise
 
-        return tuple() if self._context.rows is None else tuple(self._context.rows)
+        return () if self._context.rows is None else tuple(self._context.rows)
 
     def close(self):
+        if self.con is None:
+            raise InterfaceError("Cursor closed")
         self.con.close_prepared_statement(self.name_bin)
         self.con = None
 
@@ -762,20 +777,12 @@ __all__ = [
     "BOOLEAN",
     "BOOLEAN_ARRAY",
     "BYTES",
-    "Binary",
     "CHAR",
     "CHAR_ARRAY",
-    "Connection",
-    "Cursor",
     "DATE",
     "DATETIME",
     "DECIMAL",
     "DECIMAL_ARRAY",
-    "DataError",
-    "DatabaseError",
-    "Date",
-    "DateFromTicks",
-    "Error",
     "FLOAT",
     "FLOAT_ARRAY",
     "INET",
@@ -783,9 +790,6 @@ __all__ = [
     "INTEGER",
     "INTEGER_ARRAY",
     "INTERVAL",
-    "IntegrityError",
-    "InterfaceError",
-    "InternalError",
     "JSON",
     "JSONB",
     "MACADDR",
@@ -793,13 +797,8 @@ __all__ = [
     "NAME_ARRAY",
     "NULLTYPE",
     "NUMBER",
-    "NotSupportedError",
     "OID",
-    "OperationalError",
-    "PGInterval",
-    "ProgrammingError",
     "ROWID",
-    "Range",
     "STRING",
     "TEXT",
     "TEXT_ARRAY",
@@ -807,16 +806,32 @@ __all__ = [
     "TIMEDELTA",
     "TIMESTAMP",
     "TIMESTAMPTZ",
-    "Time",
-    "TimeFromTicks",
-    "Timestamp",
-    "TimestampFromTicks",
     "UNKNOWN",
     "UUID_TYPE",
     "VARCHAR",
     "VARCHAR_ARRAY",
-    "Warning",
     "XID",
+    "Binary",
+    "Connection",
+    "Cursor",
+    "DataError",
+    "DatabaseError",
+    "Date",
+    "DateFromTicks",
+    "Error",
+    "IntegrityError",
+    "InterfaceError",
+    "InternalError",
+    "NotSupportedError",
+    "OperationalError",
+    "PGInterval",
+    "ProgrammingError",
+    "Range",
+    "Time",
+    "TimeFromTicks",
+    "Timestamp",
+    "TimestampFromTicks",
+    "Warning",
     "connect",
     "pginterval_in",
     "pginterval_out",

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from functools import partial
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from typing_extensions import Protocol
 
@@ -60,16 +60,23 @@ if TYPE_CHECKING:
     from datamodel_code_generator.parser.generation import GraphBuilder
     from datamodel_code_generator.types import DataType, DataTypeManager
 
+PythonTypeReading = Literal["proven", "assumed", "known"]
+"""How an ``x-python-type`` tells that its class needs ``arbitrary_types_allowed``
+(``JsonSchemaParser._python_type_arbitrary_types``)."""
+
 __all__ = [
+    "PythonTypeReading",
     "TypeOverridesHost",
     "apply_override_to_data_type",
     "apply_override_to_field",
     "bind_python_type",
+    "bound_python_type_data_type",
     "decide_overridden_constraints",
     "get_emitted_python_type_path",
     "get_target_python_type_path",
     "is_target_python_builtin_type",
     "mark_untaken_constraints",
+    "names_unknown_class",
     "override_annotation",
     "override_spells_builtin",
     "python_type_data_type",
@@ -346,27 +353,80 @@ def bind_python_type(parser: TypeOverridesHost, expression: PythonTypeExpr) -> B
 
 
 def python_type_data_type(
-    parser: TypeOverridesHost,
-    expression: PythonTypeExpr,
-    *,
-    is_optional: bool = False,
-    needs_arbitrary_types: bool = False,
+    parser: TypeOverridesHost, expression: PythonTypeExpr, *, is_optional: bool = False
 ) -> DataType:
     """Return the type a Python type expression spells: its bound names and imports, written as the bound expression.
 
     ``x-python-type``, an ``x-python-import`` that names a runtime symbol and a ``--type-overrides`` annotation each
-    become a type this way. An input model's ``x-python-type`` names the classes that Pydantic builds only with
-    ``arbitrary_types_allowed`` (``needs_arbitrary_types``).
+    become a type this way (``bound_python_type_data_type``).
+    """
+    return bound_python_type_data_type(parser, bind_python_type(parser, expression), is_optional=is_optional)
+
+
+def bound_python_type_data_type(
+    parser: TypeOverridesHost,
+    bound_type: BoundPythonType,
+    *,
+    is_optional: bool = False,
+    reading: PythonTypeReading | None = None,
+    root: bool = False,
+) -> DataType:
+    """Return the type a bound Python type expression spells, written as the bound expression.
+
+    ``reading`` tells how an ``x-python-type`` says its class needs ``arbitrary_types_allowed``
+    (``JsonSchemaParser._python_type_arbitrary_types``). A class an input model proved needs it
+    (``needs_arbitrary_types``). A text on an object schema that names a class the generator does not know is assumed
+    to need it: a field type records it as ``names_unknown_class``, the root of a class that held only that text
+    (``root``) as ``needs_arbitrary_types``. Such a root of any text, known class or not, is marked
+    ``is_object_python_type_root``.
     """
     from datamodel_code_generator._python_type_annotation import render_python_type_expr  # noqa: PLC0415
 
-    bound_type = bind_python_type(parser, expression)
     return parser.data_type(
         type=render_python_type_expr(bound_type.expression),
         python_type=bound_type,
         is_optional=is_optional,
-        needs_arbitrary_types=needs_arbitrary_types,
+        needs_arbitrary_types=reading == "proven" or (root and reading == "assumed"),
+        names_unknown_class=not root and reading == "assumed",
+        is_object_python_type_root=root and reading in {"assumed", "known"},
     )
+
+
+_PYDANTIC_BUILT_BUILTIN_NAMES = frozenset({
+    "None",
+    "bool",
+    "bytes",
+    "dict",
+    "float",
+    "frozenset",
+    "int",
+    "list",
+    "object",
+    "set",
+    "str",
+    "tuple",
+    "type",
+})
+"""The bare builtin names that ``pydantic.TypeAdapter`` builds without arbitrary types.
+
+Measured, never probed at generation: every name of ``PYTHON_BUILTIN_TYPE_NAMES`` was passed to ``TypeAdapter`` on
+Pydantic 2.0.3 and 2.14.1, and the names that build on both are listed (``complex`` builds only on 2.14.1). Every
+other builtin class, such as ``range``, ``memoryview``, ``slice`` or an exception, is an unknown class.
+"""
+
+
+def _is_pydantic_built_builtin(parser: TypeOverridesHost, name: str) -> bool:
+    return name in _PYDANTIC_BUILT_BUILTIN_NAMES and is_target_python_builtin_type(parser, name)
+
+
+def names_unknown_class(parser: TypeOverridesHost, bound_type: BoundPythonType) -> bool:
+    """Return whether a bound type names a class that the generator does not know Pydantic builds.
+
+    It knows the builtins of the target that Pydantic builds (``_PYDANTIC_BUILT_BUILTIN_NAMES``) and the typing classes
+    and forms by the import that binds them (``BoundPythonType.names_class_outside``). Any other class is unknown
+    without importing it, which the output never depends on, so whether Pydantic builds it is not known.
+    """
+    return bound_type.names_class_outside(partial(_is_pydantic_built_builtin, parser))
 
 
 def _override_expression(parser: TypeOverridesHost, path: str) -> PythonTypeExpr | None:
@@ -508,10 +568,18 @@ def _override_node(data_type: DataType, *, whole_type: bool) -> DataType:
 
     With ``whole_type`` the copy holds none of the container it replaces (``_WITHOUT_CONTAINER``), so an object map
     gives the class itself; the members of any other copy leave once the override replaces the type. The copy names no
-    arbitrary type of the input model: the class the override names is not that one.
+    arbitrary type of the input model and no class of an ``x-python-type``: the class the override names is not that
+    one.
     """
     return _copy_data_type(
-        data_type.model_copy(update={**(_WITHOUT_CONTAINER if whole_type else {}), "needs_arbitrary_types": False})
+        data_type.model_copy(
+            update={
+                **(_WITHOUT_CONTAINER if whole_type else {}),
+                "needs_arbitrary_types": False,
+                "names_unknown_class": False,
+                "is_object_python_type_root": False,
+            }
+        )
     )
 
 

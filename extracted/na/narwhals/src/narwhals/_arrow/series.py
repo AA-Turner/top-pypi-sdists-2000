@@ -14,6 +14,7 @@ from narwhals._arrow.series_struct import ArrowSeriesStructNamespace
 from narwhals._arrow.utils import (
     BACKEND_VERSION,
     arange,
+    bin_interval_indices,
     cast_for_truediv,
     chunked_array,
     extract_native,
@@ -33,6 +34,7 @@ from narwhals._typing_compat import assert_never
 from narwhals._utils import (
     NO_DEFAULT,
     Implementation,
+    bin_search_edges,
     generate_temporary_column_name,
     is_list_of,
     not_implemented,
@@ -816,10 +818,14 @@ class ArrowSeries(EagerSeries["ChunkedArrayAny"]):
         if not isinstance(descending, bool):
             msg = f"argument 'descending' should be boolean, found {type(descending)}"
             raise TypeError(msg)
+        # `min_count=0`: a series with less than two values has nothing to compare, and
+        # is sorted, but `pc.all` would return null.
         if descending:
-            result = pc.all(pc.greater_equal(self.native[:-1], self.native[1:]))
+            result = pc.all(
+                pc.greater_equal(self.native[:-1], self.native[1:]), min_count=0
+            )
         else:
-            result = pc.all(pc.less_equal(self.native[:-1], self.native[1:]))
+            result = pc.all(pc.less_equal(self.native[:-1], self.native[1:]), min_count=0)
         return maybe_extract_py_scalar(result, return_py_scalar=True)
 
     def unique(self, *, maintain_order: bool = True) -> Self:
@@ -968,21 +974,28 @@ class ArrowSeries(EagerSeries["ChunkedArrayAny"]):
         dtypes = self._version.dtypes
         return (~self.is_null()).cast(dtypes.UInt32()).cum_sum(reverse=reverse)
 
-    def cum_min(self, *, reverse: bool) -> Self:
-        result = (
-            pc.cumulative_min(self.native, skip_nulls=True)
-            if not reverse
-            else pc.cumulative_min(self.native[::-1], skip_nulls=True)[::-1]
+    def _cum_min_max(
+        self, func: Callable[..., ChunkedArrayAny], inf: float, *, reverse: bool
+    ) -> Self:
+        native = self.native
+        # PyArrow<26 seeds float accumulators with finite values instead of `±inf`:
+        # https://github.com/apache/arrow/issues/51194
+        start = (
+            pa.scalar(inf, native.type)
+            if BACKEND_VERSION < (26,) and pa.types.is_floating(native.type)
+            else None
         )
-        return self._with_native(result)
+        if reverse:
+            return self._with_native(
+                func(native[::-1], start=start, skip_nulls=True)[::-1]
+            )
+        return self._with_native(func(native, start=start, skip_nulls=True))
+
+    def cum_min(self, *, reverse: bool) -> Self:
+        return self._cum_min_max(pc.cumulative_min, float("inf"), reverse=reverse)
 
     def cum_max(self, *, reverse: bool) -> Self:
-        result = (
-            pc.cumulative_max(self.native, skip_nulls=True)
-            if not reverse
-            else pc.cumulative_max(self.native[::-1], skip_nulls=True)[::-1]
-        )
-        return self._with_native(result)
+        return self._cum_min_max(pc.cumulative_max, float("-inf"), reverse=reverse)
 
     def cum_prod(self, *, reverse: bool) -> Self:
         result = (
@@ -1122,6 +1135,33 @@ class ArrowSeries(EagerSeries["ChunkedArrayAny"]):
 
         result = pc.if_else(null_mask, lit(None, rank.type), rank)
         return self._with_native(result)
+
+    def bin_intervals(
+        self,
+        intervals: Sequence[float],
+        *,
+        labels: Sequence[str] | Literal[False],
+        right_closed: bool,
+    ) -> Self:
+        search = bin_search_edges(
+            self.dtype, self._version, intervals, right_closed=right_closed
+        )
+        values = self.native.cast(narwhals_to_native_dtype(search.dtype, self._version))
+        edges = pa.array(search.edges, type=values.type)
+        result = bin_interval_indices(
+            values, edges, offset=search.offset, right_closed=right_closed
+        )
+        if labels is not False:
+            dictionary = pa.array(labels, pa.string())
+            index_type = pa.int64()
+            result = chunked_array(
+                [
+                    pa.DictionaryArray.from_arrays(chunk.cast(index_type), dictionary)
+                    for chunk in chunked_array(result).chunks
+                ],
+                pa.dictionary(index_type, dictionary.type),
+            )
+        return self._with_native(result, preserve_broadcast=True)
 
     def hist_from_bins(
         self, bins: list[float], *, include_breakpoint: bool

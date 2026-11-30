@@ -89,6 +89,8 @@ from .type_defs import (
     GetBucketAnalyticsConfigurationRequestTypeDef,
     GetBucketCorsOutputTypeDef,
     GetBucketCorsRequestTypeDef,
+    GetBucketDefaultStorageClassOutputTypeDef,
+    GetBucketDefaultStorageClassRequestTypeDef,
     GetBucketEncryptionOutputTypeDef,
     GetBucketEncryptionRequestTypeDef,
     GetBucketIntelligentTieringConfigurationOutputTypeDef,
@@ -145,6 +147,8 @@ from .type_defs import (
     GetObjectTaggingRequestTypeDef,
     GetObjectTorrentOutputTypeDef,
     GetObjectTorrentRequestTypeDef,
+    GetPartOutputTypeDef,
+    GetPartRequestTypeDef,
     GetPublicAccessBlockOutputTypeDef,
     GetPublicAccessBlockRequestTypeDef,
     HeadBucketOutputTypeDef,
@@ -182,6 +186,7 @@ from .type_defs import (
     PutBucketAclRequestTypeDef,
     PutBucketAnalyticsConfigurationRequestTypeDef,
     PutBucketCorsRequestTypeDef,
+    PutBucketDefaultStorageClassRequestTypeDef,
     PutBucketEncryptionRequestTypeDef,
     PutBucketIntelligentTieringConfigurationRequestTypeDef,
     PutBucketInventoryConfigurationRequestTypeDef,
@@ -261,6 +266,7 @@ class Exceptions(BaseClientExceptions):
     NoSuchAnnotation: type[BotocoreClientError]
     NoSuchBucket: type[BotocoreClientError]
     NoSuchKey: type[BotocoreClientError]
+    NoSuchPart: type[BotocoreClientError]
     NoSuchUpload: type[BotocoreClientError]
     ObjectAlreadyInActiveTierError: type[BotocoreClientError]
     ObjectNotInActiveTierError: type[BotocoreClientError]
@@ -642,6 +648,16 @@ class S3Client(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_s3/client/#get_bucket_cors)
         """
 
+    def get_bucket_default_storage_class(
+        self, **kwargs: Unpack[GetBucketDefaultStorageClassRequestTypeDef]
+    ) -> GetBucketDefaultStorageClassOutputTypeDef:
+        """
+        This operation is not supported for directory buckets.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/get_bucket_default_storage_class.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_s3/client/#get_bucket_default_storage_class)
+        """
+
     def get_bucket_encryption(
         self, **kwargs: Unpack[GetBucketEncryptionRequestTypeDef]
     ) -> GetBucketEncryptionOutputTypeDef:
@@ -937,6 +953,14 @@ class S3Client(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_s3/client/#get_object_torrent)
         """
 
+    def get_part(self, **kwargs: Unpack[GetPartRequestTypeDef]) -> GetPartOutputTypeDef:
+        """
+        Retrieves a single part of an in-progress or completed multipart upload.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/get_part.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_s3/client/#get_part)
+        """
+
     def get_public_access_block(
         self, **kwargs: Unpack[GetPublicAccessBlockRequestTypeDef]
     ) -> GetPublicAccessBlockOutputTypeDef:
@@ -1130,6 +1154,16 @@ class S3Client(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/put_bucket_cors.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_s3/client/#put_bucket_cors)
+        """
+
+    def put_bucket_default_storage_class(
+        self, **kwargs: Unpack[PutBucketDefaultStorageClassRequestTypeDef]
+    ) -> EmptyResponseMetadataTypeDef:
+        """
+        This operation is not supported for directory buckets.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/put_bucket_default_storage_class.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_s3/client/#put_bucket_default_storage_class)
         """
 
     def put_bucket_encryption(

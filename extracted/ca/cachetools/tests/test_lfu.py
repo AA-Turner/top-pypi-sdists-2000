@@ -5,7 +5,7 @@ from cachetools import LFUCache
 from . import CacheTestMixin
 
 
-class LFUCacheTest(unittest.TestCase, CacheTestMixin):
+class LFUCacheTest(unittest.TestCase, CacheTestMixin[LFUCache]):
     Cache = LFUCache
 
     def test_lfu(self):
@@ -80,28 +80,6 @@ class LFUCacheTest(unittest.TestCase, CacheTestMixin):
             self.assertIn(key - 1, cache)
             self.assertIn(key, cache)
 
-    def test_lfu_getsizeof(self):
-        cache = LFUCache[int, int](maxsize=3, getsizeof=lambda x: x)
-
-        cache[1] = 1
-        cache[2] = 2
-
-        self.assertEqual(len(cache), 2)
-        self.assertEqual(cache[1], 1)
-        self.assertEqual(cache[2], 2)
-
-        cache[3] = 3
-
-        self.assertEqual(len(cache), 1)
-        self.assertEqual(cache[3], 3)
-        self.assertNotIn(1, cache)
-        self.assertNotIn(2, cache)
-
-        with self.assertRaises(ValueError):
-            cache[4] = 4
-        self.assertEqual(len(cache), 1)
-        self.assertEqual(cache[3], 3)
-
     def test_lfu_update_existing(self):
         cache = LFUCache[int, int | str](maxsize=2)
 
@@ -153,15 +131,18 @@ class LFUCacheTest(unittest.TestCase, CacheTestMixin):
                 source[key]  # key ends up with use count key + 1
         source[n] = n  # tied with key 0 at use count 1
 
-        for cache in (
-            copy.copy(source),
-            copy.deepcopy(source),
-            pickle.loads(pickle.dumps(source)),
-        ):
+        def check(cache):
             # compare keys only, since items() would count as a use
             self.assertEqual(list(source), list(cache))
             # the copy evicts by use count, then by age
             order = [cache.popitem()[0] for _ in range(len(cache))]
             self.assertEqual([0, n, *range(1, n)], order)
+
+        check(copy.copy(source))
+        check(copy.deepcopy(source))
+        # protocols 0 and 1 are not supported
+        for protocol in range(2, pickle.HIGHEST_PROTOCOL + 1):
+            with self.subTest(protocol=protocol):
+                check(pickle.loads(pickle.dumps(source, protocol)))
 
         self.assertEqual(n + 1, len(source))

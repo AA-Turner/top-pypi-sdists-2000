@@ -1,6 +1,6 @@
 import socket
-
 from datetime import time as Time
+from importlib.metadata import version
 
 import pytest
 
@@ -47,26 +47,28 @@ def test_database_missing(db_kwargs):
         Connection(**db_kwargs)
 
 
-def test_notify(con):
+@pytest.mark.parametrize(
+    "channel,payload",
+    [
+        ("test", None),
+        ("test", "Parnham"),
+        ("🐪", "🍄"),  # Unicode
+    ],
+)
+def test_notify(con, channel, payload):
     backend_pid = con.run("select pg_backend_pid()")[0][0]
     assert list(con.notifications) == []
-    con.run("LISTEN test")
-    con.run("NOTIFY test")
+    con.run(f"LISTEN {channel}")
+    if payload is None:
+        con.run(f"NOTIFY {channel}")
+        expected_payload = ""
+    else:
+        con.run(f"NOTIFY {channel}, '{payload}'")
+        expected_payload = payload
 
     con.run("VALUES (1, 2), (3, 4), (5, 6)")
     assert len(con.notifications) == 1
-    assert con.notifications[0] == (backend_pid, "test", "")
-
-
-def test_notify_with_payload(con):
-    backend_pid = con.run("select pg_backend_pid()")[0][0]
-    assert list(con.notifications) == []
-    con.run("LISTEN test")
-    con.run("NOTIFY test, 'Parnham'")
-
-    con.run("VALUES (1, 2), (3, 4), (5, 6)")
-    assert len(con.notifications) == 1
-    assert con.notifications[0] == (backend_pid, "test", "Parnham")
+    assert con.notifications[0] == (backend_pid, channel, expected_payload)
 
 
 # This requires a line in pg_hba.conf that requires md5 for the database
@@ -155,7 +157,7 @@ def test_broken_pipe_flush(con, db_kwargs):
     con.run("select pg_terminate_backend(:v)", v=pid1)
     try:
         db1.run("select 1")
-    except BaseException:
+    except BaseException:  # noqa: S110, BLE001
         pass
 
     # Sometimes raises and sometime doesn't
@@ -231,10 +233,6 @@ def test_closed_connection(con):
 
 
 def test_version():
-    try:
-        from importlib.metadata import version
-    except ImportError:
-        from importlib_metadata import version
 
     v = version("pg8000")
 

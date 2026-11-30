@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: braintrust
-Version: 0.53.0
+Version: 0.54.0
 Summary: SDK for integrating Braintrust
 Author-email: Braintrust <sdk@braintrustdata.com>
 License-Expression: MIT
@@ -31,7 +31,6 @@ Requires-Dist: wrapt
 Provides-Extra: audio
 Requires-Dist: av==19.0.2; python_version >= "3.12" and extra == "audio"
 Provides-Extra: cli
-Requires-Dist: boto3; extra == "cli"
 Requires-Dist: python-dotenv; extra == "cli"
 Requires-Dist: uv>=0.13.4; extra == "cli"
 Requires-Dist: starlette; extra == "cli"
@@ -49,7 +48,6 @@ Provides-Extra: temporal
 Requires-Dist: temporalio>=1.19.0; python_version >= "3.10" and extra == "temporal"
 Provides-Extra: all
 Requires-Dist: av==19.0.2; python_version >= "3.12" and extra == "all"
-Requires-Dist: boto3; extra == "all"
 Requires-Dist: openai-agents; extra == "all"
 Requires-Dist: opentelemetry-api; extra == "all"
 Requires-Dist: opentelemetry-exporter-otlp-proto-http; extra == "all"
@@ -77,7 +75,7 @@ pip install braintrust
 
 ## Quickstart
 
-Run a simple evaluation:
+Save this evaluation as `eval_tutorial.py`:
 
 ```python
 from braintrust import Eval
@@ -98,10 +96,10 @@ Eval(
 )
 ```
 
-Then run:
+[Install the standalone `bt` CLI](https://github.com/braintrustdata/bt#install) and run:
 
 ```bash
-BRAINTRUST_API_KEY=<YOUR_API_KEY> braintrust eval tutorial_eval.py
+BRAINTRUST_API_KEY="YOUR_API_KEY" bt eval eval_tutorial.py
 ```
 
 ## Optional Extras

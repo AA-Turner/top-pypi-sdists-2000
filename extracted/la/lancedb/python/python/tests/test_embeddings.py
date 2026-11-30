@@ -33,6 +33,78 @@ def mock_embed_func(input_data):
     return [np.random.randn(128).tolist() for _ in range(len(input_data))]
 
 
+@pytest.fixture
+def embedding_schema():
+    func = MockTextEmbeddingFunction.create()
+
+    class Doc(LanceModel):
+        id: int
+        text: str = func.SourceField()
+        vector: Vector(func.ndims()) = func.VectorField()
+
+    return Doc
+
+
+@pytest.mark.parametrize("column", ["text", "vector", "`text`", "`vector`"])
+@pytest.mark.parametrize("operation", ["rename", "drop"])
+def test_embedding_columns_schema_evolution(
+    tmp_path, embedding_schema, column, operation
+):
+    db = lancedb.connect(tmp_path)
+    table = db.create_table("docs", schema=embedding_schema)
+    table.add([{"id": 1, "text": "hello"}])
+    schema, version = table.schema, table.version
+
+    with pytest.raises(ValueError, match="used by an embedding function"):
+        if operation == "rename":
+            table.alter_columns(
+                {"path": "id", "rename": "doc_id"},
+                {"path": column, "rename": "renamed"},
+            )
+        else:
+            table.drop_columns(["id", column])
+
+    assert table.schema == schema
+    assert table.version == version
+    assert table.embedding_functions["vector"].source_column == "text"
+    reopened = db.open_table("docs")
+    reopened.add([{"id": 2, "text": "world"}])
+    assert reopened.count_rows() == 2
+    assert reopened.to_arrow()["vector"].null_count == 0
+
+    # Columns outside the embedding binding can still evolve.
+    reopened.alter_columns({"path": "id", "rename": "doc_id"})
+    reopened.drop_columns(["doc_id"])
+    reopened.add([{"text": "again"}])
+    assert reopened.count_rows() == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("column", ["text", "vector"])
+@pytest.mark.parametrize("operation", ["rename", "drop"])
+async def test_async_embedding_columns_schema_evolution(
+    tmp_path, embedding_schema, column, operation
+):
+    db = await lancedb.connect_async(tmp_path)
+    table = await db.create_table("docs", schema=embedding_schema)
+    await table.add([{"id": 1, "text": "hello"}])
+    schema, version = await table.schema(), await table.version()
+
+    with pytest.raises(ValueError, match="used by an embedding function"):
+        if operation == "rename":
+            await table.alter_columns({"path": column, "rename": "renamed"})
+        else:
+            await table.drop_columns([column])
+
+    assert await table.schema() == schema
+    assert await table.version() == version
+    assert (await table.embedding_functions())["vector"].source_column == "text"
+    reopened = await db.open_table("docs")
+    await reopened.add([{"id": 2, "text": "world"}])
+    assert await reopened.count_rows() == 2
+    assert (await reopened.to_arrow())["vector"].null_count == 0
+
+
 def test_embedding_function(tmp_path):
     registry = EmbeddingFunctionRegistry.get_instance()
 
@@ -602,6 +674,51 @@ def test_openai_propagates_api_key(monkeypatch):
     assert len(actual.text) > 0
 
 
+@pytest.mark.parametrize("base_url", [None, "http://localhost:11434/v1"])
+def test_openai_compatible_model_uses_dim_for_ndims(base_url):
+    # Unlisted model names use the explicit dimension independently of base_url.
+    openai = get_registry().get("openai")
+    func = openai.create(
+        name="nomic-embed-text",
+        base_url=base_url,
+        dim=768,
+    )
+    assert func.ndims() == 768
+
+    class Schema(LanceModel):
+        text: str = func.SourceField()
+        vector: Vector(func.ndims()) = func.VectorField()
+
+    schema = Schema.to_arrow_schema()
+    assert schema.field("vector").type == pa.list_(pa.float32(), 768)
+
+
+def test_openai_unknown_model_without_dim_raises_clear_error():
+    openai = get_registry().get("openai")
+    func = openai.create(
+        name="nomic-embed-text",
+        base_url="http://localhost:11434/v1",
+    )
+    with pytest.raises(ValueError, match="dim"):
+        func.ndims()
+
+
+@pytest.mark.parametrize(
+    ("name", "dim", "expected_dim"),
+    [
+        ("text-embedding-ada-002", None, 1536),
+        ("text-embedding-ada-002", 512, 1536),
+        ("text-embedding-3-large", None, 3072),
+        ("text-embedding-3-large", 1024, 1024),
+        ("text-embedding-3-small", None, 1536),
+        ("text-embedding-3-small", 512, 512),
+    ],
+)
+def test_openai_known_model_ndims(name, dim, expected_dim):
+    func = get_registry().get("openai").create(name=name, dim=dim)
+    assert func.ndims() == expected_dim
+
+
 @patch("time.sleep")
 def test_openai_no_retry_on_401(mock_sleep):
     """
@@ -990,6 +1107,47 @@ def test_openai_bad_request_partial_batch_recovery():
     assert embeddings[1] is None
 
 
+@pytest.fixture
+def mock_openai_client(monkeypatch):
+    client = MagicMock()
+    client.embeddings.create.return_value.data = []
+    monkeypatch.setattr(
+        "lancedb.embeddings.openai.attempt_import_or_raise", MagicMock()
+    )
+    monkeypatch.setattr(get_registry().get("openai"), "_openai_client", client)
+    return client
+
+
+@pytest.mark.parametrize(
+    ("texts", "expected"),
+    [([], []), ([None, ""], [None, None])],
+    ids=["empty-batch", "all-inputs-filtered"],
+)
+def test_openai_skips_batches_without_valid_text(mock_openai_client, texts, expected):
+    model = get_registry().get("openai").create()
+
+    assert model.compute_source_embeddings(texts) == expected
+    mock_openai_client.embeddings.create.assert_not_called()
+
+
+def test_openai_add_all_invalid_texts_as_null_vectors(mock_openai_client, tmp_path):
+    model = get_registry().get("openai").create(name="text-embedding-3-small", dim=2)
+
+    class TextModel(LanceModel):
+        text: Optional[str] = model.SourceField()
+        vector: Optional[Vector(model.ndims())] = model.VectorField()
+
+    db = lancedb.connect(tmp_path)
+    table = db.create_table("words", schema=TextModel)
+    table.add([{"text": None}, {"text": ""}], on_bad_vectors="null")
+
+    assert table.to_arrow().to_pylist() == [
+        {"text": None, "vector": None},
+        {"text": "", "vector": None},
+    ]
+    mock_openai_client.embeddings.create.assert_not_called()
+
+
 def test_ollama_embeddings_pickle():
     """OllamaEmbeddings must pickle even after the cached client is created."""
     registry = get_registry()
@@ -1115,3 +1273,13 @@ def test_jina_embeddings_use_their_own_api_key(monkeypatch):
         func_b.compute_source_embeddings(["hello"])
 
     assert sent == ["Bearer key-a", "Bearer key-b"]
+
+
+def test_cohere_default_model_is_not_a_retired_v2_model():
+    # Cohere retired embed-english-v2.0, embed-english-light-v2.0 and
+    # embed-multilingual-v2.0 on April 4, 2026.
+    cohere = get_registry().get("cohere").create()
+
+    assert cohere.name == "embed-multilingual-v3.0"
+    assert "v2.0" not in cohere.name
+    assert cohere.ndims() == 1024

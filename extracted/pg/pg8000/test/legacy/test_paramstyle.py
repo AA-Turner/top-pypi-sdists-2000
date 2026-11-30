@@ -1,3 +1,5 @@
+import pytest
+
 from pg8000.legacy import convert_paramstyle as convert
 
 # Tests of the convert_paramstyle function.
@@ -43,16 +45,37 @@ def test_numeric_default_parameter():
     assert (new_query, vals) == ("make_interval(days := 10)", args)
 
 
-def test_named():
-    args = {
-        "f_2": 1,
-        "f1": 2,
-    }
-    new_query, vals = convert(
-        "named", "SELECT sum(x)::decimal(5, 2) :f_2, :f1 FROM t WHERE a=:f_2", args
-    )
-    expected = "SELECT sum(x)::decimal(5, 2) $1, $2 FROM t WHERE a=$1"
-    assert (new_query, vals) == (expected, (1, 2))
+@pytest.mark.parametrize(
+    "query,args,expected_query,expected_args",
+    [
+        [
+            "SELECT sum(x)::decimal(5, 2) :f_2, :f1 FROM t WHERE a=:f_2",
+            {"f_2": 1, "f1": 2},
+            "SELECT sum(x)::decimal(5, 2) $1, $2 FROM t WHERE a=$1",
+            (1, 2),
+        ],
+        ["SELECT $$'$$ = :v", {"v": "'"}, "SELECT $$'$$ = $1", ("'",)],
+        # lowercase e'...' must be treated as an escape string, so \' doesn't end it
+        (r"SELECT e'\'' AS a, :p", {"p": 1}, r"SELECT e'\'' AS a, $1", (1,)),
+        # uppercase E
+        (r"SELECT E'\'' AS a, :p", {"p": 1}, r"SELECT E'\'' AS a, $1", (1,)),
+        # escaped backslash followed by the closing quote must leave string state
+        (r"SELECT E'\\', :p", {"p": 1}, r"SELECT E'\\', $1", (1,)),
+        (r"SELECT e'\\', :p", {"p": 1}, r"SELECT e'\\', $1", (1,)),
+        # multiple placeholders after the string must all be converted
+        (
+            r"SELECT E'\\' || :a || :b",
+            {"a": 1, "b": 2},
+            r"SELECT E'\\' || $1 || $2",
+            (1, 2),
+        ),
+        # placeholder-like text inside the E-string must be left alone
+        (r"SELECT e'\\ :notparam', :p", {"p": 1}, r"SELECT e'\\ :notparam', $1", (1,)),
+    ],
+)
+def test_named(query, args, expected_query, expected_args):
+    new_query, vals = convert("named", query, args)
+    assert (new_query, vals) == (expected_query, expected_args)
 
 
 def test_format():
@@ -92,15 +115,15 @@ def test_py_format():
         "FROM t WHERE a=%(f2)s AND b='75%%'",
         args,
     )
-    expected = "SELECT $1, $2, \"f1_%%\", E'txt_%%' FROM t WHERE a=$1 AND " "b='75%%'"
+    expected = "SELECT $1, $2, \"f1_%%\", E'txt_%%' FROM t WHERE a=$1 AND b='75%%'"
     assert (new_query, vals) == (expected, (1, 2))
 
     # pyformat should support %s and an array, too:
     args = 1, 2, 3
     new_query, vals = convert(
         "pyformat",
-        "SELECT %s, %s, \"f1_%%\", E'txt_%%' " "FROM t WHERE a=%s AND b='75%%'",
+        "SELECT %s, %s, \"f1_%%\", E'txt_%%' FROM t WHERE a=%s AND b='75%%'",
         args,
     )
-    expected = "SELECT $1, $2, \"f1_%%\", E'txt_%%' FROM t WHERE a=$3 AND " "b='75%%'"
+    expected = "SELECT $1, $2, \"f1_%%\", E'txt_%%' FROM t WHERE a=$3 AND b='75%%'"
     assert (new_query, vals) == (expected, args)

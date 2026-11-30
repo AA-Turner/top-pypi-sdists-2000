@@ -7,6 +7,7 @@ import platform
 import shutil
 import stat
 import sys
+import threading
 from copy import deepcopy
 from pathlib import Path
 from subprocess import check_call, check_output
@@ -22,6 +23,7 @@ from python_discovery._discovery import (
     _active_versions,
     _read_python_version_file,
     _resolve_shim,
+    _versions_in_file,
     get_paths,
     path_exe_finder,
     propose_interpreters,
@@ -237,6 +239,38 @@ def test_relative_path_with_parent_reference(
     assert result is not None
     assert os.pardir not in Path(result.executable).parts
     assert Path(result.executable).samefile(sys_executable)
+
+
+@pytest.mark.parametrize(
+    ("planted", "expected"),
+    [
+        pytest.param([], set(), id="missing"),
+        pytest.param([Path("repo", "venv", _VENV_PYTHON)], {Path("repo", "venv", _VENV_PYTHON)}, id="present"),
+    ],
+)
+def test_relative_path_searches_only_working_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    planted: list[Path],
+    expected: set[Path],
+) -> None:
+    for relative in (
+        *planted,
+        Path("tools", "venv", _VENV_PYTHON),
+        Path("tools", _SCRIPTS_DIR, _PYTHON_NAME),
+        Path("uv", "some-py-impl", _SCRIPTS_DIR, _PYTHON_NAME),
+    ):
+        (exe := tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+        exe.touch(mode=0o755)
+    (tmp_path / "repo" / "package").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "repo" / "package")
+    from_exe = mocker.patch("python_discovery._discovery.PythonInfo.from_exe", return_value=None, autospec=True)
+    env = {"PATH": str(tmp_path / "tools" / _SCRIPTS_DIR), "UV_PYTHON_INSTALL_DIR": str(tmp_path / "uv")}
+    spec = str(Path(os.pardir, "venv", _VENV_PYTHON))
+
+    assert (get_interpreter(spec, [], env=env), list(iter_interpreters(spec, [], env=env))) == (None, [])
+    assert {Path(call.args[0]).relative_to(tmp_path) for call in from_exe.call_args_list} == expected
 
 
 def test_discovery_fallback_fail(session_cache: DiskCache, caplog: pytest.LogCaptureFixture) -> None:
@@ -947,6 +981,16 @@ def test_discovery_uv_store_install_dir_overrides_the_platform_default(
     assert uv_probed() == [executable]
 
 
+def test_discovery_uv_store_relative_install_dir_returns_absolute_path(
+    uv_home: Path, monkeypatch: pytest.MonkeyPatch, uv_plant: Callable[[Path], str], uv_probed: UvProbe
+) -> None:
+    monkeypatch.setenv("UV_PYTHON_INSTALL_DIR", "store")
+    monkeypatch.chdir(uv_home)
+    executable = uv_plant(uv_home / "store")
+
+    assert uv_probed() == [executable]
+
+
 @pytest.mark.parametrize(
     ("platform", "extra_env", "expected"),
     [
@@ -1376,6 +1420,25 @@ def test_read_python_version_file_empty_versions(tmp_path: Path) -> None:
     (tmp_path / ".python-version").write_text("# only comments\n\n", encoding="utf-8")
     result = _read_python_version_file(str(tmp_path), search_parents=False)
     assert result is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX FIFOs")
+def test_versions_in_file_skips_fifo(tmp_path: Path) -> None:
+    # a writer that never closes makes an unfixed read wait forever, so the call runs in a thread with a deadline
+    os.mkfifo(version_file := tmp_path / ".python-version")
+    reader = os.open(version_file, os.O_RDONLY | os.O_NONBLOCK)
+    writer = os.open(version_file, os.O_WRONLY | os.O_NONBLOCK)
+    os.write(writer, b"3.12\n")
+    results: list[list[str]] = []
+    worker = threading.Thread(target=lambda: results.append(_versions_in_file(version_file)))
+    try:
+        worker.start()
+        worker.join(timeout=10)
+        assert results == [[]]
+    finally:
+        os.close(writer)
+        os.close(reader)
+        worker.join()
 
 
 def test_get_interpreter_multi_spec_all_fail(session_cache: DiskCache) -> None:

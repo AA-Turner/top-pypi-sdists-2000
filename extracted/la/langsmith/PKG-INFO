@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: langsmith
-Version: 0.16.2
+Version: 0.16.3
 Summary: Client library to connect to the LangSmith Observability and Evaluation Platform.
 Project-URL: Homepage, https://github.com/langchain-ai/langsmith-python
 Project-URL: Repository, https://github.com/langchain-ai/langsmith-python
@@ -51,8 +51,8 @@ Provides-Extra: langsmith-pyo3
 Requires-Dist: langsmith-pyo3>=0.1.0rc2; extra == 'langsmith-pyo3'
 Provides-Extra: livekit
 Requires-Dist: cachetools>=5.0.0; extra == 'livekit'
-Requires-Dist: livekit-agents>=1.6; extra == 'livekit'
-Requires-Dist: opentelemetry-api>=1.30.0; extra == 'livekit'
+Requires-Dist: livekit-agents<2,>=1.9.0; extra == 'livekit'
+Requires-Dist: opentelemetry-api>=1.45.2; extra == 'livekit'
 Requires-Dist: opentelemetry-exporter-otlp-proto-http>=1.30.0; extra == 'livekit'
 Requires-Dist: opentelemetry-sdk>=1.30.0; extra == 'livekit'
 Provides-Extra: openai-agents
@@ -61,12 +61,12 @@ Provides-Extra: openai-realtime
 Requires-Dist: openai-agents>=0.0.3; extra == 'openai-realtime'
 Requires-Dist: openai>=1.50; extra == 'openai-realtime'
 Provides-Extra: otel
-Requires-Dist: opentelemetry-api>=1.30.0; extra == 'otel'
+Requires-Dist: opentelemetry-api>=1.45.2; extra == 'otel'
 Requires-Dist: opentelemetry-exporter-otlp-proto-http>=1.30.0; extra == 'otel'
 Requires-Dist: opentelemetry-sdk>=1.30.0; extra == 'otel'
 Provides-Extra: pipecat
 Requires-Dist: cachetools>=5.0.0; extra == 'pipecat'
-Requires-Dist: opentelemetry-api>=1.30.0; extra == 'pipecat'
+Requires-Dist: opentelemetry-api>=1.45.2; extra == 'pipecat'
 Requires-Dist: opentelemetry-exporter-otlp-proto-http>=1.30.0; extra == 'pipecat'
 Requires-Dist: opentelemetry-sdk>=1.30.0; extra == 'pipecat'
 Requires-Dist: pipecat-ai>=1.0; extra == 'pipecat'
@@ -78,7 +78,7 @@ Provides-Extra: sandbox
 Provides-Extra: sandbox-auth
 Requires-Dist: pyjwt[crypto]>=2.8.0; extra == 'sandbox-auth'
 Provides-Extra: strands-agents
-Requires-Dist: opentelemetry-api>=1.30.0; extra == 'strands-agents'
+Requires-Dist: opentelemetry-api>=1.45.2; extra == 'strands-agents'
 Requires-Dist: opentelemetry-exporter-otlp-proto-http>=1.30.0; extra == 'strands-agents'
 Requires-Dist: opentelemetry-sdk>=1.30.0; extra == 'strands-agents'
 Requires-Dist: strands-agents-tools<0.9,>=0.2.0; extra == 'strands-agents'

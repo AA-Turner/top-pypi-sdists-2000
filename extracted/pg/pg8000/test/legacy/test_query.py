@@ -1,9 +1,10 @@
-from datetime import datetime as Datetime, timezone as Timezone
+from datetime import UTC, datetime
 from warnings import filterwarnings
 
 import pytest
 
 import pg8000
+from pg8000 import legacy
 from pg8000.converters import INET_ARRAY, INTEGER
 
 # Tests relating to the basic operation of the database driver, driven by the
@@ -53,10 +54,10 @@ def test_parallel_queries(db_table):
         with db_table.cursor() as c1, db_table.cursor() as c2:
             c1.execute("SELECT f1, f2, f3 FROM t1")
             for row in c1:
-                f1, f2, f3 = row
+                f1, _f2, _f3 = row
                 c2.execute("SELECT f1, f2, f3 FROM t1 WHERE f1 > %s", (f1,))
                 for row in c2:
-                    f1, f2, f3 = row
+                    f1, _f2, _f3 = row
 
 
 def test_parallel_open_portals(con):
@@ -111,7 +112,7 @@ def test_insert_returning(db_table):
 
         # Test with multiple rows...
         cursor.execute(
-            "INSERT INTO t2 (data) VALUES (%s), (%s), (%s) " "RETURNING id",
+            "INSERT INTO t2 (data) VALUES (%s), (%s), (%s) RETURNING id",
             ("test2", "test3", "test4"),
         )
         assert cursor.rowcount == 3
@@ -193,7 +194,7 @@ def test_executemany(db_table):
 
         cursor.executemany(
             "SELECT CAST(%s AS TIMESTAMP)",
-            ((Datetime(2014, 5, 7, tzinfo=Timezone.utc),), (Datetime(2014, 5, 7),)),
+            ((datetime(2014, 5, 7, tzinfo=UTC),), (datetime(2014, 5, 7),)),
         )
 
 
@@ -288,8 +289,8 @@ def test_rollback_no_transaction(con):
 
 
 def test_context_manager_class(con):
-    assert "__enter__" in pg8000.legacy.Cursor.__dict__
-    assert "__exit__" in pg8000.legacy.Cursor.__dict__
+    assert "__enter__" in legacy.Cursor.__dict__
+    assert "__exit__" in legacy.Cursor.__dict__
 
     with con.cursor() as cursor:
         cursor.execute("select 1")

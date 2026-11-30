@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: jpype1
-Version: 1.8.0
+Version: 1.8.1
 Summary: A Python to Java bridge
 Author-Email: Steve Menard <devilwolf@users.sourceforge.net>, Karl Einar Nelson <thrameos@gmail.com>
 Maintainer-Email: "Martin K. Scherer" <martin.k.scherer@gmail.com>

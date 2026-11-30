@@ -26,18 +26,19 @@ from typing import (
     Optional,
     Protocol,
     Sequence,
-    TypeVar,
 )
 from urllib.parse import quote
 
 from typing_extensions import Buffer
 
-from ._body_limit import validated_max_response_bytes
+from ._body_limit import FILE_READ_HINT, validated_max_response_bytes, with_per_call_hint
 from ._bridge import BridgeError, on_a_bridge_loop
 from ._core import (
     RequestSpec,
     TransportPayload,
+    above_timer_maximum,
     bulk_download_spec,
+    checked_seconds,
     expect_file_info,
     file_bulk_upload_spec,
     file_download_spec,
@@ -51,8 +52,9 @@ from ._core import (
     parse_sse_events_bounded,
     sse_json,
     stream_event_too_large,
+    wait_budget,
 )
-from ._filesystem_inputs import buffer_bytes, path_sequence, sandbox_path
+from ._filesystem_inputs import boolean_option, buffer_bytes, path_sequence, sandbox_path, transfer_options
 from ._filesystem_watch_events import (
     check_overflow_event as _check_overflow_event,
 )
@@ -63,8 +65,10 @@ from ._filesystem_watch_events import (
     parse_watch_error,
 )
 from ._timestamps import parse_timestamp
+from ._transfer_cancel import raise_if_transfer_cancelled as _raise_if_transfer_cancelled
+from ._transfer_cancel import transfer_scope
 from ._transport import AsyncTransport
-from .errors import ConnectionError, DaytonaError, TransferCancelledError, create_error
+from .errors import ConnectionError, DaytonaError, PayloadTooLargeError, TransferCancelledError, create_error
 from .types import (
     BulkReadResult,
     BulkWriteResult,
@@ -89,8 +93,6 @@ WATCH_MAX_EVENTS_BEFORE_START: Final[int] = 4096
 # malformed stream, like the count cap.
 WATCH_MAX_BYTES_BEFORE_START: Final[int] = 1_048_576
 _FILE_TRANSFER_CHUNK_BYTES: Final[int] = 64 * 1024
-_T = TypeVar("_T")
-_TRANSFER_CANCEL_POLL_SECONDS: Final[float] = 0.05
 _UPLOAD_BOUNDARY_PREFIX: Final[str] = "daytona-upload-"
 
 
@@ -176,6 +178,10 @@ class AsyncWatchHandle:
     # synchronous twin's stop() / wait_for_exit() use these non-blocking
     # methods instead of blocking on the loop they run on.
     _SYNC_LOOP_VARIANTS: Mapping[str, str] = {"stop": "_stop_nowait", "wait_for_exit": "_exit_error_now"}
+    # Called on the caller's thread as the synchronous twin's stop() is
+    # handed to the loop: a blocking callback holds the loop, so the stop
+    # coroutine itself only runs once the loop is free again.
+    _SYNC_ON_SUBMIT: Mapping[str, str] = {"stop": "_request_stop"}
 
     def __init__(self, _stream: _ByteStream, _on_exit: Optional[WatchExitCallback] = None) -> None:
         self._stream = _stream
@@ -303,6 +309,12 @@ class AsyncWatchHandle:
         if self._stop_task is None:
             self._stop_task = asyncio.ensure_future(self.stop())
 
+    def _request_stop(self) -> None:
+        """Mark the watch stopped from any thread: the reader delivers nothing
+        after the callback in flight. Touches no loop state (one attribute
+        write); ``stop()``, running on the loop next, does the rest."""
+        self._stopped = True
+
     def _exit_error_now(self) -> Exception | None:
         self._refuse_other_watch("wait_for_exit")
         return self._exit_error
@@ -357,7 +369,10 @@ class AsyncFileSystemService:
                 spec,
                 max_response_bytes=validated_max_response_bytes("max_response_bytes", max_response_bytes),
             )
-        return await self._transport.raw(spec)
+        try:
+            return await self._transport.raw(spec)
+        except PayloadTooLargeError as error:
+            raise with_per_call_hint(error, FILE_READ_HINT) from error.__cause__
 
     async def read_text(self, path: str, /, *, max_response_bytes: Optional[int] = None) -> str:
         """Read a UTF-8 text file (see :meth:`read_bytes` for its bounds).
@@ -370,7 +385,10 @@ class AsyncFileSystemService:
     async def write_bytes(self, path: str, content: Buffer, /, *, atomic: bool = False) -> None:
         """Write a bytes-like buffer to an absolute path, optionally atomically."""
         spec = file_upload_spec(
-            sandbox_path(path), buffer_bytes(content, "content"), timeout=None, atomic=atomic
+            sandbox_path(path),
+            buffer_bytes(content, "content"),
+            timeout=None,
+            atomic=boolean_option(atomic, "atomic"),
         )
         await self._transport.send(spec)
 
@@ -406,7 +424,7 @@ class AsyncFileSystemService:
             sandbox_path(path, "files key"): buffer_bytes(content, f"files[{path!r}]")
             for path, content in files.items()
         }
-        spec = file_bulk_upload_spec(contents, timeout=None, atomic=atomic)
+        spec = file_bulk_upload_spec(contents, timeout=None, atomic=boolean_option(atomic, "atomic"))
         payload = await self._transport.send(spec)
         if isinstance(payload, bytes):
             raise create_error("expected JSON object", 400, "BAD_REQUEST", "SDK")
@@ -422,7 +440,11 @@ class AsyncFileSystemService:
         cancel: TransferCancelSignal | None = None,
         atomic: bool = False,
     ) -> None:
-        """Stream a local file into the sandbox without buffering it whole in memory."""
+        """Stream a local file into the sandbox without buffering it whole in memory.
+
+        ``cancel`` is any object with ``is_set()`` and raises
+        ``TransferCancelledError``, as for :meth:`download_file`.
+        """
         if not isinstance(local_path, (str, os.PathLike)):
             raise create_error(
                 "local_path must be a path to a local file; use write_bytes() or write_text() for in-memory content",
@@ -431,9 +453,14 @@ class AsyncFileSystemService:
                 "SDK",
             )
         sandbox_path(remote_path, "remote_path")
-        _raise_if_transfer_cancelled(cancel, operation="upload")
+        transfer_options(cancel, on_progress)
+        boolean_option(atomic, "atomic")
+        _raise_if_transfer_cancelled(cancel)
         source_path = Path(local_path)
-        total_bytes = source_path.stat().st_size
+        source_stat = source_path.stat()
+        if not stat.S_ISREG(source_stat.st_mode):
+            raise create_error("local_path must be a regular file", 400, "BAD_REQUEST", "SDK")
+        total_bytes = source_stat.st_size
         filename = source_path.name or "file"
         boundary = _multipart_boundary()
         preamble = _multipart_preamble(boundary, filename)
@@ -446,25 +473,24 @@ class AsyncFileSystemService:
         # The body generator observes `cancel` while it streams; once it is
         # exhausted the request is still in flight (server-side processing),
         # so the send itself is raced against the signal too.
-        await _await_cancellable(
-            self._transport.request(
-                "POST",
-                "/files/upload",
-                transfer=True,
-                params=_atomic_params(path=remote_path, atomic=atomic),
-                headers=headers,
-                content_factory=lambda attempt: _upload_multipart_content(
-                    source_path,
-                    preamble=preamble,
-                    closing=closing,
-                    total_bytes=total_bytes,
-                    on_progress=retry_progress.callback_for_attempt(attempt),
-                    cancel=cancel,
+        async with transfer_scope(cancel) as watch:
+            await watch.run(
+                self._transport.request(
+                    "POST",
+                    "/files/upload",
+                    transfer=True,
+                    params=_atomic_params(path=remote_path, atomic=atomic),
+                    headers=headers,
+                    content_factory=lambda attempt: _upload_multipart_content(
+                        source_path,
+                        preamble=preamble,
+                        closing=closing,
+                        total_bytes=total_bytes,
+                        on_progress=retry_progress.callback_for_attempt(attempt),
+                        cancel=cancel,
+                    ),
                 ),
-            ),
-            cancel=cancel,
-            operation="upload",
-        )
+            )
 
     async def download_file(
         self,
@@ -481,60 +507,64 @@ class AsyncFileSystemService:
         renames it over ``local_path`` on success; on an error or a
         cancellation that temporary file is removed. ``on_progress(bytes,
         total)`` reports progress (``total`` from ``Content-Length`` when the
-        sandbox sends it); ``cancel`` is any object with ``is_set()``, checked
-        between chunks, and raises ``TransferCancelledError``.
+        sandbox sends it); ``cancel`` is any object with ``is_set()`` and
+        raises ``TransferCancelledError``: a ``threading.Event`` stops a
+        stalled transfer as soon as it is set, from any thread (on CPython
+        3.10 to 3.15; elsewhere, and for subclasses, within 50 ms). Any other
+        object, an ``asyncio.Event`` included, is checked every 50 ms while
+        the transfer waits on the network.
         """
         sandbox_path(remote_path, "remote_path")
+        transfer_options(cancel, on_progress)
         destination_path = Path(local_path)
         bytes_written = 0
         progress_calls = 0
         temporary_path: Path | None = None
-        _raise_if_transfer_cancelled(cancel, operation="download")
-        stream = await _await_cancellable(
-            self._transport.open_stream(file_download_spec(remote_path, timeout=None)),
-            cancel=cancel,
-            operation="download",
-        )
-        total_bytes = _content_length(stream.headers)
-        try:
-            temporary_path, handle = _open_download_staging_file(destination_path)
-            with handle:
-                iterator = stream.iter_bytes().__aiter__()
-                while True:
-                    try:
-                        chunk = await _read_download_chunk(iterator, cancel=cancel)
-                    except StopAsyncIteration:
-                        break
-                    _raise_if_transfer_cancelled(cancel, operation="download")
-                    await asyncio.to_thread(handle.write, chunk)
-                    bytes_written += len(chunk)
-                    if on_progress is not None:
-                        _report_transfer_progress(on_progress, bytes_written, total_bytes)
-                        progress_calls += 1
-                _raise_if_length_mismatch(bytes_written, total_bytes)
-                _raise_if_transfer_cancelled(cancel, operation="download")
-                await asyncio.to_thread(_preserve_replaced_file_mode, handle.fileno(), destination_path)
-            if (
-                on_progress is not None
-                and total_bytes is not None
-                and (progress_calls == 0 or bytes_written != total_bytes)
-            ):
-                _report_transfer_progress(on_progress, bytes_written, total_bytes)
-            assert temporary_path is not None
-            await asyncio.to_thread(os.replace, temporary_path, destination_path)
-        except TransferCancelledError:
-            if temporary_path is not None:
-                with contextlib.suppress(FileNotFoundError):
-                    temporary_path.unlink()
-            await stream.close()
-            raise
-        except BaseException:
-            if temporary_path is not None:
-                with contextlib.suppress(FileNotFoundError):
-                    temporary_path.unlink()
-            raise
-        finally:
-            await stream.close()
+        _raise_if_transfer_cancelled(cancel)
+        async with transfer_scope(cancel) as watch:
+            stream = await watch.run(
+                self._transport.open_stream(file_download_spec(remote_path, timeout=None)),
+            )
+            total_bytes = _content_length(stream.headers)
+            try:
+                temporary_path, handle = _open_download_staging_file(destination_path)
+                with handle:
+                    iterator = stream.iter_bytes().__aiter__()
+                    while True:
+                        try:
+                            chunk = await watch.run(anext(iterator))
+                        except StopAsyncIteration:
+                            break
+                        _raise_if_transfer_cancelled(cancel)
+                        await asyncio.to_thread(handle.write, chunk)
+                        bytes_written += len(chunk)
+                        if on_progress is not None:
+                            _report_transfer_progress(on_progress, bytes_written, total_bytes)
+                            progress_calls += 1
+                    _raise_if_length_mismatch(bytes_written, total_bytes)
+                    _raise_if_transfer_cancelled(cancel)
+                    await asyncio.to_thread(_preserve_replaced_file_mode, handle.fileno(), destination_path)
+                if (
+                    on_progress is not None
+                    and total_bytes is not None
+                    and (progress_calls == 0 or bytes_written != total_bytes)
+                ):
+                    _report_transfer_progress(on_progress, bytes_written, total_bytes)
+                assert temporary_path is not None
+                await asyncio.to_thread(os.replace, temporary_path, destination_path)
+            except TransferCancelledError:
+                if temporary_path is not None:
+                    with contextlib.suppress(FileNotFoundError):
+                        temporary_path.unlink()
+                await stream.close()
+                raise
+            except BaseException:
+                if temporary_path is not None:
+                    with contextlib.suppress(FileNotFoundError):
+                        temporary_path.unlink()
+                raise
+            finally:
+                await stream.close()
 
     async def read_many(
         self, paths: Sequence[str], /, *, max_response_bytes: Optional[int] = None
@@ -562,16 +592,27 @@ class AsyncFileSystemService:
         request_kwargs = {"json": spec.json_body}
         if spec.timeout is not None:
             request_kwargs["timeout"] = spec.timeout
-        if limit is None:
-            response = await self._transport.request(spec.method, spec.path, transfer=True, **request_kwargs)
-        else:
-            response = await self._transport.request(
-                spec.method, spec.path, transfer=True, max_response_bytes=limit, **request_kwargs
-            )
+        try:
+            if limit is None:
+                response = await self._transport.request(
+                    spec.method, spec.path, transfer=True, **request_kwargs
+                )
+            else:
+                response = await self._transport.request(
+                    spec.method, spec.path, transfer=True, max_response_bytes=limit, **request_kwargs
+                )
+        except PayloadTooLargeError as error:
+            raise with_per_call_hint(error, FILE_READ_HINT) from error.__cause__
         return parse_bulk_read_result(response.content, content_type=response.headers.get("content-type"))
 
     async def list(self, path: str, /, *, depth: Optional[int] = None) -> ListResult[FileInfo]:
-        """List directory entries as typed ``FileInfo`` items (``items``, ``next_cursor``)."""
+        """List directory entries as typed ``FileInfo`` items (``items``, ``next_cursor``).
+
+        ``depth`` is how many levels to descend: omitted lists ``path``'s own
+        entries (``1``); the sandbox accepts 1 to 32 and refuses a recursive
+        listing of more than 10,000 entries with
+        :class:`~daytona.v2.errors.BadRequestError` (try a smaller depth).
+        """
         params: Dict[str, JsonValue] = {"path": sandbox_path(path)}
         if depth is not None:
             if isinstance(depth, bool) or not isinstance(depth, int):
@@ -596,26 +637,58 @@ class AsyncFileSystemService:
             RequestSpec("POST", "/files/folder", params={"path": sandbox_path(path), "mode": mode})
         )
 
-    async def remove(self, path: str, /, *, recursive: bool = False) -> None:
-        """Remove a file, or a directory with ``recursive=True``."""
-        await self._transport.send(
-            RequestSpec("DELETE", "/files", params={"path": sandbox_path(path), "recursive": recursive})
-        )
+    async def remove(self, path: str, /, *, recursive: bool = False, timeout: Optional[float] = None) -> None:
+        """Remove a file, or a directory with ``recursive=True``.
 
-    async def move(self, source: str, destination: str, /) -> None:
-        """Move or rename files."""
+        Work over a large tree can take longer than the client's
+        ``request_timeout``; ``timeout`` replaces it for this call, as a total
+        deadline in seconds. ``0``, or a value above 2,147,483.647 (about 24.8
+        days), means no limit; omitted, the client's request timeout applies.
+        A negative, non-finite or boolean value raises ``BadRequestError``
+        before any request. A timeout ends the call, not the work in the
+        sandbox.
+        """
         await self._transport.send(
             RequestSpec(
-                "POST",
-                "/files/move",
-                params={
-                    "source": sandbox_path(source, "source"),
-                    "destination": sandbox_path(destination, "destination"),
-                },
+                "DELETE",
+                "/files",
+                params={"path": sandbox_path(path), "recursive": recursive},
+                timeout=wait_budget(timeout),
             )
         )
 
-    async def grep(self, path: str, pattern: str, /) -> FileSearchResult[FileMatch]:
+    async def move(self, source: str, destination: str, /, *, timeout: Optional[float] = None) -> None:
+        """Move or rename a file or directory.
+
+        ``timeout`` replaces the client's ``request_timeout`` for this call,
+        which a move to another file system (a copy in the sandbox) can
+        outlast: a total deadline in seconds; ``0``, or a value above
+        2,147,483.647 (about 24.8 days), means no limit; omitted, the client's
+        request timeout applies. A negative, non-finite or boolean value
+        raises ``BadRequestError`` before any request.
+
+        The SDK does not retry a move that timed out or failed (only a 401,
+        which the sandbox refuses before moving anything, is re-sent once with
+        a fresh token). A timeout ends the call, not the move: the move may
+        still be running in the sandbox, or have finished, so check the
+        destination (for example with :meth:`stat`) before moving again.
+        """
+        spec = RequestSpec(
+            "POST",
+            "/files/move",
+            params={
+                "source": sandbox_path(source, "source"),
+                "destination": sandbox_path(destination, "destination"),
+            },
+        )
+        if timeout is not None:
+            seconds = checked_seconds(timeout)
+            spec = replace(spec, timeout=0 if seconds == 0 or above_timer_maximum(seconds) else seconds)
+        await self._transport.send(spec)
+
+    async def grep(
+        self, path: str, pattern: str, /, *, timeout: Optional[float] = None
+    ) -> FileSearchResult[FileMatch]:
         """Search file contents under ``path`` for the literal substring ``pattern``.
 
         Returns matches with one-based line numbers, as the sandbox user sees
@@ -623,31 +696,72 @@ class AsyncFileSystemService:
         read are not searched; ``skipped`` lists their absolute paths (at most
         1000). Only an unreadable ``path`` itself raises
         :class:`~daytona.v2.errors.FileAccessDeniedError`.
+
+        Work over a large tree can take longer than the client's
+        ``request_timeout``; ``timeout`` replaces it for this call, as a total
+        deadline in seconds. ``0``, or a value above 2,147,483.647 (about 24.8
+        days), means no limit; omitted, the client's request timeout applies.
+        A negative, non-finite or boolean value raises ``BadRequestError``
+        before any request. A timeout ends the call, not the work in the
+        sandbox.
         """
         return parse_grep_response(
             await self._transport.send(
-                RequestSpec("GET", "/files/find", params={"path": sandbox_path(path), "pattern": pattern})
+                RequestSpec(
+                    "GET",
+                    "/files/find",
+                    params={"path": sandbox_path(path), "pattern": pattern},
+                    timeout=wait_budget(timeout),
+                )
             )
         )
 
-    async def glob(self, path: str, pattern: str, /) -> FileSearchResult[str]:
-        """Return the paths of files under ``path`` whose base name matches the glob ``pattern``.
+    async def glob(
+        self, path: str, pattern: str, /, *, timeout: Optional[float] = None
+    ) -> FileSearchResult[str]:
+        """Return the absolute paths under ``path`` whose base name matches the glob ``pattern``.
 
-        Directories below ``path`` that the sandbox user cannot read are not
+        The walk is recursive and matches every entry it visits: files,
+        directories, and ``path`` itself. ``pattern`` supports ``*`` (any run of
+        characters) and ``?`` (one character) only; there are no character
+        classes or braces, and ``**`` is the same as ``*``. Symbolic links are
+        not followed. Directories below ``path`` that the sandbox user cannot read are not
         searched; ``skipped`` lists their absolute paths (at most 1000). Only an
         unreadable ``path`` itself raises
         :class:`~daytona.v2.errors.FileAccessDeniedError`.
+
+        Work over a large tree can take longer than the client's
+        ``request_timeout``; ``timeout`` replaces it for this call, as a total
+        deadline in seconds. ``0``, or a value above 2,147,483.647 (about 24.8
+        days), means no limit; omitted, the client's request timeout applies.
+        A negative, non-finite or boolean value raises ``BadRequestError``
+        before any request. A timeout ends the call, not the work in the
+        sandbox.
         """
         return parse_glob_response(
             await self._transport.send(
-                RequestSpec("GET", "/files/search", params={"path": sandbox_path(path), "pattern": pattern})
+                RequestSpec(
+                    "GET",
+                    "/files/search",
+                    params={"path": sandbox_path(path), "pattern": pattern},
+                    timeout=wait_budget(timeout),
+                )
             )
         )
 
     async def replace(
-        self, files: Sequence[str], pattern: str, new_value: str, /
+        self, files: Sequence[str], pattern: str, new_value: str, /, *, timeout: Optional[float] = None
     ) -> ListResult[ReplaceResult]:
-        """Replace the literal substring ``pattern`` with ``new_value`` in ``files``."""
+        """Replace the literal substring ``pattern`` with ``new_value`` in ``files``.
+
+        Work over a large tree can take longer than the client's
+        ``request_timeout``; ``timeout`` replaces it for this call, as a total
+        deadline in seconds. ``0``, or a value above 2,147,483.647 (about 24.8
+        days), means no limit; omitted, the client's request timeout applies.
+        A negative, non-finite or boolean value raises ``BadRequestError``
+        before any request. A timeout ends the call, not the work in the
+        sandbox.
+        """
         checked_files = [
             sandbox_path(path, f"files[{index}]") for index, path in enumerate(path_sequence(files, "files"))
         ]
@@ -657,6 +771,7 @@ class AsyncFileSystemService:
                     "POST",
                     "/files/replace",
                     json_body={"files": checked_files, "pattern": pattern, "newValue": new_value},
+                    timeout=wait_budget(timeout),
                 )
             ),
             description="replace response",
@@ -671,8 +786,17 @@ class AsyncFileSystemService:
         mode: Optional[str] = None,
         owner: Optional[str] = None,
         group: Optional[str] = None,
+        timeout: Optional[float] = None,
     ) -> None:
-        """Set file permissions and ownership."""
+        """Set file permissions and ownership.
+
+        ``timeout`` replaces the client's ``request_timeout`` for this call,
+        as a total deadline in seconds (a slow sandbox file system can outlast
+        it). ``0``, or a value above 2,147,483.647 (about 24.8 days), means no
+        limit; omitted, the client's request timeout applies. A negative,
+        non-finite or boolean value raises ``BadRequestError`` before any
+        request. A timeout ends the call, not the work in the sandbox.
+        """
         params: Dict[str, JsonValue] = {"path": sandbox_path(path)}
         if mode is not None:
             params["mode"] = mode
@@ -680,7 +804,9 @@ class AsyncFileSystemService:
             params["owner"] = owner
         if group is not None:
             params["group"] = group
-        await self._transport.send(RequestSpec("POST", "/files/permissions", params=params))
+        await self._transport.send(
+            RequestSpec("POST", "/files/permissions", params=params, timeout=wait_budget(timeout))
+        )
 
     async def watch_dir(
         self,
@@ -763,6 +889,10 @@ class AsyncFileSystemService:
                 except Exception as exc:
                     callback_error.append(exc)
                     raise
+                # A plain callback never suspends, and a buffered backlog is
+                # read without suspending either: hand the loop to its other
+                # tasks (an external stop(), other calls) between deliveries.
+                await asyncio.sleep(0)
 
         client_limit = self._transport.max_response_bytes
 
@@ -980,7 +1110,7 @@ async def _upload_multipart_content(
     progress_calls = 0
     with source_path.open("rb") as handle:
         while sent < total_bytes:
-            _raise_if_transfer_cancelled(cancel, operation="upload")
+            _raise_if_transfer_cancelled(cancel)
             remaining = total_bytes - sent
             chunk = await asyncio.to_thread(handle.read, min(_FILE_TRANSFER_CHUNK_BYTES, remaining))
             if not chunk:
@@ -999,7 +1129,7 @@ async def _upload_multipart_content(
     # the closing boundary so a callback that cancels can still stop the request.
     if on_progress is not None and (progress_calls == 0 or sent != total_bytes):
         on_progress(sent, total_bytes)
-    _raise_if_transfer_cancelled(cancel, operation="upload")
+    _raise_if_transfer_cancelled(cancel)
     yield closing
 
 
@@ -1031,52 +1161,6 @@ def _report_transfer_progress(
         on_progress(sent, total)
     except Exception:
         return
-
-
-async def _await_cancellable(
-    awaitable: Awaitable[_T],
-    *,
-    cancel: TransferCancelSignal | None,
-    operation: str,
-) -> _T:
-    """Await `awaitable`, raising TransferCancelledError (and cancelling the
-    underlying task) as soon as `cancel` is set, even if the awaitable is
-    stalled on the network."""
-    if cancel is None:
-        return await awaitable
-    task: asyncio.Task[_T] = asyncio.ensure_future(awaitable)
-    try:
-        while True:
-            done, _ = await asyncio.wait({task}, timeout=_TRANSFER_CANCEL_POLL_SECONDS)
-            if done:
-                return task.result()
-            _raise_if_transfer_cancelled(cancel, operation=operation)
-    except BaseException:
-        if not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
-        raise
-
-
-async def _read_download_chunk(
-    iterator: AsyncIterator[bytes],
-    *,
-    cancel: TransferCancelSignal | None,
-) -> bytes:
-    read_task: asyncio.Task[bytes] = asyncio.create_task(anext(iterator))
-    try:
-        while True:
-            done, _ = await asyncio.wait({read_task}, timeout=_TRANSFER_CANCEL_POLL_SECONDS)
-            if done:
-                return read_task.result()
-            _raise_if_transfer_cancelled(cancel, operation="download")
-    except BaseException:
-        if not read_task.done():
-            read_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await read_task
-        raise
 
 
 def _open_download_staging_file(destination: Path) -> tuple[Path, BinaryIO]:
@@ -1123,13 +1207,6 @@ def _preserve_replaced_file_mode(staging_fd: int, destination: Path) -> None:
         os.umask(mask)
         mode = 0o666 & ~mask
     os.fchmod(staging_fd, mode)
-
-
-def _raise_if_transfer_cancelled(cancel: TransferCancelSignal | None, *, operation: str) -> None:
-    if cancel is not None and cancel.is_set():
-        raise TransferCancelledError(
-            f"{operation} transfer cancelled", status_code=499, code="REQUEST_CANCELLED", source="SDK"
-        )
 
 
 def _content_length(headers: Mapping[str, str]) -> int | None:

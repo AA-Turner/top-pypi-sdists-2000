@@ -391,7 +391,9 @@ def _check_firstset(info, reverse, fs):
         if isinstance(i, Character) and not i.positive:
             return None
 
-        if isinstance(i, (Character, SetBase)):
+        # The case flags of an uncased character don't change what it matches.
+        if isinstance(i, SetBase) or (isinstance(i, Character) and
+          is_cased_i(info, i.value)):
             case_set.add(i.case_flags)
 
         case_flags |= i.case_flags
@@ -4143,6 +4145,7 @@ class Source:
         self.pos = 0
         self.ignore_space = False
         self.sep = string[ : 0]
+        self.is_space = str.isspace
 
     def peek(self, override_ignore=False):
         string = self.string
@@ -4151,7 +4154,7 @@ class Source:
         try:
             if self.ignore_space and not override_ignore:
                 while True:
-                    if string[pos].isspace():
+                    if self.is_space(string[pos]):
                         # Skip over the whitespace.
                         pos += 1
                     elif string[pos] == "#":
@@ -4175,7 +4178,7 @@ class Source:
         try:
             if self.ignore_space and not override_ignore:
                 while True:
-                    if string[pos].isspace():
+                    if self.is_space(string[pos]):
                         # Skip over the whitespace.
                         pos += 1
                     elif string[pos] == "#":
@@ -4206,7 +4209,7 @@ class Source:
 
                 while len(substring) < count:
                     while True:
-                        if string[pos].isspace():
+                        if self.is_space(string[pos]):
                             # Skip over the whitespace.
                             pos += 1
                         elif string[pos] == "#":
@@ -4243,7 +4246,7 @@ class Source:
                 substring = []
 
                 while True:
-                    if string[pos].isspace():
+                    if self.is_space(string[pos]):
                         # Skip over the whitespace.
                         pos += 1
                     elif string[pos] == "#":
@@ -4289,7 +4292,7 @@ class Source:
         try:
             if self.ignore_space:
                 while True:
-                    if string[pos].isspace():
+                    if self.is_space(string[pos]):
                         # Skip over the whitespace.
                         pos += 1
                     elif string[pos] == "#":
@@ -4319,7 +4322,7 @@ class Source:
             try:
                 for c in substring:
                     while True:
-                        if string[pos].isspace():
+                        if self.is_space(string[pos]):
                             # Skip over the whitespace.
                             pos += 1
                         elif string[pos] == "#":
@@ -4361,7 +4364,7 @@ class Source:
         try:
             if self.ignore_space:
                 while True:
-                    if string[pos].isspace():
+                    if self.is_space(string[pos]):
                         pos += 1
                     elif string[pos] == "#":
                         pos = string.index("\n", pos)
@@ -4375,6 +4378,12 @@ class Source:
         except ValueError:
             # The comment extended to the end of the string.
             return True
+
+    def use_unicode_space(self, value):
+        if value:
+            self.is_space = str.isspace
+        else:
+            self.is_space = lambda c: c in " \t\n\r\f\v"
 
 class Info:
     "Info about the regular expression."

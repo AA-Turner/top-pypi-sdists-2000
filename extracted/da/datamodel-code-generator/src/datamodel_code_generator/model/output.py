@@ -168,39 +168,6 @@ _NONE = _Value("none")
 _STOP = _Value("stop")
 
 
-def _is_none_default(value: ast.expr) -> bool:
-    """Return whether a class attribute assigned ``value`` holds ``None``: ``None`` or ``Field(None, ...)``."""
-    if isinstance(value, ast.Call):
-        return any(isinstance(argument, ast.Constant) and argument.value is None for argument in value.args[:1])
-    return isinstance(value, ast.Constant) and value.value is None
-
-
-def _base_body_bindings(base: DataModel) -> dict[str, Literal["none", "object"]]:
-    """Return what the class namespace of ``base`` holds under the name of each field that its body assigns.
-
-    A field a dataclass with slots declares is a ``member_descriptor`` attribute (``class_attribute_hides_named_type``
-    of a field its body does not assign), one that is required too.
-    """
-    tree, restore_name = _parsed(base.render())
-    bindings: dict[str, Literal["none", "object"]] = {
-        restore_name(node.target.id): "none" if _is_none_default(node.value) else "object"
-        for node in next(_class_bodies(tree, restore_name, base.class_name), [])
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None
-    }
-    bindings.update(
-        dict.fromkeys(
-            (
-                field.name
-                for field in _class_body_fields(base)
-                if field.name
-                and base.class_attribute_hides_named_type(field, assigned=False, resolved_late=True, as_string=False)
-            ),
-            "object",
-        )
-    )
-    return bindings
-
-
 def _evaluate_name(node: ast.Name, namespace: _Namespace) -> _Value:
     """Return the value of a name an annotation loads: the class body first, then the module and the builtins.
 
@@ -302,7 +269,7 @@ def _inherited_field_name_collisions(
     tree, restore_name = _parsed(rendered)
     scopes = {
         id(base): _Namespace(
-            _base_body_bindings(base),
+            base.class_namespace_bindings(),
             {*scope.module_names_of(base), class_name},
             restore_name,
             scope.aliased,
@@ -342,33 +309,51 @@ def _own_hidden_names(annotation: ast.expr, namespace: _Namespace, hideable: Col
     return hidden
 
 
+class _OwnNamespace(NamedTuple):
+    """A class namespace ``body`` and the ``fields`` whose annotations the library evaluates in it (None: all)."""
+
+    body: Mapping[str, Literal["none", "object"]]
+    fields: Collection[str] | None
+    binds_aliases: bool = True
+
+
+class _Visible(NamedTuple):
+    """The names a module binds while the class is defined, ``defined``, and those an alias may stand for."""
+
+    defined: Collection[str]
+    hideable: Collection[str]
+
+
 def _own_namespace_collisions(
-    model: DataModel,
+    class_name: str,
     rendered: str,
-    *,
-    defined: Collection[str],
-    hideable: Collection[str],
+    own: _OwnNamespace,
+    visible: _Visible,
     scope: _ModuleScope,
 ) -> set[str]:
-    """Find the names that the inherited defaults of the model hide from the annotations of its class body.
+    """Find the names that a class namespace ``body`` hides from the annotations of the class body of ``class_name``.
 
-    The library evaluates each of them in the namespace of the class too, which holds the inherited defaults
-    (``DataModel.inherited_namespace_bindings``) beside the class body, then in its module, which binds
-    ``defined`` while the class is defined. A name it loads from them is a collision, whether the evaluation then
-    raises or gives a type that holds the value, unless it stops at a ``NameError`` first. Its alias must be one the
-    module binds before the class: ``hideable`` are the imports, the builtins and the earlier classes, and an
-    annotation loading another name keeps its text, which no alias makes work. The names ``scope.aliased`` names are
-    loaded under their aliases already.
+    The library evaluates each annotation of ``fields`` (all where None) in a namespace that holds ``body`` and then
+    the names its module binds, ``defined``, while the class is defined: the class's own namespace with its inherited
+    defaults (``DataModel.inherited_namespace_bindings``), or that of a subclass that collects the field
+    (``DataModel.collected_annotation_owners``). A name it loads from ``body`` is a collision, whether the
+    evaluation then raises or gives a type that holds the value, unless it stops at a ``NameError`` first. Only a name
+    of ``hideable`` takes an alias, and an annotation loading another name keeps its text: for the class's own
+    namespace these are the imports, the builtins and the earlier classes, whose alias the module binds before the
+    class; for a subclass that collects the field every class of the module counts, as the library resolves an
+    alias the module binds later at the first use of the class. The names
+    ``scope.aliased`` names are loaded under their aliases already, which the namespace binds where
+    ``binds_aliases``, its module being the module of the class body.
     """
     tree, restore_name = _parsed(rendered)
-    namespace = _Namespace(
-        model.inherited_namespace_bindings(), defined, restore_name, scope.aliased, scope.is_builtin, binds_aliases=True
-    )
+    namespace = _Namespace(own.body, visible.defined, restore_name, scope.aliased, scope.is_builtin, own.binds_aliases)
     return {
         name
-        for node in next(_class_bodies(tree, restore_name, model.class_name), [])
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
-        for name in _own_hidden_names(node.annotation, namespace, hideable)
+        for node in next(_class_bodies(tree, restore_name, class_name), [])
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and (own.fields is None or restore_name(node.target.id) in own.fields)
+        for name in _own_hidden_names(node.annotation, namespace, visible.hideable)
     }
 
 

@@ -92,10 +92,10 @@ __author__ = "Stuart Bishop <zen@shangri-la.dropbear.id.au>"
 driver = pg8000
 table_prefix = "dbapi20test_"  # If you need to specify a prefix for tables
 
-ddl1 = "create table %sbooze (name varchar(20))" % table_prefix
-ddl2 = "create table %sbarflys (name varchar(20))" % table_prefix
-xddl1 = "drop table %sbooze" % table_prefix
-xddl2 = "drop table %sbarflys" % table_prefix
+ddl1 = f"create table {table_prefix}booze (name varchar(20))"
+ddl2 = f"create table {table_prefix}barflys (name varchar(20))"
+xddl1 = f"drop table {table_prefix}booze"
+xddl2 = f"drop table {table_prefix}barflys"
 
 # Name of stored procedure to convert
 # string->lowercase
@@ -217,8 +217,8 @@ def test_cursor_isolation(con):
     cur1 = con.cursor()
     cur2 = con.cursor()
     executeDDL1(cur1)
-    cur1.execute("insert into %sbooze values ('Victoria Bitter')" % (table_prefix))
-    cur2.execute("select name from %sbooze" % table_prefix)
+    cur1.execute(f"insert into {table_prefix}booze values ('Victoria Bitter')")
+    cur2.execute(f"select name from {table_prefix}booze")
     booze = cur2.fetchall()
     assert len(booze) == 1
     assert len(booze[0]) == 1
@@ -232,17 +232,17 @@ def test_description(con):
         "cursor.description should be none after executing a "
         "statement that can return no rows (such as DDL)"
     )
-    cur.execute("select name from %sbooze" % table_prefix)
+    cur.execute(f"select name from {table_prefix}booze")
+    assert cur.description is not None
     assert len(cur.description) == 1, "cursor.description describes too many columns"
-    assert (
-        len(cur.description[0]) == 7
-    ), "cursor.description[x] tuples must have 7 elements"
-    assert (
-        cur.description[0][0].lower() == "name"
-    ), "cursor.description[x][0] must return column name"
+    assert len(cur.description[0]) == 7, (
+        "cursor.description[x] tuples must have 7 elements"
+    )
+    assert cur.description[0][0].lower() == "name", (
+        "cursor.description[x][0] must return column name"
+    )
     assert cur.description[0][1] == driver.STRING, (
-        "cursor.description[x][1] must return column type. Got %r"
-        % cur.description[0][1]
+        f"cursor.description[x][1] must return column type. Got {cur.description[0][1]}"
     )
 
     # Make sure self.description gets reset
@@ -256,21 +256,21 @@ def test_description(con):
 def test_rowcount(cursor):
     executeDDL1(cursor)
     assert cursor.rowcount == -1, (
-        "cursor.rowcount should be -1 after executing no-result " "statements"
+        "cursor.rowcount should be -1 after executing no-result statements"
     )
-    cursor.execute("insert into %sbooze values ('Victoria Bitter')" % (table_prefix))
+    cursor.execute(f"insert into {table_prefix}booze values ('Victoria Bitter')")
     assert cursor.rowcount in (-1, 1), (
         "cursor.rowcount should == number or rows inserted, or "
         "set to -1 after executing an insert statement"
     )
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     assert cursor.rowcount in (-1, 1), (
         "cursor.rowcount should == number of rows returned, or "
         "set to -1 after executing a select statement"
     )
     executeDDL2(cursor)
     assert cursor.rowcount == -1, (
-        "cursor.rowcount not being reset to -1 after executing " "no-result statements"
+        "cursor.rowcount not being reset to -1 after executing no-result statements"
     )
 
 
@@ -314,22 +314,22 @@ def test_execute(con):
 
 def _paraminsert(cur):
     executeDDL1(cur)
-    cur.execute("insert into %sbooze values ('Victoria Bitter')" % (table_prefix))
+    cur.execute(f"insert into {table_prefix}booze values ('Victoria Bitter')")
     assert cur.rowcount in (-1, 1)
 
     if driver.paramstyle == "qmark":
-        cur.execute("insert into %sbooze values (?)" % table_prefix, ("Cooper's",))
+        cur.execute(f"insert into {table_prefix}booze values (?)", ("Cooper's",))
     elif driver.paramstyle == "numeric":
-        cur.execute("insert into %sbooze values (:1)" % table_prefix, ("Cooper's",))
+        cur.execute(f"insert into {table_prefix}booze values (:1)", ("Cooper's",))
     elif driver.paramstyle == "named":
         cur.execute(
-            "insert into %sbooze values (:beer)" % table_prefix, {"beer": "Cooper's"}
+            f"insert into {table_prefix}booze values (:beer)", {"beer": "Cooper's"}
         )
     elif driver.paramstyle == "format":
-        cur.execute("insert into %sbooze values (%%s)" % table_prefix, ("Cooper's",))
+        cur.execute(f"insert into {table_prefix}booze values (%s)", ("Cooper's",))
     elif driver.paramstyle == "pyformat":
         cur.execute(
-            "insert into %sbooze values (%%(beer)s)" % table_prefix,
+            f"insert into {table_prefix}booze values (%(beer)s)",
             {"beer": "Cooper's"},
         )
     else:
@@ -337,16 +337,16 @@ def _paraminsert(cur):
 
     assert cur.rowcount in (-1, 1)
 
-    cur.execute("select name from %sbooze" % table_prefix)
+    cur.execute(f"select name from {table_prefix}booze")
     res = cur.fetchall()
     assert len(res) == 2, "cursor.fetchall returned too few rows"
     beers = [res[0][0], res[1][0]]
     beers.sort()
     assert beers[0] == "Cooper's", (
-        "cursor.fetchall retrieved incorrect data, or data inserted " "incorrectly"
+        "cursor.fetchall retrieved incorrect data, or data inserted incorrectly"
     )
     assert beers[1] == "Victoria Bitter", (
-        "cursor.fetchall retrieved incorrect data, or data inserted " "incorrectly"
+        "cursor.fetchall retrieved incorrect data, or data inserted incorrectly"
     )
 
 
@@ -355,26 +355,24 @@ def test_executemany(cursor):
     largs = [("Cooper's",), ("Boag's",)]
     margs = [{"beer": "Cooper's"}, {"beer": "Boag's"}]
     if driver.paramstyle == "qmark":
-        cursor.executemany("insert into %sbooze values (?)" % table_prefix, largs)
+        cursor.executemany(f"insert into {table_prefix}booze values (?)", largs)
     elif driver.paramstyle == "numeric":
-        cursor.executemany("insert into %sbooze values (:1)" % table_prefix, largs)
+        cursor.executemany(f"insert into {table_prefix}booze values (:1)", largs)
     elif driver.paramstyle == "named":
-        cursor.executemany("insert into %sbooze values (:beer)" % table_prefix, margs)
+        cursor.executemany(f"insert into {table_prefix}booze values (:beer)", margs)
     elif driver.paramstyle == "format":
-        cursor.executemany("insert into %sbooze values (%%s)" % table_prefix, largs)
+        cursor.executemany(f"insert into {table_prefix}booze values (%s)", largs)
     elif driver.paramstyle == "pyformat":
-        cursor.executemany(
-            "insert into %sbooze values (%%(beer)s)" % (table_prefix), margs
-        )
+        cursor.executemany(f"insert into {table_prefix}booze values (%(beer)s)", margs)
     else:
         assert False, "Unknown paramstyle"
 
     assert cursor.rowcount in (-1, 2), (
-        "insert using cursor.executemany set cursor.rowcount to "
-        "incorrect value %r" % cursor.rowcount
+        f"insert using cursor.executemany set cursor.rowcount to "
+        f"incorrect value {cursor.rowcount}"
     )
 
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     res = cursor.fetchall()
     assert len(res) == 2, "cursor.fetchall retrieved incorrect number of rows"
     beers = [res[0][0], res[1][0]]
@@ -392,28 +390,29 @@ def test_fetchone(cursor):
     # cursor.fetchone should raise an Error if called after
     # executing a query that cannot return rows
     executeDDL1(cursor)
+
     with pytest.raises(driver.Error):
         cursor.fetchone()
 
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     assert cursor.fetchone() is None, (
-        "cursor.fetchone should return None if a query retrieves " "no rows"
+        "cursor.fetchone should return None if a query retrieves no rows"
     )
     assert cursor.rowcount in (-1, 0)
 
     # cursor.fetchone should raise an Error if called after
     # executing a query that cannot return rows
-    cursor.execute("insert into %sbooze values ('Victoria Bitter')" % (table_prefix))
+    cursor.execute(f"insert into {table_prefix}booze values ('Victoria Bitter')")
     with pytest.raises(driver.Error):
         cursor.fetchone()
 
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     r = cursor.fetchone()
     assert len(r) == 1, "cursor.fetchone should have retrieved a single row"
     assert r[0] == "Victoria Bitter", "cursor.fetchone retrieved incorrect data"
-    assert (
-        cursor.fetchone() is None
-    ), "cursor.fetchone should return None if no more rows available"
+    assert cursor.fetchone() is None, (
+        "cursor.fetchone should return None if no more rows available"
+    )
     assert cursor.rowcount in (-1, 1)
 
 
@@ -431,9 +430,7 @@ def _populate():
     """Return a list of sql commands to setup the DB for the fetch
     tests.
     """
-    populate = [
-        "insert into %sbooze values ('%s')" % (table_prefix, s) for s in samples
-    ]
+    populate = [f"insert into {table_prefix}booze values ('{s}')" for s in samples]
     return populate
 
 
@@ -447,7 +444,7 @@ def test_fetchmany(cursor):
     for sql in _populate():
         cursor.execute(sql)
 
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     r = cursor.fetchmany()
     assert len(r) == 1, (
         "cursor.fetchmany retrieved incorrect number of rows, "
@@ -460,14 +457,13 @@ def test_fetchmany(cursor):
     assert len(r) == 2, "cursor.fetchmany retrieved incorrect number of rows"
     r = cursor.fetchmany(4)  # Should be an empty sequence
     assert len(r) == 0, (
-        "cursor.fetchmany should return an empty sequence after "
-        "results are exhausted"
+        "cursor.fetchmany should return an empty sequence after results are exhausted"
     )
     assert cursor.rowcount in (-1, 6)
 
     # Same as above, using cursor.arraysize
     cursor.arraysize = 4
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     r = cursor.fetchmany()  # Should get 4 rows
     assert len(r) == 4, "cursor.arraysize not being honoured by fetchmany"
     r = cursor.fetchmany()  # Should get 2 more
@@ -477,7 +473,7 @@ def test_fetchmany(cursor):
     assert cursor.rowcount in (-1, 6)
 
     cursor.arraysize = 6
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     rows = cursor.fetchmany()  # Should get all rows
     assert cursor.rowcount in (-1, 6)
     assert len(rows) == 6
@@ -486,7 +482,7 @@ def test_fetchmany(cursor):
     rows.sort()
 
     # Make sure we get the right data back out
-    for i in range(0, 6):
+    for i in range(6):
         assert rows[i] == samples[i], "incorrect data retrieved by cursor.fetchmany"
 
     rows = cursor.fetchmany()  # Should return an empty list
@@ -497,10 +493,10 @@ def test_fetchmany(cursor):
     assert cursor.rowcount in (-1, 6)
 
     executeDDL2(cursor)
-    cursor.execute("select name from %sbarflys" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}barflys")
     r = cursor.fetchmany()  # Should get empty sequence
     assert len(r) == 0, (
-        "cursor.fetchmany should return an empty sequence if " "query retrieved no rows"
+        "cursor.fetchmany should return an empty sequence if query retrieved no rows"
     )
     assert cursor.rowcount in (-1, 0)
 
@@ -521,13 +517,13 @@ def test_fetchall(cursor):
     with pytest.raises(driver.Error):
         cursor.fetchall()
 
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     rows = cursor.fetchall()
     assert cursor.rowcount in (-1, len(samples))
     assert len(rows) == len(samples), "cursor.fetchall did not retrieve all rows"
     rows = [r[0] for r in rows]
     rows.sort()
-    for i in range(0, len(samples)):
+    for i in range(len(samples)):
         assert rows[i] == samples[i], "cursor.fetchall retrieved incorrect rows"
     rows = cursor.fetchall()
     assert len(rows) == 0, (
@@ -537,12 +533,11 @@ def test_fetchall(cursor):
     assert cursor.rowcount in (-1, len(samples))
 
     executeDDL2(cursor)
-    cursor.execute("select name from %sbarflys" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}barflys")
     rows = cursor.fetchall()
     assert cursor.rowcount in (-1, 0)
     assert len(rows) == 0, (
-        "cursor.fetchall should return an empty list if "
-        "a select query returns no rows"
+        "cursor.fetchall should return an empty list if a select query returns no rows"
     )
 
 
@@ -551,7 +546,7 @@ def test_mixedfetch(cursor):
     for sql in _populate():
         cursor.execute(sql)
 
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"select name from {table_prefix}booze")
     rows1 = cursor.fetchone()
     rows23 = cursor.fetchmany(2)
     rows4 = cursor.fetchone()
@@ -565,7 +560,7 @@ def test_mixedfetch(cursor):
     rows.append(rows4[0])
     rows.extend([rows56[0][0], rows56[1][0]])
     rows.sort()
-    for i in range(0, len(samples)):
+    for i in range(len(samples)):
         assert rows[i] == samples[i], "incorrect data retrieved or inserted"
 
 
@@ -624,8 +619,8 @@ def test_setoutputsize_basic(cursor):
 
 def test_None(cursor):
     executeDDL1(cursor)
-    cursor.execute("insert into %sbooze values (NULL)" % table_prefix)
-    cursor.execute("select name from %sbooze" % table_prefix)
+    cursor.execute(f"insert into {table_prefix}booze values (NULL)")
+    cursor.execute(f"select name from {table_prefix}booze")
     r = cursor.fetchall()
     assert len(r) == 1
     assert len(r[0]) == 1

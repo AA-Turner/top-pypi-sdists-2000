@@ -52,6 +52,7 @@ from .literals import (
     GeneratedTemplateStatusType,
     GeneratedTemplateUpdateReplacePolicyType,
     HandlerErrorCodeType,
+    HookCategoryType,
     HookFailureModeType,
     HookStatusType,
     HookTargetActionType,
@@ -820,6 +821,7 @@ class HookResultSummaryTypeDef(TypedDict):
     TargetId: NotRequired[str]
     TypeArn: NotRequired[str]
     HookExecutionTarget: NotRequired[str]
+    HookCategory: NotRequired[HookCategoryType]
 
 class ListChangeSetsInputTypeDef(TypedDict):
     StackName: str
@@ -847,6 +849,7 @@ class ListHookResultsInputTypeDef(TypedDict):
     TypeArn: NotRequired[str]
     Status: NotRequired[HookStatusType]
     NextToken: NotRequired[str]
+    HookCategory: NotRequired[HookCategoryType]
 
 class ListImportsInputTypeDef(TypedDict):
     ExportName: str

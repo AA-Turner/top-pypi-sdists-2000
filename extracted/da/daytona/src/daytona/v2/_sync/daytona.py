@@ -96,7 +96,7 @@ class Daytona:
 
     def close(self) -> None:
         """Close HTTP resources, then stop the bridge loop. Idempotent; safe from any thread."""
-        self._bridge.close(self._impl.close)
+        self._bridge.close(self._impl.close, interrupt=self._impl._begin_close)
 
     def create(
         self,
@@ -169,13 +169,39 @@ class Daytona:
         parameters. An explicit ``idempotency_key`` always wins.
 
         **Visible resources.** ``resources`` sizes the sandbox (cores and GiB;
-        see :class:`Resources`). Burstable sandboxes start with the burst
-        ceiling (``resources.cpu_max`` / ``memory_max``, or the deployment cap
-        when omitted), so ``nproc`` and ``/proc/meminfo`` report that ceiling,
-        not the guaranteed ``cpu``. Tools that size themselves from the CPU
-        count (``pytest -n auto``, ``make -j$(nproc)``) start one worker per
-        visible CPU. Pass an explicit worker count when you need the guarantee
-        instead of the ceiling.
+        see :class:`Resources`). A sandbox boots with its CPU limit,
+        ``resources.cpu_max * 2`` vCPUs (the deployment cap when omitted), so
+        ``nproc`` reports that, not the guaranteed ``cpu``. Tools that
+        size themselves from the CPU count (``pytest -n auto``,
+        ``make -j$(nproc)``) start one worker per visible CPU; pass an explicit
+        worker count when you need the guarantee instead of the limit. Memory
+        can instead start small and grow on demand up to ``memory_max`` (the
+        deployment cap when omitted):
+        ``/proc/meminfo`` and ``free`` then show the memory present now (about
+        the guaranteed ``memory`` plus some headroom at first), not the limit,
+        while :meth:`Sandbox.metrics` reports the limit as the total.
+        Programs that size themselves from total memory at startup (a JVM's
+        default heap, for example) see the smaller figure; size them
+        explicitly.
+
+        **Returned metadata.** The handle holds what the create response
+        reports (id, name, state, image, reservation, and the lifecycle policy
+        when the response carries one) plus what the request fixed (the class,
+        the region, an ``img_`` / ``snap_`` id you passed). The rest (``cpu``,
+        ``memory``, ``disk`` and their limits, ``labels``, ``user``, ...) is
+        ``None`` (unknown, not empty) until a detail read. A create returns
+        with no wait and no read when its response already reports the sandbox
+        started, when ``wait_seconds=0``, or when the server's hold
+        (``wait_cap_seconds``) used up a finite ``wait_seconds``. Otherwise
+        its wait reads as every wait does: a wait decided by a target event
+        from the sandbox events stream makes no further request; a terminal
+        event (``error``, ``destroying``) gets one confirming read, except
+        after a ``destroyed`` report or once the budget is spent, and when
+        that read is skipped or fails the handle carries the reported state;
+        a wait the stream leaves undecided reads the sandbox while it polls.
+        So call :meth:`Sandbox.refresh_data` before reading them. The same holds
+        for :meth:`create_from_snapshot`, :meth:`create_from_build` and
+        :meth:`create_macos`.
 
         ``network_policy`` sets the sandbox's egress policy from its first boot
         (``None`` sends an explicit "no policy"); change it later with
@@ -254,9 +280,11 @@ class Daytona:
         24.8 days = no deadline). A failed
         build (image status ``failed`` or ``error``) raises
         :class:`ImageBuildFailedError` and a build that outlasts
-        ``build_timeout`` raises :class:`RequestTimeoutError`; in both cases
-        no sandbox exists. Then the sandbox is created exactly as by
-        :meth:`create` with the same keywords — ``wait_seconds`` is the create's
+        ``build_timeout`` raises :class:`ImageBuildTimeoutError` (a
+        :class:`RequestTimeoutError`); both carry the image's ``image_id``, and
+        in both cases no sandbox exists (the timed-out build keeps running).
+        Then the sandbox is created exactly as by :meth:`create` with the same
+        keywords — ``wait_seconds`` is the create's
         own wait, and the create never raises because of how that wait ended.
 
         ``persistent=True`` keeps disk across stop/start and memory and processes
@@ -476,10 +504,12 @@ class Daytona:
         ``destroying`` are left out. A deployment without search raises
         :class:`SearchNotConfiguredError` (501).
 
-        ``region`` scopes the read the way it scopes a create: it is sent as
-        the same ``x-daytona-region`` selector ``create*()`` sends, and
-        ``"local"`` (or omitting it) means the default region — so the
-        lookup uses the same regional API endpoint as the named create.
+        ``region`` selects a region the way it selects one for a create: a
+        named region returns only sandboxes in that region (sent as the
+        search's ``region_ids`` filter, alongside the same
+        ``x-daytona-region`` selector ``create*()`` sends; an unknown region
+        is the API's 400). ``"local"``, a blank value or omitting it applies no
+        region filter: every region is searched, as before.
         """
         from .sandbox import Sandbox
 
@@ -501,8 +531,9 @@ class Daytona:
         ``access_token`` is a sandbox access token the handle sends to sandbox
         services instead of minting its own; the handle never replaces it.
 
-        Both are checked before any request: ``toolbox_url`` must be a
-        non-blank string, and ``access_token`` (sent as a bearer credential)
+        Both are checked before any request: ``toolbox_url`` must be an
+        absolute ``http``/``https`` URL with a host and no query or fragment
+        (a ``{sandbox_id}`` placeholder only in its path), and ``access_token`` (sent as a bearer credential)
         non-empty printable ASCII with no surrounding whitespace, never
         stripped; ``None`` omits either.
         """
@@ -539,7 +570,16 @@ class Daytona:
         return self._bridge.call(lambda: self._impl.get_project_budget())
 
     def iter(self, *, cursor: Optional[str] = None, limit: Optional[int] = None) -> Iterator[Sandbox]:
-        """Every sandbox, walking :meth:`list` page by page (``limit`` is the page size)."""
+        """Every sandbox, walking :meth:`list` page by page (``limit`` is the page size).
+
+        A page read that fails transiently (a dropped connection, or HTTP
+        429 other than ``LIMIT_EXCEEDED``, 502, 503 or 504) is tried again,
+        up to three reads; a server retry hint above 10 seconds ends the walk
+        without a retry. The error the walk itself raises carries
+        ``page_cursor``, the cursor of the page that failed:
+        ``iter(cursor=error.page_cursor)`` resumes with that page, after the
+        items already yielded (``None``: the walk's first page).
+        """
         from .sandbox import Sandbox
 
         return _rt.wrap_iter(
@@ -568,6 +608,10 @@ class Daytona:
     def pause(self, sandbox: Union[Sandbox, str], /, *, timeout: float = 60) -> None:
         """Pause a sandbox by handle or id; see :meth:`Sandbox.pause`."""
         return self._bridge.call(lambda: self._impl.pause(_rt.unwrap(sandbox), timeout=timeout))
+
+    def restart(self, sandbox: Union[Sandbox, str], /, *, timeout: float = 60) -> None:
+        """Restart a sandbox by handle or id; see :meth:`Sandbox.restart`."""
+        return self._bridge.call(lambda: self._impl.restart(_rt.unwrap(sandbox), timeout=timeout))
 
     def resume(self, sandbox: Union[Sandbox, str], /, *, timeout: float = 60) -> None:
         """Resume a sandbox by handle or id; see :meth:`Sandbox.resume`."""

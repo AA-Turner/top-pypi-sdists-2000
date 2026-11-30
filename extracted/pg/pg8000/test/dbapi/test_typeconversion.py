@@ -1,23 +1,17 @@
 import decimal
 import ipaddress
 import os
-import time
 import uuid
 from collections import OrderedDict
-from datetime import (
-    date as Date,
-    datetime as Datetime,
-    time as Time,
-    timedelta as Timedelta,
-    timezone as Timezone,
-)
+from datetime import UTC, date, datetime, time, timedelta
 from enum import Enum
 from json import dumps
+from time import tzset
 
 import pytest
-
 import pytz
 
+import pg8000.converters
 import pg8000.dbapi
 from pg8000.converters import (
     INTERVAL,
@@ -31,13 +25,13 @@ from pg8000.converters import (
 
 
 def test_time_roundtrip(cursor):
-    t = Time(4, 5, 6)
+    t = time(4, 5, 6)
     cursor.execute("SELECT cast(%s as time) as f1", (t,))
     assert cursor.fetchall()[0][0] == t
 
 
 def test_date_roundtrip(cursor):
-    v = Date(2001, 2, 3)
+    v = date(2001, 2, 3)
     cursor.execute("SELECT cast(%s as date) as f1", (v,))
     assert cursor.fetchall()[0][0] == v
 
@@ -152,7 +146,7 @@ def test_int_roundtrip(con, cursor):
     for value, typoid in test_values:
         cursor.execute("SELECT cast(%s as " + MAP[typoid] + ")", (value,))
         assert cursor.fetchall()[0][0] == value
-        column_name, column_typeoid = cursor.description[0][0:2]
+        _column_name, column_typeoid = cursor.description[0][0:2]
         assert column_typeoid == typoid
 
 
@@ -179,14 +173,14 @@ def test_bytearray_subclass_round_trip(cursor):
 
 
 def test_timestamp_roundtrip(cursor):
-    v = Datetime(2001, 2, 3, 4, 5, 6, 170000)
+    v = datetime(2001, 2, 3, 4, 5, 6, 170000)
     cursor.execute("SELECT cast(%s as timestamp)", (v,))
     assert cursor.fetchall()[0][0] == v
 
     # Test that time zone doesn't affect it
     orig_tz = os.environ.get("TZ")
     os.environ["TZ"] = "America/Edmonton"
-    time.tzset()
+    tzset()
 
     cursor.execute("SELECT cast(%s as timestamp)", (v,))
     assert cursor.fetchall()[0][0] == v
@@ -195,7 +189,7 @@ def test_timestamp_roundtrip(cursor):
         del os.environ["TZ"]
     else:
         os.environ["TZ"] = orig_tz
-    time.tzset()
+    tzset()
 
 
 def test_pg_interval_repr():
@@ -220,7 +214,7 @@ def test_pg_interval_roundtrip(con, cursor):
 
 
 def test_interval_roundtrip(cursor):
-    v = Timedelta(seconds=30)
+    v = timedelta(seconds=30)
     cursor.execute("SELECT cast(%s as interval)", (v,))
     assert cursor.fetchall()[0][0] == v
 
@@ -245,9 +239,9 @@ def test_enum_str_round_trip(cursor):
 def test_enum_custom_round_trip(con, cursor):
     class Lepton:
         # Implements PEP 435 in the minimal fashion needed
-        __members__ = OrderedDict()
 
         def __init__(self, name, value, alias=None):
+            self.__members__ = OrderedDict()
             self.name = name
             self.value = value
             self.__members__[name] = self
@@ -338,19 +332,19 @@ def test_int2vector_in(cursor):
 
 def test_timestamp_tz_out(cursor):
     cursor.execute(
-        "SELECT '2001-02-03 04:05:06.17 America/Edmonton'" "::timestamp with time zone"
+        "SELECT '2001-02-03 04:05:06.17 America/Edmonton'::timestamp with time zone"
     )
     retval = cursor.fetchall()
     dt = retval[0][0]
     assert dt.tzinfo is not None, "no tzinfo returned"
-    assert dt.astimezone(Timezone.utc) == Datetime(
-        2001, 2, 3, 11, 5, 6, 170000, Timezone.utc
-    ), "retrieved value match failed"
+    assert dt.astimezone(UTC) == datetime(2001, 2, 3, 11, 5, 6, 170000, UTC), (
+        "retrieved value match failed"
+    )
 
 
 def test_timestamp_tz_roundtrip(cursor):
     mst = pytz.timezone("America/Edmonton")
-    v1 = mst.localize(Datetime(2001, 2, 3, 4, 5, 6, 170000))
+    v1 = mst.localize(datetime(2001, 2, 3, 4, 5, 6, 170000))
     cursor.execute("SELECT cast(%s as timestamptz)", (v1,))
     v2 = cursor.fetchall()[0][0]
     assert v2.tzinfo is not None
@@ -370,9 +364,9 @@ def test_timestamp_mismatch(cursor):
             "INSERT INTO TestTz (f1, f2) VALUES (%s, %s)",
             (
                 # insert timestamp into timestamptz field (v1)
-                Datetime(2001, 2, 3, 4, 5, 6, 170000),
+                datetime(2001, 2, 3, 4, 5, 6, 170000),
                 # insert timestamptz into timestamp field (v2)
-                mst.localize(Datetime(2001, 2, 3, 4, 5, 6, 170000)),
+                mst.localize(datetime(2001, 2, 3, 4, 5, 6, 170000)),
             ),
         )
         cursor.execute("SELECT f1, f2 FROM TestTz")
@@ -384,7 +378,7 @@ def test_timestamp_mismatch(cursor):
         # of v1. We've set the server's TZ to MST, the time should
         # be...
         f1 = retval[0][0]
-        assert f1 == Datetime(2001, 2, 3, 11, 5, 6, 170000, Timezone.utc)
+        assert f1 == datetime(2001, 2, 3, 11, 5, 6, 170000, UTC)
 
         # inserting the timestamptz into a timestamp field, pg8000
         # converts the value into UTC, and then the PG server converts
@@ -392,7 +386,7 @@ def test_timestamp_mismatch(cursor):
         # query for it, we get the same time back, like the tz was
         # dropped.
         f2 = retval[0][1]
-        assert f2 == Datetime(2001, 2, 3, 11, 5, 6, 170000)
+        assert f2 == datetime(2001, 2, 3, 11, 5, 6, 170000)
     finally:
         cursor.execute("SET SESSION TIME ZONE DEFAULT")
 
@@ -476,18 +470,18 @@ def test_interval_in(con, cursor):
 
 def test_interval_in_30_seconds(cursor):
     cursor.execute("select interval '30 seconds'")
-    assert cursor.fetchall()[0][0] == Timedelta(seconds=30)
+    assert cursor.fetchall()[0][0] == timedelta(seconds=30)
 
 
 def test_interval_in_12_days_30_seconds(cursor):
     cursor.execute("select interval '12 days 30 seconds'")
-    assert cursor.fetchall()[0][0] == Timedelta(days=12, seconds=30)
+    assert cursor.fetchall()[0][0] == timedelta(days=12, seconds=30)
 
 
 def test_timestamp_out(cursor):
     cursor.execute("SELECT '2001-02-03 04:05:06.17'::timestamp")
     retval = cursor.fetchall()
-    assert retval[0][0] == Datetime(2001, 2, 3, 4, 5, 6, 170000)
+    assert retval[0][0] == datetime(2001, 2, 3, 4, 5, 6, 170000)
 
 
 def test_int4_array_out(cursor):
@@ -566,7 +560,7 @@ def test_int_array_roundtrip_small(cursor):
     """send small int array, should be sent as INT2[]"""
     cursor.execute("SELECT cast(%s as int2[])", ([1, 2, 3],))
     assert cursor.fetchall()[0][0], [1, 2, 3]
-    column_name, column_typeoid = cursor.description[0][0:2]
+    _column_name, column_typeoid = cursor.description[0][0:2]
     assert column_typeoid == 1005, "type should be INT2[]"
 
 
@@ -575,7 +569,7 @@ def test_int_array_roundtrip_multi(cursor):
     cursor.execute("SELECT cast(%s as int2[])", ([[1, 2], [3, 4]],))
     assert cursor.fetchall()[0][0] == [[1, 2], [3, 4]]
 
-    column_name, column_typeoid = cursor.description[0][0:2]
+    _column_name, column_typeoid = cursor.description[0][0:2]
     assert column_typeoid == 1005, "type should be INT2[]"
 
 
@@ -583,7 +577,7 @@ def test_int4_array_roundtrip(cursor):
     """a larger value should kick it up to INT4[]..."""
     cursor.execute("SELECT cast(%s as int4[])", ([70000, 2, 3],))
     assert cursor.fetchall()[0][0] == [70000, 2, 3]
-    column_name, column_typeoid = cursor.description[0][0:2]
+    _column_name, column_typeoid = cursor.description[0][0:2]
     assert column_typeoid == 1007, "type should be INT4[]"
 
 
@@ -591,7 +585,7 @@ def test_int8_array_roundtrip(cursor):
     """a much larger value should kick it up to INT8[]..."""
     cursor.execute("SELECT cast(%s as int8[])", ([7000000000, 2, 3],))
     assert cursor.fetchall()[0][0] == [7000000000, 2, 3], "retrieved value match failed"
-    column_name, column_typeoid = cursor.description[0][0:2]
+    _column_name, column_typeoid = cursor.description[0][0:2]
     assert column_typeoid == 1016, "type should be INT8[]"
 
 
@@ -753,4 +747,4 @@ def test_point_roundtrip(cursor):
 
 def test_time_in():
     actual = pg8000.converters.time_in("12:57:18.000396")
-    assert actual == Time(12, 57, 18, 396)
+    assert actual == time(12, 57, 18, 396)

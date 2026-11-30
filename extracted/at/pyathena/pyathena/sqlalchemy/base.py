@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import re
+import weakref
 from collections.abc import Mapping, MutableMapping
 from re import Pattern
 from typing import (
@@ -280,6 +281,13 @@ class AthenaDialect(DefaultDialect):
         self._explicit_engine_options = frozenset(
             name for name in self._URL_ENGINE_OPTIONS if name in kwargs
         )
+        # Whether the connection options are those of the engine's first
+        # connection (see initialize()), and the arguments of the connections
+        # that connect() creates until then, by connection identity. An entry
+        # holds its connection weakly and goes with it, so a dialect that is
+        # never initialized keeps no closed connections.
+        self._connected = False
+        self._connection_arguments: dict[int, tuple[weakref.ref[Any], dict[str, Any]]] = {}
 
     @classmethod
     @override
@@ -368,14 +376,74 @@ class AthenaDialect(DefaultDialect):
         # (e.g. catalog_name for S3 Tables detection). Assigned here rather than
         # in create_connect_args because subclass dialects call this method
         # directly and mutate the returned dict afterwards; sharing the same
-        # object keeps _connect_options in sync with their updates.
-        self._connect_options = opts
+        # object keeps _connect_options in sync with their updates, and with
+        # connect_args on SQLAlchemy 2.0.47 and earlier, which update it in
+        # place. Once the engine has connected, the options are those of its
+        # first connection (see initialize()).
+        if not self._connected:
+            self._connect_options = opts
         return opts
+
+    @override
+    def connect(self, *cargs: Any, **cparams: Any) -> DBAPIConnection:
+        # SQLAlchemy passes the URL's options merged with connect_args and with
+        # the changes of do_connect event handlers. initialize() takes those
+        # of the connection that it initializes the dialect with.
+        connection = super().connect(*cargs, **cparams)
+        if not self._connected:
+            # The callback removes the entry before the connection's identity
+            # can be reused.
+            arguments, key = self._connection_arguments, id(connection)
+            arguments[key] = (weakref.ref(connection, lambda _: arguments.pop(key, None)), cparams)
+        return connection
+
+    @override
+    def initialize(self, connection: Connection) -> None:
+        # SQLAlchemy calls this on an engine's first connection. From SQLAlchemy
+        # 2.0.48, create_engine() passes connect_args to the connection without
+        # adding them to the dict that create_connect_args() returned, so the
+        # DDL options are taken from the arguments that connect() created the
+        # initializing connection with. A connection that the dialect did not
+        # create, such as one that creator= returns, leaves the connection
+        # options as they are.
+        created = self._connection_arguments.pop(
+            id(self._raw_connection(connection).dbapi_connection), None
+        )
+        super().initialize(connection)
+        if created is not None:
+            self._connect_options = created[1]
+        self._connected = True
+        self._connection_arguments.clear()
 
     @staticmethod
     def _cursor_option(raw_connection: PoolProxiedConnection, name: str) -> Any:
         """Return a cursor option, letting ``cursor_kwargs`` override the connection default."""
         return raw_connection.cursor_kwargs.get(name, getattr(raw_connection, name))
+
+    @classmethod
+    def _reflection_schema(cls, raw_connection: PoolProxiedConnection, schema: str | None) -> str:
+        """Return the schema that a reflection call reads.
+
+        Without an explicit schema, it is the database that statements run in:
+        the cursor's ``schema_name``, which ``cursor_kwargs`` can override, or
+        Athena's ``default`` database when the cursor has none.
+
+        Args:
+            raw_connection: The pooled DB-API connection.
+            schema: The schema passed to the reflection call, if any.
+
+        Returns:
+            The schema name.
+        """
+        return schema or cls._cursor_option(raw_connection, "schema_name") or "default"
+
+    @override
+    def _get_default_schema_name(self, connection: Connection) -> str:
+        # SQLAlchemy calls this once per engine, on its first connection. The
+        # default schema is the database that unqualified statements and
+        # reflection without a schema use on that connection; no query is needed
+        # to find it.
+        return self._reflection_schema(self._raw_connection(connection), None)
 
     @staticmethod
     def _fold_table_name(catalog: str | None, name: str) -> str:
@@ -397,7 +465,7 @@ class AthenaDialect(DefaultDialect):
     def _get_table(self, connection, table_name: str, schema: str | None = None, **kw):
         raw_connection = self._raw_connection(connection)
         catalog = self._cursor_option(raw_connection, "catalog_name")
-        schema = schema if schema else self._cursor_option(raw_connection, "schema_name")
+        schema = self._reflection_schema(raw_connection, schema)
         name = self._fold_table_name(catalog, str(table_name))
         # Key by the metadata request, not the reflection method's arguments.
         # Listings and individual lookups share positive results in this Inspector.
@@ -463,7 +531,7 @@ class AthenaDialect(DefaultDialect):
     def _get_columns(self, connection, table_name: str, schema: str | None = None, **kw):
         raw_connection = self._raw_connection(connection)
         catalog = self._cursor_option(raw_connection, "catalog_name")
-        schema = schema if schema else self._cursor_option(raw_connection, "schema_name")
+        schema = self._reflection_schema(raw_connection, schema)
         name = self._fold_table_name(catalog, str(table_name))
         info_cache = kw.get("info_cache")
         if info_cache is None:
@@ -627,7 +695,7 @@ class AthenaDialect(DefaultDialect):
     def _get_tables(self, connection, schema: str | None = None, **kw):
         raw_connection = self._raw_connection(connection)
         catalog = self._cursor_option(raw_connection, "catalog_name")
-        schema = schema if schema else self._cursor_option(raw_connection, "schema_name")
+        schema = self._reflection_schema(raw_connection, schema)
         info_cache = kw.get("info_cache")
         if info_cache is None:
             info_cache = {}
@@ -708,7 +776,7 @@ class AthenaDialect(DefaultDialect):
         self, connection: Connection, view_name: str, schema: str | None = None, **kw
     ):
         raw_connection = self._raw_connection(connection)
-        schema = schema if schema else self._cursor_option(raw_connection, "schema_name")
+        schema = self._reflection_schema(raw_connection, schema)
         query = f"""SHOW CREATE VIEW "{schema}"."{view_name}";"""
         with self._internal_cursor(raw_connection) as cursor:
             try:

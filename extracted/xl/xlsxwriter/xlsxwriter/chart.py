@@ -843,15 +843,16 @@ class Chart(xmlwriter.XMLwriter):
             "bold": options.get("bold"),
             "italic": options.get("italic"),
             "underline": options.get("underline"),
+            "strikeout": options.get("strikeout"),
             "pitch_family": options.get("pitch_family"),
             "charset": options.get("charset"),
             "baseline": options.get("baseline", 0),
             "rotation": options.get("rotation"),
         }
 
-        # Convert font size units.
+        # Convert font size units to integer hundredths of a point.
         if font["size"]:
-            font["size"] = int(font["size"] * 100)
+            font["size"] = round(font["size"] * 100)
 
         # Convert rotation into 60,000ths of a degree.
         if font["rotation"]:

@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
 from daytona.v2._gen.api.models.port_mapping import PortMapping
+from daytona.v2._gen.api.models.sandbox_secret_attachment import SandboxSecretAttachment
 from daytona.v2._gen.api.models.set_sandbox_network_policy_request import SetSandboxNetworkPolicyRequest
 from daytona.v2._gen.api.models.update_sandbox_lifecycle_policy_request import UpdateSandboxLifecyclePolicyRequest
 from daytona.v2._gen.api.models.volume_mount import VolumeMount
@@ -47,15 +48,15 @@ class CreateMacosSandboxRequest(BaseModel):
     idempotency_key: Optional[StrictStr] = Field(default=None, description="Idempotency key; the `Idempotency-Key` header wins if both are set. It also covers a reservation the create buys: a retry never buys two.")
     image: StrictStr = Field(description="The macOS image, by name or `img_…` id: a platform macOS image, typically `base-macos`, or a macOS image of this project in the request's region, such as an image captured from a macOS sandbox.")
     labels: Optional[Dict[str, StrictStr]] = Field(default=None, description="User-defined labels. Not visible inside the sandbox.")
-    lifecycle_policy: Optional[UpdateSandboxLifecyclePolicyRequest] = None
+    lifecycle_policy: Optional[UpdateSandboxLifecyclePolicyRequest] = Field(default=None, description="Sandbox lifecycle policy: idle stop and delete timeouts and a wall-clock deadline. Use `POST /sandboxes/{id}/pause` to pause a macOS sandbox. Project lifecycle defaults do not apply to macOS: omitted fields use platform defaults.")
     memory_mib: Optional[Annotated[int, Field(strict=True, ge=4096)]] = Field(default=None, description="Memory for this sandbox in MiB, at least 4096. Omitted or null uses the Mac model's default size (`default_size` in `GET /mac-models`).")
     name: Optional[StrictStr] = Field(default=None, description="Optional sandbox name (defaults to `sandbox-<short-id>`).")
-    network_policy: Optional[SetSandboxNetworkPolicyRequest] = None
+    network_policy: Optional[SetSandboxNetworkPolicyRequest] = Field(default=None, description="Egress policy, as on the Linux create: enforced from the sandbox's first boot. Change it later with `PUT /sandboxes/{id}/network-policy`.")
     persistent: Optional[StrictBool] = Field(default=None, description="Keep the sandbox's disk and machine across stop and start, and its memory across pause and resume. A start can run on any Mac of the organization. After a start on a different Mac, iCloud asks the user to sign in again. A reservation end or a Mac failure stops a sandbox that has started and never deletes it.")
     ports: Optional[List[PortMapping]] = Field(default=None, description="Ports exposed when the sandbox starts.")
     region_id: Optional[StrictStr] = Field(default=None, description="The region to create the sandbox in. When omitted: the named reservation's region. Otherwise, when Macs are offered in exactly one region, that region; when they are offered in several, the project's or organization's default region if it is one of them, else `region_id` is required (`400 BAD_REQUEST`). With no Mac region offered, the project's default region, then the organization's, then `earth`.")
     reservation: Optional[StrictStr] = Field(default=None, description="Omitted uses any Mac reservation of the organization in the region that fits this size. \"new\" buys a reservation of the cheapest available Mac model that fits this size. A reservation ID uses only that reservation. An accepted create can wait for space on a Mac until `create_timeout_seconds`.")
-    secrets: Optional[List[StrictStr]] = Field(default=None, description="Names of project secrets to attach. Secret values are used only for requests to their allowed hosts.")
+    secrets: Optional[List[SandboxSecretAttachment]] = Field(default=None, description="Project secrets to attach. Each is a secret name, injected under an environment variable of the same name, or an object that names the variable: `{\"name\": \"tenant-a-openai\", \"env\": \"OPENAI_API_KEY\"}`. Secret values are used only for requests to their allowed hosts.")
     volumes: Optional[List[VolumeMount]] = Field(default=None, description="Disk volumes to attach, as on Linux: at most 8, each read-write. Each volume uses its `size_gib` (100 GiB when omitted) of disk space on the sandbox's Mac, beside the sandbox's disk. A sandbox with volumes cannot be persistent. A bucket volume returns 400.")
     wait_seconds: Optional[StrictInt] = Field(default=None, description="Seconds to hold the response until the sandbox is `running`, capped at 3 by default. Omitted uses the cap, `0` returns immediately, and a negative value returns 400. The response carries the status reached when the wait ends.")
     __properties: ClassVar[List[str]] = ["auto_renew", "cores", "create_timeout_seconds", "disk_mib", "env", "idempotency_key", "image", "labels", "lifecycle_policy", "memory_mib", "name", "network_policy", "persistent", "ports", "region_id", "reservation", "secrets", "volumes", "wait_seconds"]
@@ -114,6 +115,13 @@ class CreateMacosSandboxRequest(BaseModel):
                 if _item_ports:
                     _items.append(_item_ports.to_dict())
             _dict['ports'] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in secrets (list)
+        _items = []
+        if self.secrets:
+            for _item_secrets in self.secrets:
+                if _item_secrets:
+                    _items.append(_item_secrets.to_dict())
+            _dict['secrets'] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in volumes (list)
         _items = []
         if self.volumes:
@@ -209,7 +217,7 @@ class CreateMacosSandboxRequest(BaseModel):
             **({"ports": [PortMapping.from_dict(_item) for _item in obj["ports"]] if obj["ports"] is not None else None} if "ports" in obj else {}),
             **({"region_id": obj["region_id"]} if "region_id" in obj else {}),
             **({"reservation": obj["reservation"]} if "reservation" in obj else {}),
-            **({"secrets": obj["secrets"]} if "secrets" in obj else {}),
+            **({"secrets": [SandboxSecretAttachment.from_dict(_item) for _item in obj["secrets"]] if obj["secrets"] is not None else None} if "secrets" in obj else {}),
             **({"volumes": [VolumeMount.from_dict(_item) for _item in obj["volumes"]] if obj["volumes"] is not None else None} if "volumes" in obj else {}),
             **({"wait_seconds": obj["wait_seconds"]} if "wait_seconds" in obj else {})
         })

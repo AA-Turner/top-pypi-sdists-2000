@@ -41,13 +41,13 @@ def test_parallel_queries(db_table):
             row = c1.fetchone()
             if row is None:
                 break
-            f1, f2, f3 = row
+            f1, _f2, _f3 = row
             c2.execute("SELECT f1, f2, f3 FROM t1 WHERE f1 > %s", (f1,))
             while 1:
                 row = c2.fetchone()
                 if row is None:
                     break
-                f1, f2, f3 = row
+                f1, _f2, _f3 = row
 
 
 def test_qmark(db_table):
@@ -60,7 +60,7 @@ def test_qmark(db_table):
                 row = c1.fetchone()
                 if row is None:
                     break
-                f1, f2, f3 = row
+                _f1, _f2, _f3 = row
     finally:
         pg8000.paramstyle = orig_paramstyle
 
@@ -75,7 +75,7 @@ def test_numeric(db_table):
                 row = c1.fetchone()
                 if row is None:
                     break
-                f1, f2, f3 = row
+                _f1, _f2, _f3 = row
     finally:
         pg8000.paramstyle = orig_paramstyle
 
@@ -90,7 +90,7 @@ def test_named(db_table):
                 row = c1.fetchone()
                 if row is None:
                     break
-                f1, f2, f3 = row
+                _f1, _f2, _f3 = row
     finally:
         pg8000.paramstyle = orig_paramstyle
 
@@ -105,7 +105,7 @@ def test_format(db_table):
                 row = c1.fetchone()
                 if row is None:
                     break
-                f1, f2, f3 = row
+                _f1, _f2, _f3 = row
     finally:
         pg8000.paramstyle = orig_paramstyle
 
@@ -120,7 +120,7 @@ def test_pyformat(db_table):
                 row = c1.fetchone()
                 if row is None:
                     break
-                f1, f2, f3 = row
+                _f1, _f2, _f3 = row
     finally:
         pg8000.paramstyle = orig_paramstyle
 

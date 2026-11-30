@@ -15,13 +15,9 @@ import pytest
 import daytona.v2.errors as v2_errors
 from daytona.v2 import AtomicUploadUnsupportedError, DaytonaError, TransferCancelledError
 from daytona.v2._core import RequestSpec
+from daytona.v2._transfer_cancel import TransferCancelWatch
 from daytona.v2._transport import AsyncTransport, _decode_response
-from daytona.v2.filesystem import (
-    AsyncFileSystemService,
-    _await_cancellable,
-    _multipart_preamble,
-    _read_download_chunk,
-)
+from daytona.v2.filesystem import AsyncFileSystemService, _multipart_preamble
 from daytona.v2.git import AsyncGitService
 from daytona.v2.sandbox import AsyncSandbox, sandbox_info_from_id
 
@@ -392,7 +388,7 @@ async def test_upload_file_stays_cancellable_after_the_body_is_exhausted(tmp_pat
         cancel.set()
 
     canceller = asyncio.create_task(cancel_once_drained())
-    with pytest.raises(TransferCancelledError, match="upload transfer cancelled") as raised:
+    with pytest.raises(TransferCancelledError, match="file transfer cancelled") as raised:
         await asyncio.wait_for(fs.upload_file(local_path, "/remote.bin", cancel=cancel), timeout=5)
     await canceller
     assert transport.cancelled, "the in-flight request must be torn down when cancellation wins"
@@ -418,7 +414,7 @@ async def test_empty_upload_reports_progress_before_the_closing_boundary(tmp_pat
         seen.append((sent, total))
         cancel.set()
 
-    with pytest.raises(TransferCancelledError, match="upload transfer cancelled"):
+    with pytest.raises(TransferCancelledError, match="file transfer cancelled"):
         await fs.upload_file(local_path, "/remote.bin", on_progress=on_progress, cancel=cancel)
     assert seen == [(0, 0)]
     # Only the preamble went out; the `--<boundary>--` terminator was never yielded.
@@ -435,7 +431,7 @@ async def test_upload_file_checks_cancellation_before_touching_the_local_path(tm
     fs = AsyncFileSystemService(transport)
     cancel = asyncio.Event()
     cancel.set()
-    with pytest.raises(TransferCancelledError, match="upload transfer cancelled"):
+    with pytest.raises(TransferCancelledError, match="file transfer cancelled"):
         await fs.upload_file(tmp_path / "does-not-exist.bin", "/remote.bin", cancel=cancel)
     assert transport.calls == []
 
@@ -456,7 +452,7 @@ async def test_upload_file_cancel_mid_stream_raises_typed_error(
         progress.append((sent, total))
         cancel.set()
 
-    with pytest.raises(TransferCancelledError, match="upload transfer cancelled"):
+    with pytest.raises(TransferCancelledError, match="file transfer cancelled"):
         await fs.upload_file(local_path, "/remote/payload.bin", on_progress=on_progress, cancel=cancel)
 
     assert progress == [(3, 9)]
@@ -674,7 +670,7 @@ async def test_download_file_cancel_removes_partial_file(tmp_path: Path) -> None
     def on_progress(_sent: int, _total: int | None) -> None:
         cancel.set()
 
-    with pytest.raises(TransferCancelledError, match="download transfer cancelled"):
+    with pytest.raises(TransferCancelledError, match="file transfer cancelled"):
         await fs.download_file("/remote.bin", destination, on_progress=on_progress, cancel=cancel)
 
     assert not destination.exists()
@@ -693,7 +689,7 @@ async def test_download_file_cancel_on_final_progress_tick_does_not_commit(tmp_p
     def on_progress(_sent: int, _total: int | None) -> None:
         cancel.set()
 
-    with pytest.raises(TransferCancelledError, match="download transfer cancelled"):
+    with pytest.raises(TransferCancelledError, match="file transfer cancelled"):
         await fs.download_file("/remote.bin", destination, on_progress=on_progress, cancel=cancel)
 
     assert not destination.exists()
@@ -713,7 +709,7 @@ async def test_download_file_cancel_beats_stalled_stream_and_removes_temp(tmp_pa
     await asyncio.wait_for(stream.started.wait(), timeout=1)
     cancel.set()
 
-    with pytest.raises(TransferCancelledError, match="download transfer cancelled"):
+    with pytest.raises(TransferCancelledError, match="file transfer cancelled"):
         await asyncio.wait_for(task, timeout=1)
 
     assert not destination.exists()
@@ -734,7 +730,7 @@ async def test_download_file_cancel_beats_stalled_header_read_and_creates_no_tem
     await asyncio.wait_for(transport.started.wait(), timeout=1)
     cancel.set()
 
-    with pytest.raises(TransferCancelledError, match="download transfer cancelled"):
+    with pytest.raises(TransferCancelledError, match="file transfer cancelled"):
         await asyncio.wait_for(task, timeout=1)
 
     await asyncio.wait_for(transport.cancelled.wait(), timeout=1)
@@ -762,23 +758,18 @@ async def test_download_file_swallows_progress_callback_errors(tmp_path: Path) -
 
 
 @pytest.mark.anyio
-async def test_await_cancellable_propagates_task_timeout_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("daytona.v2.filesystem._TRANSFER_CANCEL_POLL_SECONDS", 0.01)
-
+async def test_cancellable_step_propagates_task_timeout_error() -> None:
     async def raise_timeout() -> str:
         await asyncio.sleep(0.02)
         raise asyncio.TimeoutError("task timed out")
 
     with pytest.raises(asyncio.TimeoutError, match="task timed out"):
-        await asyncio.wait_for(
-            _await_cancellable(raise_timeout(), cancel=asyncio.Event(), operation="download"), timeout=1
-        )
+        async with TransferCancelWatch(asyncio.Event()) as watch:
+            await asyncio.wait_for(watch.run(raise_timeout()), timeout=1)
 
 
 @pytest.mark.anyio
-async def test_read_download_chunk_propagates_iterator_timeout_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("daytona.v2.filesystem._TRANSFER_CANCEL_POLL_SECONDS", 0.01)
-
+async def test_cancellable_chunk_read_propagates_iterator_timeout_error() -> None:
     async def chunks():
         await asyncio.sleep(0.02)
         raise asyncio.TimeoutError("iterator timed out")
@@ -786,7 +777,8 @@ async def test_read_download_chunk_propagates_iterator_timeout_error(monkeypatch
             yield b""
 
     with pytest.raises(asyncio.TimeoutError, match="iterator timed out"):
-        await asyncio.wait_for(_read_download_chunk(chunks().__aiter__(), cancel=asyncio.Event()), timeout=1)
+        async with TransferCancelWatch(asyncio.Event()) as watch:
+            await asyncio.wait_for(watch.run(anext(chunks().__aiter__())), timeout=1)
 
 
 @pytest.mark.anyio

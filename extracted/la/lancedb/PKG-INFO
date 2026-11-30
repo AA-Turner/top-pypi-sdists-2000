@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: lancedb
-Version: 0.41.0
+Version: 0.42.0
 Classifier: Development Status :: 3 - Alpha
 Classifier: Environment :: Console
 Classifier: Intended Audience :: Science/Research
@@ -9,7 +9,6 @@ Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
@@ -24,22 +23,21 @@ Requires-Dist: tqdm>=4.27.0
 Requires-Dist: lance-namespace>=0.13.0
 Requires-Dist: adlfs>=2024.2.0 ; extra == 'azure'
 Requires-Dist: torch ; extra == 'clip'
-Requires-Dist: pillow>=12.1.1 ; extra == 'clip'
+Requires-Dist: pillow>=13.0.0 ; extra == 'clip'
 Requires-Dist: open-clip-torch ; extra == 'clip'
 Requires-Dist: ruff>=0.3.0 ; extra == 'dev'
 Requires-Dist: pre-commit>=3.5.0 ; extra == 'dev'
 Requires-Dist: pyright>=1.1.350 ; extra == 'dev'
-Requires-Dist: typing-extensions>=4.0.0 ; python_full_version < '3.11' and extra == 'dev'
 Requires-Dist: maturin>=1.10 ; extra == 'dev'
 Requires-Dist: mkdocs ; extra == 'docs'
 Requires-Dist: mkdocs-jupyter ; extra == 'docs'
-Requires-Dist: mkdocs-material ; extra == 'docs'
-Requires-Dist: mkdocstrings-python ; extra == 'docs'
+Requires-Dist: mkdocs-material>=9.8.2 ; extra == 'docs'
+Requires-Dist: mkdocstrings[python]>=1.0.7,<2 ; extra == 'docs'
 Requires-Dist: requests>=2.31.0 ; extra == 'embeddings'
 Requires-Dist: openai>=1.6.1 ; extra == 'embeddings'
 Requires-Dist: sentence-transformers>=2.2.0 ; extra == 'embeddings'
 Requires-Dist: torch>=2.0.0 ; extra == 'embeddings'
-Requires-Dist: pillow>=12.1.1 ; extra == 'embeddings'
+Requires-Dist: pillow>=13.0.0 ; extra == 'embeddings'
 Requires-Dist: open-clip-torch>=2.20.0 ; extra == 'embeddings'
 Requires-Dist: cohere>=4.0 ; extra == 'embeddings'
 Requires-Dist: colpali-engine>=0.3.10 ; extra == 'embeddings'
@@ -50,26 +48,28 @@ Requires-Dist: boto3>=1.28.57 ; extra == 'embeddings'
 Requires-Dist: awscli>=1.44.38 ; extra == 'embeddings'
 Requires-Dist: botocore>=1.31.57 ; extra == 'embeddings'
 Requires-Dist: ibm-watsonx-ai>=1.1.2 ; python_full_version >= '3.10' and extra == 'embeddings'
+Requires-Dist: oci>=2.165.1 ; extra == 'embeddings'
 Requires-Dist: ollama>=0.3.0 ; extra == 'embeddings'
 Requires-Dist: sentencepiece>=0.1.99 ; extra == 'embeddings'
 Requires-Dist: opentelemetry-api ; extra == 'otel'
-Requires-Dist: pylance>=14.0.2 ; extra == 'pylance'
+Requires-Dist: pylance>=15.0.0 ; extra == 'pylance'
 Requires-Dist: torch ; extra == 'siglip'
-Requires-Dist: pillow>=12.1.1 ; extra == 'siglip'
+Requires-Dist: pillow>=13.0.0 ; extra == 'siglip'
 Requires-Dist: transformers>=4.41.0 ; extra == 'siglip'
 Requires-Dist: sentencepiece ; extra == 'siglip'
 Requires-Dist: aiohttp>=3.9.0 ; extra == 'tests'
 Requires-Dist: boto3>=1.28.57 ; extra == 'tests'
 Requires-Dist: pandas>=1.4 ; extra == 'tests'
+Requires-Dist: pillow>=13.0.0 ; extra == 'tests'
 Requires-Dist: pytest>=7.0 ; extra == 'tests'
 Requires-Dist: pytest-mock>=3.10 ; extra == 'tests'
 Requires-Dist: pytest-asyncio>=0.21 ; extra == 'tests'
 Requires-Dist: duckdb>=0.9.0 ; extra == 'tests'
 Requires-Dist: pytz>=2023.3 ; extra == 'tests'
 Requires-Dist: polars>=0.19,<=1.32.3 ; extra == 'tests'
-Requires-Dist: pyarrow<25 ; extra == 'tests'
+Requires-Dist: pyarrow>=16 ; extra == 'tests'
 Requires-Dist: pyarrow-stubs>=16.0 ; extra == 'tests'
-Requires-Dist: pylance==14.0.2 ; extra == 'tests'
+Requires-Dist: pylance==15.0.0 ; extra == 'tests'
 Requires-Dist: requests>=2.31.0 ; extra == 'tests'
 Requires-Dist: datafusion>=54,<55 ; extra == 'tests'
 Requires-Dist: opentelemetry-sdk>=1.30.0 ; extra == 'tests'
@@ -83,10 +83,10 @@ Provides-Extra: pylance
 Provides-Extra: siglip
 Provides-Extra: tests
 License-File: LICENSE
-Summary: lancedb
-Keywords: data-format,data-science,machine-learning,arrow,data-analytics
+Summary: Embedded database for vector, full-text and hybrid search on Lance tables
+Keywords: lance,vector-search,full-text-search,dataset,versioning
 Author-email: LanceDB Devs <dev@lancedb.com>
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM
 Project-URL: repository, https://github.com/lancedb/lancedb
 
@@ -112,7 +112,7 @@ For those hosts, install the `lancedb-compat` package instead:
 pip install lancedb-compat
 ```
 
-Same Python API (`import lancedb` works as usual). The compat wheel is compiled at the `x86-64-v2` baseline (Nehalem-class) and uses runtime SIMD dispatch in the embedded lance crate to pick the right kernel tier (scalar / AVX / AVX+FMA / AVX2+FMA / AVX-512) at load time, so it still goes fast on modern hardware while running cleanly on the pre-Haswell silicon. Use `lance.simd_info()` from Python to verify which tier was selected.
+Same Python API (`import lancedb` works as usual). The compat wheel is compiled at the `x86-64-v2` baseline (Nehalem-class) and uses runtime SIMD dispatch in the embedded lance crate to pick the right kernel tier (scalar / AVX / AVX+FMA / AVX2+FMA / AVX-512) at load time, so it still goes fast on modern hardware while running cleanly on the pre-Haswell silicon (if `pylance` is installed, `lance.simd_info()` reports which tier was selected).
 
 `lancedb` and `lancedb-compat` install to the same `lancedb/` namespace and conflict at install time. Pick one. To switch, `pip uninstall lancedb` first, then `pip install lancedb-compat` (or vice-versa).
 
@@ -132,8 +132,10 @@ Stable releases are created about every 2 weeks. For the latest features and bug
 pip install --pre --extra-index-url https://pypi.fury.io/lancedb/ lancedb
 ```
 
-If you also need the optional `lance` Python API, install the `pylance` extra
-and include the Lance preview index:
+Most applications only need `lancedb`. Install the optional `pylance` extra and
+include the Lance preview index only when building query engines or connectors,
+calling format-level `lance` APIs directly, or converting plain-scan lazy or
+legacy blob columns with `to_pandas()`:
 
 ```bash
 pip install --pre \

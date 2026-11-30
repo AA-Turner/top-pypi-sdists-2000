@@ -327,7 +327,7 @@ def _chunked(
 def _assert_too_large(error: PayloadTooLargeError, limit: int) -> None:
     assert (error.status_code, error.code, error.source) == (413, "PAYLOAD_TOO_LARGE", "SDK")
     assert f"{limit}-byte" in str(error)
-    assert "max_response_bytes" in str(error) and "download_file" in str(error)
+    assert "max_response_bytes" in str(error)
 
 
 @pytest.mark.anyio
@@ -558,6 +558,27 @@ async def test_clients_with_different_limits_get_their_own_shared_hub(
         finally:
             for client in (tight, roomy, twin, jwt_a, jwt_b):
                 await client.close()
+
+
+@pytest.mark.anyio
+async def test_api_key_clients_with_different_request_timeouts_get_their_own_shared_hub() -> None:
+    fast = AsyncDaytona(DaytonaConfig(api_key="k", request_timeout=5))
+    slow = AsyncDaytona(DaytonaConfig(api_key="k", request_timeout=60))
+    twin = AsyncDaytona(DaytonaConfig(api_key="k", request_timeout=5))
+    jwt = AsyncDaytona(DaytonaConfig(jwt_token="j", project_id="p", request_timeout=7))
+    try:
+        hubs = [client.v2._acquire_hub() for client in (fast, slow, twin, jwt)]  # type: ignore[attr-defined]
+        # The hub's transport and token exchange use the attaching client's
+        # request timeout (ticket mints and long polls keep their own budgets),
+        # so a different timeout gets its own hub.
+        assert hubs[0] is hubs[2]
+        assert hubs[0] is not hubs[1]
+        assert hubs[0]._api._request_timeout_seconds == 5
+        assert hubs[1]._api._request_timeout_seconds == 60
+        assert hubs[3]._api._request_timeout_seconds == 7
+    finally:
+        for client in (fast, slow, twin, jwt):
+            await client.close()
 
 
 @pytest.mark.parametrize(

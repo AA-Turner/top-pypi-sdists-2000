@@ -3,7 +3,7 @@ import socket
 from collections import defaultdict, deque
 from hashlib import md5
 from importlib.metadata import version
-from io import IOBase, TextIOBase
+from io import BufferedIOBase, IOBase, RawIOBase, TextIOBase
 from itertools import count
 from struct import Struct
 
@@ -146,7 +146,7 @@ def _flush(sock):
 
 
 def _read(sock, size):
-    buff = bytearray(sock.read(size))
+    buff = bytearray()
     try:
         while len(buff) < size:
             block = sock.read(size - len(buff))
@@ -176,10 +176,12 @@ def _make_socket(
     tcp_keepalive,
     orig_ssl_context,
 ):
+    channel_binding = None
     if unix_sock is not None:
         if orig_sock is not None:
             raise InterfaceError("If unix_sock is provided, sock must be None")
 
+        sock = None
         try:
             if not hasattr(socket, "AF_UNIX"):
                 raise InterfaceError(
@@ -190,7 +192,7 @@ def _make_socket(
             sock.connect(unix_sock)
             if tcp_keepalive:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-        except socket.error as e:
+        except OSError as e:
             if sock is not None:
                 sock.close()
             raise InterfaceError("communication error") from e
@@ -201,7 +203,7 @@ def _make_socket(
     elif host is not None:
         try:
             sock = socket.create_connection((host, port), timeout, source_address)
-        except socket.error as e:
+        except OSError as e:
             raise InterfaceError(
                 f"Can't create a connection to host {host} and port {port} "
                 f"(timeout is {timeout} and source_address is {source_address})."
@@ -230,6 +232,7 @@ def _make_socket(
             resp = sock.recv(1).decode("ascii")
             if resp == "S":
                 sock = ssl_context.wrap_socket(sock, server_hostname=host)
+                channel_binding = "tls-server-end-point", sock
             elif orig_ssl_context is not None:
                 if sock is not None:
                     sock.close()
@@ -239,7 +242,7 @@ def _make_socket(
             raise InterfaceError(
                 "SSL required but ssl module not available in this python installation."
             )
-    return sock
+    return sock, channel_binding
 
 
 class CoreConnection:
@@ -319,7 +322,7 @@ class CoreConnection:
 
         self._caches = {}
 
-        self._usock = _make_socket(
+        self._usock, self.channel_binding = _make_socket(
             unix_sock,
             sock,
             host,
@@ -387,9 +390,9 @@ class CoreConnection:
             if context.error is not None:
                 raise context.error
 
-        except BaseException as e:
+        except BaseException:
             self.close()
-            raise e
+            raise
 
         self._transaction_status = None
 
@@ -437,7 +440,7 @@ class CoreConnection:
     def handle_COPY_OUT_RESPONSE(self, data, context):
         """https://www.postgresql.org/docs/current/protocol-message-formats.html"""
 
-        is_binary, num_cols = bh_unpack(data)
+        is_binary, _num_cols = bh_unpack(data)
         # column_formats = unpack_from('!' + 'h' * num_cols, data, 3)
 
         if context.stream is None:
@@ -466,7 +469,7 @@ class CoreConnection:
 
     def handle_COPY_IN_RESPONSE(self, data, context):
         """https://www.postgresql.org/docs/current/protocol-message-formats.html"""
-        is_binary, num_cols = bh_unpack(data)
+        is_binary, _num_cols = bh_unpack(data)
         # column_formats = unpack_from('!' + 'h' * num_cols, data, 3)
 
         if context.stream is None:
@@ -493,8 +496,13 @@ class CoreConnection:
                         return len(bffr)
 
                     readinto = ri
-            else:
+            elif isinstance(context.stream, (BufferedIOBase, RawIOBase)):
                 readinto = context.stream.readinto
+            else:
+                raise InterfaceError(
+                    "A context stream inheriting IOBase must be one of (TextIOBase, "
+                    "BufferedIOBase, RawIOBase)."
+                )
 
             bffr = bytearray(8192)
             while True:
@@ -531,8 +539,8 @@ class CoreConnection:
         backend_pid = i_unpack(data)[0]
         idx = 4
         null_idx = data.find(NULL_BYTE, idx)
-        channel = data[idx:null_idx].decode("ascii")
-        payload = data[null_idx + 1 : -1].decode("ascii")
+        channel = data[idx:null_idx].decode(self._client_encoding)
+        payload = data[null_idx + 1 : -1].decode(self._client_encoding)
 
         self.notifications.append((backend_pid, channel, payload))
 
@@ -552,7 +560,7 @@ class CoreConnection:
         finally:
             try:
                 self._usock.close()
-            except socket.error as e:
+            except OSError as e:
                 raise InterfaceError("network error") from e
             finally:
                 self._sock = None
@@ -564,6 +572,7 @@ class CoreConnection:
         auth_code = i_unpack(data)[0]
         if auth_code == 0:
             pass
+
         elif auth_code == 3:
             if self.password is None:
                 raise InterfaceError(
@@ -589,21 +598,12 @@ class CoreConnection:
         elif auth_code == 10:
             # AuthenticationSASL
             mechanisms = [m.decode("ascii") for m in data[4:-2].split(NULL_BYTE)]
-            channel_binding = None
-            try:
-                from ssl import SSLSocket
-
-                if isinstance(self._usock, SSLSocket):
-                    channel_binding = "tls-server-end-point", self._usock
-
-            except ImportError:
-                pass
 
             self.auth = scramp.ScramClient(
                 mechanisms,
                 self.user.decode("utf8"),
-                self.password.decode("utf8"),
-                channel_binding=channel_binding,
+                self.password.decode("utf8"),  # pyright: ignore
+                channel_binding=self.channel_binding,
             )
 
             init = self.auth.get_client_first().encode("utf8")
@@ -649,20 +649,22 @@ class CoreConnection:
         for i in range(count):
             name = data[idx : data.find(NULL_BYTE, idx)]
             idx += len(name) + 1
-            field = dict(
-                zip(
-                    (
-                        "table_oid",
-                        "column_attrnum",
-                        "type_oid",
-                        "type_size",
-                        "type_modifier",
-                        "format",
-                    ),
-                    ihihih_unpack(data, idx),
-                )
-            )
-            field["name"] = name.decode(self._client_encoding)
+            field = {
+                "name": name.decode(self._client_encoding),
+                **dict(
+                    zip(
+                        (
+                            "table_oid",
+                            "column_attrnum",
+                            "type_oid",
+                            "type_size",
+                            "type_modifier",
+                            "format",
+                        ),
+                        ihihih_unpack(data, idx),
+                    )
+                ),
+            }
             idx += 18
             columns.append(field)
             input_funcs.append(self.pg_types[field["type_oid"]])
@@ -711,11 +713,11 @@ class CoreConnection:
 
         try:
             _flush(self._sock)
-        except AttributeError as e:
+        except AttributeError:
             if self._sock is None:
                 raise InterfaceError("connection is closed")
             else:
-                raise e
+                raise
         params = make_params(self.py_types, vals)
         self.send_BIND(NULL_BYTE, params)
         self.handle_messages(context)
@@ -735,22 +737,22 @@ class CoreConnection:
                 self._statement_nums.add(statement_name_bin)
                 break
 
-        self.send_PARSE(statement_name_bin, statement, oids)
-        self.send_DESCRIBE_STATEMENT(statement_name_bin)
+        self.send_PARSE(statement_name_bin, statement, oids)  # pyright: ignore
+        self.send_DESCRIBE_STATEMENT(statement_name_bin)  # pyright: ignore
         _write(self._sock, SYNC_MSG)
 
         try:
             _flush(self._sock)
-        except AttributeError as e:
+        except AttributeError:
             if self._sock is None:
                 raise InterfaceError("connection is closed")
             else:
-                raise e
+                raise
 
         context = Context(statement)
         self.handle_messages(context)
 
-        return statement_name_bin, context.columns, context.input_funcs
+        return statement_name_bin, context.columns, context.input_funcs  # pyright: ignore
 
     def execute_named(
         self, statement_name_bin, params, columns, input_funcs, statement
@@ -774,7 +776,7 @@ class CoreConnection:
             if str(e) == "write to closed file":
                 raise InterfaceError("connection is closed")
             else:
-                raise e
+                raise
         except AttributeError:
             raise InterfaceError("connection is closed")
 

@@ -7,7 +7,7 @@ name = "pg8000"
 authors = [{ name = "The Contributors" }]
 description = "PostgreSQL interface library"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 keywords = ["postgresql", "dbapi"]
 license = { text = "BSD 3-Clause License" }
 classifiers = [
@@ -43,29 +43,39 @@ source = "versioningit"
 method = "git"
 default-tag = "0.0.0"
 
-[tool.flake8]
-application-names = ['pg8000']
-ignore = ['E203', 'W503']
-max-line-length = 88
-exclude = ['.git', '__pycache__', 'build', 'dist', 'venv', '.tox']
-application-import-names = ['pg8000']
+[tool.ruff.lint]
+extend-select = ["E501", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["pg8000"]
 
 [tool.tox]
-requires = ["tox>=4.19"]
+requires = ["tox>=4.30"]
 envlist = ["py"]
 
 [tool.tox.env_run_base]
 description = "Run test under {base_python}"
 passenv = ["PGPORT"]
-allowlist_externals = ["rm"]
+allowlist_externals = ["rm", "ruff", "npx"]
 commands = [
   [
-    "black",
+    "npx",
+    "--yes",
+    "markdownlint-cli2",
+    "**/*.md",
+    "#.tox",
+    "#node_modules",
+    "#venv",
+  ],
+  [
+    "ruff",
+    "format",
     "--check",
     ".",
   ],
   [
-    "flake8",
+    "ruff",
+    "check",
     ".",
   ],
   [
@@ -98,14 +108,10 @@ commands = [
   ],
 ]
 deps = [
-  "black",
   "build",
-  "pytest",
+  "pytest<9",
   "pytest-mock",
   "pytest-benchmark",
-  "flake8",
-  "flake8-alphabetize",
-  "Flake8-pyproject",
   "pytz",
   "docutils",
   "twine",

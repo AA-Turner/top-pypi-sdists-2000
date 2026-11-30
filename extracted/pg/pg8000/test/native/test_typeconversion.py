@@ -1,22 +1,15 @@
 import os
-import time
 from collections import OrderedDict
-from datetime import (
-    date as Date,
-    datetime as Datetime,
-    time as Time,
-    timedelta as Timedelta,
-    timezone as Timezone,
-)
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from ipaddress import IPv4Address, IPv4Network
 from json import dumps
 from locale import LC_ALL, localeconv, setlocale
+from time import tzset
 from uuid import UUID
 
 import pytest
-
 import pytz
 
 from pg8000.converters import (
@@ -30,25 +23,25 @@ from pg8000.converters import (
     INTEGER_ARRAY,
     INTERVAL,
     JSON,
+    JSON_ARRAY,
     JSONB,
     JSONB_ARRAY,
-    JSON_ARRAY,
     MONEY,
     MONEY_ARRAY,
     NUMERIC,
     NUMERIC_ARRAY,
-    PGInterval,
     POINT,
-    Range,
     SMALLINT_ARRAY,
     TIME,
     TIMESTAMP,
+    TIMESTAMP_ARRAY,
     TIMESTAMPTZ,
     TIMESTAMPTZ_ARRAY,
-    TIMESTAMP_ARRAY,
     UUID_ARRAY,
     UUID_TYPE,
     XID,
+    PGInterval,
+    Range,
     pg_interval_in,
     pg_interval_out,
 )
@@ -114,14 +107,14 @@ def test_bytearray_subclass_round_trip(con):
 
 
 def test_timestamp_roundtrip(con):
-    v = Datetime(2001, 2, 3, 4, 5, 6, 170000)
+    v = datetime(2001, 2, 3, 4, 5, 6, 170000)
     retval = con.run("SELECT cast(:v as timestamp)", v=v)
     assert retval[0][0] == v
 
     # Test that time zone doesn't affect it
     orig_tz = os.environ.get("TZ")
     os.environ["TZ"] = "America/Edmonton"
-    time.tzset()
+    tzset()
 
     retval = con.run("SELECT cast(:v as timestamp)", v=v)
     assert retval[0][0] == v
@@ -130,7 +123,7 @@ def test_timestamp_roundtrip(con):
         del os.environ["TZ"]
     else:
         os.environ["TZ"] = orig_tz
-    time.tzset()
+    tzset()
 
 
 def test_interval_roundtrip(con):
@@ -158,9 +151,9 @@ def test_enum_str_round_trip(con):
 def test_enum_custom_round_trip(con):
     class Lepton:
         # Implements PEP 435 in the minimal fashion needed
-        __members__ = OrderedDict()
 
         def __init__(self, name, value, alias=None):
+            self.__members__ = OrderedDict()
             self.name = name
             self.value = value
             self.__members__[name] = self
@@ -223,17 +216,17 @@ def test_int2vector_in(con):
         [
             "UTC",
             "2001-02-03 04:05:06.17 America/Edmonton",
-            Datetime(2001, 2, 3, 11, 5, 6, 170000, Timezone.utc),
+            datetime(2001, 2, 3, 11, 5, 6, 170000, UTC),
         ],
         [
             "UTC",
             "2001-02-03 04:05:06.17+01:30",
-            Datetime(2001, 2, 3, 2, 35, 6, 170000, Timezone.utc),
+            datetime(2001, 2, 3, 2, 35, 6, 170000, UTC),
         ],
         [
             "01:30",
             "2001-02-03 04:05:06.17+01:30",
-            Datetime(2001, 2, 3, 2, 35, 6, 170000, Timezone.utc),
+            datetime(2001, 2, 3, 2, 35, 6, 170000, UTC),
         ],
         [
             "UTC",
@@ -257,7 +250,7 @@ def test_timestamptz_in(con, tz, test_input, test_output):
 
 def test_timestamp_tz_roundtrip(con):
     mst = pytz.timezone("America/Edmonton")
-    v1 = mst.localize(Datetime(2001, 2, 3, 4, 5, 6, 170000))
+    v1 = mst.localize(datetime(2001, 2, 3, 4, 5, 6, 170000))
     retval = con.run("SELECT cast(:v as timestamptz)", v=v1)
     v2 = retval[0][0]
     assert v2.tzinfo is not None
@@ -275,9 +268,9 @@ def test_timestamp_mismatch(con):
         con.run(
             "INSERT INTO TestTz (f1, f2) VALUES (:v1, :v2)",
             # insert timestamp into timestamptz field (v1)
-            v1=Datetime(2001, 2, 3, 4, 5, 6, 170000),
+            v1=datetime(2001, 2, 3, 4, 5, 6, 170000),
             # insert timestamptz into timestamp field (v2)
-            v2=mst.localize(Datetime(2001, 2, 3, 4, 5, 6, 170000)),
+            v2=mst.localize(datetime(2001, 2, 3, 4, 5, 6, 170000)),
         )
         retval = con.run("SELECT f1, f2 FROM TestTz")
 
@@ -287,12 +280,12 @@ def test_timestamp_mismatch(con):
         # of v1. We've set the server's TZ to MST, the time should
         # be...
         f1 = retval[0][0]
-        assert f1 == Datetime(2001, 2, 3, 11, 5, 6, 170000, Timezone.utc)
+        assert f1 == datetime(2001, 2, 3, 11, 5, 6, 170000, UTC)
 
         # inserting the timestamptz into a timestamp field, pg8000 converts the
         # value into UTC, and then the PG server sends that time back
         f2 = retval[0][1]
-        assert f2 == Datetime(2001, 2, 3, 11, 5, 6, 170000)
+        assert f2 == datetime(2001, 2, 3, 11, 5, 6, 170000)
     finally:
         con.run("SET SESSION TIME ZONE DEFAULT")
 
@@ -302,7 +295,7 @@ def test_timestamp_mismatch(con):
     [
         ["CAST('t' AS bool)", True],
         ["5000::smallint", 5000],
-        ["5000::numeric", Decimal("5000")],
+        ["5000::numeric", Decimal(5000)],
         ["50.34::numeric", Decimal("50.34")],
         ["5000::integer", 5000],
         ["50000000000000::bigint", 50000000000000],
@@ -349,8 +342,8 @@ def test_pg_interval_in(con):
 @pytest.mark.parametrize(
     "test_input,test_output",
     [
-        ["12 days 30 seconds", Timedelta(days=12, seconds=30)],
-        ["30 seconds", Timedelta(seconds=30)],
+        ["12 days 30 seconds", timedelta(days=12, seconds=30)],
+        ["30 seconds", timedelta(seconds=30)],
     ],
 )
 def test_interval_in_postgres(con, test_input, test_output):
@@ -362,8 +355,8 @@ def test_interval_in_postgres(con, test_input, test_output):
 @pytest.mark.parametrize(
     "iso_8601,output",
     [
-        ["P12DT30S", Timedelta(days=12, seconds=30)],
-        ["PT30S", Timedelta(seconds=30)],
+        ["P12DT30S", timedelta(days=12, seconds=30)],
+        ["PT30S", timedelta(seconds=30)],
         [
             "P-1Y-2M3DT-4H-5M-6S",
             PGInterval(years=-1, months=-2, days=3, hours=-4, minutes=-5, seconds=-6),
@@ -382,7 +375,7 @@ def test_interval_in_iso_8601(con, iso_8601, output):
         ["@ 1 year 2 mons", PGInterval(years=1, months=2)],
         [
             "@ 3 days 4 hours 5 mins 6 secs",
-            Timedelta(days=3, hours=4, minutes=5, seconds=6),
+            timedelta(days=3, hours=4, minutes=5, seconds=6),
         ],
         [
             "@ 1 year 2 mons -3 days 4 hours 5 mins 6 secs ago",
@@ -400,7 +393,7 @@ def test_interval_in_postgres_verbose(con, postgres_verbose, output):
     "sql_standard,output",
     [
         ["1-2", PGInterval(years=1, months=2)],
-        ["3 4:05:06", Timedelta(days=3, hours=4, minutes=5, seconds=6)],
+        ["3 4:05:06", timedelta(days=3, hours=4, minutes=5, seconds=6)],
         [
             "-1-2 +3 -4:05:06",
             PGInterval(years=-1, months=-2, days=3, hours=-4, minutes=-5, seconds=-6),
@@ -415,7 +408,7 @@ def test_interval_in_sql_standard(con, sql_standard, output):
 
 def test_timestamp_out(con):
     retval = con.run("SELECT '2001-02-03 04:05:06.17'::timestamp")
-    assert retval[0][0] == Datetime(2001, 2, 3, 4, 5, 6, 170000)
+    assert retval[0][0] == datetime(2001, 2, 3, 4, 5, 6, 170000)
 
 
 def test_int4_array_out(con):
@@ -500,17 +493,11 @@ if CURRENCY == "":
 @pytest.mark.parametrize(
     "test_input,oid",
     [
-        [[Datetime(2001, 2, 3, 4, 5, 6)], TIMESTAMP_ARRAY],  # timestamp[]
+        [[datetime(2001, 2, 3, 4, 5, 6)], TIMESTAMP_ARRAY],  # timestamp[]
         [  # timestamptz[]
-            [Datetime(2001, 2, 3, 4, 5, 6, 0, Timezone.utc)],
+            [datetime(2001, 2, 3, 4, 5, 6, 0, UTC)],
             TIMESTAMPTZ_ARRAY,
         ],
-        [
-            {"name": "Apollo 11 Cave", "zebra": True, "age": 26.003},
-            # json
-            JSON,
-        ],
-        [{"name": "Apollo 11 Cave", "zebra": True, "age": 26.003}, JSONB],  # jsonb
         [[IPv4Network("192.168.0.0/28")], CIDR_ARRAY],  # cidr[]
         [[1, 2, 3], SMALLINT_ARRAY],  # int2[]
         [[[1, 2], [3, 4]], SMALLINT_ARRAY],  # int2[] multidimensional
@@ -528,10 +515,10 @@ if CURRENCY == "":
             [{"name": "Apollo 11 Cave", "zebra": True, "age": 26.003}],
             JSONB_ARRAY,
         ],
-        [Time(4, 5, 6), TIME],  # time
-        [Date(2001, 2, 3), DATE],  # date
-        [Datetime(2001, 2, 3, 4, 5, 6), TIMESTAMP],  # timestamp
-        [Datetime(2001, 2, 3, 4, 5, 6, 0, Timezone.utc), TIMESTAMPTZ],  # timestamptz
+        [time(4, 5, 6), TIME],  # time
+        [date(2001, 2, 3), DATE],  # date
+        [datetime(2001, 2, 3, 4, 5, 6), TIMESTAMP],  # timestamp
+        [datetime(2001, 2, 3, 4, 5, 6, 0, UTC), TIMESTAMPTZ],  # timestamptz
         [True, BOOLEAN],  # bool
         [None, BOOLEAN],  # null
         [Decimal("1.1"), NUMERIC],  # numeric
@@ -561,13 +548,13 @@ def test_roundtrip_oid(con, test_input, oid):
         [[True, False, None], "bool[]", None],
         [
             [
-                Range(Date(2023, 6, 1), Date(2023, 6, 6)),
-                Range(Date(2023, 6, 10), Date(2023, 6, 13)),
+                Range(date(2023, 6, 1), date(2023, 6, 6)),
+                Range(date(2023, 6, 10), date(2023, 6, 13)),
             ],
             "datemultirange",
             14,
         ],
-        [Range(Date(1937, 6, 1), Date(2023, 5, 10)), "daterange", None],
+        [Range(date(1937, 6, 1), date(2023, 5, 10)), "daterange", None],
         ['"a"=>"1"', "hstore", None],
         [[IPv4Address("192.168.0.1")], "inet[]", None],
         [[Range(3, 7), Range(8, 9)], "int4multirange", 14],
@@ -577,32 +564,32 @@ def test_roundtrip_oid(con, test_input, oid):
         [Range(3, 7), "int8range", None],
         [Range(3, 7), "numrange", None],
         [[Range(3, 7), Range(Decimal("9.5"), Decimal("11.4"))], "nummultirange", 14],
-        [[Date(2021, 3, 1)], "date[]", None],
-        [[Datetime(2001, 2, 3, 4, 5, 6)], "timestamp[]", None],
-        [[Datetime(2001, 2, 3, 4, 5, 6, 0, Timezone.utc)], "timestamptz[]", None],
-        [[Time(4, 5, 6)], "time[]", None],
+        [[date(2021, 3, 1)], "date[]", None],
+        [[datetime(2001, 2, 3, 4, 5, 6)], "timestamp[]", None],
+        [[datetime(2001, 2, 3, 4, 5, 6, 0, UTC)], "timestamptz[]", None],
+        [[time(4, 5, 6)], "time[]", None],
         [
             [
-                Range(Datetime(2001, 2, 3, 4, 5), Datetime(2023, 2, 3, 4, 5)),
-                Range(Datetime(2024, 6, 1), Datetime(2024, 7, 3)),
+                Range(datetime(2001, 2, 3, 4, 5), datetime(2023, 2, 3, 4, 5)),
+                Range(datetime(2024, 6, 1), datetime(2024, 7, 3)),
             ],
             "tsmultirange",
             14,
         ],
         [
-            Range(Datetime(2001, 2, 3, 4, 5), Datetime(2023, 2, 3, 4, 5)),
+            Range(datetime(2001, 2, 3, 4, 5), datetime(2023, 2, 3, 4, 5)),
             "tsrange",
             None,
         ],
         [
             [
                 Range(
-                    Datetime(2001, 2, 3, 4, 5, tzinfo=Timezone.utc),
-                    Datetime(2023, 2, 3, 4, 5, tzinfo=Timezone.utc),
+                    datetime(2001, 2, 3, 4, 5, tzinfo=UTC),
+                    datetime(2023, 2, 3, 4, 5, tzinfo=UTC),
                 ),
                 Range(
-                    Datetime(2024, 6, 1, tzinfo=Timezone.utc),
-                    Datetime(2024, 7, 3, tzinfo=Timezone.utc),
+                    datetime(2024, 6, 1, tzinfo=UTC),
+                    datetime(2024, 7, 3, tzinfo=UTC),
                 ),
             ],
             "tstzmultirange",
@@ -610,13 +597,13 @@ def test_roundtrip_oid(con, test_input, oid):
         ],
         [
             Range(
-                Datetime(2001, 2, 3, 4, 5, tzinfo=Timezone.utc),
-                Datetime(2023, 2, 3, 4, 5, tzinfo=Timezone.utc),
+                datetime(2001, 2, 3, 4, 5, tzinfo=UTC),
+                datetime(2023, 2, 3, 4, 5, tzinfo=UTC),
             ),
             "tstzrange",
             None,
         ],
-        [[Timedelta(seconds=30)], "interval[]", None],
+        [[timedelta(seconds=30)], "interval[]", None],
         [[{"name": "Apollo 11 Cave", "zebra": True, "age": 26.003}], "jsonb[]", None],
         [[b"\x00\x01\x02\x03\x02\x01\x00"], "bytea[]", None],
         [[Decimal("1.1"), None, Decimal("3.3")], "numeric[]", None],
@@ -639,18 +626,17 @@ def test_roundtrip_oid(con, test_input, oid):
             None,
         ],
         [[], "varchar[]", None],
-        [Time(4, 5, 6), "time", None],
-        [Date(2001, 2, 3), "date", None],
+        [time(4, 5, 6), "time", None],
+        [date(2001, 2, 3), "date", None],
         ["infinity", "date", None],
-        [Datetime(2001, 2, 3, 4, 5, 6), "timestamp", None],
-        [Datetime(2001, 2, 3, 4, 5, 6, 0, Timezone.utc), "timestamptz", None],
+        [datetime(2001, 2, 3, 4, 5, 6), "timestamp", None],
+        [datetime(2001, 2, 3, 4, 5, 6, 0, UTC), "timestamptz", None],
         [True, "bool", None],
         [Decimal("1.1"), "numeric", None],
         [1.756e-12, "float8", None],
         [float("inf"), "float8", None],
         ["hello world", "unknown", None],
         ["hello \u0173 world", "varchar", None],
-        [50000000000000, "int8", None],
         [b"\x00\x01\x02\x03\x02\x01\x00", "bytea", None],
         [bytearray(b"\x00\x01\x02\x03\x02\x01\x00"), "bytea", None],
         [UUID("911460f2-1f43-fea2-3e2c-e01fd5b5069d"), "uuid", None],

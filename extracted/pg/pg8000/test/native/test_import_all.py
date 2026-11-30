@@ -1,5 +1,5 @@
-from pg8000.native import *  # noqa: F403
+from pg8000.native import *
 
 
 def test_import_all():
-    type(Connection)  # noqa: F405
+    type(Connection)

@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: boto3-stubs
-Version: 1.44.13
-Summary: Type annotations for boto3 1.44.13 generated with mypy-boto3-builder 8.12.0
+Version: 1.44.15
+Summary: Type annotations for boto3 1.44.15 generated with mypy-boto3-builder 8.12.0
 Author-email: Vlad Emelianov <vlad.emelianov.nz@gmail.com>
 License-Expression: MIT
 Project-URL: Homepage, https://github.com/youtype/mypy_boto3_builder
@@ -34,7 +34,7 @@ Requires-Dist: typing-extensions>=4.1.0; python_version < "3.12"
 Provides-Extra: full
 Requires-Dist: boto3-stubs-full<1.45.0,>=1.44.0; extra == "full"
 Provides-Extra: boto3
-Requires-Dist: boto3==1.44.13; extra == "boto3"
+Requires-Dist: boto3==1.44.15; extra == "boto3"
 Provides-Extra: all
 Requires-Dist: mypy-boto3-abuse-signal<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-accessanalyzer<1.45.0,>=1.44.0; extra == "all"
@@ -56,6 +56,7 @@ Requires-Dist: mypy-boto3-apigatewaymanagementapi<1.45.0,>=1.44.0; extra == "all
 Requires-Dist: mypy-boto3-apigatewayv2<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-apiportal<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-appconfig<1.45.0,>=1.44.0; extra == "all"
+Requires-Dist: mypy-boto3-appconfigcloudextension<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-appconfigdata<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-appfabric<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-appflow<1.45.0,>=1.44.0; extra == "all"
@@ -65,6 +66,7 @@ Requires-Dist: mypy-boto3-application-insights<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-application-signals<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-applicationcostprofiler<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-appmesh<1.45.0,>=1.44.0; extra == "all"
+Requires-Dist: mypy-boto3-appmonetization<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-apprunner<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-appstream<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-appsync<1.45.0,>=1.44.0; extra == "all"
@@ -77,6 +79,7 @@ Requires-Dist: mypy-boto3-autoscaling<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-autoscaling-plans<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-b2bi<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-backup<1.45.0,>=1.44.0; extra == "all"
+Requires-Dist: mypy-boto3-backup-external<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-backup-gateway<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-backupsearch<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-batch<1.45.0,>=1.44.0; extra == "all"
@@ -109,6 +112,7 @@ Requires-Dist: mypy-boto3-cleanroomsml<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-cloud9<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-cloudcontrol<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-clouddirectory<1.45.0,>=1.44.0; extra == "all"
+Requires-Dist: mypy-boto3-cloudextensions<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-cloudformation<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-cloudfront<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-cloudfront-keyvaluestore<1.45.0,>=1.44.0; extra == "all"
@@ -152,6 +156,8 @@ Requires-Dist: mypy-boto3-continuum<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-controlcatalog<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-controltower<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-cost-optimization-hub<1.45.0,>=1.44.0; extra == "all"
+Requires-Dist: mypy-boto3-credentialbroker<1.45.0,>=1.44.0; extra == "all"
+Requires-Dist: mypy-boto3-credentialbroker-control<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-cur<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-customer-profiles<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-databrew<1.45.0,>=1.44.0; extra == "all"
@@ -529,6 +535,8 @@ Provides-Extra: apiportal
 Requires-Dist: mypy-boto3-apiportal<1.45.0,>=1.44.0; extra == "apiportal"
 Provides-Extra: appconfig
 Requires-Dist: mypy-boto3-appconfig<1.45.0,>=1.44.0; extra == "appconfig"
+Provides-Extra: appconfigcloudextension
+Requires-Dist: mypy-boto3-appconfigcloudextension<1.45.0,>=1.44.0; extra == "appconfigcloudextension"
 Provides-Extra: appconfigdata
 Requires-Dist: mypy-boto3-appconfigdata<1.45.0,>=1.44.0; extra == "appconfigdata"
 Provides-Extra: appfabric
@@ -547,6 +555,8 @@ Provides-Extra: applicationcostprofiler
 Requires-Dist: mypy-boto3-applicationcostprofiler<1.45.0,>=1.44.0; extra == "applicationcostprofiler"
 Provides-Extra: appmesh
 Requires-Dist: mypy-boto3-appmesh<1.45.0,>=1.44.0; extra == "appmesh"
+Provides-Extra: appmonetization
+Requires-Dist: mypy-boto3-appmonetization<1.45.0,>=1.44.0; extra == "appmonetization"
 Provides-Extra: apprunner
 Requires-Dist: mypy-boto3-apprunner<1.45.0,>=1.44.0; extra == "apprunner"
 Provides-Extra: appstream
@@ -571,6 +581,8 @@ Provides-Extra: b2bi
 Requires-Dist: mypy-boto3-b2bi<1.45.0,>=1.44.0; extra == "b2bi"
 Provides-Extra: backup
 Requires-Dist: mypy-boto3-backup<1.45.0,>=1.44.0; extra == "backup"
+Provides-Extra: backup-external
+Requires-Dist: mypy-boto3-backup-external<1.45.0,>=1.44.0; extra == "backup-external"
 Provides-Extra: backup-gateway
 Requires-Dist: mypy-boto3-backup-gateway<1.45.0,>=1.44.0; extra == "backup-gateway"
 Provides-Extra: backupsearch
@@ -635,6 +647,8 @@ Provides-Extra: cloudcontrol
 Requires-Dist: mypy-boto3-cloudcontrol<1.45.0,>=1.44.0; extra == "cloudcontrol"
 Provides-Extra: clouddirectory
 Requires-Dist: mypy-boto3-clouddirectory<1.45.0,>=1.44.0; extra == "clouddirectory"
+Provides-Extra: cloudextensions
+Requires-Dist: mypy-boto3-cloudextensions<1.45.0,>=1.44.0; extra == "cloudextensions"
 Provides-Extra: cloudformation
 Requires-Dist: mypy-boto3-cloudformation<1.45.0,>=1.44.0; extra == "cloudformation"
 Provides-Extra: cloudfront
@@ -721,6 +735,10 @@ Provides-Extra: controltower
 Requires-Dist: mypy-boto3-controltower<1.45.0,>=1.44.0; extra == "controltower"
 Provides-Extra: cost-optimization-hub
 Requires-Dist: mypy-boto3-cost-optimization-hub<1.45.0,>=1.44.0; extra == "cost-optimization-hub"
+Provides-Extra: credentialbroker
+Requires-Dist: mypy-boto3-credentialbroker<1.45.0,>=1.44.0; extra == "credentialbroker"
+Provides-Extra: credentialbroker-control
+Requires-Dist: mypy-boto3-credentialbroker-control<1.45.0,>=1.44.0; extra == "credentialbroker-control"
 Provides-Extra: cur
 Requires-Dist: mypy-boto3-cur<1.45.0,>=1.44.0; extra == "cur"
 Provides-Extra: customer-profiles
@@ -1392,7 +1410,7 @@ Dynamic: license-file
 
 ![boto3.typed](https://github.com/youtype/mypy_boto3_builder/raw/main/logo.png)
 
-Type annotations for [boto3 1.44.13](https://pypi.org/project/boto3/)
+Type annotations for [boto3 1.44.15](https://pypi.org/project/boto3/)
 compatible with [VSCode](https://code.visualstudio.com/),
 [PyCharm](https://www.jetbrains.com/pycharm/),
 [Emacs](https://www.gnu.org/software/emacs/),
@@ -1451,7 +1469,7 @@ You can generate type annotations for `boto3` package locally with
 isolation.
 
 1. Run mypy-boto3-builder in your package root directory:
-   `uvx --with 'boto3==1.44.13' mypy-boto3-builder`
+   `uvx --with 'boto3==1.44.15' mypy-boto3-builder`
 2. Select `boto3-stubs` AWS SDK.
 3. Select services you use in the current project.
 4. Use provided commands to install generated packages.
@@ -1803,9 +1821,9 @@ repository.
 
 ## Submodules
 
-- `boto3-stubs[full]` - Type annotations for all 445 services in one package
+- `boto3-stubs[full]` - Type annotations for all 451 services in one package
   (recommended).
-- `boto3-stubs[all]` - Type annotations for all 445 services in separate
+- `boto3-stubs[all]` - Type annotations for all 451 services in separate
   packages.
 - `boto3-stubs[essential]` - Type annotations for
   [CloudFormation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/),
@@ -1875,6 +1893,9 @@ repository.
 - `boto3-stubs[appconfig]` - Type annotations for
   [AppConfig](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_appconfig/)
   service.
+- `boto3-stubs[appconfigcloudextension]` - Type annotations for
+  [AppConfigCloudExtension](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_appconfigcloudextension/)
+  service.
 - `boto3-stubs[appconfigdata]` - Type annotations for
   [AppConfigData](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_appconfigdata/)
   service.
@@ -1901,6 +1922,9 @@ repository.
   service.
 - `boto3-stubs[appmesh]` - Type annotations for
   [AppMesh](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_appmesh/)
+  service.
+- `boto3-stubs[appmonetization]` - Type annotations for
+  [AppMonetization](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_appmonetization/)
   service.
 - `boto3-stubs[apprunner]` - Type annotations for
   [AppRunner](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_apprunner/)
@@ -1936,6 +1960,9 @@ repository.
   [B2BI](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_b2bi/) service.
 - `boto3-stubs[backup]` - Type annotations for
   [Backup](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_backup/)
+  service.
+- `boto3-stubs[backup-external]` - Type annotations for
+  [BackupExternal](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_backup_external/)
   service.
 - `boto3-stubs[backup-gateway]` - Type annotations for
   [BackupGateway](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_backup_gateway/)
@@ -2032,6 +2059,9 @@ repository.
   service.
 - `boto3-stubs[clouddirectory]` - Type annotations for
   [CloudDirectory](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_clouddirectory/)
+  service.
+- `boto3-stubs[cloudextensions]` - Type annotations for
+  [CloudExtensions](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudextensions/)
   service.
 - `boto3-stubs[cloudformation]` - Type annotations for
   [CloudFormation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/)
@@ -2161,6 +2191,12 @@ repository.
   service.
 - `boto3-stubs[cost-optimization-hub]` - Type annotations for
   [CostOptimizationHub](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cost_optimization_hub/)
+  service.
+- `boto3-stubs[credentialbroker]` - Type annotations for
+  [CredentialBroker](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_credentialbroker/)
+  service.
+- `boto3-stubs[credentialbroker-control]` - Type annotations for
+  [CredentialBrokerControl](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_credentialbroker_control/)
   service.
 - `boto3-stubs[cur]` - Type annotations for
   [CostandUsageReportService](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cur/)

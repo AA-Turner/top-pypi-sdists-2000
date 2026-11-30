@@ -31,6 +31,7 @@ __all__ = (
     "BackfillErrorCodeType",
     "BlueprintRunStateType",
     "BlueprintStatusType",
+    "CatalogDiscoveryModeType",
     "CatalogEncryptionModeType",
     "CloudWatchEncryptionModeType",
     "ColumnStatisticsStateType",
@@ -50,6 +51,7 @@ __all__ = (
     "CrawlStateType",
     "CrawlerHistoryStateType",
     "CrawlerLineageSettingsType",
+    "CrawlerProvisioningStatusType",
     "CrawlerStateType",
     "CsvHeaderOptionType",
     "CsvSerdeOptionType",
@@ -202,6 +204,7 @@ __all__ = (
     "StatisticEvaluationLevelType",
     "StatusType",
     "SubObjectSourceTypeType",
+    "SyncStatusType",
     "TableAttributesType",
     "TableOptimizerEventTypeType",
     "TableOptimizerTypeType",
@@ -266,6 +269,7 @@ BackfillErrorCodeType = Literal[
 ]
 BlueprintRunStateType = Literal["FAILED", "ROLLING_BACK", "RUNNING", "SUCCEEDED"]
 BlueprintStatusType = Literal["ACTIVE", "CREATING", "FAILED", "UPDATING"]
+CatalogDiscoveryModeType = Literal["OPTED_IN", "OPTED_OUT"]
 CatalogEncryptionModeType = Literal["DISABLED", "SSE-KMS", "SSE-KMS-WITH-SERVICE-ROLE"]
 CloudWatchEncryptionModeType = Literal["DISABLED", "SSE-KMS"]
 ColumnStatisticsStateType = Literal["FAILED", "RUNNING", "STARTING", "STOPPED", "SUCCEEDED"]
@@ -434,6 +438,7 @@ ContentTypeType = Literal["APPLICATION_JSON", "URL_ENCODED"]
 CrawlStateType = Literal["CANCELLED", "CANCELLING", "ERROR", "FAILED", "RUNNING", "SUCCEEDED"]
 CrawlerHistoryStateType = Literal["COMPLETED", "FAILED", "RUNNING", "STOPPED"]
 CrawlerLineageSettingsType = Literal["DISABLE", "ENABLE"]
+CrawlerProvisioningStatusType = Literal["FAILED", "PROVISIONED", "PROVISIONING"]
 CrawlerStateType = Literal["READY", "RUNNING", "STOPPING"]
 CsvHeaderOptionType = Literal["ABSENT", "PRESENT", "UNKNOWN"]
 CsvSerdeOptionType = Literal["LazySimpleSerDe", "None", "OpenCSVSerDe"]
@@ -636,7 +641,7 @@ MaterializedViewRefreshTypeType = Literal["FULL", "INCREMENTAL"]
 MetadataOperationType = Literal["CREATE"]
 NodeTypeType = Literal["CRAWLER", "JOB", "TRIGGER"]
 OAuth2GrantTypeType = Literal[
-    "AUTHORIZATION_CODE", "CLIENT_CREDENTIALS", "JWT_BEARER", "REFRESH_TOKEN"
+    "AUTHORIZATION_CODE", "CLIENT_CREDENTIALS", "JWT_BEARER", "REFRESH_TOKEN", "TOKEN_EXCHANGE"
 ]
 ObservationConfigurationType = Literal["ALL", "NONE"]
 ObservationModeType = Literal["FIXED", "SCHEDULED"]
@@ -714,6 +719,7 @@ StatusType = Literal[
 SubObjectSourceTypeType = Literal[
     "HIVE_CSV", "HIVE_JSON", "HIVE_ORC", "HIVE_PARQUET", "ICEBERG", "PLAIN_PARQUET"
 ]
+SyncStatusType = Literal["DISABLED", "ENABLED"]
 TableAttributesType = Literal["DEFAULT", "LATEST_ICEBERG_METADATA", "NAME", "TABLE_TYPE"]
 TableOptimizerEventTypeType = Literal["completed", "failed", "in_progress", "starting"]
 TableOptimizerTypeType = Literal["compaction", "orphan_file_deletion", "retention"]
@@ -754,15 +760,25 @@ ViewUpdateActionType = Literal["ADD", "ADD_OR_REPLACE", "DROP", "REPLACE"]
 WorkerTypeType = Literal[
     "G.025X",
     "G.12X",
+    "G.12X.GRAVITON",
     "G.16X",
+    "G.16X.GRAVITON",
     "G.1X",
+    "G.1X.GRAVITON",
     "G.2X",
+    "G.2X.GRAVITON",
     "G.4X",
+    "G.4X.GRAVITON",
     "G.8X",
+    "G.8X.GRAVITON",
     "R.1X",
+    "R.1X.GRAVITON",
     "R.2X",
+    "R.2X.GRAVITON",
     "R.4X",
+    "R.4X.GRAVITON",
     "R.8X",
+    "R.8X.GRAVITON",
     "Standard",
     "Z.2X",
 ]
@@ -789,6 +805,7 @@ ServiceName = Literal[
     "apigatewayv2",
     "apiportal",
     "appconfig",
+    "appconfigcloudextension",
     "appconfigdata",
     "appfabric",
     "appflow",
@@ -798,6 +815,7 @@ ServiceName = Literal[
     "application-signals",
     "applicationcostprofiler",
     "appmesh",
+    "appmonetization",
     "apprunner",
     "appstream",
     "appsync",
@@ -810,6 +828,7 @@ ServiceName = Literal[
     "autoscaling-plans",
     "b2bi",
     "backup",
+    "backup-external",
     "backup-gateway",
     "backupsearch",
     "batch",
@@ -842,6 +861,7 @@ ServiceName = Literal[
     "cloud9",
     "cloudcontrol",
     "clouddirectory",
+    "cloudextensions",
     "cloudformation",
     "cloudfront",
     "cloudfront-keyvaluestore",
@@ -885,6 +905,8 @@ ServiceName = Literal[
     "controlcatalog",
     "controltower",
     "cost-optimization-hub",
+    "credentialbroker",
+    "credentialbroker-control",
     "cur",
     "customer-profiles",
     "databrew",
@@ -922,6 +944,7 @@ ServiceName = Literal[
     "elasticache",
     "elasticbeanstalk",
     "elb",
+    "elb-proxy",
     "elbv2",
     "elementalinference",
     "emr",

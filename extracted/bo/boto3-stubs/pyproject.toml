@@ -4,10 +4,10 @@
 
 [project]
 name = "boto3-stubs"
-version = "1.44.13"
+version = "1.44.15"
 license = "MIT"
 authors = [{ name = "Vlad Emelianov", email = "vlad.emelianov.nz@gmail.com" }]
-description = "Type annotations for boto3 1.44.13 generated with mypy-boto3-builder 8.12.0"
+description = "Type annotations for boto3 1.44.15 generated with mypy-boto3-builder 8.12.0"
 readme = "README.md"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -69,7 +69,7 @@ full = [
     "boto3-stubs-full>=1.44.0, <1.45.0",
 ]
 boto3 = [
-    "boto3==1.44.13",
+    "boto3==1.44.15",
 ]
 all = [
     "mypy-boto3-abuse-signal>=1.44.0, <1.45.0",
@@ -92,6 +92,7 @@ all = [
     "mypy-boto3-apigatewayv2>=1.44.0, <1.45.0",
     "mypy-boto3-apiportal>=1.44.0, <1.45.0",
     "mypy-boto3-appconfig>=1.44.0, <1.45.0",
+    "mypy-boto3-appconfigcloudextension>=1.44.0, <1.45.0",
     "mypy-boto3-appconfigdata>=1.44.0, <1.45.0",
     "mypy-boto3-appfabric>=1.44.0, <1.45.0",
     "mypy-boto3-appflow>=1.44.0, <1.45.0",
@@ -101,6 +102,7 @@ all = [
     "mypy-boto3-application-signals>=1.44.0, <1.45.0",
     "mypy-boto3-applicationcostprofiler>=1.44.0, <1.45.0",
     "mypy-boto3-appmesh>=1.44.0, <1.45.0",
+    "mypy-boto3-appmonetization>=1.44.0, <1.45.0",
     "mypy-boto3-apprunner>=1.44.0, <1.45.0",
     "mypy-boto3-appstream>=1.44.0, <1.45.0",
     "mypy-boto3-appsync>=1.44.0, <1.45.0",
@@ -113,6 +115,7 @@ all = [
     "mypy-boto3-autoscaling-plans>=1.44.0, <1.45.0",
     "mypy-boto3-b2bi>=1.44.0, <1.45.0",
     "mypy-boto3-backup>=1.44.0, <1.45.0",
+    "mypy-boto3-backup-external>=1.44.0, <1.45.0",
     "mypy-boto3-backup-gateway>=1.44.0, <1.45.0",
     "mypy-boto3-backupsearch>=1.44.0, <1.45.0",
     "mypy-boto3-batch>=1.44.0, <1.45.0",
@@ -145,6 +148,7 @@ all = [
     "mypy-boto3-cloud9>=1.44.0, <1.45.0",
     "mypy-boto3-cloudcontrol>=1.44.0, <1.45.0",
     "mypy-boto3-clouddirectory>=1.44.0, <1.45.0",
+    "mypy-boto3-cloudextensions>=1.44.0, <1.45.0",
     "mypy-boto3-cloudformation>=1.44.0, <1.45.0",
     "mypy-boto3-cloudfront>=1.44.0, <1.45.0",
     "mypy-boto3-cloudfront-keyvaluestore>=1.44.0, <1.45.0",
@@ -188,6 +192,8 @@ all = [
     "mypy-boto3-controlcatalog>=1.44.0, <1.45.0",
     "mypy-boto3-controltower>=1.44.0, <1.45.0",
     "mypy-boto3-cost-optimization-hub>=1.44.0, <1.45.0",
+    "mypy-boto3-credentialbroker>=1.44.0, <1.45.0",
+    "mypy-boto3-credentialbroker-control>=1.44.0, <1.45.0",
     "mypy-boto3-cur>=1.44.0, <1.45.0",
     "mypy-boto3-customer-profiles>=1.44.0, <1.45.0",
     "mypy-boto3-databrew>=1.44.0, <1.45.0",
@@ -587,6 +593,9 @@ apiportal = [
 appconfig = [
     "mypy-boto3-appconfig>=1.44.0, <1.45.0",
 ]
+appconfigcloudextension = [
+    "mypy-boto3-appconfigcloudextension>=1.44.0, <1.45.0",
+]
 appconfigdata = [
     "mypy-boto3-appconfigdata>=1.44.0, <1.45.0",
 ]
@@ -613,6 +622,9 @@ applicationcostprofiler = [
 ]
 appmesh = [
     "mypy-boto3-appmesh>=1.44.0, <1.45.0",
+]
+appmonetization = [
+    "mypy-boto3-appmonetization>=1.44.0, <1.45.0",
 ]
 apprunner = [
     "mypy-boto3-apprunner>=1.44.0, <1.45.0",
@@ -649,6 +661,9 @@ b2bi = [
 ]
 backup = [
     "mypy-boto3-backup>=1.44.0, <1.45.0",
+]
+backup-external = [
+    "mypy-boto3-backup-external>=1.44.0, <1.45.0",
 ]
 backup-gateway = [
     "mypy-boto3-backup-gateway>=1.44.0, <1.45.0",
@@ -745,6 +760,9 @@ cloudcontrol = [
 ]
 clouddirectory = [
     "mypy-boto3-clouddirectory>=1.44.0, <1.45.0",
+]
+cloudextensions = [
+    "mypy-boto3-cloudextensions>=1.44.0, <1.45.0",
 ]
 cloudformation = [
     "mypy-boto3-cloudformation>=1.44.0, <1.45.0",
@@ -874,6 +892,12 @@ controltower = [
 ]
 cost-optimization-hub = [
     "mypy-boto3-cost-optimization-hub>=1.44.0, <1.45.0",
+]
+credentialbroker = [
+    "mypy-boto3-credentialbroker>=1.44.0, <1.45.0",
+]
+credentialbroker-control = [
+    "mypy-boto3-credentialbroker-control>=1.44.0, <1.45.0",
 ]
 cur = [
     "mypy-boto3-cur>=1.44.0, <1.45.0",

@@ -108,7 +108,15 @@ class JSONRPC10Response(JSONRPCBaseResponse):
 
     @property
     def data(self):
+        """ Response object; always has both result and error members.
+
+        JSON-RPC 1.0 requires both: result must be null if there was an error
+        and error must be null if there was no error.
+
+        """
         data = dict((k, v) for k, v in self._data.items())
+        data.setdefault("result", None)
+        data.setdefault("error", None)
         return data
 
     @data.setter
@@ -134,11 +142,15 @@ class JSONRPC10Response(JSONRPCBaseResponse):
 
     @error.setter
     def error(self, value):
-        self._data.pop('value', None)
         if value:
-            self._data["error"] = value
-            # Test error
+            # Validate before storing, so an invalid error leaves the
+            # response unchanged.
             JSONRPCError(**value)
+            self._data["error"] = value
+            if "result" in self._data:
+                # JSON-RPC 1.0 error responses use result=null. Normalize an
+                # existing result member instead of keeping its success value.
+                self._data["result"] = None
 
     @property
     def _id(self):

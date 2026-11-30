@@ -1,11 +1,11 @@
-from datetime import (
-    date as Date,
-    datetime as Datetime,
-    time as Time,
-)
+from datetime import date, datetime, time
 from itertools import count, islice
 from time import localtime
+from typing import Any
 from warnings import warn
+
+Date = date
+Time = time
 
 from pg8000.converters import (
     BIGINT,
@@ -31,7 +31,6 @@ from pg8000.converters import (
     NUMERIC,
     NUMERIC_ARRAY,
     OID,
-    PGInterval,
     PY_PG,
     STRING,
     TEXT,
@@ -44,12 +43,13 @@ from pg8000.converters import (
     VARCHAR,
     VARCHAR_ARRAY,
     XID,
+    PGInterval,
 )
 from pg8000.core import (
-    Context,
-    CoreConnection,
     IN_FAILED_TRANSACTION,
     IN_TRANSACTION,
+    Context,
+    CoreConnection,
     ver,
 )
 from pg8000.exceptions import DatabaseError, Error, InterfaceError
@@ -143,7 +143,7 @@ def Timestamp(year, month, day, hour, minute, second):
 
     :rtype: :class:`datetime.datetime`
     """
-    return Datetime(year, month, day, hour, minute, second)
+    return datetime(year, month, day, hour, minute, second)
 
 
 def DateFromTicks(ticks):
@@ -257,12 +257,15 @@ def convert_paramstyle(style, query, args):
     INSIDE_PN = 4  # inside parameter name eg. :name
     INSIDE_CO = 5  # inside inline comment eg. --
     INSIDE_DQ = 6  # inside escaped dollar-quote string, $$...$$
+    INSIDE_BQ = 7  # inside block quote eg. /* ... */
 
     in_quote_escape = False
     in_param_escape = False
+    tag = None
+    nesting_level = []
     placeholders = []
     output_query = []
-    param_idx = map(lambda x: "$" + str(x), count(1))
+    param_idx = (f"${x}" for x in count(1))
     state = OUTSIDE
     prev_c = None
     for i, c in enumerate(query):
@@ -271,7 +274,7 @@ def convert_paramstyle(style, query, args):
         if state == OUTSIDE:
             if c == "'":
                 output_query.append(c)
-                if prev_c == "E":
+                if prev_c is not None and prev_c in "Ee":
                     state = INSIDE_ES
                 else:
                     state = INSIDE_SQ
@@ -282,21 +285,38 @@ def convert_paramstyle(style, query, args):
                 output_query.append(c)
                 if prev_c == "-":
                     state = INSIDE_CO
-            elif c == "$":
+            elif c == "*":
                 output_query.append(c)
-                if prev_c == "$":
-                    state = INSIDE_DQ
+                if prev_c == "/":
+                    state = INSIDE_BQ
+                    nesting_level = [None]
+
+            elif c == "$":
+                state = INSIDE_DQ
+                output_query.append(c)
+                nesting_level = []
+                tag = ""
+
             elif style == "qmark" and c == "?":
                 output_query.append(next(param_idx))
             elif (
-                style == "numeric" and c == ":" and next_c not in ":=" and prev_c != ":"
+                style == "numeric"
+                and c == ":"
+                and next_c not in (":", "=", None)
+                and prev_c != ":"
             ):
                 # Treat : as beginning of parameter name if and only
                 # if it's the only : around
                 # Needed to properly process type conversions
                 # i.e. sum(x)::float
                 output_query.append("$")
-            elif style == "named" and c == ":" and next_c not in ":=" and prev_c != ":":
+            elif (
+                style == "named"
+                and c == ":"
+                and next_c is not None
+                and next_c.isidentifier()
+                and prev_c != ":"
+            ):
                 # Same logic for : as in numeric parameters
                 state = INSIDE_PN
                 placeholders.append("")
@@ -338,15 +358,41 @@ def convert_paramstyle(style, query, args):
             output_query.append(c)
 
         elif state == INSIDE_ES:
-            if c == "'" and prev_c != "\\":
-                # check for escaped single-quote
-                state = OUTSIDE
+            if in_quote_escape:
+                in_quote_escape = False
+            else:
+                if c == "\\":
+                    in_quote_escape = True
+
+                if c == "'":
+                    state = OUTSIDE
             output_query.append(c)
 
         elif state == INSIDE_DQ:
-            if c == "$" and prev_c == "$":
-                state = OUTSIDE
+            if c == "$":
+                if tag is None:
+                    tag = ""
+                else:
+                    if tag in nesting_level:
+                        idx = nesting_level.index(tag)
+                        nesting_level = nesting_level[:idx]
+                        if len(nesting_level) == 0:
+                            state = OUTSIDE
+                    else:
+                        nesting_level.append(tag)
+                    tag = None
+            else:
+                if tag is not None:
+                    tag += c
             output_query.append(c)
+        elif state == INSIDE_BQ:
+            output_query.append(c)
+            if c == "/" and prev_c == "*":
+                nesting_level.pop()
+                if len(nesting_level) == 0:
+                    state = OUTSIDE
+            elif c == "*" and prev_c == "/":
+                nesting_level.append(None)
 
         elif state == INSIDE_PN:
             if style == "named":
@@ -414,7 +460,7 @@ class Cursor:
         return context.row_count
 
     @property
-    def description(self):
+    def description(self) -> Any:
         context = self._context
         if context is None:
             return None
@@ -461,6 +507,9 @@ class Cursor:
 
             .. versionadded:: 1.9.11
         """
+        if self._c is None:
+            raise InterfaceError("Cursor closed")
+
         try:
             if not self._c._in_transaction and not self._c.autocommit:
                 self._c.execute_simple("begin transaction")
@@ -478,13 +527,11 @@ class Cursor:
             else:
                 self._row_iter = iter(self._context.rows)
             self._input_oids = ()
-        except AttributeError as e:
-            if self._c is None:
-                raise InterfaceError("Cursor closed")
-            elif self._c._sock is None:
+        except AttributeError:
+            if self._c._sock is None:
                 raise InterfaceError("connection is closed")
             else:
-                raise e
+                raise
 
         self.input_types = []
 
@@ -507,18 +554,24 @@ class Cursor:
         for parameters in param_sets:
             self._input_oids = input_oids
             self.execute(operation, parameters)
+            assert self._context is not None
             rowcounts.append(self._context.row_count)
 
         if len(rowcounts) == 0:
             self._context = Context(None)
         elif -1 in rowcounts:
+            assert self._context is not None
             self._context.row_count = -1
         else:
+            assert self._context is not None
             self._context.row_count = sum(rowcounts)
 
     def callproc(self, procname, parameters=None):
         args = [] if parameters is None else parameters
         operation = f"CALL {procname}(" + ", ".join(["%s" for _ in args]) + ")"
+
+        if self._c is None:
+            raise InterfaceError("Cursor closed")
 
         try:
             statement, vals = convert_paramstyle("format", operation, args)
@@ -530,13 +583,11 @@ class Cursor:
             else:
                 self._row_iter = iter(self._context.rows)
 
-        except AttributeError as e:
-            if self._c is None:
-                raise InterfaceError("Cursor closed")
-            elif self._c._sock is None:
+        except AttributeError:
+            if self._c._sock is None:
                 raise InterfaceError("connection is closed")
             else:
-                raise e
+                raise
 
     def fetchone(self):
         """Fetch the next row of a query result set.
@@ -563,6 +614,8 @@ class Cursor:
         return self
 
     def __next__(self):
+        if self._row_iter is None:
+            raise ProgrammingError("A query hasn't been issued.")
         try:
             return next(self._row_iter)
         except AttributeError:
@@ -570,13 +623,13 @@ class Cursor:
                 raise ProgrammingError("A query hasn't been issued.")
             else:
                 raise
-        except StopIteration as e:
+        except StopIteration:
             if self._context is None:
                 raise ProgrammingError("A query hasn't been issued.")
-            elif len(self._context.columns) == 0:
+            elif self._context.columns is not None and len(self._context.columns) == 0:
                 raise ProgrammingError("no result set")
             else:
-                raise e
+                raise
 
     def fetchmany(self, num=None):
         """Fetches the next set of rows of a query result.
@@ -644,7 +697,6 @@ class Cursor:
         <http://www.python.org/dev/peps/pep-0249/>`_, however, it is not
         implemented by pg8000.
         """
-        pass
 
 
 class Connection(CoreConnection):
@@ -734,7 +786,8 @@ class Connection(CoreConnection):
         This function is part of the `DBAPI 2.0 specification
         <http://www.python.org/dev/peps/pep-0249/>`_.
         """
-        self.execute_unnamed("PREPARE TRANSACTION '%s';" % (self._xid[1],))
+        assert self._xid is not None
+        self.execute_unnamed(f"PREPARE TRANSACTION '{self._xid[1]}';")
 
     def tpc_commit(self, xid=None):
         """When called with no arguments, .tpc_commit() commits a TPC
@@ -760,11 +813,11 @@ class Connection(CoreConnection):
         if xid is None:
             raise ProgrammingError("Cannot tpc_commit() without a TPC transaction!")
 
+        previous_autocommit_mode = self.autocommit
         try:
-            previous_autocommit_mode = self.autocommit
             self.autocommit = True
             if xid in self.tpc_recover():
-                self.execute_unnamed("COMMIT PREPARED '%s';" % (xid[1],))
+                self.execute_unnamed(f"COMMIT PREPARED '{(xid[1],)}';")
             else:
                 # a single-phase commit
                 self.commit()
@@ -794,12 +847,12 @@ class Connection(CoreConnection):
                 "Cannot tpc_rollback() without a TPC prepared transaction!"
             )
 
+        previous_autocommit_mode = self.autocommit
         try:
-            previous_autocommit_mode = self.autocommit
             self.autocommit = True
             if xid in self.tpc_recover():
                 # a two-phase rollback
-                self.execute_unnamed("ROLLBACK PREPARED '%s';" % (xid[1],))
+                self.execute_unnamed(f"ROLLBACK PREPARED '{(xid[1],)}';")
             else:
                 # a single-phase rollback
                 self.rollback()
@@ -814,8 +867,8 @@ class Connection(CoreConnection):
         This function is part of the `DBAPI 2.0 specification
         <http://www.python.org/dev/peps/pep-0249/>`_.
         """
+        previous_autocommit_mode = self.autocommit
         try:
-            previous_autocommit_mode = self.autocommit
             self.autocommit = True
             curs = self.cursor()
             curs.execute("select gid FROM pg_prepared_xacts")
@@ -832,8 +885,6 @@ class Warning(Exception):
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
 
-    pass
-
 
 class DataError(DatabaseError):
     """Generic exception raised for errors that are due to problems with the
@@ -842,8 +893,6 @@ class DataError(DatabaseError):
     This exception is part of the `DBAPI 2.0 specification
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
-
-    pass
 
 
 class OperationalError(DatabaseError):
@@ -856,8 +905,6 @@ class OperationalError(DatabaseError):
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
 
-    pass
-
 
 class IntegrityError(DatabaseError):
     """
@@ -867,8 +914,6 @@ class IntegrityError(DatabaseError):
     This exception is part of the `DBAPI 2.0 specification
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
-
-    pass
 
 
 class InternalError(DatabaseError):
@@ -880,8 +925,6 @@ class InternalError(DatabaseError):
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
 
-    pass
-
 
 class ProgrammingError(DatabaseError):
     """Generic exception raised for programming errors.  For example, this
@@ -892,8 +935,6 @@ class ProgrammingError(DatabaseError):
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
 
-    pass
-
 
 class NotSupportedError(DatabaseError):
     """Generic exception raised in case a method or database API was used which
@@ -903,16 +944,12 @@ class NotSupportedError(DatabaseError):
     <http://www.python.org/dev/peps/pep-0249/>`_.
     """
 
-    pass
-
 
 class ArrayContentNotSupportedError(NotSupportedError):
     """
     Raised when attempting to transmit an array where the base type is not
     supported for binary data transfer by the interface.
     """
-
-    pass
 
 
 __all__ = [
@@ -921,17 +958,9 @@ __all__ = [
     "BOOLEAN",
     "BOOLEAN_ARRAY",
     "BYTES",
-    "Binary",
     "CHAR",
     "CHAR_ARRAY",
-    "Connection",
-    "Cursor",
     "DATE",
-    "DataError",
-    "DatabaseError",
-    "Date",
-    "DateFromTicks",
-    "Error",
     "FLOAT",
     "FLOAT_ARRAY",
     "INET",
@@ -939,9 +968,6 @@ __all__ = [
     "INTEGER",
     "INTEGER_ARRAY",
     "INTERVAL",
-    "IntegrityError",
-    "InterfaceError",
-    "InternalError",
     "JSON",
     "JSONB",
     "MACADDR",
@@ -950,28 +976,39 @@ __all__ = [
     "NULLTYPE",
     "NUMERIC",
     "NUMERIC_ARRAY",
-    "NotSupportedError",
     "OID",
-    "OperationalError",
-    "PGInterval",
-    "ProgrammingError",
     "ROWID",
-    "Range",
     "STRING",
     "TEXT",
     "TEXT_ARRAY",
     "TIME",
     "TIMESTAMP",
     "TIMESTAMPTZ",
-    "Time",
-    "TimeFromTicks",
-    "Timestamp",
-    "TimestampFromTicks",
     "UNKNOWN",
     "UUID_TYPE",
     "VARCHAR",
     "VARCHAR_ARRAY",
-    "Warning",
     "XID",
+    "Binary",
+    "Connection",
+    "Cursor",
+    "DataError",
+    "DatabaseError",
+    "Date",
+    "DateFromTicks",
+    "Error",
+    "IntegrityError",
+    "InterfaceError",
+    "InternalError",
+    "NotSupportedError",
+    "OperationalError",
+    "PGInterval",
+    "ProgrammingError",
+    "Range",
+    "Time",
+    "TimeFromTicks",
+    "Timestamp",
+    "TimestampFromTicks",
+    "Warning",
     "connect",
 ]

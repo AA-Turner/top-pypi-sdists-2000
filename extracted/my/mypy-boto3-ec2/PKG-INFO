@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: mypy-boto3-ec2
-Version: 1.44.8
-Summary: Type annotations for boto3 EC2 1.44.8 service generated with mypy-boto3-builder 8.12.0
+Version: 1.44.14
+Summary: Type annotations for boto3 EC2 1.44.14 service generated with mypy-boto3-builder 8.12.0
 Author-email: Vlad Emelianov <vlad.emelianov.nz@gmail.com>
 License-Expression: MIT
 Project-URL: Homepage, https://github.com/youtype/mypy_boto3_builder
@@ -42,7 +42,7 @@ Dynamic: license-file
 
 ![boto3.typed](https://github.com/youtype/mypy_boto3_builder/raw/main/logo.png)
 
-Type annotations for [boto3 EC2 1.44.8](https://pypi.org/project/boto3/)
+Type annotations for [boto3 EC2 1.44.14](https://pypi.org/project/boto3/)
 compatible with [VSCode](https://code.visualstudio.com/),
 [PyCharm](https://www.jetbrains.com/pycharm/),
 [Emacs](https://www.gnu.org/software/emacs/),
@@ -109,7 +109,7 @@ You can generate type annotations for `boto3` package locally with
 isolation.
 
 1. Run mypy-boto3-builder in your package root directory:
-   `uvx --with 'boto3==1.44.8' mypy-boto3-builder`
+   `uvx --with 'boto3==1.44.14' mypy-boto3-builder`
 2. Select `boto3-stubs` AWS SDK.
 3. Add `EC2` service.
 4. Use provided commands to install generated packages.
@@ -462,6 +462,9 @@ from mypy_boto3_ec2.paginator import (
     DescribeScheduledInstanceAvailabilityPaginator,
     DescribeScheduledInstancesPaginator,
     DescribeSecondaryInterfacesPaginator,
+    DescribeSecondaryNetworkAclAssociationsPaginator,
+    DescribeSecondaryNetworkAclEntriesPaginator,
+    DescribeSecondaryNetworkAclsPaginator,
     DescribeSecondaryNetworksPaginator,
     DescribeSecondarySubnetsPaginator,
     DescribeSecurityGroupRulesPaginator,
@@ -496,6 +499,14 @@ from mypy_boto3_ec2.paginator import (
     DescribeVerifiedAccessInstanceLoggingConfigurationsPaginator,
     DescribeVerifiedAccessInstancesPaginator,
     DescribeVerifiedAccessTrustProvidersPaginator,
+    DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginator,
+    DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginator,
+    DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginator,
+    DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginator,
+    DescribeVirtualEdgeNetworkGatewayRouteTablesPaginator,
+    DescribeVirtualEdgeNetworkGatewayRoutesPaginator,
+    DescribeVirtualEdgeNetworkGatewaysPaginator,
+    DescribeVirtualEdgeNetworkRouteServerPeersPaginator,
     DescribeVolumeStatusPaginator,
     DescribeVolumesModificationsPaginator,
     DescribeVolumesPaginator,
@@ -823,6 +834,15 @@ describe_scheduled_instances_paginator: DescribeScheduledInstancesPaginator = cl
 describe_secondary_interfaces_paginator: DescribeSecondaryInterfacesPaginator = (
     client.get_paginator("describe_secondary_interfaces")
 )
+describe_secondary_network_acl_associations_paginator: DescribeSecondaryNetworkAclAssociationsPaginator = client.get_paginator(
+    "describe_secondary_network_acl_associations"
+)
+describe_secondary_network_acl_entries_paginator: DescribeSecondaryNetworkAclEntriesPaginator = (
+    client.get_paginator("describe_secondary_network_acl_entries")
+)
+describe_secondary_network_acls_paginator: DescribeSecondaryNetworkAclsPaginator = (
+    client.get_paginator("describe_secondary_network_acls")
+)
 describe_secondary_networks_paginator: DescribeSecondaryNetworksPaginator = client.get_paginator(
     "describe_secondary_networks"
 )
@@ -920,6 +940,30 @@ describe_verified_access_instances_paginator: DescribeVerifiedAccessInstancesPag
 )
 describe_verified_access_trust_providers_paginator: DescribeVerifiedAccessTrustProvidersPaginator = client.get_paginator(
     "describe_verified_access_trust_providers"
+)
+describe_virtual_edge_network_gateway_allowed_advertisements_paginator: DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginator = client.get_paginator(
+    "describe_virtual_edge_network_gateway_allowed_advertisements"
+)
+describe_virtual_edge_network_gateway_route_table_associations_paginator: DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginator = client.get_paginator(
+    "describe_virtual_edge_network_gateway_route_table_associations"
+)
+describe_virtual_edge_network_gateway_route_table_fib_paginator: DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginator = client.get_paginator(
+    "describe_virtual_edge_network_gateway_route_table_fib"
+)
+describe_virtual_edge_network_gateway_route_table_rib_paginator: DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginator = client.get_paginator(
+    "describe_virtual_edge_network_gateway_route_table_rib"
+)
+describe_virtual_edge_network_gateway_route_tables_paginator: DescribeVirtualEdgeNetworkGatewayRouteTablesPaginator = client.get_paginator(
+    "describe_virtual_edge_network_gateway_route_tables"
+)
+describe_virtual_edge_network_gateway_routes_paginator: DescribeVirtualEdgeNetworkGatewayRoutesPaginator = client.get_paginator(
+    "describe_virtual_edge_network_gateway_routes"
+)
+describe_virtual_edge_network_gateways_paginator: DescribeVirtualEdgeNetworkGatewaysPaginator = (
+    client.get_paginator("describe_virtual_edge_network_gateways")
+)
+describe_virtual_edge_network_route_server_peers_paginator: DescribeVirtualEdgeNetworkRouteServerPeersPaginator = client.get_paginator(
+    "describe_virtual_edge_network_route_server_peers"
 )
 describe_volume_status_paginator: DescribeVolumeStatusPaginator = client.get_paginator(
     "describe_volume_status"
@@ -1093,6 +1137,10 @@ from mypy_boto3_ec2.waiter import (
     NatGatewayDeletedWaiter,
     NetworkInterfaceAvailableWaiter,
     PasswordDataAvailableWaiter,
+    SecondaryNetworkAclAssociationCreateCompleteWaiter,
+    SecondaryNetworkAclAssociationDeleteCompleteWaiter,
+    SecondaryNetworkAclCreateCompleteWaiter,
+    SecondaryNetworkAclDeleteCompleteWaiter,
     SecondaryNetworkCreateCompleteWaiter,
     SecondaryNetworkDeleteCompleteWaiter,
     SecondarySubnetCreateCompleteWaiter,
@@ -1106,6 +1154,14 @@ from mypy_boto3_ec2.waiter import (
     StoreImageTaskCompleteWaiter,
     SubnetAvailableWaiter,
     SystemStatusOkWaiter,
+    VirtualEdgeNetworkGatewayCreateCompleteWaiter,
+    VirtualEdgeNetworkGatewayDeleteCompleteWaiter,
+    VirtualEdgeNetworkGatewayRouteTableAssociationCreateCompleteWaiter,
+    VirtualEdgeNetworkGatewayRouteTableAssociationDeleteCompleteWaiter,
+    VirtualEdgeNetworkGatewayRouteTableCreateCompleteWaiter,
+    VirtualEdgeNetworkGatewayRouteTableDeleteCompleteWaiter,
+    VirtualEdgeNetworkRouteServerPeerCreateCompleteWaiter,
+    VirtualEdgeNetworkRouteServerPeerDeleteCompleteWaiter,
     VolumeAvailableWaiter,
     VolumeDeletedWaiter,
     VolumeInUseWaiter,
@@ -1158,6 +1214,18 @@ network_interface_available_waiter: NetworkInterfaceAvailableWaiter = client.get
 password_data_available_waiter: PasswordDataAvailableWaiter = client.get_waiter(
     "password_data_available"
 )
+secondary_network_acl_association_create_complete_waiter: SecondaryNetworkAclAssociationCreateCompleteWaiter = client.get_waiter(
+    "secondary_network_acl_association_create_complete"
+)
+secondary_network_acl_association_delete_complete_waiter: SecondaryNetworkAclAssociationDeleteCompleteWaiter = client.get_waiter(
+    "secondary_network_acl_association_delete_complete"
+)
+secondary_network_acl_create_complete_waiter: SecondaryNetworkAclCreateCompleteWaiter = (
+    client.get_waiter("secondary_network_acl_create_complete")
+)
+secondary_network_acl_delete_complete_waiter: SecondaryNetworkAclDeleteCompleteWaiter = (
+    client.get_waiter("secondary_network_acl_delete_complete")
+)
 secondary_network_create_complete_waiter: SecondaryNetworkCreateCompleteWaiter = client.get_waiter(
     "secondary_network_create_complete"
 )
@@ -1187,6 +1255,30 @@ store_image_task_complete_waiter: StoreImageTaskCompleteWaiter = client.get_wait
 )
 subnet_available_waiter: SubnetAvailableWaiter = client.get_waiter("subnet_available")
 system_status_ok_waiter: SystemStatusOkWaiter = client.get_waiter("system_status_ok")
+virtual_edge_network_gateway_create_complete_waiter: VirtualEdgeNetworkGatewayCreateCompleteWaiter = client.get_waiter(
+    "virtual_edge_network_gateway_create_complete"
+)
+virtual_edge_network_gateway_delete_complete_waiter: VirtualEdgeNetworkGatewayDeleteCompleteWaiter = client.get_waiter(
+    "virtual_edge_network_gateway_delete_complete"
+)
+virtual_edge_network_gateway_route_table_association_create_complete_waiter: VirtualEdgeNetworkGatewayRouteTableAssociationCreateCompleteWaiter = client.get_waiter(
+    "virtual_edge_network_gateway_route_table_association_create_complete"
+)
+virtual_edge_network_gateway_route_table_association_delete_complete_waiter: VirtualEdgeNetworkGatewayRouteTableAssociationDeleteCompleteWaiter = client.get_waiter(
+    "virtual_edge_network_gateway_route_table_association_delete_complete"
+)
+virtual_edge_network_gateway_route_table_create_complete_waiter: VirtualEdgeNetworkGatewayRouteTableCreateCompleteWaiter = client.get_waiter(
+    "virtual_edge_network_gateway_route_table_create_complete"
+)
+virtual_edge_network_gateway_route_table_delete_complete_waiter: VirtualEdgeNetworkGatewayRouteTableDeleteCompleteWaiter = client.get_waiter(
+    "virtual_edge_network_gateway_route_table_delete_complete"
+)
+virtual_edge_network_route_server_peer_create_complete_waiter: VirtualEdgeNetworkRouteServerPeerCreateCompleteWaiter = client.get_waiter(
+    "virtual_edge_network_route_server_peer_create_complete"
+)
+virtual_edge_network_route_server_peer_delete_complete_waiter: VirtualEdgeNetworkRouteServerPeerDeleteCompleteWaiter = client.get_waiter(
+    "virtual_edge_network_route_server_peer_delete_complete"
+)
 volume_available_waiter: VolumeAvailableWaiter = client.get_waiter("volume_available")
 volume_deleted_waiter: VolumeDeletedWaiter = client.get_waiter("volume_deleted")
 volume_in_use_waiter: VolumeInUseWaiter = client.get_waiter("volume_in_use")

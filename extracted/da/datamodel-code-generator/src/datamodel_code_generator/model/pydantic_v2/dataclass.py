@@ -105,7 +105,7 @@ if TYPE_CHECKING:
     from datamodel_code_generator.imports import Import
     from datamodel_code_generator.model._decisions.assignment import AssignmentRow
     from datamodel_code_generator.model._render_plan import FieldRenderPlan
-    from datamodel_code_generator.model.base import BaseClassDataType, DataModel
+    from datamodel_code_generator.model.base import BaseClassDataType, DataModel, _InheritedRegime
     from datamodel_code_generator.model.pydantic_base import _FieldArguments, _PydanticFieldRenderPlan
     from datamodel_code_generator.reference import Reference
 
@@ -120,7 +120,9 @@ class DataClass(_DataclassReuseMixin, _PydanticV2Model):
     SUPPORTS_FIELD_RENAMING: ClassVar[bool] = True
     SUPPORTS_FIELD_TYPE_RENAMING: ClassVar[bool] = True
     EVALUATES_ANNOTATIONS_IN_BASES: ClassVar[bool] = True
+    _INHERITED_ATTRIBUTE_REGIMES: ClassVar[tuple[_InheritedRegime, ...]] = ("wraps-inherited", "sets-collected")
     _SETS_INHERITED_DEFAULTS: ClassVar[bool] = True
+    _EVALUATES_COLLECTED_ANNOTATIONS: ClassVar[bool] = True
     _ORDERS_FIELDS_FOR_CONSTRUCTION: ClassVar[bool] = True
     FIELD_ASSIGNMENT_CHECKER = staticmethod(_has_pydantic_dataclass_field_assignment)
     FIELD_DEFAULT_CLASSIFIER = staticmethod(_get_pydantic_dataclass_field_default_info)
@@ -257,19 +259,47 @@ class DataClass(_DataclassReuseMixin, _PydanticV2Model):
             return False
         return super().class_attribute_hides_named_type(
             field, assigned=assigned, resolved_late=resolved_late, as_string=as_string
-        ) or (resolved_late and bool(self.dataclass_arguments.get("slots")))
+        ) or (resolved_late and self._holds_slots())
 
     @override
-    def inherited_namespace_bindings(self) -> dict[str, Literal["none", "object"]]:
-        """Return the inherited defaults that Pydantic 2.0 sets on the class before it evaluates its annotations.
+    def _inherited_default_bindings(self) -> dict[str, Literal["none", "object"]]:
+        """Return the inherited defaults that the Pydantic releases the target admits set on the class.
 
-        It sets the default of every field of the class's ``__dataclass_fields__`` that its constructor takes with a
-        value, the inherited ones too, and evaluates the annotations in ``vars(cls)`` next. Pydantic 2.1 sets only those
-        of the class body, which the own field names decide.
+        Pydantic 2.0 sets the default of every field of the class's ``__dataclass_fields__`` that its constructor takes
+        with a value, the inherited ones too, and evaluates the annotations in ``vars(cls)`` next; from 2.1 it sets only
+        those of the class body, which the own field names decide (``pydantic.dataclass_body_namespace``).
         """
         if model_target_meets(self, "pydantic.dataclass_body_namespace"):
             return {}
-        return super().inherited_namespace_bindings()
+        return super()._inherited_default_bindings()
+
+    @override
+    def collected_annotation_owners(self) -> dict[str, DataModel]:
+        """Return the base declaring each inherited field whose annotation Pydantic evaluates in this class.
+
+        Pydantic before 2.10 evaluates the annotation of every field of the class's ``__dataclass_fields__`` while it
+        builds the class, in the namespace of the class: an inherited one as the base that ``__dataclass_fields__``
+        takes it from declares it. From 2.10 each base evaluates the fields its own class body declares, in its own
+        namespace. The releases the target admits evaluate each.
+        """
+        if model_target_meets(self, "pydantic.dataclass_declaring_namespace"):
+            return {}
+        return super().collected_annotation_owners()
+
+    @override
+    def _inherited_attribute_regimes(self) -> tuple[_InheritedRegime, ...]:
+        """Return how the Pydantic releases the target admits bind the inherited names where a ``FieldInfo`` is nearest.
+
+        Python finds the attribute of a name in the nearest class of the method resolution order that holds one, which
+        is the ``FieldInfo`` of a base that assigns ``Field()`` without a value default. Pydantic 2.6 to 2.11 copy it
+        into the class (``wraps-inherited``), which a target of 2.12 does not admit; from 2.1 Pydantic replaces it with
+        the default of the field that ``__dataclass_fields__`` collects, where that has a value (``sets-collected``).
+        Both evaluate a subclass's annotations in the class as a base from 2.10.
+        """
+        regimes = super()._inherited_attribute_regimes()
+        if model_target_meets(self, "pydantic.dataclass_own_field_wrapping"):
+            return tuple(regime for regime in regimes if regime != "wraps-inherited")
+        return regimes
 
     @override
     def assign_forward_reference_fields(self, positions: Mapping[str, int], index: int) -> bool:

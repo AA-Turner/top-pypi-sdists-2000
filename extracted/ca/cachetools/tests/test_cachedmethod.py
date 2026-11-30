@@ -1009,12 +1009,19 @@ class NoneMethodTest(unittest.TestCase):
             with self.assertRaisesRegex(TypeError, "callable"):
                 cachedmethod(cache, info=True)  # type: ignore
 
+    def test_none(self):
+        cached = Cached(None)
+        with self.assertRaises(TypeError):
+            cached.get(1)
+        self.assertEqual(cached.count, 0)
+
     def test_none_info(self):
         cached = Cached(None)
-        wrapper = cached.get_info
-
         with self.assertRaises(TypeError):
-            wrapper.cache_info()
+            cached.get_info(1)
+        with self.assertRaises(TypeError):
+            cached.get_info.cache_info()
+        self.assertEqual(cached.count, 0)
 
 
 class UnboundMethodTest(unittest.TestCase):
@@ -1073,7 +1080,7 @@ class UnboundMethodTest(unittest.TestCase):
         self.assertEqual(Cached.get(self=cached, value=2), 1)  # type: ignore
         self.assertEqual(cached.count, 2)
         with self.assertRaises(TypeError):
-            Cached.get(value=1)  # type:ignore
+            Cached.get(value=1)  # type: ignore
 
         class Named:
             def __init__(self, cache):
@@ -1168,21 +1175,32 @@ class UnboundMethodTest(unittest.TestCase):
         mock.get.assert_called_with(value=1)
 
 
-class ClassMethodTest(unittest.TestCase):
+class DecoratedMethodTest(unittest.TestCase):
     class Cached(Cached):
         @classmethod
         @cachedmethod(lambda cls: {})
         def get_class(cls, value):
             return 42
 
+        @property  # type: ignore
+        @cachedmethod(lambda self: {})
+        def value(self):
+            return 42
+
     def test_classmethod(self):
         cached = self.Cached({})
 
-        with self.assertRaisesRegex(TypeError, "class method"):
+        with self.assertRaisesRegex(TypeError, "class methods"):
             cached.get_class(42)
 
-        with self.assertRaisesRegex(TypeError, "class method"):
+        with self.assertRaisesRegex(TypeError, "class methods"):
             self.Cached.get_class(42)  # type: ignore
+
+    def test_property(self):
+        cached = self.Cached({})
+
+        with self.assertRaisesRegex(TypeError, "properties"):
+            _ = cached.value
 
     def test_outer_decorator(self):
         import functools
@@ -1210,3 +1228,15 @@ class ClassMethodTest(unittest.TestCase):
             decorated.get_inner(42)
         self.assertEqual(decorated.get_outer(42), 42)
         self.assertEqual(decorated.cache, {(42,): 42})
+
+    def test_inner_decorator(self):
+        def method(self, value):
+            return 42
+
+        # class methods and properties are not callable
+        decorator = cachedmethod(lambda self: self.cache)
+        for inner in (classmethod, property):
+            with self.subTest(inner=inner), self.assertRaisesRegex(TypeError, "class"):
+                decorator(inner(method))  # type: ignore
+        with self.assertRaisesRegex(TypeError, "NoneType"):
+            decorator(None)  # type: ignore

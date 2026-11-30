@@ -4,7 +4,7 @@ import gzip
 from typing import TYPE_CHECKING, cast
 
 import brotli
-import zstd  # ty: ignore[unresolved-import] # ty misses this for some reason
+import zstd  # ty: ignore[import-not-found] # ty misses this for some reason
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -84,6 +84,17 @@ def _read_all(
     yield bytes(request_body)
 
 
+def _read_all_catch(
+    environ: WSGIEnvironment, start_response: StartResponse
+) -> Iterable[bytes]:
+    try:
+        request_body = cast("WSGIInputStream", environ["wsgi.input"]).read()
+    except Exception as e:
+        request_body = str(e).encode()
+    start_response("200 OK", [])
+    return [request_body]
+
+
 def _set_cookie(
     _environ: WSGIEnvironment, start_response: StartResponse
 ) -> Iterable[bytes]:
@@ -119,6 +130,8 @@ def app(environ: WSGIEnvironment, start_response: StartResponse) -> Iterable[byt
             return _content_encoding(environ, start_response)
         case "/read_all":
             return _read_all(environ, start_response)
+        case "/read_all_catch":
+            return _read_all_catch(environ, start_response)
         case "/set-cookie":
             return _set_cookie(environ, start_response)
         case "/get-cookie":

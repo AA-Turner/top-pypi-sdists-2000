@@ -73,6 +73,14 @@ def test_dict_from_path():
     assert dic.inserted('bonjour') == 'bon-jour'
 
 
+def test_dict_with_microsoft_cp1251_encoding(tmp_path):
+    """Test a dict whose declared encoding is not a Python codec name."""
+    dic_path = tmp_path / 'hyph_bg_BG.dic'
+    dic_path.write_bytes('microsoft-cp1251\nч1н\n'.encode('cp1251'))
+    dic = pyphen.Pyphen(filename=dic_path, cache=False)
+    assert dic.inserted('речник') == 'реч-ник'
+
+
 def test_left_right():
     """Test the ``left`` and ``right`` parameters."""
     dic = pyphen.Pyphen(lang='nl_NL')
@@ -129,3 +137,16 @@ def test_fallback():
     assert pyphen.language_fallback('sr-Cyrl') == 'sr'
     assert pyphen.language_fallback('fr-Latn-FR') == 'fr'
     assert pyphen.language_fallback('en-US_variant1-x') == 'en_US'
+
+
+def test_register(tmp_path):
+    """Test dictionary registration."""
+    path = tmp_path / 'hyph_custom.dic'
+    path.write_text('UTF-8\nhyp1hen')
+    try:
+        pyphen.LANGUAGES['en_XX'] = path
+        assert pyphen.Pyphen(lang='en_XX').inserted('hyphen') == 'hyp-hen'
+        assert pyphen.Pyphen(lang='EN_XX-test').inserted('hyphen') == 'hyp-hen'
+        assert pyphen.Pyphen(lang='en').inserted('hyphen') == 'hy-phen'
+    finally:
+        pyphen.LANGUAGES.pop('en_XX', None)

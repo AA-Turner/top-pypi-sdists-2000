@@ -107,6 +107,9 @@ Usage::
         DescribeScheduledInstanceAvailabilityPaginator,
         DescribeScheduledInstancesPaginator,
         DescribeSecondaryInterfacesPaginator,
+        DescribeSecondaryNetworkAclAssociationsPaginator,
+        DescribeSecondaryNetworkAclEntriesPaginator,
+        DescribeSecondaryNetworkAclsPaginator,
         DescribeSecondaryNetworksPaginator,
         DescribeSecondarySubnetsPaginator,
         DescribeSecurityGroupRulesPaginator,
@@ -141,6 +144,14 @@ Usage::
         DescribeVerifiedAccessInstanceLoggingConfigurationsPaginator,
         DescribeVerifiedAccessInstancesPaginator,
         DescribeVerifiedAccessTrustProvidersPaginator,
+        DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginator,
+        DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginator,
+        DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginator,
+        DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginator,
+        DescribeVirtualEdgeNetworkGatewayRouteTablesPaginator,
+        DescribeVirtualEdgeNetworkGatewayRoutesPaginator,
+        DescribeVirtualEdgeNetworkGatewaysPaginator,
+        DescribeVirtualEdgeNetworkRouteServerPeersPaginator,
         DescribeVolumeStatusPaginator,
         DescribeVolumesModificationsPaginator,
         DescribeVolumesPaginator,
@@ -289,6 +300,9 @@ Usage::
     describe_scheduled_instance_availability_paginator: DescribeScheduledInstanceAvailabilityPaginator = client.get_paginator("describe_scheduled_instance_availability")
     describe_scheduled_instances_paginator: DescribeScheduledInstancesPaginator = client.get_paginator("describe_scheduled_instances")
     describe_secondary_interfaces_paginator: DescribeSecondaryInterfacesPaginator = client.get_paginator("describe_secondary_interfaces")
+    describe_secondary_network_acl_associations_paginator: DescribeSecondaryNetworkAclAssociationsPaginator = client.get_paginator("describe_secondary_network_acl_associations")
+    describe_secondary_network_acl_entries_paginator: DescribeSecondaryNetworkAclEntriesPaginator = client.get_paginator("describe_secondary_network_acl_entries")
+    describe_secondary_network_acls_paginator: DescribeSecondaryNetworkAclsPaginator = client.get_paginator("describe_secondary_network_acls")
     describe_secondary_networks_paginator: DescribeSecondaryNetworksPaginator = client.get_paginator("describe_secondary_networks")
     describe_secondary_subnets_paginator: DescribeSecondarySubnetsPaginator = client.get_paginator("describe_secondary_subnets")
     describe_security_group_rules_paginator: DescribeSecurityGroupRulesPaginator = client.get_paginator("describe_security_group_rules")
@@ -323,6 +337,14 @@ Usage::
     describe_verified_access_instance_logging_configurations_paginator: DescribeVerifiedAccessInstanceLoggingConfigurationsPaginator = client.get_paginator("describe_verified_access_instance_logging_configurations")
     describe_verified_access_instances_paginator: DescribeVerifiedAccessInstancesPaginator = client.get_paginator("describe_verified_access_instances")
     describe_verified_access_trust_providers_paginator: DescribeVerifiedAccessTrustProvidersPaginator = client.get_paginator("describe_verified_access_trust_providers")
+    describe_virtual_edge_network_gateway_allowed_advertisements_paginator: DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginator = client.get_paginator("describe_virtual_edge_network_gateway_allowed_advertisements")
+    describe_virtual_edge_network_gateway_route_table_associations_paginator: DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginator = client.get_paginator("describe_virtual_edge_network_gateway_route_table_associations")
+    describe_virtual_edge_network_gateway_route_table_fib_paginator: DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginator = client.get_paginator("describe_virtual_edge_network_gateway_route_table_fib")
+    describe_virtual_edge_network_gateway_route_table_rib_paginator: DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginator = client.get_paginator("describe_virtual_edge_network_gateway_route_table_rib")
+    describe_virtual_edge_network_gateway_route_tables_paginator: DescribeVirtualEdgeNetworkGatewayRouteTablesPaginator = client.get_paginator("describe_virtual_edge_network_gateway_route_tables")
+    describe_virtual_edge_network_gateway_routes_paginator: DescribeVirtualEdgeNetworkGatewayRoutesPaginator = client.get_paginator("describe_virtual_edge_network_gateway_routes")
+    describe_virtual_edge_network_gateways_paginator: DescribeVirtualEdgeNetworkGatewaysPaginator = client.get_paginator("describe_virtual_edge_network_gateways")
+    describe_virtual_edge_network_route_server_peers_paginator: DescribeVirtualEdgeNetworkRouteServerPeersPaginator = client.get_paginator("describe_virtual_edge_network_route_server_peers")
     describe_volume_status_paginator: DescribeVolumeStatusPaginator = client.get_paginator("describe_volume_status")
     describe_volumes_modifications_paginator: DescribeVolumesModificationsPaginator = client.get_paginator("describe_volumes_modifications")
     describe_volumes_paginator: DescribeVolumesPaginator = client.get_paginator("describe_volumes")
@@ -572,6 +594,12 @@ from .type_defs import (
     DescribeScheduledInstancesResultTypeDef,
     DescribeSecondaryInterfacesRequestPaginateTypeDef,
     DescribeSecondaryInterfacesResultTypeDef,
+    DescribeSecondaryNetworkAclAssociationsRequestPaginateTypeDef,
+    DescribeSecondaryNetworkAclAssociationsResultTypeDef,
+    DescribeSecondaryNetworkAclEntriesRequestPaginateTypeDef,
+    DescribeSecondaryNetworkAclEntriesResultTypeDef,
+    DescribeSecondaryNetworkAclsRequestPaginateTypeDef,
+    DescribeSecondaryNetworkAclsResultTypeDef,
     DescribeSecondaryNetworksRequestPaginateTypeDef,
     DescribeSecondaryNetworksResultTypeDef,
     DescribeSecondarySubnetsRequestPaginateTypeDef,
@@ -640,6 +668,22 @@ from .type_defs import (
     DescribeVerifiedAccessInstancesResultTypeDef,
     DescribeVerifiedAccessTrustProvidersRequestPaginateTypeDef,
     DescribeVerifiedAccessTrustProvidersResultTypeDef,
+    DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsRequestPaginateTypeDef,
+    DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsResultTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRoutesRequestPaginateTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRoutesResultTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestPaginateTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsResultTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRouteTableFibRequestPaginateTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRouteTableFibResultTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRouteTableRibRequestPaginateTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRouteTableRibResultTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRouteTablesRequestPaginateTypeDef,
+    DescribeVirtualEdgeNetworkGatewayRouteTablesResultTypeDef,
+    DescribeVirtualEdgeNetworkGatewaysRequestPaginateTypeDef,
+    DescribeVirtualEdgeNetworkGatewaysResultTypeDef,
+    DescribeVirtualEdgeNetworkRouteServerPeersRequestPaginateTypeDef,
+    DescribeVirtualEdgeNetworkRouteServerPeersResultTypeDef,
     DescribeVolumesModificationsRequestPaginateTypeDef,
     DescribeVolumesModificationsResultTypeDef,
     DescribeVolumesRequestPaginateTypeDef,
@@ -839,6 +883,9 @@ __all__ = (
     "DescribeScheduledInstanceAvailabilityPaginator",
     "DescribeScheduledInstancesPaginator",
     "DescribeSecondaryInterfacesPaginator",
+    "DescribeSecondaryNetworkAclAssociationsPaginator",
+    "DescribeSecondaryNetworkAclEntriesPaginator",
+    "DescribeSecondaryNetworkAclsPaginator",
     "DescribeSecondaryNetworksPaginator",
     "DescribeSecondarySubnetsPaginator",
     "DescribeSecurityGroupRulesPaginator",
@@ -873,6 +920,14 @@ __all__ = (
     "DescribeVerifiedAccessInstanceLoggingConfigurationsPaginator",
     "DescribeVerifiedAccessInstancesPaginator",
     "DescribeVerifiedAccessTrustProvidersPaginator",
+    "DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginator",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginator",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginator",
+    "DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginator",
+    "DescribeVirtualEdgeNetworkGatewayRouteTablesPaginator",
+    "DescribeVirtualEdgeNetworkGatewayRoutesPaginator",
+    "DescribeVirtualEdgeNetworkGatewaysPaginator",
+    "DescribeVirtualEdgeNetworkRouteServerPeersPaginator",
     "DescribeVolumeStatusPaginator",
     "DescribeVolumesModificationsPaginator",
     "DescribeVolumesPaginator",
@@ -2775,6 +2830,68 @@ class DescribeSecondaryInterfacesPaginator(_DescribeSecondaryInterfacesPaginator
         """
 
 if TYPE_CHECKING:
+    _DescribeSecondaryNetworkAclAssociationsPaginatorBase = Paginator[
+        DescribeSecondaryNetworkAclAssociationsResultTypeDef
+    ]
+else:
+    _DescribeSecondaryNetworkAclAssociationsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeSecondaryNetworkAclAssociationsPaginator(
+    _DescribeSecondaryNetworkAclAssociationsPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeSecondaryNetworkAclAssociations.html#EC2.Paginator.DescribeSecondaryNetworkAclAssociations)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describesecondarynetworkaclassociationspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeSecondaryNetworkAclAssociationsRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeSecondaryNetworkAclAssociationsResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeSecondaryNetworkAclAssociations.html#EC2.Paginator.DescribeSecondaryNetworkAclAssociations.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describesecondarynetworkaclassociationspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeSecondaryNetworkAclEntriesPaginatorBase = Paginator[
+        DescribeSecondaryNetworkAclEntriesResultTypeDef
+    ]
+else:
+    _DescribeSecondaryNetworkAclEntriesPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeSecondaryNetworkAclEntriesPaginator(_DescribeSecondaryNetworkAclEntriesPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeSecondaryNetworkAclEntries.html#EC2.Paginator.DescribeSecondaryNetworkAclEntries)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describesecondarynetworkaclentriespaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeSecondaryNetworkAclEntriesRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeSecondaryNetworkAclEntriesResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeSecondaryNetworkAclEntries.html#EC2.Paginator.DescribeSecondaryNetworkAclEntries.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describesecondarynetworkaclentriespaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeSecondaryNetworkAclsPaginatorBase = Paginator[
+        DescribeSecondaryNetworkAclsResultTypeDef
+    ]
+else:
+    _DescribeSecondaryNetworkAclsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeSecondaryNetworkAclsPaginator(_DescribeSecondaryNetworkAclsPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeSecondaryNetworkAcls.html#EC2.Paginator.DescribeSecondaryNetworkAcls)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describesecondarynetworkaclspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeSecondaryNetworkAclsRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeSecondaryNetworkAclsResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeSecondaryNetworkAcls.html#EC2.Paginator.DescribeSecondaryNetworkAcls.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describesecondarynetworkaclspaginator)
+        """
+
+if TYPE_CHECKING:
     _DescribeSecondaryNetworksPaginatorBase = Paginator[DescribeSecondaryNetworksResultTypeDef]
 else:
     _DescribeSecondaryNetworksPaginatorBase = Paginator  # type: ignore[assignment]
@@ -3439,6 +3556,186 @@ class DescribeVerifiedAccessTrustProvidersPaginator(
         """
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVerifiedAccessTrustProviders.html#EC2.Paginator.DescribeVerifiedAccessTrustProviders.paginate)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describeverifiedaccesstrustproviderspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginatorBase = Paginator[
+        DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsResultTypeDef
+    ]
+else:
+    _DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginator(
+    _DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayAllowedAdvertisements.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayAllowedAdvertisements)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayallowedadvertisementspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self,
+        **kwargs: Unpack[
+            DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsRequestPaginateTypeDef
+        ],
+    ) -> PageIterator[DescribeVirtualEdgeNetworkGatewayAllowedAdvertisementsResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayAllowedAdvertisements.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayAllowedAdvertisements.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayallowedadvertisementspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginatorBase = Paginator[
+        DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsResultTypeDef
+    ]
+else:
+    _DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginator(
+    _DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRouteTableAssociations.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRouteTableAssociations)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutetableassociationspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self,
+        **kwargs: Unpack[
+            DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsRequestPaginateTypeDef
+        ],
+    ) -> PageIterator[DescribeVirtualEdgeNetworkGatewayRouteTableAssociationsResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRouteTableAssociations.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRouteTableAssociations.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutetableassociationspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginatorBase = Paginator[
+        DescribeVirtualEdgeNetworkGatewayRouteTableFibResultTypeDef
+    ]
+else:
+    _DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginator(
+    _DescribeVirtualEdgeNetworkGatewayRouteTableFibPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRouteTableFib.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRouteTableFib)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutetablefibpaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeVirtualEdgeNetworkGatewayRouteTableFibRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeVirtualEdgeNetworkGatewayRouteTableFibResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRouteTableFib.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRouteTableFib.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutetablefibpaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginatorBase = Paginator[
+        DescribeVirtualEdgeNetworkGatewayRouteTableRibResultTypeDef
+    ]
+else:
+    _DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginator(
+    _DescribeVirtualEdgeNetworkGatewayRouteTableRibPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRouteTableRib.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRouteTableRib)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutetableribpaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeVirtualEdgeNetworkGatewayRouteTableRibRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeVirtualEdgeNetworkGatewayRouteTableRibResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRouteTableRib.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRouteTableRib.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutetableribpaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeVirtualEdgeNetworkGatewayRouteTablesPaginatorBase = Paginator[
+        DescribeVirtualEdgeNetworkGatewayRouteTablesResultTypeDef
+    ]
+else:
+    _DescribeVirtualEdgeNetworkGatewayRouteTablesPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeVirtualEdgeNetworkGatewayRouteTablesPaginator(
+    _DescribeVirtualEdgeNetworkGatewayRouteTablesPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRouteTables.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRouteTables)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutetablespaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeVirtualEdgeNetworkGatewayRouteTablesRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeVirtualEdgeNetworkGatewayRouteTablesResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRouteTables.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRouteTables.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutetablespaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeVirtualEdgeNetworkGatewayRoutesPaginatorBase = Paginator[
+        DescribeVirtualEdgeNetworkGatewayRoutesResultTypeDef
+    ]
+else:
+    _DescribeVirtualEdgeNetworkGatewayRoutesPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeVirtualEdgeNetworkGatewayRoutesPaginator(
+    _DescribeVirtualEdgeNetworkGatewayRoutesPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRoutes.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRoutes)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutespaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeVirtualEdgeNetworkGatewayRoutesRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeVirtualEdgeNetworkGatewayRoutesResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGatewayRoutes.html#EC2.Paginator.DescribeVirtualEdgeNetworkGatewayRoutes.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayroutespaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeVirtualEdgeNetworkGatewaysPaginatorBase = Paginator[
+        DescribeVirtualEdgeNetworkGatewaysResultTypeDef
+    ]
+else:
+    _DescribeVirtualEdgeNetworkGatewaysPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeVirtualEdgeNetworkGatewaysPaginator(_DescribeVirtualEdgeNetworkGatewaysPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGateways.html#EC2.Paginator.DescribeVirtualEdgeNetworkGateways)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeVirtualEdgeNetworkGatewaysRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeVirtualEdgeNetworkGatewaysResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkGateways.html#EC2.Paginator.DescribeVirtualEdgeNetworkGateways.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkgatewayspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeVirtualEdgeNetworkRouteServerPeersPaginatorBase = Paginator[
+        DescribeVirtualEdgeNetworkRouteServerPeersResultTypeDef
+    ]
+else:
+    _DescribeVirtualEdgeNetworkRouteServerPeersPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeVirtualEdgeNetworkRouteServerPeersPaginator(
+    _DescribeVirtualEdgeNetworkRouteServerPeersPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkRouteServerPeers.html#EC2.Paginator.DescribeVirtualEdgeNetworkRouteServerPeers)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkrouteserverpeerspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeVirtualEdgeNetworkRouteServerPeersRequestPaginateTypeDef]
+    ) -> PageIterator[DescribeVirtualEdgeNetworkRouteServerPeersResultTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeVirtualEdgeNetworkRouteServerPeers.html#EC2.Paginator.DescribeVirtualEdgeNetworkRouteServerPeers.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/paginators/#describevirtualedgenetworkrouteserverpeerspaginator)
         """
 
 if TYPE_CHECKING:

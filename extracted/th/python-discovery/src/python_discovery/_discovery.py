@@ -10,6 +10,7 @@ __lazy_modules__ = [
 
 import logging
 import os
+import stat
 import sys
 from contextlib import suppress
 from dataclasses import dataclass
@@ -109,7 +110,7 @@ def propose_interpreters(
         return
 
     yield from _propose_explicit(spec, try_first_with, cache, env, tested_exes)
-    if spec.path is not None and spec.is_abs:  # pragma: no cover # relative spec.path is never abs
+    if spec.path is not None and os.path.dirname(spec.path):  # a ".." joined to a PATH entry escapes it
         return
     yield from _propose_from_path(spec, cache, env, tested_exes, all_implementations=all_implementations)
     yield from _propose_from_uv(spec, cache, env, all_implementations=all_implementations)
@@ -326,18 +327,29 @@ def _read_python_version_file(start: str | Path, *, search_parents: bool = True)
 
 def _versions_in_file(path: str | Path) -> list[str]:
     try:
-        # pyenv reads raw bytes, so a byte that is not UTF-8 (a Latin-1 comment, say) must not hide the versions
-        with Path(path).open(encoding="utf-8", errors="replace") as fh:
-            # Version files can sit in shared parent directories; bound the in-process read.
-            max_chars = 4096
-            content = fh.read(max_chars + 1)
-            if len(content) > max_chars:
-                _LOGGER.debug("ignored oversized version file %s", path)
-                return []
-            return [v for line in content.split("\n") if (v := line.strip()) and not v.startswith("#")]
+        content = _read_version_file(path)
     except OSError:  # skip a file we cannot read, the same as one that names no version
         _LOGGER.debug("failed to read %s", path, exc_info=True)
         return []
+    if content is None:
+        return []
+    return [v for line in content.split("\n") if (v := line.strip()) and not v.startswith("#")]
+
+
+def _read_version_file(path: str | Path) -> str | None:
+    # the path can be swapped for a FIFO after the isfile() check, and open() would then wait for a writer forever
+    # pyenv reads raw bytes, so a byte that is not UTF-8 (a Latin-1 comment, say) must not hide the versions
+    with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)), encoding="utf-8", errors="replace") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            _LOGGER.debug("ignored special version file %s", path)
+            return None
+        # Version files can sit in shared parent directories; bound the in-process read.
+        max_chars = 4096
+        content = fh.read(max_chars + 1)
+        if len(content) > max_chars:
+            _LOGGER.debug("ignored oversized version file %s", path)
+            return None
+        return content
 
 
 class PathPythonInfo(PythonInfo): ...
@@ -365,7 +377,8 @@ def _propose_from_uv(
 def _uv_python_roots(env: Mapping[str, str]) -> Generator[Path, None, None]:
     # Yield uv's store roots, legacy first; searching both keeps a stale legacy directory from hiding the live one.
     if install_dir := env.get("UV_PYTHON_INSTALL_DIR"):
-        yield Path(install_dir).expanduser()
+        # uv anchors a relative store at the working directory; absolute here so the returned path survives a chdir
+        yield Path(install_dir).expanduser().absolute()
         return
     for state_dir in _uv_state_dirs(env):
         if state_dir.is_absolute():  # a relative profile path would search the caller's working directory

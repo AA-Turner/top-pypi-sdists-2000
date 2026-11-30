@@ -1,6 +1,7 @@
 import datetime
 import socket
 import warnings
+from importlib.metadata import version
 
 import pytest
 
@@ -8,23 +9,23 @@ from pg8000.dbapi import DatabaseError, InterfaceError, __version__, connect
 
 
 def test_unix_socket_missing():
-    conn_params = {"unix_sock": "/file-does-not-exist", "user": "doesn't-matter"}
 
     with pytest.raises(InterfaceError):
-        with connect(**conn_params):
-            pass
+        connect(unix_sock="/file-does-not-exist", user="doesn't-matter")
 
 
 def test_internet_socket_connection_refused():
     conn_params = {"port": 0, "user": "doesn't-matter"}
 
-    with pytest.raises(
-        InterfaceError,
-        match="Can't create a connection to host localhost and port 0 "
-        "\\(timeout is None and source_address is None\\).",
+    with (
+        pytest.raises(
+            InterfaceError,
+            match="Can't create a connection to host localhost and port 0 "
+            "\\(timeout is None and source_address is None\\).",
+        ),
+        connect(**conn_params),
     ):
-        with connect(**conn_params):
-            pass
+        pass
 
 
 def test_Connection_plain_socket(db_kwargs):
@@ -48,27 +49,24 @@ def test_Connection_plain_socket(db_kwargs):
 
 def test_database_missing(db_kwargs):
     db_kwargs["database"] = "missing-db"
-    with pytest.raises(DatabaseError):
-        with connect(**db_kwargs):
-            pass
+    with pytest.raises(DatabaseError), connect(**db_kwargs):
+        pass
 
 
 def test_database_name_unicode(db_kwargs):
     db_kwargs["database"] = "pg8000_sn\uff6fw"
 
     # Should only raise an exception saying db doesn't exist
-    with pytest.raises(DatabaseError, match="3D000"):
-        with connect(**db_kwargs):
-            pass
+    with pytest.raises(DatabaseError, match="3D000"), connect(**db_kwargs):
+        pass
 
 
 def test_database_name_bytes(db_kwargs):
     """Should only raise an exception saying db doesn't exist"""
 
     db_kwargs["database"] = bytes("pg8000_sn\uff6fw", "utf8")
-    with pytest.raises(DatabaseError, match="3D000"):
-        with connect(**db_kwargs):
-            pass
+    with pytest.raises(DatabaseError, match="3D000"), connect(**db_kwargs):
+        pass
 
 
 def test_password_bytes(con, db_kwargs):
@@ -82,9 +80,8 @@ def test_password_bytes(con, db_kwargs):
     db_kwargs["user"] = username
     db_kwargs["password"] = password.encode("utf8")
     db_kwargs["database"] = "pg8000_md5"
-    with pytest.raises(DatabaseError, match="3D000"):
-        with connect(**db_kwargs):
-            pass
+    with pytest.raises(DatabaseError, match="3D000"), connect(**db_kwargs):
+        pass
 
     cur.execute("drop role " + username)
     con.commit()
@@ -99,19 +96,22 @@ def test_application_name(db_kwargs):
             "select application_name from pg_stat_activity "
             " where pid = pg_backend_pid()"
         )
-
-        application_name = cur.fetchone()[0]
+        result = cur.fetchone()
+        assert result is not None
+        application_name = result[0]
         assert application_name == app_name
 
 
 def test_application_name_integer(db_kwargs):
     db_kwargs["application_name"] = 1
-    with pytest.raises(
-        InterfaceError,
-        match="The parameter application_name can't be of type " "<class 'int'>.",
+    with (
+        pytest.raises(
+            InterfaceError,
+            match="The parameter application_name can't be of type <class 'int'>.",
+        ),
+        connect(**db_kwargs),
     ):
-        with connect(**db_kwargs):
-            pass
+        pass
 
 
 def test_application_name_bytearray(db_kwargs):
@@ -153,7 +153,9 @@ def test_broken_pipe_read(con, db_kwargs):
     cur1 = db1.cursor()
     cur2 = con.cursor()
     cur1.execute("select pg_backend_pid()")
-    pid1 = cur1.fetchone()[0]
+    result1 = cur1.fetchone()
+    assert result1 is not None
+    pid1 = result1[0]
 
     cur2.execute("select pg_terminate_backend(%s)", (pid1,))
     with pytest.raises(InterfaceError, match="network error"):
@@ -170,12 +172,14 @@ def test_broken_pipe_flush(con, db_kwargs):
     cur1 = db1.cursor()
     cur2 = con.cursor()
     cur1.execute("select pg_backend_pid()")
-    pid1 = cur1.fetchone()[0]
+    result1 = cur1.fetchone()
+    assert result1 is not None
+    pid1 = result1[0]
 
     cur2.execute("select pg_terminate_backend(%s)", (pid1,))
     try:
         cur1.execute("select 1")
-    except BaseException:
+    except BaseException:  # noqa S110
         pass
 
     # Sometimes raises and sometime doesn't
@@ -240,11 +244,6 @@ def test_closed_connection(db_kwargs):
 
 
 def test_version():
-    try:
-        from importlib.metadata import version
-    except ImportError:
-        from importlib_metadata import version
-
     ver = version("pg8000")
 
     assert __version__ == ver

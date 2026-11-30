@@ -38,6 +38,7 @@ from mypy_boto3_apigatewaymanagementapi.client import ApiGatewayManagementApiCli
 from mypy_boto3_apigatewayv2.client import ApiGatewayV2Client
 from mypy_boto3_apiportal.client import APIPortalClient
 from mypy_boto3_appconfig.client import AppConfigClient
+from mypy_boto3_appconfigcloudextension.client import AppConfigCloudExtensionClient
 from mypy_boto3_appconfigdata.client import AppConfigDataClient
 from mypy_boto3_appfabric.client import AppFabricClient
 from mypy_boto3_appflow.client import AppflowClient
@@ -47,6 +48,7 @@ from mypy_boto3_application_insights.client import ApplicationInsightsClient
 from mypy_boto3_application_signals.client import CloudWatchApplicationSignalsClient
 from mypy_boto3_applicationcostprofiler.client import ApplicationCostProfilerClient
 from mypy_boto3_appmesh.client import AppMeshClient
+from mypy_boto3_appmonetization.client import AppMonetizationClient
 from mypy_boto3_apprunner.client import AppRunnerClient
 from mypy_boto3_appstream.client import AppStreamClient
 from mypy_boto3_appsync.client import AppSyncClient
@@ -59,6 +61,7 @@ from mypy_boto3_autoscaling.client import AutoScalingClient
 from mypy_boto3_autoscaling_plans.client import AutoScalingPlansClient
 from mypy_boto3_b2bi.client import B2BIClient
 from mypy_boto3_backup.client import BackupClient
+from mypy_boto3_backup_external.client import BackupExternalClient
 from mypy_boto3_backup_gateway.client import BackupGatewayClient
 from mypy_boto3_backupsearch.client import BackupSearchClient
 from mypy_boto3_batch.client import BatchClient
@@ -93,6 +96,7 @@ from mypy_boto3_cleanroomsml.client import CleanRoomsMLClient
 from mypy_boto3_cloud9.client import Cloud9Client
 from mypy_boto3_cloudcontrol.client import CloudControlApiClient
 from mypy_boto3_clouddirectory.client import CloudDirectoryClient
+from mypy_boto3_cloudextensions.client import CloudExtensionsClient
 from mypy_boto3_cloudformation.client import CloudFormationClient
 from mypy_boto3_cloudformation.service_resource import CloudFormationServiceResource
 from mypy_boto3_cloudfront.client import CloudFrontClient
@@ -138,6 +142,8 @@ from mypy_boto3_continuum.client import ContinuumClient
 from mypy_boto3_controlcatalog.client import ControlCatalogClient
 from mypy_boto3_controltower.client import ControlTowerClient
 from mypy_boto3_cost_optimization_hub.client import CostOptimizationHubClient
+from mypy_boto3_credentialbroker.client import CredentialBrokerClient
+from mypy_boto3_credentialbroker_control.client import CredentialBrokerControlClient
 from mypy_boto3_cur.client import CostandUsageReportServiceClient
 from mypy_boto3_customer_profiles.client import CustomerProfilesClient
 from mypy_boto3_databrew.client import GlueDataBrewClient
@@ -909,6 +915,25 @@ class Session:
     @overload
     def client(
         self,
+        service_name: Literal["appconfigcloudextension"],
+        region_name: str | None = ...,
+        api_version: str | None = ...,
+        use_ssl: bool | None = ...,
+        verify: bool | str | None = ...,
+        endpoint_url: str | None = ...,
+        aws_access_key_id: str | None = ...,
+        aws_secret_access_key: str | None = ...,
+        aws_session_token: str | None = ...,
+        config: Config | None = ...,
+        aws_account_id: str | None = ...,
+    ) -> AppConfigCloudExtensionClient:
+        """
+        Create client for AppConfigCloudExtension service.
+        """
+
+    @overload
+    def client(
+        self,
         service_name: Literal["appconfigdata"],
         region_name: str | None = ...,
         api_version: str | None = ...,
@@ -1075,6 +1100,25 @@ class Session:
     ) -> AppMeshClient:
         """
         Create client for AppMesh service.
+        """
+
+    @overload
+    def client(
+        self,
+        service_name: Literal["appmonetization"],
+        region_name: str | None = ...,
+        api_version: str | None = ...,
+        use_ssl: bool | None = ...,
+        verify: bool | str | None = ...,
+        endpoint_url: str | None = ...,
+        aws_access_key_id: str | None = ...,
+        aws_secret_access_key: str | None = ...,
+        aws_session_token: str | None = ...,
+        config: Config | None = ...,
+        aws_account_id: str | None = ...,
+    ) -> AppMonetizationClient:
+        """
+        Create client for AppMonetization service.
         """
 
     @overload
@@ -1303,6 +1347,25 @@ class Session:
     ) -> BackupClient:
         """
         Create client for Backup service.
+        """
+
+    @overload
+    def client(
+        self,
+        service_name: Literal["backup-external"],
+        region_name: str | None = ...,
+        api_version: str | None = ...,
+        use_ssl: bool | None = ...,
+        verify: bool | str | None = ...,
+        endpoint_url: str | None = ...,
+        aws_access_key_id: str | None = ...,
+        aws_secret_access_key: str | None = ...,
+        aws_session_token: str | None = ...,
+        config: Config | None = ...,
+        aws_account_id: str | None = ...,
+    ) -> BackupExternalClient:
+        """
+        Create client for BackupExternal service.
         """
 
     @overload
@@ -1911,6 +1974,25 @@ class Session:
     ) -> CloudDirectoryClient:
         """
         Create client for CloudDirectory service.
+        """
+
+    @overload
+    def client(
+        self,
+        service_name: Literal["cloudextensions"],
+        region_name: str | None = ...,
+        api_version: str | None = ...,
+        use_ssl: bool | None = ...,
+        verify: bool | str | None = ...,
+        endpoint_url: str | None = ...,
+        aws_access_key_id: str | None = ...,
+        aws_secret_access_key: str | None = ...,
+        aws_session_token: str | None = ...,
+        config: Config | None = ...,
+        aws_account_id: str | None = ...,
+    ) -> CloudExtensionsClient:
+        """
+        Create client for CloudExtensions service.
         """
 
     @overload
@@ -2728,6 +2810,44 @@ class Session:
     ) -> CostOptimizationHubClient:
         """
         Create client for CostOptimizationHub service.
+        """
+
+    @overload
+    def client(
+        self,
+        service_name: Literal["credentialbroker"],
+        region_name: str | None = ...,
+        api_version: str | None = ...,
+        use_ssl: bool | None = ...,
+        verify: bool | str | None = ...,
+        endpoint_url: str | None = ...,
+        aws_access_key_id: str | None = ...,
+        aws_secret_access_key: str | None = ...,
+        aws_session_token: str | None = ...,
+        config: Config | None = ...,
+        aws_account_id: str | None = ...,
+    ) -> CredentialBrokerClient:
+        """
+        Create client for CredentialBroker service.
+        """
+
+    @overload
+    def client(
+        self,
+        service_name: Literal["credentialbroker-control"],
+        region_name: str | None = ...,
+        api_version: str | None = ...,
+        use_ssl: bool | None = ...,
+        verify: bool | str | None = ...,
+        endpoint_url: str | None = ...,
+        aws_access_key_id: str | None = ...,
+        aws_secret_access_key: str | None = ...,
+        aws_session_token: str | None = ...,
+        config: Config | None = ...,
+        aws_account_id: str | None = ...,
+    ) -> CredentialBrokerControlClient:
+        """
+        Create client for CredentialBrokerControl service.
         """
 
     @overload

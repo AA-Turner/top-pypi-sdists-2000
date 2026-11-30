@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: pyzstd
-Version: 0.20.0
+Version: 0.20.1
 Summary: Support for Zstandard (zstd) compression
 Project-URL: Homepage, https://github.com/Rogdham/pyzstd
 Project-URL: Documentation, https://pyzstd.readthedocs.io/

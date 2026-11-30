@@ -1,8 +1,7 @@
 Metadata-Version: 2.4
 Name: posthog
-Version: 8.4.0
+Version: 8.4.3
 Summary: Integrate PostHog into any python application.
-Home-page: https://github.com/posthog/posthog-python
 Author: Posthog
 Author-email: PostHog <engineering@posthog.com>
 Maintainer: PostHog
@@ -105,10 +104,7 @@ Requires-Dist: zstandard>=0.23.0; extra == "test"
 Requires-Dist: griffe; extra == "test"
 Requires-Dist: griffe2md; extra == "test"
 Requires-Dist: gevent>=25.4.1; implementation_name == "cpython" and extra == "test"
-Dynamic: author
-Dynamic: home-page
 Dynamic: license-file
-Dynamic: maintainer
 
 # PostHog Python
 
