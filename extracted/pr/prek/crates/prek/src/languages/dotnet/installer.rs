@@ -10,7 +10,7 @@ use tracing::{debug, trace, warn};
 
 use super::version::DotnetVersion;
 use crate::fs::LockedFile;
-use crate::http::REQWEST_CLIENT;
+use crate::http::reqwest_client;
 use crate::languages::dotnet::DotnetRequest;
 use crate::languages::version::{
     ToolchainPolicy, ToolchainSource, find_system_executables, installed_version_dirs,
@@ -54,11 +54,6 @@ impl DotnetResult {
     /// Returns the probed SDK version.
     pub(crate) fn version(&self) -> &DotnetVersion {
         &self.version
-    }
-
-    /// Builds a command that runs this `dotnet` executable.
-    pub(crate) fn cmd(&self) -> Cmd {
-        Cmd::new(&self.dotnet)
     }
 
     /// Creates a result by querying the SDK version from a `dotnet` executable.
@@ -217,7 +212,7 @@ impl DotnetInstaller {
         let script_dir = tempfile::tempdir()?;
         let script_path = script_dir.path().join(script_name);
 
-        let response = REQWEST_CLIENT
+        let response = reqwest_client()?
             .get(script_url)
             .send()
             .await?

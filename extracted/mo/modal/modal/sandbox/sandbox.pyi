@@ -1,6 +1,7 @@
 import collections.abc
 import datetime
 import google.protobuf.message
+import modal._experimental_outbound_policy
 import modal._logs_manager
 import modal._outbound_policy
 import modal._supports_logs
@@ -11,8 +12,6 @@ import modal.cloud_bucket_mount
 import modal.container_process
 import modal.image
 import modal.io_streams
-import modal.mount
-import modal.network_file_system
 import modal.object
 import modal.proxy
 import modal.sandbox._common
@@ -1314,7 +1313,6 @@ class Sandbox(modal.object.Object):
     _stdin: modal.io_streams.StreamWriter
     _attached: bool
     _filesystem: typing.Optional[SandboxFilesystem]
-    _app_id: typing.Optional[str]
 
     def __init__(self, *args, **kwargs):
         """mdmd:hidden"""
@@ -1331,13 +1329,10 @@ class Sandbox(modal.object.Object):
             image: typing.Optional[modal.image.Image] = None,
             env: typing.Optional[dict[str, typing.Optional[str]]] = None,
             secrets: typing.Optional[collections.abc.Collection[modal.secret.Secret]] = None,
-            network_file_systems: dict[
-                typing.Union[str, os.PathLike], modal.network_file_system.NetworkFileSystem
-            ] = {},
             timeout: typing.Optional[int] = 300,
             idle_timeout: typing.Optional[int] = None,
             workdir: typing.Optional[str] = None,
-            gpu: typing.Optional[str] = None,
+            gpu: typing.Union[str, list[str], None] = None,
             cloud: typing.Optional[str] = None,
             region: typing.Union[str, collections.abc.Sequence[str], None] = None,
             cpu: typing.Union[float, tuple[float, float], None] = None,
@@ -1346,7 +1341,8 @@ class Sandbox(modal.object.Object):
             block_network: bool = False,
             outbound_cidr_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
             outbound_domain_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
-            _experimental_outbound_policy: typing.Optional[modal._outbound_policy.OutboundPolicy] = None,
+            outbound_policy: typing.Optional[modal._outbound_policy.OutboundPolicy] = None,
+            _experimental_outbound_policy: typing.Optional[modal._experimental_outbound_policy.OutboundPolicy] = None,
             inbound_cidr_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
             volumes: dict[
                 typing.Union[str, os.PathLike],
@@ -1381,34 +1377,41 @@ class Sandbox(modal.object.Object):
                 image: The image to run as the container for the sandbox.
                 env: Environment variables to set in the Sandbox.
                 secrets: Secrets to inject into the Sandbox as environment variables.
-                network_file_systems: Network file systems to mount into the sandbox.
                 timeout: Maximum lifetime of the sandbox in seconds.
                 idle_timeout: The amount of time in seconds that a sandbox can be idle before being terminated.
                 workdir: Working directory of the sandbox.
-                gpu: GPU reservation for the sandbox.
+                gpu: GPU reservation for the sandbox, either a single GPU type or a list of types.
                 cloud: Cloud provider for the sandbox.
                 region: Region or regions to run the sandbox on.
                 cpu:
                     Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
                     additionally specify a hard limit in fractional CPU cores. CPU throttling will prevent a container
-                    from exceeding its specified limit.
+                    from exceeding its specified limit. Modal Sandboxes support bursting above the CPU request, so most
+                    users don't need to specify a request.
                 memory:
                     Specify, in MiB, a memory request which is the minimum memory required. Or, pass (request, limit) to
-                    additionally specify a hard limit in MiB.
+                    additionally specify a hard limit in MiB. Modal Sandboxes support bursting above the memory request,
+                    so most users don't need to specify a request.
                 runtime:
                     Runtime under which the Sandbox executes, or None to let Modal pick.
                 block_network: Whether to block network access.
-                outbound_cidr_allowlist: List of CIDRs the sandbox is allowed to access. If None, all CIDRs are allowed.
-                outbound_domain_allowlist: List of domain names the sandbox is allowed to access. Supports
-                    wildcard prefixes (``*.``); a bare ``"*"`` allows all domains. The outbound policy
-                    can be replaced later via `Sandbox._experimental_set_outbound_network_policy`.
+                outbound_cidr_allowlist: Deprecated: use `outbound_policy` with a `modal.OutboundRoute.ip` route.
+                    List of CIDRs the sandbox is allowed to access. If None, all CIDRs are allowed.
+                outbound_domain_allowlist: Deprecated: use `outbound_policy` with a `modal.OutboundRoute.tls` route, or a
+                    `modal.OutboundRoute.https` route for HTTPS-specific features.
+                    List of domain names the sandbox is allowed to access. Supports wildcard prefixes (``*.``); a
+                    bare ``"*"`` allows all domains.
+                outbound_policy: Routes that control which outbound network traffic from the Sandbox is allowed.
+                    HTTPS routes can also set headers on matching requests, with values from named Secrets that are
+                    never visible inside the Sandbox. See `modal.OutboundPolicy`. Cannot be combined with `block_network`,
+                    `outbound_cidr_allowlist`, `outbound_domain_allowlist` or `_experimental_outbound_policy`.
+                    Can be replaced later with `Sandbox.set_outbound_policy`.
                 inbound_cidr_allowlist:
                     List of CIDRs allowed to connect inbound to the sandbox (encrypted tunnels and connection tokens).
                     If None, all CIDRs are allowed.
-                _experimental_outbound_policy: Configuration for replacing headers in outbound HTTPS requests from
-                    the Sandbox. Secrets referenced by the policy are resolved outside the Sandbox and are never
-                    visible to the workload. See `modal.experimental.OutboundPolicy`. This API is experimental and
-                    may change in the future.
+                _experimental_outbound_policy: Deprecated, and removed in modal 1.8.0: use `outbound_policy` with
+                    `modal.OutboundRoute.https(..., header_replacements=...)` routes. Configuration for replacing
+                    headers in outbound HTTPS requests from the Sandbox. See `modal.experimental.OutboundPolicy`.
                 volumes: Mount points for Modal Volumes and CloudBucketMounts.
                 pty:
                     Enable a PTY for the Sandbox entrypoint command. When enabled, all output (stdout and stderr from the
@@ -1421,9 +1424,13 @@ class Sandbox(modal.object.Object):
                 proxy: Reference to a Modal Proxy to use in front of this Sandbox.
                 include_oidc_identity_token:
                     If True, the sandbox will receive a MODAL_IDENTITY_TOKEN env var for OIDC-based auth.
-                readiness_probe: Probe used to determine when the sandbox has become ready.
+                readiness_probe:
+                    Probe used to determine when the Sandbox is ready.
+                    If not configured, the Sandbox is ready when it starts.
                 verbose: Enable verbose logging for sandbox operations.
-                experimental_options: Experimental options to pass to the sandbox.
+                experimental_options: Experimental options to pass to the sandbox. For persistent Sandboxes,
+                    `drain_timeout_secs` sets how long, in seconds, running exec commands may finish when the Sandbox
+                    pauses at its session or idle timeout. New exec commands are refused meanwhile. Defaults to 60.
                 _experimental_enable_snapshot: Enable memory snapshots.
                 client: Modal Client to use for the sandbox.
                 environment_name: *DEPRECATED* Optionally override the default environment
@@ -1456,13 +1463,10 @@ class Sandbox(modal.object.Object):
             image: typing.Optional[modal.image.Image] = None,
             env: typing.Optional[dict[str, typing.Optional[str]]] = None,
             secrets: typing.Optional[collections.abc.Collection[modal.secret.Secret]] = None,
-            network_file_systems: dict[
-                typing.Union[str, os.PathLike], modal.network_file_system.NetworkFileSystem
-            ] = {},
             timeout: typing.Optional[int] = 300,
             idle_timeout: typing.Optional[int] = None,
             workdir: typing.Optional[str] = None,
-            gpu: typing.Optional[str] = None,
+            gpu: typing.Union[str, list[str], None] = None,
             cloud: typing.Optional[str] = None,
             region: typing.Union[str, collections.abc.Sequence[str], None] = None,
             cpu: typing.Union[float, tuple[float, float], None] = None,
@@ -1471,7 +1475,8 @@ class Sandbox(modal.object.Object):
             block_network: bool = False,
             outbound_cidr_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
             outbound_domain_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
-            _experimental_outbound_policy: typing.Optional[modal._outbound_policy.OutboundPolicy] = None,
+            outbound_policy: typing.Optional[modal._outbound_policy.OutboundPolicy] = None,
+            _experimental_outbound_policy: typing.Optional[modal._experimental_outbound_policy.OutboundPolicy] = None,
             inbound_cidr_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
             volumes: dict[
                 typing.Union[str, os.PathLike],
@@ -1506,34 +1511,41 @@ class Sandbox(modal.object.Object):
                 image: The image to run as the container for the sandbox.
                 env: Environment variables to set in the Sandbox.
                 secrets: Secrets to inject into the Sandbox as environment variables.
-                network_file_systems: Network file systems to mount into the sandbox.
                 timeout: Maximum lifetime of the sandbox in seconds.
                 idle_timeout: The amount of time in seconds that a sandbox can be idle before being terminated.
                 workdir: Working directory of the sandbox.
-                gpu: GPU reservation for the sandbox.
+                gpu: GPU reservation for the sandbox, either a single GPU type or a list of types.
                 cloud: Cloud provider for the sandbox.
                 region: Region or regions to run the sandbox on.
                 cpu:
                     Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
                     additionally specify a hard limit in fractional CPU cores. CPU throttling will prevent a container
-                    from exceeding its specified limit.
+                    from exceeding its specified limit. Modal Sandboxes support bursting above the CPU request, so most
+                    users don't need to specify a request.
                 memory:
                     Specify, in MiB, a memory request which is the minimum memory required. Or, pass (request, limit) to
-                    additionally specify a hard limit in MiB.
+                    additionally specify a hard limit in MiB. Modal Sandboxes support bursting above the memory request,
+                    so most users don't need to specify a request.
                 runtime:
                     Runtime under which the Sandbox executes, or None to let Modal pick.
                 block_network: Whether to block network access.
-                outbound_cidr_allowlist: List of CIDRs the sandbox is allowed to access. If None, all CIDRs are allowed.
-                outbound_domain_allowlist: List of domain names the sandbox is allowed to access. Supports
-                    wildcard prefixes (``*.``); a bare ``"*"`` allows all domains. The outbound policy
-                    can be replaced later via `Sandbox._experimental_set_outbound_network_policy`.
+                outbound_cidr_allowlist: Deprecated: use `outbound_policy` with a `modal.OutboundRoute.ip` route.
+                    List of CIDRs the sandbox is allowed to access. If None, all CIDRs are allowed.
+                outbound_domain_allowlist: Deprecated: use `outbound_policy` with a `modal.OutboundRoute.tls` route, or a
+                    `modal.OutboundRoute.https` route for HTTPS-specific features.
+                    List of domain names the sandbox is allowed to access. Supports wildcard prefixes (``*.``); a
+                    bare ``"*"`` allows all domains.
+                outbound_policy: Routes that control which outbound network traffic from the Sandbox is allowed.
+                    HTTPS routes can also set headers on matching requests, with values from named Secrets that are
+                    never visible inside the Sandbox. See `modal.OutboundPolicy`. Cannot be combined with `block_network`,
+                    `outbound_cidr_allowlist`, `outbound_domain_allowlist` or `_experimental_outbound_policy`.
+                    Can be replaced later with `Sandbox.set_outbound_policy`.
                 inbound_cidr_allowlist:
                     List of CIDRs allowed to connect inbound to the sandbox (encrypted tunnels and connection tokens).
                     If None, all CIDRs are allowed.
-                _experimental_outbound_policy: Configuration for replacing headers in outbound HTTPS requests from
-                    the Sandbox. Secrets referenced by the policy are resolved outside the Sandbox and are never
-                    visible to the workload. See `modal.experimental.OutboundPolicy`. This API is experimental and
-                    may change in the future.
+                _experimental_outbound_policy: Deprecated, and removed in modal 1.8.0: use `outbound_policy` with
+                    `modal.OutboundRoute.https(..., header_replacements=...)` routes. Configuration for replacing
+                    headers in outbound HTTPS requests from the Sandbox. See `modal.experimental.OutboundPolicy`.
                 volumes: Mount points for Modal Volumes and CloudBucketMounts.
                 pty:
                     Enable a PTY for the Sandbox entrypoint command. When enabled, all output (stdout and stderr from the
@@ -1546,9 +1558,13 @@ class Sandbox(modal.object.Object):
                 proxy: Reference to a Modal Proxy to use in front of this Sandbox.
                 include_oidc_identity_token:
                     If True, the sandbox will receive a MODAL_IDENTITY_TOKEN env var for OIDC-based auth.
-                readiness_probe: Probe used to determine when the sandbox has become ready.
+                readiness_probe:
+                    Probe used to determine when the Sandbox is ready.
+                    If not configured, the Sandbox is ready when it starts.
                 verbose: Enable verbose logging for sandbox operations.
-                experimental_options: Experimental options to pass to the sandbox.
+                experimental_options: Experimental options to pass to the sandbox. For persistent Sandboxes,
+                    `drain_timeout_secs` sets how long, in seconds, running exec commands may finish when the Sandbox
+                    pauses at its session or idle timeout. New exec commands are refused meanwhile. Defaults to 60.
                 _experimental_enable_snapshot: Enable memory snapshots.
                 client: Modal Client to use for the sandbox.
                 environment_name: *DEPRECATED* Optionally override the default environment
@@ -1573,168 +1589,37 @@ class Sandbox(modal.object.Object):
 
     create: typing.ClassVar[__create_spec]
 
-    class ___experimental_create_spec(typing_extensions.Protocol):
-        def __call__(
-            self,
-            /,
-            *args: str,
-            app: typing.Optional[modal.app.App] = None,
-            name: typing.Optional[str] = None,
-            tags: typing.Optional[dict[str, str]] = None,
-            image: typing.Optional[modal.image.Image] = None,
-            env: typing.Optional[dict[str, typing.Optional[str]]] = None,
-            secrets: typing.Optional[collections.abc.Collection[modal.secret.Secret]] = None,
-            mounts: collections.abc.Sequence[modal.mount.Mount] = (),
-            timeout: int = 300,
-            idle_timeout: typing.Optional[int] = None,
-            workdir: typing.Optional[str] = None,
-            cpu: typing.Union[float, tuple[float, float], None] = None,
-            memory: typing.Union[int, tuple[int, int], None] = None,
-            runtime: typing.Optional[typing.Literal["gvisor", "vm"]] = None,
-            cloud: typing.Optional[str] = None,
-            region: typing.Union[str, collections.abc.Sequence[str], None] = None,
-            block_network: bool = False,
-            outbound_cidr_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
-            outbound_domain_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
-            _experimental_outbound_policy: typing.Optional[modal._outbound_policy.OutboundPolicy] = None,
-            inbound_cidr_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
-            i6pn: bool = False,
-            volumes: dict[
-                typing.Union[str, os.PathLike],
-                typing.Union[modal.volume.Volume, modal.cloud_bucket_mount.CloudBucketMount],
-            ] = {},
-            pty: bool = False,
-            encrypted_ports: collections.abc.Sequence[int] = [],
-            h2_ports: collections.abc.Sequence[int] = [],
-            unencrypted_ports: collections.abc.Sequence[int] = [],
-            proxy: typing.Optional[modal.proxy.Proxy] = None,
-            readiness_probe: typing.Optional[modal.sandbox._sandbox.Probe] = None,
-            experimental_options: typing.Optional[dict[str, typing.Any]] = None,
-            include_oidc_identity_token: bool = False,
-            verbose: bool = False,
-            custom_domain: typing.Optional[str] = None,
-            client: typing.Optional[modal.client.Client] = None,
-            _experimental_enable_snapshot: bool = False,
-        ) -> Sandbox:
-            """Create a sandbox using the V2 backend.
+    def _get_metadata(self) -> typing.Optional[google.protobuf.message.Message]: ...
+    @property
+    def _object_id(self) -> typing.Optional[str]: ...
+    @_object_id.setter
+    def _object_id(self, value: typing.Optional[str]) -> None: ...
+    @property
+    def _client(self) -> typing.Optional[modal.client.Client]: ...
+    @_client.setter
+    def _client(self, value: typing.Optional[modal.client.Client]) -> None: ...
+    @property
+    def _is_hydrated(self) -> bool: ...
+    @_is_hydrated.setter
+    def _is_hydrated(self, value: bool) -> None: ...
+    def _is_serializable(self) -> bool: ...
 
-            Supported features include exec, encrypted tunnels, wait/poll/terminate,
-            CPU and memory configuration, region placement, private IPv6 networking
-            (i6pn), volumes, cloud bucket mounts (with static credentials via
-            `secret=...` or `oidc_auth_role_arn`), OIDC identity tokens, proxies,
-            filesystem snapshots, and custom domains (`custom_domain=...` allows
-            connections to the sandbox via a subdomain of that parent domain rather
-            than a default Modal domain; requires prior setup by Modal).
+    class __hydrate_spec(typing_extensions.Protocol[SUPERSELF]):
+        def __call__(self, /, client: typing.Optional[modal.client.Client] = None) -> SUPERSELF: ...
+        async def aio(self, /, client: typing.Optional[modal.client.Client] = None) -> SUPERSELF: ...
 
-            `cpu` and `memory` accept either a scalar request or a `(request, limit)`
-            tuple that additionally sets a hard limit (fractional CPU cores; memory
-            in MiB), matching `Sandbox.create()`.
+    hydrate: __hydrate_spec[typing_extensions.Self]
 
-            Pass `_experimental_enable_snapshot=True` to create a sandbox that can be
-            snapshotted with `._experimental_snapshot()`. Features like network
-            file systems and GPUs are not supported.
-
-            Set `i6pn=True` to enable private IPv6 networking so sandboxes in the same
-            workspace can address each other directly at their `i6pn.modal.local`
-            address. i6pn only connects sandboxes co-located on the same routable
-            network, so pin every sandbox in the group to the same specific region
-            (e.g. `region="us-east-1"`).
-
-            V2 sandboxes created with this method are not currently returned by
-            `Sandbox.list()`. A named sandbox can be looked up with
-            `Sandbox._experimental_from_name(app_name, name)`; otherwise store
-            `sandbox.object_id` and use `Sandbox.from_id(sandbox.object_id)` to
-            reattach.
-            """
-            ...
-
-        async def aio(
-            self,
-            /,
-            *args: str,
-            app: typing.Optional[modal.app.App] = None,
-            name: typing.Optional[str] = None,
-            tags: typing.Optional[dict[str, str]] = None,
-            image: typing.Optional[modal.image.Image] = None,
-            env: typing.Optional[dict[str, typing.Optional[str]]] = None,
-            secrets: typing.Optional[collections.abc.Collection[modal.secret.Secret]] = None,
-            mounts: collections.abc.Sequence[modal.mount.Mount] = (),
-            timeout: int = 300,
-            idle_timeout: typing.Optional[int] = None,
-            workdir: typing.Optional[str] = None,
-            cpu: typing.Union[float, tuple[float, float], None] = None,
-            memory: typing.Union[int, tuple[int, int], None] = None,
-            runtime: typing.Optional[typing.Literal["gvisor", "vm"]] = None,
-            cloud: typing.Optional[str] = None,
-            region: typing.Union[str, collections.abc.Sequence[str], None] = None,
-            block_network: bool = False,
-            outbound_cidr_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
-            outbound_domain_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
-            _experimental_outbound_policy: typing.Optional[modal._outbound_policy.OutboundPolicy] = None,
-            inbound_cidr_allowlist: typing.Optional[collections.abc.Sequence[str]] = None,
-            i6pn: bool = False,
-            volumes: dict[
-                typing.Union[str, os.PathLike],
-                typing.Union[modal.volume.Volume, modal.cloud_bucket_mount.CloudBucketMount],
-            ] = {},
-            pty: bool = False,
-            encrypted_ports: collections.abc.Sequence[int] = [],
-            h2_ports: collections.abc.Sequence[int] = [],
-            unencrypted_ports: collections.abc.Sequence[int] = [],
-            proxy: typing.Optional[modal.proxy.Proxy] = None,
-            readiness_probe: typing.Optional[modal.sandbox._sandbox.Probe] = None,
-            experimental_options: typing.Optional[dict[str, typing.Any]] = None,
-            include_oidc_identity_token: bool = False,
-            verbose: bool = False,
-            custom_domain: typing.Optional[str] = None,
-            client: typing.Optional[modal.client.Client] = None,
-            _experimental_enable_snapshot: bool = False,
-        ) -> Sandbox:
-            """Create a sandbox using the V2 backend.
-
-            Supported features include exec, encrypted tunnels, wait/poll/terminate,
-            CPU and memory configuration, region placement, private IPv6 networking
-            (i6pn), volumes, cloud bucket mounts (with static credentials via
-            `secret=...` or `oidc_auth_role_arn`), OIDC identity tokens, proxies,
-            filesystem snapshots, and custom domains (`custom_domain=...` allows
-            connections to the sandbox via a subdomain of that parent domain rather
-            than a default Modal domain; requires prior setup by Modal).
-
-            `cpu` and `memory` accept either a scalar request or a `(request, limit)`
-            tuple that additionally sets a hard limit (fractional CPU cores; memory
-            in MiB), matching `Sandbox.create()`.
-
-            Pass `_experimental_enable_snapshot=True` to create a sandbox that can be
-            snapshotted with `._experimental_snapshot()`. Features like network
-            file systems and GPUs are not supported.
-
-            Set `i6pn=True` to enable private IPv6 networking so sandboxes in the same
-            workspace can address each other directly at their `i6pn.modal.local`
-            address. i6pn only connects sandboxes co-located on the same routable
-            network, so pin every sandbox in the group to the same specific region
-            (e.g. `region="us-east-1"`).
-
-            V2 sandboxes created with this method are not currently returned by
-            `Sandbox.list()`. A named sandbox can be looked up with
-            `Sandbox._experimental_from_name(app_name, name)`; otherwise store
-            `sandbox.object_id` and use `Sandbox.from_id(sandbox.object_id)` to
-            reattach.
-            """
-            ...
-
-    _experimental_create: typing.ClassVar[___experimental_create_spec]
-
-    def _get_metadata(self) -> modal_proto.api_pb2.SandboxHandleMetadata: ...
-    def _hydrate_metadata(self, handle_metadata: typing.Optional[google.protobuf.message.Message]) -> None: ...
+    def _hydrate(
+        self, object_id: str, client: modal.client.Client, metadata: typing.Optional[google.protobuf.message.Message]
+    ) -> None: ...
     def _adopt_impl(self, impl: modal.sandbox._common.SandboxImpl) -> None:
         """Back this Sandbox with `impl`, which owns all of its backend state."""
         ...
 
     @staticmethod
-    def _from_impl(
-        impl: modal.sandbox._common.SandboxImpl, metadata: typing.Optional[modal_proto.api_pb2.SandboxHandleMetadata]
-    ) -> Sandbox:
-        """Create a hydrated handle for the Sandbox that `impl` was constructed for."""
+    def _from_impl(impl: modal.sandbox._common.SandboxImpl) -> Sandbox:
+        """Create a handle for the Sandbox that `impl` was constructed for."""
         ...
 
     def _initialize_from_other(self, other): ...
@@ -1771,7 +1656,7 @@ class Sandbox(modal.object.Object):
         """Raise `ClientClosed` if the Sandbox is detached.
 
         Every public operation calls this on entry, except those that remain available after
-        `detach`: `wait`, `returncode`, `logs`, `_experimental_stats` and `_experimental_get_exit_snapshot`.
+        `detach`: `hydrate`, `wait`, `returncode`, `logs`, `_experimental_stats` and `_experimental_get_exit_snapshot`.
         """
         ...
 
@@ -1840,71 +1725,6 @@ class Sandbox(modal.object.Object):
 
     from_name: typing.ClassVar[__from_name_spec]
 
-    class ___experimental_from_name_spec(typing_extensions.Protocol):
-        def __call__(
-            self,
-            /,
-            app_name: str,
-            name: str,
-            *,
-            environment_name: typing.Optional[str] = None,
-            include_terminated: bool = False,
-            client: typing.Optional[modal.client.Client] = None,
-        ) -> Sandbox:
-            """Get a running V2 Sandbox by name from a deployed App.
-
-            This looks up V2 sandboxes, ie sandboxes created via `modal.Sandbox._experimental_create`.
-
-            Args:
-                app_name: Name of the deployed app to look up the sandbox under.
-                name: Sandbox name to resolve.
-                environment_name: Optional environment name for the lookup; defaults to the configured environment.
-                include_terminated: If set to `True` and no Sandbox with the name is currently running, the most
-                    recent terminated Sandbox will be returned instead.
-                client: Modal client to use for the RPC; defaults to `Client.from_env()` when omitted.
-
-            Returns:
-                A `Sandbox` handle for the running Sandbox, or the most recent terminated one when
-                `include_terminated=True`.
-
-            Raises:
-                NotFoundError: If no matching sandbox exists with the given name.
-            """
-            ...
-
-        async def aio(
-            self,
-            /,
-            app_name: str,
-            name: str,
-            *,
-            environment_name: typing.Optional[str] = None,
-            include_terminated: bool = False,
-            client: typing.Optional[modal.client.Client] = None,
-        ) -> Sandbox:
-            """Get a running V2 Sandbox by name from a deployed App.
-
-            This looks up V2 sandboxes, ie sandboxes created via `modal.Sandbox._experimental_create`.
-
-            Args:
-                app_name: Name of the deployed app to look up the sandbox under.
-                name: Sandbox name to resolve.
-                environment_name: Optional environment name for the lookup; defaults to the configured environment.
-                include_terminated: If set to `True` and no Sandbox with the name is currently running, the most
-                    recent terminated Sandbox will be returned instead.
-                client: Modal client to use for the RPC; defaults to `Client.from_env()` when omitted.
-
-            Returns:
-                A `Sandbox` handle for the running Sandbox, or the most recent terminated one when
-                `include_terminated=True`.
-
-            Raises:
-                NotFoundError: If no matching sandbox exists with the given name.
-            """
-            ...
-
-    _experimental_from_name: typing.ClassVar[___experimental_from_name_spec]
-
     class ___from_name_spec(typing_extensions.Protocol):
         def __call__(
             self,
@@ -1931,34 +1751,26 @@ class Sandbox(modal.object.Object):
 
     _from_name: typing.ClassVar[___from_name_spec]
 
+    @staticmethod
+    def _from_id(sandbox_id: str, client: typing.Optional[modal.client.Client]) -> Sandbox: ...
+
     class __from_id_spec(typing_extensions.Protocol):
         def __call__(self, /, sandbox_id: str, client: typing.Optional[modal.client.Client] = None) -> Sandbox:
-            """Construct a Sandbox from an id and look up the Sandbox result.
+            """Construct a Sandbox handle from an id of a previously created Sandbox.
 
+            This operation does not run any server side validation or status inspection of the Sandbox.
             The ID of a Sandbox object can be accessed using `.object_id`.
 
             Args:
                 sandbox_id: Sandbox object ID to attach to.
-                client: Modal client to use for the lookup; defaults to the environment client when omitted.
+                client: Modal client to use for operations; defaults to the environment client when omitted.
 
             Returns:
-                A `Sandbox` handle with any available result metadata populated from the server.
+                A `Sandbox` handle.
             """
             ...
 
-        async def aio(self, /, sandbox_id: str, client: typing.Optional[modal.client.Client] = None) -> Sandbox:
-            """Construct a Sandbox from an id and look up the Sandbox result.
-
-            The ID of a Sandbox object can be accessed using `.object_id`.
-
-            Args:
-                sandbox_id: Sandbox object ID to attach to.
-                client: Modal client to use for the lookup; defaults to the environment client when omitted.
-
-            Returns:
-                A `Sandbox` handle with any available result metadata populated from the server.
-            """
-            ...
+        async def aio(self, /, sandbox_id: str, client: typing.Optional[modal.client.Client] = None): ...
 
     from_id: typing.ClassVar[__from_id_spec]
 
@@ -2115,10 +1927,9 @@ class Sandbox(modal.object.Object):
         def __call__(self, /, name: str) -> None:
             """Assign a name to a running V2 Sandbox that was created without one.
 
-            This is only supported for V2 sandboxes, ie sandboxes created via
-            `modal.Sandbox._experimental_create`. A name may only be set once and
+            This is only supported for V2 Sandboxes. A name may only be set once and
             only on a Sandbox that has never had one; afterwards the Sandbox can
-            be looked up with `Sandbox._experimental_from_name(app_name, name)`.
+            be looked up with `Sandbox.from_name(app_name, name)`.
             Repeating the Sandbox's current name is idempotent and succeeds, so
             the call is safe to retry.
 
@@ -2134,10 +1945,9 @@ class Sandbox(modal.object.Object):
         async def aio(self, /, name: str) -> None:
             """Assign a name to a running V2 Sandbox that was created without one.
 
-            This is only supported for V2 sandboxes, ie sandboxes created via
-            `modal.Sandbox._experimental_create`. A name may only be set once and
+            This is only supported for V2 Sandboxes. A name may only be set once and
             only on a Sandbox that has never had one; afterwards the Sandbox can
-            be looked up with `Sandbox._experimental_from_name(app_name, name)`.
+            be looked up with `Sandbox.from_name(app_name, name)`.
             Repeating the Sandbox's current name is idempotent and succeeds, so
             the call is safe to retry.
 
@@ -2152,6 +1962,57 @@ class Sandbox(modal.object.Object):
 
     _experimental_set_name: ___experimental_set_name_spec
 
+    class __set_outbound_policy_spec(typing_extensions.Protocol):
+        def __call__(self, /, outbound_policy: modal._outbound_policy.OutboundPolicy) -> None:
+            """Replace the outbound policy of a running Sandbox.
+
+            The new policy replaces the Sandbox's whole outbound network configuration: the `outbound_policy`
+            it was created or last set with, its `outbound_cidr_allowlist` and `outbound_domain_allowlist`, and
+            its `_experimental_outbound_policy`. The `inbound_cidr_allowlist` is unchanged. Established
+            connections that the new policy doesn't allow are terminated.
+
+            `allow_tls_decryption` is fixed when the Sandbox is created, so the new policy must keep it:
+            `True` if the Sandbox was created with an `outbound_policy` that allows TLS decryption or with an
+            `_experimental_outbound_policy`, `False` otherwise.
+
+            Fails for Sandboxes created with `block_network=True`. Once a Sandbox's outbound policy is set this
+            way, its outbound allowlists and experimental outbound policy can no longer be updated, and it can no
+            longer be memory-snapshotted.
+
+            If the Sandbox is still starting, this waits up to about a minute for it. A Sandbox that has finished
+            can't be updated. Updates are rate limited per Sandbox.
+
+            Args:
+                outbound_policy: The new policy to apply.
+            """
+            ...
+
+        async def aio(self, /, outbound_policy: modal._outbound_policy.OutboundPolicy) -> None:
+            """Replace the outbound policy of a running Sandbox.
+
+            The new policy replaces the Sandbox's whole outbound network configuration: the `outbound_policy`
+            it was created or last set with, its `outbound_cidr_allowlist` and `outbound_domain_allowlist`, and
+            its `_experimental_outbound_policy`. The `inbound_cidr_allowlist` is unchanged. Established
+            connections that the new policy doesn't allow are terminated.
+
+            `allow_tls_decryption` is fixed when the Sandbox is created, so the new policy must keep it:
+            `True` if the Sandbox was created with an `outbound_policy` that allows TLS decryption or with an
+            `_experimental_outbound_policy`, `False` otherwise.
+
+            Fails for Sandboxes created with `block_network=True`. Once a Sandbox's outbound policy is set this
+            way, its outbound allowlists and experimental outbound policy can no longer be updated, and it can no
+            longer be memory-snapshotted.
+
+            If the Sandbox is still starting, this waits up to about a minute for it. A Sandbox that has finished
+            can't be updated. Updates are rate limited per Sandbox.
+
+            Args:
+                outbound_policy: The new policy to apply.
+            """
+            ...
+
+    set_outbound_policy: __set_outbound_policy_spec
+
     class ___experimental_set_outbound_network_policy_spec(typing_extensions.Protocol):
         def __call__(
             self,
@@ -2162,6 +2023,9 @@ class Sandbox(modal.object.Object):
         ) -> None:
             """Replace the outbound network policy of a running Sandbox.
 
+            Deprecated: use `Sandbox.set_outbound_policy` instead. This method will be
+            removed in a future release.
+
             Established connections that the new policy no longer permits are
             terminated.
 
@@ -2169,6 +2033,8 @@ class Sandbox(modal.object.Object):
                 outbound_cidr_allowlist: List of CIDRs the Sandbox is allowed to access. If None, all CIDRs are allowed.
                 outbound_domain_allowlist: List of domain names the Sandbox is allowed to access. Supports
                     wildcard prefixes (``*.``); a bare ``"*"`` allows all domains.
+
+            Fails once the Sandbox's outbound policy has been set with `Sandbox.set_outbound_policy`.
             """
             ...
 
@@ -2181,6 +2047,9 @@ class Sandbox(modal.object.Object):
         ) -> None:
             """Replace the outbound network policy of a running Sandbox.
 
+            Deprecated: use `Sandbox.set_outbound_policy` instead. This method will be
+            removed in a future release.
+
             Established connections that the new policy no longer permits are
             terminated.
 
@@ -2188,16 +2057,19 @@ class Sandbox(modal.object.Object):
                 outbound_cidr_allowlist: List of CIDRs the Sandbox is allowed to access. If None, all CIDRs are allowed.
                 outbound_domain_allowlist: List of domain names the Sandbox is allowed to access. Supports
                     wildcard prefixes (``*.``); a bare ``"*"`` allows all domains.
+
+            Fails once the Sandbox's outbound policy has been set with `Sandbox.set_outbound_policy`.
             """
             ...
 
     _experimental_set_outbound_network_policy: ___experimental_set_outbound_network_policy_spec
 
     class ___experimental_update_outbound_policy_spec(typing_extensions.Protocol):
-        def __call__(self, /, outbound_policy: modal._outbound_policy.OutboundPolicy) -> None:
+        def __call__(self, /, outbound_policy: modal._experimental_outbound_policy.OutboundPolicy) -> None:
             """Replace the outbound policy of a running Sandbox.
 
-            This API is experimental and may change in the future.
+            Deprecated: use `Sandbox.set_outbound_policy` instead. This method will be
+            removed in modal 1.8.0.
 
             The new policy replaces all existing policy configuration on the
             Sandbox; build a policy including any existing rules you want to keep.
@@ -2205,16 +2077,19 @@ class Sandbox(modal.object.Object):
             Only Sandboxes created with an `_experimental_outbound_policy` can be
             updated this way; for Sandboxes created without one this fails, since
             header replacement is only set up at creation time.
+            It also fails once the Sandbox's outbound policy has been set with
+            `Sandbox.set_outbound_policy`.
 
             Args:
                 outbound_policy: The new policy to apply.
             """
             ...
 
-        async def aio(self, /, outbound_policy: modal._outbound_policy.OutboundPolicy) -> None:
+        async def aio(self, /, outbound_policy: modal._experimental_outbound_policy.OutboundPolicy) -> None:
             """Replace the outbound policy of a running Sandbox.
 
-            This API is experimental and may change in the future.
+            Deprecated: use `Sandbox.set_outbound_policy` instead. This method will be
+            removed in modal 1.8.0.
 
             The new policy replaces all existing policy configuration on the
             Sandbox; build a policy including any existing rules you want to keep.
@@ -2222,6 +2097,8 @@ class Sandbox(modal.object.Object):
             Only Sandboxes created with an `_experimental_outbound_policy` can be
             updated this way; for Sandboxes created without one this fails, since
             header replacement is only set up at creation time.
+            It also fails once the Sandbox's outbound policy has been set with
+            `Sandbox.set_outbound_policy`.
 
             Args:
                 outbound_policy: The new policy to apply.
@@ -2528,9 +2405,10 @@ class Sandbox(modal.object.Object):
 
     class __wait_until_ready_spec(typing_extensions.Protocol):
         def __call__(self, /, *, timeout: int = 300) -> None:
-            """Wait for the Sandbox readiness probe to report that the Sandbox is ready.
+            """Wait until the Sandbox is ready.
 
-            The Sandbox must be configured with a `readiness_probe` in order to use this method.
+            A Sandbox with a readiness probe is ready once the probe passes;
+            a Sandbox without one is ready once it starts.
 
             Args:
                 timeout: Maximum time in seconds to wait for readiness.
@@ -2550,9 +2428,10 @@ class Sandbox(modal.object.Object):
             ...
 
         async def aio(self, /, *, timeout: int = 300) -> None:
-            """Wait for the Sandbox readiness probe to report that the Sandbox is ready.
+            """Wait until the Sandbox is ready.
 
-            The Sandbox must be configured with a `readiness_probe` in order to use this method.
+            A Sandbox with a readiness probe is ready once the probe passes;
+            a Sandbox without one is ready once it starts.
 
             Args:
                 timeout: Maximum time in seconds to wait for readiness.
@@ -2691,15 +2570,23 @@ class Sandbox(modal.object.Object):
     terminate: __terminate_spec
 
     class ___experimental_pause_spec(typing_extensions.Protocol):
-        def __call__(self, /) -> None:
+        def __call__(self, /, drain_timeout: typing.Optional[int] = None) -> None:
             """Stop the Sandbox's current container, keeping its state so it can be resumed.
+
+            Running exec commands may finish first, for up to `drain_timeout` seconds, or by default
+            for the Sandbox's own drain timeout, the `drain_timeout_secs` experimental option it was
+            created with (60 seconds unless set). New exec commands are refused meanwhile.
 
             Only supported for experimental persistent Sandboxes.
             """
             ...
 
-        async def aio(self, /) -> None:
+        async def aio(self, /, drain_timeout: typing.Optional[int] = None) -> None:
             """Stop the Sandbox's current container, keeping its state so it can be resumed.
+
+            Running exec commands may finish first, for up to `drain_timeout` seconds, or by default
+            for the Sandbox's own drain timeout, the `drain_timeout_secs` experimental option it was
+            created with (60 seconds unless set). New exec commands are refused meanwhile.
 
             Only supported for experimental persistent Sandboxes.
             """
@@ -2742,6 +2629,12 @@ class Sandbox(modal.object.Object):
             ...
 
     poll: __poll_spec
+
+    class ___get_app_id_spec(typing_extensions.Protocol):
+        def __call__(self, /) -> str: ...
+        async def aio(self, /) -> str: ...
+
+    _get_app_id: ___get_app_id_spec
 
     class ___get_task_id_spec(typing_extensions.Protocol):
         def __call__(
@@ -3018,55 +2911,6 @@ class Sandbox(modal.object.Object):
             ...
 
     list: typing.ClassVar[__list_spec]
-
-    class ___experimental_list_spec(typing_extensions.Protocol):
-        def __call__(
-            self,
-            /,
-            *,
-            app_id: typing.Optional[str] = None,
-            tags: typing.Optional[dict[str, str]] = None,
-            client: typing.Optional[modal.client.Client] = None,
-        ) -> typing.Generator[Sandbox, None, None]:
-            """List all sandboxes (both v1 and v2).
-
-            Pass `app_id` to scope to an App; without it, Sandboxes across the current
-            Environment are listed (deprecated — prefer scoping by `app_id`).
-
-            Args:
-                app_id: If set, restrict results to Sandboxes under this App.
-                tags: If set, only sandboxes containing at least these tags are returned.
-                client: Optional client to use for the session.
-
-            Yields:
-                `Sandbox` objects that are currently running.
-            """
-            ...
-
-        def aio(
-            self,
-            /,
-            *,
-            app_id: typing.Optional[str] = None,
-            tags: typing.Optional[dict[str, str]] = None,
-            client: typing.Optional[modal.client.Client] = None,
-        ) -> collections.abc.AsyncGenerator[Sandbox, None]:
-            """List all sandboxes (both v1 and v2).
-
-            Pass `app_id` to scope to an App; without it, Sandboxes across the current
-            Environment are listed (deprecated — prefer scoping by `app_id`).
-
-            Args:
-                app_id: If set, restrict results to Sandboxes under this App.
-                tags: If set, only sandboxes containing at least these tags are returned.
-                client: Optional client to use for the session.
-
-            Yields:
-                `Sandbox` objects that are currently running.
-            """
-            ...
-
-    _experimental_list: typing.ClassVar[___experimental_list_spec]
 
     class ___list_spec(typing_extensions.Protocol):
         def __call__(

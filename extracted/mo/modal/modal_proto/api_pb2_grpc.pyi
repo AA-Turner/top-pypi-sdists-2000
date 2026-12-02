@@ -416,6 +416,10 @@ class ModalClientStub:
         modal_proto.api_pb2.FunctionBindParamsRequest,
         modal_proto.api_pb2.FunctionBindParamsResponse,
     ]
+    FunctionBlobCreate: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.BlobCreateRequest,
+        modal_proto.api_pb2.BlobCreateResponse,
+    ]
     FunctionBlobGet: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.BlobGetRequest,
         modal_proto.api_pb2.BlobGetResponse,
@@ -630,6 +634,10 @@ class ModalClientStub:
         modal_proto.api_pb2.PersistentSandboxCreateResponse,
     ]
     """Persistent sandboxes"""
+    PersistentSandboxCreateConnectToken: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.PersistentSandboxCreateConnectTokenRequest,
+        modal_proto.api_pb2.PersistentSandboxCreateConnectTokenResponse,
+    ]
     PersistentSandboxGet: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.PersistentSandboxGetRequest,
         modal_proto.api_pb2.PersistentSandboxGetResponse,
@@ -662,10 +670,6 @@ class ModalClientStub:
     ProxyGet: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.ProxyGetRequest,
         modal_proto.api_pb2.ProxyGetResponse,
-    ]
-    ProxyGetOrCreate: grpc.UnaryUnaryMultiCallable[
-        modal_proto.api_pb2.ProxyGetOrCreateRequest,
-        modal_proto.api_pb2.ProxyGetOrCreateResponse,
     ]
     ProxyList: grpc.UnaryUnaryMultiCallable[
         google.protobuf.empty_pb2.Empty,
@@ -774,6 +778,10 @@ class ModalClientStub:
         modal_proto.api_pb2.SandboxGetStatsRequest,
         modal_proto.api_pb2.SandboxGetStatsResponse,
     ]
+    SandboxGetStatus: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SandboxGetStatusRequest,
+        modal_proto.api_pb2.SandboxGetStatusResponse,
+    ]
     SandboxGetTaskId: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.SandboxGetTaskIdRequest,
         modal_proto.api_pb2.SandboxGetTaskIdResponse,
@@ -826,6 +834,10 @@ class ModalClientStub:
     SandboxSnapshot: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.SandboxSnapshotRequest,
         modal_proto.api_pb2.SandboxSnapshotResponse,
+    ]
+    SandboxSnapshotDelete: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SandboxSnapshotDeleteRequest,
+        google.protobuf.empty_pb2.Empty,
     ]
     SandboxSnapshotFs: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.SandboxSnapshotFsRequest,
@@ -942,6 +954,10 @@ class ModalClientStub:
         google.protobuf.empty_pb2.Empty,
         modal_proto.api_pb2.ServiceUserListResponse,
     ]
+    ServiceUserRotate: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.ServiceUserRotateRequest,
+        modal_proto.api_pb2.ServiceUserRotateResponse,
+    ]
     SharedVolumeDelete: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.SharedVolumeDeleteRequest,
         google.protobuf.empty_pb2.Empty,
@@ -979,6 +995,35 @@ class ModalClientStub:
         modal_proto.api_pb2.SharedVolumeRemoveFileRequest,
         google.protobuf.empty_pb2.Empty,
     ]
+    SxSandboxCreate: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SxSandboxCreateRequest,
+        modal_proto.api_pb2.SxSandboxCreateResponse,
+    ]
+    """SX Sandboxes"""
+    SxSandboxCreateConnectToken: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SxSandboxCreateConnectTokenRequest,
+        modal_proto.api_pb2.SxSandboxCreateConnectTokenResponse,
+    ]
+    SxSandboxGet: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SxSandboxGetRequest,
+        modal_proto.api_pb2.SxSandboxGetResponse,
+    ]
+    SxSandboxPause: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SxSandboxPauseRequest,
+        modal_proto.api_pb2.SxSandboxPauseResponse,
+    ]
+    SxSandboxResume: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SxSandboxResumeRequest,
+        modal_proto.api_pb2.SxSandboxResumeResponse,
+    ]
+    SxSandboxTerminate: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SxSandboxTerminateRequest,
+        modal_proto.api_pb2.SxSandboxTerminateResponse,
+    ]
+    SxSandboxTunnelsList: grpc.UnaryUnaryMultiCallable[
+        modal_proto.api_pb2.SxSandboxTunnelsListRequest,
+        modal_proto.api_pb2.SxSandboxTunnelsListResponse,
+    ]
     TaskClusterHello: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.TaskClusterHelloRequest,
         modal_proto.api_pb2.TaskClusterHelloResponse,
@@ -1011,7 +1056,7 @@ class ModalClientStub:
     """Templates"""
     TokenDelete: grpc.UnaryUnaryMultiCallable[
         modal_proto.api_pb2.TokenDeleteRequest,
-        google.protobuf.empty_pb2.Empty,
+        modal_proto.api_pb2.TokenDeleteResponse,
     ]
     """Tokens (web auth flow)"""
     TokenDisable: grpc.UnaryUnaryMultiCallable[
@@ -1795,6 +1840,12 @@ class ModalClientServicer(metaclass=abc.ABCMeta):
         context: grpc.ServicerContext,
     ) -> modal_proto.api_pb2.FunctionBindParamsResponse: ...
     @abc.abstractmethod
+    def FunctionBlobCreate(
+        self,
+        request: modal_proto.api_pb2.BlobCreateRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.BlobCreateResponse: ...
+    @abc.abstractmethod
     def FunctionBlobGet(
         self,
         request: modal_proto.api_pb2.BlobGetRequest,
@@ -2111,6 +2162,12 @@ class ModalClientServicer(metaclass=abc.ABCMeta):
     ) -> modal_proto.api_pb2.PersistentSandboxCreateResponse:
         """Persistent sandboxes"""
     @abc.abstractmethod
+    def PersistentSandboxCreateConnectToken(
+        self,
+        request: modal_proto.api_pb2.PersistentSandboxCreateConnectTokenRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.PersistentSandboxCreateConnectTokenResponse: ...
+    @abc.abstractmethod
     def PersistentSandboxGet(
         self,
         request: modal_proto.api_pb2.PersistentSandboxGetRequest,
@@ -2159,12 +2216,6 @@ class ModalClientServicer(metaclass=abc.ABCMeta):
         request: modal_proto.api_pb2.ProxyGetRequest,
         context: grpc.ServicerContext,
     ) -> modal_proto.api_pb2.ProxyGetResponse: ...
-    @abc.abstractmethod
-    def ProxyGetOrCreate(
-        self,
-        request: modal_proto.api_pb2.ProxyGetOrCreateRequest,
-        context: grpc.ServicerContext,
-    ) -> modal_proto.api_pb2.ProxyGetOrCreateResponse: ...
     @abc.abstractmethod
     def ProxyList(
         self,
@@ -2325,6 +2376,12 @@ class ModalClientServicer(metaclass=abc.ABCMeta):
         context: grpc.ServicerContext,
     ) -> modal_proto.api_pb2.SandboxGetStatsResponse: ...
     @abc.abstractmethod
+    def SandboxGetStatus(
+        self,
+        request: modal_proto.api_pb2.SandboxGetStatusRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.SandboxGetStatusResponse: ...
+    @abc.abstractmethod
     def SandboxGetTaskId(
         self,
         request: modal_proto.api_pb2.SandboxGetTaskIdRequest,
@@ -2403,6 +2460,12 @@ class ModalClientServicer(metaclass=abc.ABCMeta):
         request: modal_proto.api_pb2.SandboxSnapshotRequest,
         context: grpc.ServicerContext,
     ) -> modal_proto.api_pb2.SandboxSnapshotResponse: ...
+    @abc.abstractmethod
+    def SandboxSnapshotDelete(
+        self,
+        request: modal_proto.api_pb2.SandboxSnapshotDeleteRequest,
+        context: grpc.ServicerContext,
+    ) -> google.protobuf.empty_pb2.Empty: ...
     @abc.abstractmethod
     def SandboxSnapshotFs(
         self,
@@ -2575,6 +2638,12 @@ class ModalClientServicer(metaclass=abc.ABCMeta):
         context: grpc.ServicerContext,
     ) -> modal_proto.api_pb2.ServiceUserListResponse: ...
     @abc.abstractmethod
+    def ServiceUserRotate(
+        self,
+        request: modal_proto.api_pb2.ServiceUserRotateRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.ServiceUserRotateResponse: ...
+    @abc.abstractmethod
     def SharedVolumeDelete(
         self,
         request: modal_proto.api_pb2.SharedVolumeDeleteRequest,
@@ -2630,6 +2699,49 @@ class ModalClientServicer(metaclass=abc.ABCMeta):
         context: grpc.ServicerContext,
     ) -> google.protobuf.empty_pb2.Empty: ...
     @abc.abstractmethod
+    def SxSandboxCreate(
+        self,
+        request: modal_proto.api_pb2.SxSandboxCreateRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.SxSandboxCreateResponse:
+        """SX Sandboxes"""
+    @abc.abstractmethod
+    def SxSandboxCreateConnectToken(
+        self,
+        request: modal_proto.api_pb2.SxSandboxCreateConnectTokenRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.SxSandboxCreateConnectTokenResponse: ...
+    @abc.abstractmethod
+    def SxSandboxGet(
+        self,
+        request: modal_proto.api_pb2.SxSandboxGetRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.SxSandboxGetResponse: ...
+    @abc.abstractmethod
+    def SxSandboxPause(
+        self,
+        request: modal_proto.api_pb2.SxSandboxPauseRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.SxSandboxPauseResponse: ...
+    @abc.abstractmethod
+    def SxSandboxResume(
+        self,
+        request: modal_proto.api_pb2.SxSandboxResumeRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.SxSandboxResumeResponse: ...
+    @abc.abstractmethod
+    def SxSandboxTerminate(
+        self,
+        request: modal_proto.api_pb2.SxSandboxTerminateRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.SxSandboxTerminateResponse: ...
+    @abc.abstractmethod
+    def SxSandboxTunnelsList(
+        self,
+        request: modal_proto.api_pb2.SxSandboxTunnelsListRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.api_pb2.SxSandboxTunnelsListResponse: ...
+    @abc.abstractmethod
     def TaskClusterHello(
         self,
         request: modal_proto.api_pb2.TaskClusterHelloRequest,
@@ -2678,7 +2790,7 @@ class ModalClientServicer(metaclass=abc.ABCMeta):
         self,
         request: modal_proto.api_pb2.TokenDeleteRequest,
         context: grpc.ServicerContext,
-    ) -> google.protobuf.empty_pb2.Empty:
+    ) -> modal_proto.api_pb2.TokenDeleteResponse:
         """Tokens (web auth flow)"""
     @abc.abstractmethod
     def TokenDisable(

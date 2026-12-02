@@ -37,22 +37,28 @@ class Spinner(_message.Message):
     TEXT_FIELD_NUMBER: _builtins.int
     CACHE_FIELD_NUMBER: _builtins.int
     SHOW_TIME_FIELD_NUMBER: _builtins.int
+    IN_SKELETON_SLOT_FIELD_NUMBER: _builtins.int
     text: _builtins.str
     """A message to display while executing that block."""
     cache: _builtins.bool
     """Whether spinner used in caching functions."""
     show_time: _builtins.bool
     """Whether to show elapsed time next to the spinner text."""
+    in_skeleton_slot: _builtins.bool
+    """Whether the spinner was created inside a `with st.skeleton()` block. While
+    that skeleton shows, the frontend renders the spinner as its label.
+    """
     def __init__(
         self,
         *,
         text: _builtins.str = ...,
         cache: _builtins.bool = ...,
         show_time: _builtins.bool = ...,
+        in_skeleton_slot: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["cache", b"cache", "show_time", b"show_time", "text", b"text"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["cache", b"cache", "in_skeleton_slot", b"in_skeleton_slot", "show_time", b"show_time", "text", b"text"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

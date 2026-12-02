@@ -4,27 +4,28 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any, overload
+from typing import Any
 
-from pinecone.errors.exceptions import ValidationError
-
-
-@overload
-def require_non_empty(name: str, value: str) -> None: ...
+from pinecone.errors.exceptions import PineconeTypeError, PineconeValueError, ValidationError
 
 
-@overload
-def require_non_empty(name: str, value: list[Any]) -> None: ...
+def require_str(name: str, value: Any) -> None:
+    """Raise PineconeTypeError unless *value* is a ``str``.
+
+    Path parameters are interpolated into a URL and then percent-encoded, so a
+    value of any other type either reaches :func:`urllib.parse.quote` and dies
+    there or addresses a resource nobody named. Rejecting it here reports the
+    parameter that carried it.
+    """
+    if not isinstance(value, str):
+        raise PineconeTypeError(f"{name} must be a string, got {type(value).__name__}")
 
 
-def require_non_empty(name: str, value: str | list[Any]) -> None:
-    """Raise ValidationError if value is empty, whitespace-only, or an empty list."""
-    if isinstance(value, list):
-        if not value:
-            raise ValidationError(f"{name} must be a non-empty list")
-    else:
-        if not value or not value.strip():
-            raise ValidationError(f"{name} must be a non-empty string")
+def require_non_empty(name: str, value: str) -> None:
+    """Raise PineconeTypeError unless *value* is a ``str``, ValidationError if it is blank."""
+    require_str(name, value)
+    if not value.strip():
+        raise ValidationError(f"{name} must be a non-empty string")
 
 
 def require_positive(name: str, value: int) -> None:
@@ -120,16 +121,18 @@ def require_creatable_namespace_name(param: str, value: str) -> None:
     """Raise ValidationError unless *value* is a namespace name that can be created.
 
     Adds the ``createNamespace``-only rule to
-    :func:`require_valid_namespace_name`: ``__default__`` names the namespace
-    requests address when they omit a namespace, so it always exists and cannot
-    be created explicitly.
+    :func:`require_valid_namespace_name`: ``__default__`` cannot be created
+    explicitly. On an index created with ``dimension``/``metric`` it names the
+    namespace requests address when they omit one, which always exists; on a
+    document index, upserting documents into it creates it.
     """
     require_valid_namespace_name(param, value)
     if value == RESERVED_DEFAULT_NAMESPACE:
         raise ValidationError(
-            f"{param}={value!r} is reserved and cannot be created: it names the "
-            "namespace requests address when they omit a namespace, so it always "
-            "exists. Pass any other name, or omit the namespace to address it."
+            f"{param}={value!r} is reserved and cannot be created. On an index "
+            "created with dimension/metric it already exists as the namespace "
+            "requests address when they omit one; on a document index, upsert "
+            "documents into it to create it. Otherwise pass any other name."
         )
 
 
@@ -460,3 +463,14 @@ def validate_index_tags(tags: Mapping[str, str] | None) -> None:
                 f"Tag value for key {key!r} contains invalid characters. "
                 "Only printable ASCII characters are allowed."
             )
+
+
+def validate_timeout(name: str, value: float | None) -> None:
+    """Raise ``PineconeValueError`` if *value* is a number that is not positive.
+
+    ``None`` and non-numeric values (such as an ``httpx.Timeout``) pass through.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return
+    if not value > 0:
+        raise PineconeValueError(f"{name} must be a positive number of seconds, got {value!r}")

@@ -1,5 +1,8 @@
 from dataclasses import dataclass
-from typing import Optional
+
+from cryptography import x509
+
+from ..tls import CipherSuite
 
 
 class QuicEvent:
@@ -29,7 +32,7 @@ class ConnectionTerminated(QuicEvent):
     error_code: int
     "The error code which was specified when closing the connection."
 
-    frame_type: Optional[int]
+    frame_type: int | None
     "The frame type which caused the connection to be closed, or `None`."
 
     reason_phrase: str
@@ -52,11 +55,20 @@ class HandshakeCompleted(QuicEvent):
     The HandshakeCompleted event is fired when the TLS handshake completes.
     """
 
-    alpn_protocol: Optional[str]
+    alpn_protocol: str | None
     "The protocol which was negotiated using ALPN, or `None`."
+
+    cipher_suite: CipherSuite
+    "The TLS cipher suite which was negotiated."
 
     early_data_accepted: bool
     "Whether early (0-RTT) data was accepted by the remote peer."
+
+    peer_certificates: list[x509.Certificate]
+    """
+    The certificates presented by the remote peer, leaf first. This is empty
+    if the peer did not present any, as when a TLS session is resumed.
+    """
 
     session_resumed: bool
     "Whether a TLS session was resumed."
@@ -78,7 +90,7 @@ class ProtocolNegotiated(QuicEvent):
     The ProtocolNegotiated event is fired when ALPN negotiation completes.
     """
 
-    alpn_protocol: Optional[str]
+    alpn_protocol: str | None
     "The protocol which was negotiated using ALPN, or `None`."
 
 
@@ -86,7 +98,8 @@ class ProtocolNegotiated(QuicEvent):
 class StopSendingReceived(QuicEvent):
     """
     The StopSendingReceived event is fired when the remote peer requests
-    stopping data transmission on a stream.
+    stopping data transmission on a stream, before the application ended the
+    stream or reset it. The stream is then reset with the peer's error code.
     """
 
     error_code: int

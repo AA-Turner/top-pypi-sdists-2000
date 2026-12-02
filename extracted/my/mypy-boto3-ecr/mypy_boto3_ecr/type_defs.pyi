@@ -38,6 +38,8 @@ from .literals import (
     LifecyclePolicyPreviewStatusType,
     LifecyclePolicyStorageClassType,
     RCTAppliedForType,
+    ReplicationBackfillResultStatusType,
+    ReplicationBackfillStatusType,
     ReplicationStatusType,
     ScanFrequencyType,
     ScanStatusType,
@@ -82,6 +84,7 @@ __all__ = (
     "DeletePullThroughCacheRuleRequestTypeDef",
     "DeletePullThroughCacheRuleResponseTypeDef",
     "DeleteRegistryPolicyResponseTypeDef",
+    "DeleteReplicationTypeDef",
     "DeleteRepositoryCreationTemplateRequestTypeDef",
     "DeleteRepositoryCreationTemplateResponseTypeDef",
     "DeleteRepositoryPolicyRequestTypeDef",
@@ -107,6 +110,9 @@ __all__ = (
     "DescribePullThroughCacheRulesRequestTypeDef",
     "DescribePullThroughCacheRulesResponseTypeDef",
     "DescribeRegistryResponseTypeDef",
+    "DescribeReplicationBackfillResultsRequestPaginateTypeDef",
+    "DescribeReplicationBackfillResultsRequestTypeDef",
+    "DescribeReplicationBackfillResultsResponseTypeDef",
     "DescribeRepositoriesRequestPaginateTypeDef",
     "DescribeRepositoriesRequestTypeDef",
     "DescribeRepositoriesResponseTypeDef",
@@ -163,6 +169,9 @@ __all__ = (
     "ListImagesResponseTypeDef",
     "ListPullTimeUpdateExclusionsRequestTypeDef",
     "ListPullTimeUpdateExclusionsResponseTypeDef",
+    "ListReplicationBackfillsRequestPaginateTypeDef",
+    "ListReplicationBackfillsRequestTypeDef",
+    "ListReplicationBackfillsResponseTypeDef",
     "ListTagsForResourceRequestTypeDef",
     "ListTagsForResourceResponseTypeDef",
     "PackageVulnerabilityDetailsTypeDef",
@@ -194,6 +203,9 @@ __all__ = (
     "RegistryScanningRuleTypeDef",
     "RegistryScanningRuleUnionTypeDef",
     "RemediationTypeDef",
+    "ReplicationBackfillProgressTypeDef",
+    "ReplicationBackfillResultTypeDef",
+    "ReplicationBackfillSummaryTypeDef",
     "ReplicationConfigurationOutputTypeDef",
     "ReplicationConfigurationTypeDef",
     "ReplicationConfigurationUnionTypeDef",
@@ -222,6 +234,10 @@ __all__ = (
     "StartImageScanResponseTypeDef",
     "StartLifecyclePolicyPreviewRequestTypeDef",
     "StartLifecyclePolicyPreviewResponseTypeDef",
+    "StartReplicationBackfillRequestTypeDef",
+    "StartReplicationBackfillResponseTypeDef",
+    "StopReplicationBackfillRequestTypeDef",
+    "StopReplicationBackfillResponseTypeDef",
     "SubjectIdentifierTypeDef",
     "TagResourceRequestTypeDef",
     "TagTypeDef",
@@ -312,6 +328,7 @@ class CreatePullThroughCacheRuleRequestTypeDef(TypedDict):
     upstreamRegistry: NotRequired[UpstreamRegistryType]
     credentialArn: NotRequired[str]
     customRoleArn: NotRequired[str]
+    upstreamRoleArn: NotRequired[str]
     upstreamRepositoryPrefix: NotRequired[str]
 
 class EncryptionConfigurationForRepositoryCreationTemplateTypeDef(TypedDict):
@@ -354,6 +371,9 @@ class DeleteLifecyclePolicyRequestTypeDef(TypedDict):
 class DeletePullThroughCacheRuleRequestTypeDef(TypedDict):
     ecrRepositoryPrefix: str
     registryId: NotRequired[str]
+
+class DeleteReplicationTypeDef(TypedDict):
+    enabled: bool
 
 class DeleteRepositoryCreationTemplateRequestTypeDef(TypedDict):
     prefix: str
@@ -412,9 +432,27 @@ class PullThroughCacheRuleTypeDef(TypedDict):
     registryId: NotRequired[str]
     credentialArn: NotRequired[str]
     customRoleArn: NotRequired[str]
+    upstreamRoleArn: NotRequired[str]
     upstreamRepositoryPrefix: NotRequired[str]
     upstreamRegistry: NotRequired[UpstreamRegistryType]
     updatedAt: NotRequired[datetime]
+
+class DescribeReplicationBackfillResultsRequestTypeDef(TypedDict):
+    replicationBackfillId: str
+    registryId: NotRequired[str]
+    resultStatusFilter: NotRequired[ReplicationBackfillResultStatusType]
+    maxResults: NotRequired[int]
+    nextToken: NotRequired[str]
+
+class ReplicationBackfillProgressTypeDef(TypedDict):
+    totalReplicationCount: int
+    completedReplicationCount: int
+    failedReplicationCount: int
+    failureCodes: list[str]
+
+class ReplicationDestinationTypeDef(TypedDict):
+    region: str
+    registryId: str
 
 class DescribeRepositoriesRequestTypeDef(TypedDict):
     registryId: NotRequired[str]
@@ -493,6 +531,11 @@ class ListPullTimeUpdateExclusionsRequestTypeDef(TypedDict):
     maxResults: NotRequired[int]
     nextToken: NotRequired[str]
 
+class ListReplicationBackfillsRequestTypeDef(TypedDict):
+    registryId: NotRequired[str]
+    maxResults: NotRequired[int]
+    nextToken: NotRequired[str]
+
 class ListTagsForResourceRequestTypeDef(TypedDict):
     resourceArn: str
 
@@ -541,11 +584,6 @@ ScanningRepositoryFilterTypeDef = TypedDict(
         "filterType": Literal["WILDCARD"],
     },
 )
-
-class ReplicationDestinationTypeDef(TypedDict):
-    region: str
-    registryId: str
-
 RepositoryFilterTypeDef = TypedDict(
     "RepositoryFilterTypeDef",
     {
@@ -573,6 +611,10 @@ class StartLifecyclePolicyPreviewRequestTypeDef(TypedDict):
     registryId: NotRequired[str]
     lifecyclePolicyText: NotRequired[str]
 
+class StopReplicationBackfillRequestTypeDef(TypedDict):
+    replicationBackfillId: str
+    registryId: NotRequired[str]
+
 class UntagResourceRequestTypeDef(TypedDict):
     resourceArn: str
     tagKeys: Sequence[str]
@@ -582,6 +624,7 @@ class UpdatePullThroughCacheRuleRequestTypeDef(TypedDict):
     registryId: NotRequired[str]
     credentialArn: NotRequired[str]
     customRoleArn: NotRequired[str]
+    upstreamRoleArn: NotRequired[str]
 
 class ValidatePullThroughCacheRuleRequestTypeDef(TypedDict):
     ecrRepositoryPrefix: str
@@ -617,6 +660,7 @@ class CreatePullThroughCacheRuleResponseTypeDef(TypedDict):
     upstreamRegistry: UpstreamRegistryType
     credentialArn: str
     customRoleArn: str
+    upstreamRoleArn: str
     upstreamRepositoryPrefix: str
     ResponseMetadata: ResponseMetadataTypeDef
 
@@ -634,6 +678,7 @@ class DeletePullThroughCacheRuleResponseTypeDef(TypedDict):
     registryId: str
     credentialArn: str
     customRoleArn: str
+    upstreamRoleArn: str
     upstreamRepositoryPrefix: str
     ResponseMetadata: ResponseMetadataTypeDef
 
@@ -734,6 +779,7 @@ class UpdatePullThroughCacheRuleResponseTypeDef(TypedDict):
     updatedAt: datetime
     credentialArn: str
     customRoleArn: str
+    upstreamRoleArn: str
     upstreamRepositoryPrefix: str
     ResponseMetadata: ResponseMetadataTypeDef
 
@@ -750,6 +796,7 @@ class ValidatePullThroughCacheRuleResponseTypeDef(TypedDict):
     upstreamRegistryUrl: str
     credentialArn: str
     customRoleArn: str
+    upstreamRoleArn: str
     upstreamRepositoryPrefix: str
     isValid: bool
     failure: str
@@ -799,6 +846,13 @@ class ListImagesResponseTypeDef(TypedDict):
     imageIds: list[ImageIdentifierTypeDef]
     ResponseMetadata: ResponseMetadataTypeDef
     nextToken: NotRequired[str]
+
+class ReplicationBackfillResultTypeDef(TypedDict):
+    repositoryName: str
+    imageId: ImageIdentifierTypeDef
+    status: ReplicationBackfillResultStatusType
+    failureCode: NotRequired[str]
+    subImageFailureCodes: NotRequired[list[str]]
 
 class StartImageScanRequestTypeDef(TypedDict):
     repositoryName: str
@@ -954,6 +1008,12 @@ class DescribePullThroughCacheRulesRequestPaginateTypeDef(TypedDict):
     ecrRepositoryPrefixes: NotRequired[Sequence[str]]
     PaginationConfig: NotRequired[PaginatorConfigTypeDef]
 
+class DescribeReplicationBackfillResultsRequestPaginateTypeDef(TypedDict):
+    replicationBackfillId: str
+    registryId: NotRequired[str]
+    resultStatusFilter: NotRequired[ReplicationBackfillResultStatusType]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
 class DescribeRepositoriesRequestPaginateTypeDef(TypedDict):
     registryId: NotRequired[str]
     repositoryNames: NotRequired[Sequence[str]]
@@ -961,6 +1021,10 @@ class DescribeRepositoriesRequestPaginateTypeDef(TypedDict):
 
 class DescribeRepositoryCreationTemplatesRequestPaginateTypeDef(TypedDict):
     prefixes: NotRequired[Sequence[str]]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+class ListReplicationBackfillsRequestPaginateTypeDef(TypedDict):
+    registryId: NotRequired[str]
     PaginationConfig: NotRequired[PaginatorConfigTypeDef]
 
 class DescribeImageScanFindingsRequestWaitTypeDef(TypedDict):
@@ -1011,6 +1075,35 @@ class DescribePullThroughCacheRulesResponseTypeDef(TypedDict):
     pullThroughCacheRules: list[PullThroughCacheRuleTypeDef]
     ResponseMetadata: ResponseMetadataTypeDef
     nextToken: NotRequired[str]
+
+class ReplicationBackfillSummaryTypeDef(TypedDict):
+    replicationBackfillId: str
+    destination: ReplicationDestinationTypeDef
+    status: ReplicationBackfillStatusType
+    startedAt: datetime
+    failureCode: NotRequired[str]
+    progress: NotRequired[ReplicationBackfillProgressTypeDef]
+    endedAt: NotRequired[datetime]
+
+class StartReplicationBackfillRequestTypeDef(TypedDict):
+    destination: ReplicationDestinationTypeDef
+    registryId: NotRequired[str]
+
+class StartReplicationBackfillResponseTypeDef(TypedDict):
+    replicationBackfillId: str
+    registryId: str
+    destination: ReplicationDestinationTypeDef
+    status: ReplicationBackfillStatusType
+    startedAt: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class StopReplicationBackfillResponseTypeDef(TypedDict):
+    registryId: str
+    replicationBackfillId: str
+    destination: ReplicationDestinationTypeDef
+    status: ReplicationBackfillStatusType
+    startedAt: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
 
 GetLifecyclePolicyPreviewRequestPaginateTypeDef = TypedDict(
     "GetLifecyclePolicyPreviewRequestPaginateTypeDef",
@@ -1144,10 +1237,12 @@ class RepositoryScanningConfigurationTypeDef(TypedDict):
 class ReplicationRuleOutputTypeDef(TypedDict):
     destinations: list[ReplicationDestinationTypeDef]
     repositoryFilters: NotRequired[list[RepositoryFilterTypeDef]]
+    deleteReplication: NotRequired[DeleteReplicationTypeDef]
 
 class ReplicationRuleTypeDef(TypedDict):
     destinations: Sequence[ReplicationDestinationTypeDef]
     repositoryFilters: NotRequired[Sequence[RepositoryFilterTypeDef]]
+    deleteReplication: NotRequired[DeleteReplicationTypeDef]
 
 class SigningRuleOutputTypeDef(TypedDict):
     signingProfileArn: str
@@ -1180,6 +1275,19 @@ class BatchGetImageResponseTypeDef(TypedDict):
 class PutImageResponseTypeDef(TypedDict):
     image: ImageTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
+
+class DescribeReplicationBackfillResultsResponseTypeDef(TypedDict):
+    registryId: str
+    replicationBackfillId: str
+    destination: ReplicationDestinationTypeDef
+    status: ReplicationBackfillStatusType
+    failureCode: str
+    progress: ReplicationBackfillProgressTypeDef
+    results: list[ReplicationBackfillResultTypeDef]
+    startedAt: datetime
+    endedAt: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
+    nextToken: NotRequired[str]
 
 class CreateRepositoryCreationTemplateResponseTypeDef(TypedDict):
     registryId: str
@@ -1217,6 +1325,12 @@ class DescribeRepositoriesResponseTypeDef(TypedDict):
 
 class ScoreDetailsTypeDef(TypedDict):
     cvss: NotRequired[CvssScoreDetailsTypeDef]
+
+class ListReplicationBackfillsResponseTypeDef(TypedDict):
+    registryId: str
+    backfills: list[ReplicationBackfillSummaryTypeDef]
+    ResponseMetadata: ResponseMetadataTypeDef
+    nextToken: NotRequired[str]
 
 class DescribeImagesResponseTypeDef(TypedDict):
     imageDetails: list[ImageDetailTypeDef]

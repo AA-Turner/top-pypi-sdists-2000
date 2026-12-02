@@ -57,6 +57,13 @@ from .models import (
 )
 from .tracing import _ensure_baggage_processor_registered
 from .utils import convert_complex_objects
+from .workload_identity_credentials import (
+    WorkloadIdentityContextError,
+    _aprepare_workload_identity_credentials,
+    _capture_workload_identity_context,
+    _install_workload_identity_credentials,
+    _read_workload_identity_context,
+)
 
 # Sentinel so we only parse OTEL_RESOURCE_ATTRIBUTES once per process.
 _UNRESOLVED = object()
@@ -192,7 +199,6 @@ def _add_route(route: Route, routes: list[BaseRoute], where: str = "by the app")
     routes.append(route)
 
 
-_HOOK_HOST = "127.0.0.1"  # the runtime calls hooks on loopback
 _HOOK_PORTS_NEED_RUN = (
     "Hook ports are only served by app.run(); start the agent with app.run(), or leave HookConfig.port unset"
 )
@@ -214,16 +220,16 @@ class _RunningHookServer(NamedTuple):
     task: asyncio.Task
 
 
-def _bind_hook_socket(port: int) -> socket.socket:
-    """Bind a hook port's socket on loopback, raising a RuntimeError that names the port if it can't be bound."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+def _bind_hook_socket(host: str, port: int) -> socket.socket:
+    """Bind a hook port's socket, raising a RuntimeError that names the port if it can't be bound."""
+    sock = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind((_HOOK_HOST, port))
+        sock.bind((host, port))
     except OSError as e:
         sock.close()
         raise RuntimeError(
-            f"Can't serve the hook on HookConfig.port {port}: binding {_HOOK_HOST}:{port} failed: {e.strerror or e}"
+            f"Can't serve the hook on HookConfig.port {port}: binding {host}:{port} failed: {e.strerror or e}"
         ) from e
     sock.set_inheritable(True)
     return sock
@@ -241,7 +247,13 @@ class _Hook:
 
 
 class BedrockAgentCoreApp(Starlette):
-    """Bedrock AgentCore application class that extends Starlette for AI agent deployment."""
+    """Bedrock AgentCore application class that extends Starlette for AI agent deployment.
+
+    On AgentCore Runtime, import ``bedrock_agentcore`` before creating boto3 clients, so
+    their AWS calls use the execution role credentials decorated with the agent's
+    workload identity. Clients created before the import keep the execution role
+    credentials.
+    """
 
     def __init__(
         self,
@@ -288,6 +300,7 @@ class BedrockAgentCoreApp(Starlette):
         # except the serving port, whose routes it moves onto this app.
         self._hook_port_routes: Dict[int, list[BaseRoute]] = {}
         self._started_by_run = False  # set by run(); hook ports are only served then
+        self._hook_host: Optional[str] = None  # the serving host, set by run(); hook ports bind to it too
         self._hook_servers_running = False
 
         # Config bundle client — created lazily on first use.
@@ -324,6 +337,8 @@ class BedrockAgentCoreApp(Starlette):
         # In the managed runtime ADOT sets up the TracerProvider before __init__ runs,
         # so this call lands on the real provider rather than the no-op default.
         _ensure_baggage_processor_registered()
+        # Backstop for the install done when the runtime package is imported.
+        _install_workload_identity_credentials()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Serve the app, or answer 503 if a hook has its own port but the hook servers aren't running.
@@ -374,10 +389,11 @@ class BedrockAgentCoreApp(Starlette):
 
         The lifespan runs before the main server binds the serving port, so hook ports listen first.
         """
+        host = self._hook_host or "127.0.0.1"
         sockets: list[socket.socket] = []
         try:
             for port in self._hook_port_routes:
-                sockets.append(_bind_hook_socket(port))
+                sockets.append(_bind_hook_socket(host, port))
         except Exception:
             for sock in sockets:
                 sock.close()
@@ -387,7 +403,7 @@ class BedrockAgentCoreApp(Starlette):
         for (port, routes), sock in zip(self._hook_port_routes.items(), sockets, strict=True):
             config = uvicorn.Config(
                 Starlette(routes=routes),
-                host=_HOOK_HOST,
+                host=host,
                 port=port,
                 lifespan="off",
                 log_config=None,  # keep the main server's logging config
@@ -401,12 +417,12 @@ class BedrockAgentCoreApp(Starlette):
                 await self._stop_hook_servers(hook_servers)
                 for sock in sockets:
                     sock.close()
-                raise RuntimeError(f"A hook server failed to start on ports {list(self._hook_port_routes)}")
+                raise RuntimeError(f"A hook server failed to start on {host}, ports {list(self._hook_port_routes)}")
             await asyncio.sleep(0.01)
         self._hook_servers_running = True
         for port, routes in self._hook_port_routes.items():
             paths = ", ".join(f"POST {route.path}" for route in routes if isinstance(route, Route))
-            self.logger.info("Hook server listening on http://%s:%d (%s)", _HOOK_HOST, port, paths)
+            self.logger.info("Hook server listening on http://%s:%d (%s)", host, port, paths)
         return hook_servers
 
     async def _stop_hook_servers(self, hook_servers: list[_RunningHookServer]) -> None:
@@ -678,6 +694,9 @@ class BedrockAgentCoreApp(Starlette):
 
             session_id = headers.get(SESSION_HEADER)
             BedrockAgentCoreContext.set_request_context(request_id, session_id)
+            encrypted_context = _read_workload_identity_context(headers)
+            BedrockAgentCoreContext._set_workload_identity_context(encrypted_context)
+            _capture_workload_identity_context(encrypted_context, session_id)
 
             agent_identity_token = headers.get(IDENTITY_WAT_HEADER) or headers.get(ACCESS_TOKEN_HEADER)
             if agent_identity_token:
@@ -743,6 +762,9 @@ class BedrockAgentCoreApp(Starlette):
                 request_headers=req_headers,
                 request=request,  # Pass through the Starlette request object
             )
+        except WorkloadIdentityContextError:
+            # Fail the request rather than run it with credentials that are not its own.
+            raise
         except Exception as e:
             self.logger.warning("Failed to build request context: %s: %s", type(e).__name__, e)
             request_id = str(uuid.uuid4())
@@ -805,7 +827,12 @@ class BedrockAgentCoreApp(Starlette):
             return False
 
     async def _handle_invocation(self, request):
-        request_context = self._build_request_context(request)
+        try:
+            request_context = self._build_request_context(request)
+            # Exchange the workload identity context, when needed, before the handler's first AWS call.
+            await _aprepare_workload_identity_credentials()
+        except WorkloadIdentityContextError as e:
+            return JSONResponse({"error": str(e)}, status_code=500)
 
         start_time = time.time()
 
@@ -931,7 +958,12 @@ class BedrockAgentCoreApp(Starlette):
 
     async def _handle_websocket(self, websocket: WebSocket):
         """Handle WebSocket connections."""
-        request_context = self._build_request_context(websocket)
+        try:
+            request_context = self._build_request_context(websocket)
+            await _aprepare_workload_identity_credentials()
+        except WorkloadIdentityContextError:
+            await websocket.close(code=1011)
+            return
 
         try:
             handler = self._websocket_handler
@@ -961,7 +993,7 @@ class BedrockAgentCoreApp(Starlette):
 
         Args:
             port: Port to serve on, defaults to 8080
-            host: Host to bind to, auto-detected if None. Hook ports bind to 127.0.0.1 only.
+            host: Host to bind to, auto-detected if None. Hook ports bind to the same host.
             **kwargs: Additional arguments passed to uvicorn.run()
 
         Raises:
@@ -998,6 +1030,7 @@ class BedrockAgentCoreApp(Starlette):
         for route in self._hook_port_routes.pop(port, []):
             _add_route(route, self.router.routes)
         self._started_by_run = True
+        self._hook_host = host
 
         uvicorn.run(self, **uvicorn_params)
 

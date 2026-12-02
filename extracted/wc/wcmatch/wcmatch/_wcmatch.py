@@ -6,7 +6,7 @@ import stat
 import copyreg
 import functools
 from . import util
-from typing import Pattern, Match, AnyStr, Generic, Iterable, Any, Literal
+from typing import Pattern, Match, AnyStr, Generic, Iterable, Any, Literal, overload
 
 # `O_DIRECTORY` may not always be defined
 DIR_FLAGS = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
@@ -51,15 +51,36 @@ def _forbid_globstar_links(pattern: Pattern[AnyStr], prefixes: tuple[AnyStr, ...
 
     Each prefix is the text before the name of a symlink in the file name. A `globstar` is not allowed to consume a
     character that follows exactly that text, which keeps it from consuming that symlink.
+
+    Atomic groups are removed, as a `globstar` that may not consume a symlink may need to give up text that the first
+    match of the text between two `globstar`s left to it. Without the restriction, they find the same matches.
     """
 
     if isinstance(pattern.pattern, bytes):
         mark = GSTAR_MARK.encode('latin-1')  # type: Any
+        atomic = b'(?>'  # type: Any
+        plain = b'(?:'  # type: Any
         forbid = b''.join(b'(?<!\\A' + re.escape(p) + b')' for p in prefixes)  # type: Any
     else:
         mark = GSTAR_MARK
+        atomic = '(?>'
+        plain = '(?:'
         forbid = ''.join(r'(?<!\A' + re.escape(p) + ')' for p in prefixes)
-    return re.compile(pattern.pattern.replace(mark, forbid), pattern.flags)
+    return re.compile(pattern.pattern.replace(atomic, plain).replace(mark, forbid), pattern.flags)
+
+
+def root_is_dir(root: AnyStr | None, dir_fd: int | None = None) -> bool:
+    """
+    Check that the root directory exists and is a directory.
+
+    Windows normalizes `.` and `..` away before checking a path exists, so a relative path under a bad root
+    can appear to exist. Validating the root itself first avoids that.
+    """
+
+    try:
+        return stat.S_ISDIR(os.stat(root or os.curdir, dir_fd=dir_fd if SUPPORT_DIR_FD else None).st_mode)
+    except (OSError, ValueError):
+        return False
 
 
 class _Match(Generic[AnyStr]):
@@ -125,7 +146,8 @@ class _Match(Generic[AnyStr]):
                     is_link = symlinks.get(key, None)
                     if is_link is None:
                         if dir_fd is None:
-                            is_link = os.path.islink(base)
+                            # Junctions are treated the same as symlinks.
+                            is_link = util.is_link(base)
                         else:
                             try:
                                 st = os.lstat(base, dir_fd=dir_fd)
@@ -239,8 +261,20 @@ class _Match(Generic[AnyStr]):
 
         return matched
 
-    def match(self, root_dir: AnyStr | None = None, dir_fd: int | None = None) -> bool:
-        """Match."""
+    def match(
+        self,
+        root_dir: AnyStr | None = None,
+        dir_fd: int | None = None,
+        root_ok: bool | None = None,
+        symlinks: dict[tuple[int | None, AnyStr], bool] | None = None
+    ) -> bool:
+        """
+        Match.
+
+        `root_ok` can be provided if the caller has already verified the root is a directory,
+        which saves checking it again for every file name. `symlinks` can be provided to share
+        which paths are symlinks between the file names matched in a single operation.
+        """
 
         if self.real:
             if isinstance(self.filename, bytes):
@@ -270,18 +304,25 @@ class _Match(Generic[AnyStr]):
 
             if is_abs:
                 exists = os.path.lexists(self.filename)
-            elif dir_fd is None:
-                exists = os.path.lexists(os.path.join(root, self.filename))
             else:
-                try:
-                    os.lstat(os.path.join(root, self.filename), dir_fd=dir_fd)
-                except (OSError, ValueError):  # pragma: no cover
+                if root_ok is None:
+                    root_ok = root_is_dir(root, dir_fd)
+
+                if not root_ok:
                     exists = False
+                elif dir_fd is None:
+                    exists = os.path.lexists(os.path.join(root, self.filename))
                 else:
-                    exists = True
+                    try:
+                        os.lstat(os.path.join(root, self.filename), dir_fd=dir_fd)
+                    except (OSError, ValueError):  # pragma: no cover
+                        exists = False
+                    else:
+                        exists = True
 
             if exists:
-                symlinks = {}  # type: dict[tuple[int | None, AnyStr], bool]
+                if symlinks is None:
+                    symlinks = {}
                 return self._match_real(symlinks, root, dir_fd)
             else:
                 return False
@@ -396,15 +437,46 @@ class WcRegexp(util.Immutable, Generic[AnyStr]):
             dir_fd=dir_fd
         )
 
+    @overload
+    def filter(
+        self,
+        filenames: Iterable[AnyStr],
+        root_dir: AnyStr | os.PathLike[AnyStr] | None = None,
+        dir_fd: int | None = None
+    ) ->  list[AnyStr]:
+        ...
+
+    @overload
+    def filter(
+        self,
+        filenames: Iterable[os.PathLike[AnyStr]],
+        root_dir: AnyStr | os.PathLike[AnyStr] | None = None,
+        dir_fd: int | None = None
+    ) ->  list[os.PathLike[AnyStr]]:
+        ...
+
+    @overload
     def filter(
         self,
         filenames: Iterable[AnyStr | os.PathLike[AnyStr]],
         root_dir: AnyStr | os.PathLike[AnyStr] | None = None,
         dir_fd: int | None = None
     ) ->  list[AnyStr | os.PathLike[AnyStr]]:
+        ...
+
+    def filter(
+        self,
+        filenames: Iterable[AnyStr] | Iterable[os.PathLike[AnyStr]] | Iterable[AnyStr | os.PathLike[AnyStr]],
+        root_dir: AnyStr | os.PathLike[AnyStr] | None = None,
+        dir_fd: int | None = None
+    ) ->  list[AnyStr] | list[os.PathLike[AnyStr]] | list[AnyStr | os.PathLike[AnyStr]]:
         """Filter filenames."""
 
         rdir = os.fspath(root_dir) if root_dir is not None else None
+        # The root is the same for every file name, so only check it once.
+        root_ok = root_is_dir(rdir, dir_fd) if self._real else None
+        # File names often share directories, so only check each one for being a symlink once per call.
+        symlinks = {}  # type: dict[tuple[int | None, AnyStr], bool]
         matches = [
             filename
             for filename in filenames
@@ -417,7 +489,9 @@ class WcRegexp(util.Immutable, Generic[AnyStr]):
                 self._follow
             ).match(
                 root_dir=rdir,
-                dir_fd=dir_fd
+                dir_fd=dir_fd,
+                root_ok=root_ok,
+                symlinks=symlinks
             )
         ]
         return matches

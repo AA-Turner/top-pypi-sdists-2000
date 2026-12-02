@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: RapidFuzz
-Version: 3.14.6
+Version: 3.14.7
 Summary: rapid fuzzy string matching
 Author-Email: Max Bachmann <pypi@maxbachmann.de>
 License-Expression: MIT
@@ -9,6 +9,7 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Project-URL: Homepage, https://github.com/rapidfuzz/RapidFuzz
 Project-URL: Documentation, https://rapidfuzz.github.io/RapidFuzz/
 Project-URL: Repository, https://github.com/rapidfuzz/RapidFuzz.git

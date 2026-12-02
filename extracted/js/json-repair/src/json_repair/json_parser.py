@@ -53,6 +53,7 @@ class JSONParser:
     def __init__(
         self,
         json_str: str | StringFileWrapper,
+        *,
         json_fd: TextIO | None,
         logging: bool | None,
         json_fd_chunk_length: int = 0,
@@ -71,17 +72,13 @@ class JSONParser:
         # This is used in the object member parsing to manage the special cases of missing quotes in key or value
         self.context = JsonContext()
         self.deferred_contexts: list[ContextValues] = []
-        # Use this to log the activity, but only if logging is active
-
-        # This is a trick but a beautiful one. We call self.log in the code over and over even if it's not needed.
-        # We could add a guard in the code for each call but that would make this code unreadable, so here's this neat trick
-        # Replace self.log with a noop
+        # Choose the logger once so parser code can log without checking the flag at each call.
         self.logging = logging
         self.logger: list[dict[str, str]] = []
         if logging:
             self.log = self._log
         else:
-            # No-op
+            # pyrefly: ignore[implicit-any-lambda]
             self.log = lambda *args, **kwargs: None  # noqa: ARG005
         # When the json to be repaired is the accumulation of streaming json at a certain moment.
         # e.g. json obtained from llm response.
@@ -114,7 +111,11 @@ class JSONParser:
         repairer: "SchemaRepairer",
         schema: dict[str, Any] | bool,
     ) -> JSONReturnType:
-        """Parse with schema guidance enabled for all nested values."""
+        """Parse with schema guidance enabled for all nested values.
+
+        Returns:
+            The parsed value, repaired and validated against the schema.
+        """
         self.schema_repairer = repairer
         if repairer.schema_repair_mode == "salvage":
             return self._parse_top_level_salvage_with_schema(repairer, schema)
@@ -125,7 +126,11 @@ class JSONParser:
         repairer: "SchemaRepairer",
         schema: dict[str, Any] | bool,
     ) -> JSONReturnType:
-        """Return the first schema-valid top-level fragment while salvaging."""
+        """Return the first schema-valid top-level fragment while salvaging.
+
+        Returns:
+            The first schema-valid fragment.
+        """
         last_error: ValueError | None = None
         while self.index < len(self.json_str):
             self.context.clear()
@@ -216,7 +221,7 @@ class JSONParser:
                 in_string = True
             elif char in closing_delimiters:
                 containers.append(char)
-            elif char in ["}", "]"]:
+            elif char in {"}", "]"}:
                 if not containers or char != closing_delimiters[containers.pop()]:
                     return False
                 if not containers:
@@ -286,11 +291,16 @@ class JSONParser:
         finalize_schema: bool = True,
         record_top_level_value: bool = False,
     ) -> JSONReturnType:
-        """Parse the next JSON value and, when configured, enforce schema constraints."""
+        """Parse the next JSON value and, when configured, enforce schema constraints.
+
+        Returns:
+            The next parsed value, or an empty string when no value remains.
+        """
         if record_top_level_value:
             self._last_parse_found_value = False
         if self.deferred_contexts:
-            deferred_contexts, self.deferred_contexts = self.deferred_contexts, []
+            deferred_contexts = self.deferred_contexts
+            self.deferred_contexts = []
             with ExitStack() as stack:
                 for context_value in deferred_contexts:
                     stack.enter_context(self.context.enter(context_value))
@@ -306,27 +316,42 @@ class JSONParser:
                 return ""
             if (
                 self.try_valid_json_suffix
-                and char in ["{", "["]
+                and char in {"{", "["}
                 and self._initial_container_has_non_comma_trailing_content()
             ):
                 parsed_suffix, value = self._try_parse_valid_json_value()
                 if parsed_suffix:
                     return self._finalize_parsed_value(
-                        value, repairer, schema, path, finalize_schema, record_top_level_value
+                        value,
+                        repairer=repairer,
+                        schema=schema,
+                        path=path,
+                        finalize_schema=finalize_schema,
+                        record_top_level_value=record_top_level_value,
                     )
             # <object> starts with '{'
             if char == "{":
                 self.index += 1
                 value = self.parse_object(schema, path) if repairer else self.parse_object()
                 return self._finalize_parsed_value(
-                    value, repairer, schema, path, finalize_schema, record_top_level_value
+                    value,
+                    repairer=repairer,
+                    schema=schema,
+                    path=path,
+                    finalize_schema=finalize_schema,
+                    record_top_level_value=record_top_level_value,
                 )
             # <array> starts with '['
             if char == "[":
                 self.index += 1
                 value = self.parse_array(schema, path) if repairer else self.parse_array()
                 return self._finalize_parsed_value(
-                    value, repairer, schema, path, finalize_schema, record_top_level_value
+                    value,
+                    repairer=repairer,
+                    schema=schema,
+                    path=path,
+                    finalize_schema=finalize_schema,
+                    record_top_level_value=record_top_level_value,
                 )
             # Python tuple literals and grouped values start with '('
             if char == "(":
@@ -335,7 +360,12 @@ class JSONParser:
                 if not self.context.empty or self.top_level_parenthesized_can_start_value():
                     value = self.parse_parenthesized(schema, path) if repairer else self.parse_parenthesized()
                     return self._finalize_parsed_value(
-                        value, repairer, schema, path, finalize_schema, record_top_level_value
+                        value,
+                        repairer=repairer,
+                        schema=schema,
+                        path=path,
+                        finalize_schema=finalize_schema,
+                        record_top_level_value=record_top_level_value,
                     )
                 self.index += 1
                 continue
@@ -343,17 +373,29 @@ class JSONParser:
             if not self.context.empty and (char in STRING_DELIMITERS or char.isalpha()):
                 value = self.parse_string()
                 return self._finalize_parsed_value(
-                    value, repairer, schema, path, finalize_schema, record_top_level_value
+                    value,
+                    repairer=repairer,
+                    schema=schema,
+                    path=path,
+                    finalize_schema=finalize_schema,
+                    record_top_level_value=record_top_level_value,
                 )
             # <number> starts with [0-9] or minus
             if not self.context.empty and (char.isdigit() or char in {"-", "."}):
                 value = self.parse_number()
                 return self._finalize_parsed_value(
-                    value, repairer, schema, path, finalize_schema, record_top_level_value
+                    value,
+                    repairer=repairer,
+                    schema=schema,
+                    path=path,
+                    finalize_schema=finalize_schema,
+                    record_top_level_value=record_top_level_value,
                 )
-            if char in ["#", "/"]:
+            if char in {"#", "/"}:
                 value = self.parse_comment(record_top_level_value)
-                return self._finalize_parsed_value(value, repairer, schema, path, finalize_schema)
+                return self._finalize_parsed_value(
+                    value, repairer=repairer, schema=schema, path=path, finalize_schema=finalize_schema
+                )
             # Only probe a missing brace when normal dispatch would discard the
             # initial quote; later quoted prose must not start this recovery.
             if char in STRING_DELIMITERS and check_initial_quote:
@@ -361,7 +403,12 @@ class JSONParser:
                 parsed_object, value = self._try_parse_missing_opening_object(char)
                 if parsed_object:
                     return self._finalize_parsed_value(
-                        value, repairer, schema, path, finalize_schema, record_top_level_value
+                        value,
+                        repairer=repairer,
+                        schema=schema,
+                        path=path,
+                        finalize_schema=finalize_schema,
+                        record_top_level_value=record_top_level_value,
                     )
             # If everything else fails, we just ignore and move on
             self.index += 1
@@ -374,7 +421,7 @@ class JSONParser:
         self,
         schema: dict[str, Any] | bool | None,
     ) -> tuple["SchemaRepairer | None", dict[str, Any] | bool | None]:
-        repairer = self.schema_repairer if self.schema_repairer is not None and schema not in (None, True) else None
+        repairer = self.schema_repairer if schema is not None and schema is not True else None
         if repairer is None:
             return None, schema
 
@@ -388,6 +435,7 @@ class JSONParser:
     def _finalize_parsed_value(
         self,
         value: JSONReturnType,
+        *,
         repairer: "SchemaRepairer | None",
         schema: dict[str, Any] | bool | None,
         path: str,
@@ -424,14 +472,17 @@ class JSONParser:
         while True:
             self.skip_whitespaces()
             char = self.get_char_at()
-            if char != "#" and not (char == "/" and self.get_char_at(1) in ("/", "*")):
+            if char != "#" and not (char == "/" and self.get_char_at(1) in {"/", "*"}):
                 return
             _skip_comment(self)
 
     def scroll_whitespaces(self, idx: int = 0, *, backwards: bool = False) -> int:
         """
-        Skip whitespace at idx without moving self.index, returning the relative offset.
+        Skip whitespace at idx without moving self.index.
         Set backwards to scan toward the start.
+
+        Returns:
+            The relative offset after skipping whitespace.
         """
         step = -1 if backwards else 1
         try:
@@ -446,7 +497,9 @@ class JSONParser:
     def skip_to_character(self, character: str | list[str], idx: int = 0) -> int:
         """
         Advance from (self.index + idx) until we hit an *unescaped* target character.
-        Returns the offset (idx) from self.index to that position, or the distance to the end if not found.
+
+        Returns:
+            The offset to the target, or to the end when no target is found.
         """
         targets = set(character) if isinstance(character, list) else {character}
         i = self.index + idx

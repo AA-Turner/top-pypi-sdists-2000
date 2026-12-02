@@ -1,0 +1,323 @@
+# /// monty
+# skip-cpython-windows = true  # pathlib uses POSIX paths in Monty's sandbox, Windows CPython resolves differently
+# ///
+# === Path constructor ===
+from pathlib import Path
+
+p = Path('/usr/local/bin/python')
+assert str(p) == '/usr/local/bin/python'
+
+# Constructor with multiple arguments
+assert str(Path('folder', 'file.txt')) == 'folder/file.txt'
+assert str(Path('/usr', 'local', 'bin')) == '/usr/local/bin'
+assert str(Path('start', '/absolute', 'end')) == '/absolute/end'
+
+# Constructor with no arguments
+assert str(Path()) == '.'
+
+# === name property ===
+assert p.name == 'python'
+assert Path('/usr/local/bin/').name == 'bin'
+assert Path('/').name == ''
+assert Path('file.txt').name == 'file.txt'
+
+# === parent property ===
+assert str(p.parent) == '/usr/local/bin'
+assert str(Path('/usr').parent) == '/'
+assert str(Path('/').parent) == '/'
+assert str(Path('file.txt').parent) == '.'
+
+# === stem property ===
+assert Path('/path/file.tar.gz').stem == 'file.tar'
+assert Path('/path/file.txt').stem == 'file'
+assert Path('/path/.bashrc').stem == '.bashrc'
+assert Path('/path/file').stem == 'file'
+
+# === suffix property ===
+assert Path('/path/file.tar.gz').suffix == '.gz'
+assert Path('/path/file.txt').suffix == '.txt'
+assert Path('/path/.bashrc').suffix == ''
+assert Path('/path/file').suffix == ''
+
+# === suffixes property ===
+assert Path('/path/file.tar.gz').suffixes == ['.tar', '.gz']
+assert Path('/path/file.txt').suffixes == ['.txt']
+assert Path('/path/.bashrc').suffixes == []
+
+# === parts property ===
+assert Path('/usr/local/bin').parts == ('/', 'usr', 'local', 'bin')
+assert Path('usr/local').parts == ('usr', 'local')
+assert Path('/').parts == ('/',)
+assert Path('.').parts == ()
+assert Path('.').name == ''
+
+# === is_absolute method ===
+assert Path('/usr/bin').is_absolute() == True
+assert Path('usr/bin').is_absolute() == False
+assert Path('').is_absolute() == False
+
+# === joinpath method ===
+assert str(Path('/usr').joinpath('local')) == '/usr/local'
+assert str(Path('/usr').joinpath('local', 'bin')) == '/usr/local/bin'
+assert str(Path('/usr').joinpath('/etc')) == '/etc'
+assert str(Path('.').joinpath('file')) == 'file'
+
+# === with_name method ===
+assert str(Path('/path/file.txt').with_name('other.py')) == '/path/other.py'
+assert str(Path('file.txt').with_name('other.py')) == 'other.py'
+
+# === with_suffix method ===
+assert str(Path('/path/file.txt').with_suffix('.py')) == '/path/file.py'
+assert str(Path('/path/file.txt').with_suffix('')) == '/path/file'
+assert str(Path('/path/file').with_suffix('.txt')) == '/path/file.txt'
+assert str(Path('file.txt').with_suffix('.')) == 'file.'
+assert str(Path('..').with_suffix('.txt')) == '...txt'
+assert str(Path('a/..').with_suffix('')) == 'a/..'
+
+# === with_stem method ===
+assert str(Path('/path/file.txt').with_stem('other')) == '/path/other.txt'
+assert str(Path('..').with_stem('x')) == 'x'
+assert str(Path('a/..').with_stem('x')) == 'a/x'
+
+# === stem and suffix of dot names ===
+# the last dot starts a suffix only after a non-dot character, as in `posixpath.splitext`
+assert (Path('..').stem, Path('..').suffix) == ('..', '')
+assert (Path('a/..').stem, Path('a/..').suffix) == ('..', '')
+assert (Path('a.').stem, Path('a.').suffix) == ('a', '.')
+assert (Path('...').stem, Path('...').suffix) == ('...', '')
+assert (Path('a..b').stem, Path('a..b').suffix) == ('a.', '.b')
+# `suffixes` strips every leading dot before splitting
+assert Path('...').suffixes == []
+assert Path('..a.b').suffixes == ['.b']
+assert Path('a.').suffixes == ['.']
+assert Path('a..b').suffixes == ['.', '.b']
+
+# === with_name / with_stem / with_suffix errors ===
+# each case: (path, method, argument, expected ValueError message)
+with_errors = [
+    ('.', 'with_name', 'x', "PosixPath('.') has an empty name"),
+    ('.', 'with_stem', 'x', "PosixPath('.') has an empty name"),
+    ('/', 'with_suffix', '.txt', "PosixPath('/') has an empty name"),
+    ('.', 'with_suffix', '', "PosixPath('.') has an empty name"),
+    ('/', 'with_name', '', "Invalid name ''"),
+    ('a.py', 'with_name', '.', "Invalid name '.'"),
+    ('a.py', 'with_name', 'a/b', "Invalid name 'a/b'"),
+    ('.', 'with_stem', 'a/b', "Invalid name 'a/b'"),
+    ('a.py', 'with_stem', 'a/b', "Invalid name 'a/b.py'"),
+    ('a.py', 'with_stem', '', "PosixPath('a.py') has a non-empty suffix"),
+    ('file', 'with_stem', '', "Invalid name ''"),
+    ('a.py', 'with_suffix', 'txt', "Invalid suffix 'txt'"),
+    ('a.py', 'with_suffix', '.a/b', "Invalid name 'a.a/b'"),
+    ("it's", 'with_suffix', 'x', "Invalid suffix 'x'"),
+    ('/', 'with_stem', 'x', "PosixPath('/') has an empty name"),
+]
+for path, method, arg, expected in with_errors:
+    p = Path(path)
+    try:
+        if method == 'with_name':
+            p.with_name(arg)
+        elif method == 'with_stem':
+            p.with_stem(arg)
+        else:
+            p.with_suffix(arg)
+        assert False, f'expected ValueError for {path!r}.{method}({arg!r})'
+    except ValueError as exc:
+        assert str(exc) == expected
+
+# === with_* take only str ===
+# the message differs from CPython's (see limitations/pathlib.md)
+try:
+    Path('a.py').with_name(Path('.x'))
+    assert False, 'expected TypeError'
+except TypeError:
+    pass
+
+# === / operator ===
+assert str(Path('/usr') / 'local') == '/usr/local'
+assert str(Path('/usr') / 'local' / 'bin') == '/usr/local/bin'
+
+# Path / Path
+assert str(Path('/usr') / Path('bin')) == '/usr/bin'
+assert str(Path('/usr') / Path('/etc')) == '/etc'
+
+# Path / heap-allocated (non-interned) str
+heap_str = 'lo' + 'cal'
+assert str(Path('/usr') / heap_str) == '/usr/local'
+
+# str / Path (__rtruediv__)
+assert str('/usr' / Path('bin')) == '/usr/bin'
+assert str(heap_str / Path('bin')) == 'local/bin'
+assert str('/usr' / Path('/etc')) == '/etc'
+
+# absolute rhs replaces lhs
+assert str(Path('/usr') / '/etc') == '/etc'
+
+# empty and dot components
+assert str(Path('.') / 'a') == 'a'
+assert str(Path('/usr') / '') == '/usr'
+assert str(Path('/usr') / '.') == '/usr'
+assert str('' / Path('a')) == 'a'
+
+# augmented assignment
+aug = Path('/a')
+aug /= 'b'
+assert str(aug) == '/a/b'
+aug /= Path('c')
+assert str(aug) == '/a/b/c'
+
+# unsupported operand types raise TypeError matching CPython
+try:
+    Path('/usr') / 1
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert str(e) == "unsupported operand type(s) for /: 'PosixPath' and 'int'"
+try:
+    1 / Path('/usr')
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert str(e) == "unsupported operand type(s) for /: 'int' and 'PosixPath'"
+try:
+    Path('/usr') / b'bin'
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert str(e) == "unsupported operand type(s) for /: 'PosixPath' and 'bytes'"
+try:
+    b'/usr' / Path('bin')
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert str(e) == "unsupported operand type(s) for /: 'bytes' and 'PosixPath'"
+
+# === as_posix method ===
+assert Path('/usr/bin').as_posix() == '/usr/bin'
+
+# === __fspath__ method (os.PathLike protocol) ===
+assert Path('/usr/bin').__fspath__() == '/usr/bin'
+
+# === dot normalization ===
+# CPython normalizes '.' components but keeps '..'
+assert str(Path('/a/./b')) == '/a/b'
+assert str(Path('/a/b/.')) == '/a/b'
+assert str(Path('./a')) == 'a'
+assert str(Path('.')) == '.'
+assert str(Path('/a/b/..')) == '/a/b/..'
+assert str(Path('/a/./b/../c')) == '/a/b/../c'
+assert str(Path('/a///b')) == '/a/b'
+
+# === repr ===
+r = repr(Path('/usr/bin'))
+assert r == "PosixPath('/usr/bin')", f'repr should be PosixPath, got {r}'
+assert repr(Path("it's")) == 'PosixPath("it\'s")'
+
+# === drive property ===
+assert Path('/usr/bin').drive == ''
+assert Path('usr/bin').drive == ''
+assert Path('/').drive == ''
+assert Path('').drive == ''
+assert Path('.').drive == ''
+
+# === root property ===
+assert Path('/usr/bin').root == '/'
+assert Path('usr/bin').root == ''
+assert Path('/').root == '/'
+assert Path('').root == ''
+assert Path('.').root == ''
+
+# === anchor property ===
+assert Path('/usr/bin').anchor == '/'
+assert Path('usr/bin').anchor == ''
+assert Path('/').anchor == '/'
+assert Path('').anchor == ''
+assert Path('.').anchor == ''
+
+# === is_reserved method ===
+assert Path('/usr/bin').is_reserved() is False
+assert Path('usr/bin').is_reserved() is False
+assert Path('').is_reserved() is False
+assert Path('NUL').is_reserved() is False
+assert Path('CON').is_reserved() is False
+try:
+    Path('a').is_reserved(1)
+    assert False, 'expected TypeError'
+except TypeError:
+    pass
+
+# === match method ===
+assert Path('/a/b/c.py').match('*.py') is True
+assert Path('/a/b/c.py').match('b/*.py') is True
+assert Path('/a/b/c.py').match('a/b/*.py') is True
+assert Path('/a/b/c.py').match('/a/b/*.py') is True
+assert Path('/a/b/c.py').match('/b/*.py') is False
+assert Path('a/b/c.py').match('/a/b/*.py') is False
+assert Path('/a/b/c.py').match('c.py') is True
+assert Path('/a/b/c.py').match('b/c.py') is True
+assert Path('/a/b/c.py').match('*.txt') is False
+assert Path('file2.txt').match('file[1-3].txt') is True
+assert Path('file5.txt').match('file[1-3].txt') is False
+assert Path('a.py').match('?.py') is True
+assert Path('ab.py').match('?.py') is False
+assert Path('/').match('/') is True
+assert Path('/').match('*') is False
+assert Path('/').match('/*') is False
+assert Path('/a').match('/') is False
+assert Path('/a').match('/*') is True
+assert Path('/a').match('*') is True
+assert Path('/a/b').match('/*') is False
+assert Path('/a/b').match('*/b') is True
+assert Path('/a/b').match('/*/b') is True
+assert Path('a' * 50).match('*' + 'a' * 25 + 'b') is False
+
+# match with Path pattern
+assert Path('a/b/c.py').match(Path('*.py')) is True
+assert Path('a/b/c.py').match(Path('b/*.py')) is True
+
+# match keyword arguments
+assert Path('a/b.py').match(path_pattern='*.py') is True
+assert Path('a/b.py').match('*.py', case_sensitive=True) is True
+assert Path('a/b.PY').match('*.py') is False
+assert Path('a/b.PY').match('*.py', case_sensitive=True) is False
+assert Path('a/b.PY').match('*.py', case_sensitive=False) is True
+assert Path('a/b.PY').match('*.py', case_sensitive=0) is True
+assert Path('a/b.PY').match('*.py', case_sensitive=1) is False
+
+# match error cases
+try:
+    Path('a').match('')
+    assert False, 'expected ValueError'
+except ValueError as e:
+    assert str(e) == 'empty pattern'
+
+try:
+    Path('a').match('.')
+    assert False, 'expected ValueError'
+except ValueError as e:
+    assert str(e) == 'empty pattern'
+
+try:
+    Path('a').match(123)
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert str(e) == "argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'int'"
+
+try:
+    Path('a').match(b'*.py')
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert str(e) == "argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'bytes'"
+
+try:
+    Path('a').match()
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert "missing 1 required positional argument: 'path_pattern'" in str(e)
+
+try:
+    Path('a').match('*.py', 'extra')
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert 'positional argument' in str(e) and 'were given' in str(e)
+
+try:
+    Path('a').match('*.py', extra=1)
+    assert False, 'expected TypeError'
+except TypeError as e:
+    assert "got an unexpected keyword argument 'extra'" in str(e)

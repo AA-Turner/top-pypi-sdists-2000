@@ -785,6 +785,53 @@ OBJECT_CREATION_TYPE_ANONYMOUS_OWNED_BY_APP: ObjectCreationType.ValueType  # 4
 OBJECT_CREATION_TYPE_EPHEMERAL: ObjectCreationType.ValueType  # 5
 global___ObjectCreationType = ObjectCreationType
 
+class _OidcSubjectVersion:
+    ValueType = typing.NewType("ValueType", builtins.int)
+    V: typing_extensions.TypeAlias = ValueType
+
+class _OidcSubjectVersionEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_OidcSubjectVersion.ValueType], builtins.type):  # noqa: F821
+    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    OIDC_SUBJECT_VERSION_LEGACY: _OidcSubjectVersion.ValueType  # 0
+    """Keyed on the sandbox and container ids."""
+    OIDC_SUBJECT_VERSION_V2: _OidcSubjectVersion.ValueType  # 2
+    """Keyed on the sandbox's create-time name and the container name, and ends
+    with the container id. 1 is unused so that the value matches the name.
+    """
+
+class OidcSubjectVersion(_OidcSubjectVersion, metaclass=_OidcSubjectVersionEnumTypeWrapper):
+    """Layout of the `sub` claim in a sandbox's OIDC identity tokens. Customer
+    trust policies match on the layout, so each value's layout is fixed once
+    released. See server/modal_server/oidc/README.md.
+    """
+
+OIDC_SUBJECT_VERSION_LEGACY: OidcSubjectVersion.ValueType  # 0
+"""Keyed on the sandbox and container ids."""
+OIDC_SUBJECT_VERSION_V2: OidcSubjectVersion.ValueType  # 2
+"""Keyed on the sandbox's create-time name and the container name, and ends
+with the container id. 1 is unused so that the value matches the name.
+"""
+global___OidcSubjectVersion = OidcSubjectVersion
+
+class _Os:
+    ValueType = typing.NewType("ValueType", builtins.int)
+    V: typing_extensions.TypeAlias = ValueType
+
+class _OsEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_Os.ValueType], builtins.type):  # noqa: F821
+    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    OS_UNSPECIFIED: _Os.ValueType  # 0
+    OS_LINUX: _Os.ValueType  # 1
+    OS_WINDOWS_SERVER: _Os.ValueType  # 2
+    OS_DARWIN: _Os.ValueType  # 3
+
+class Os(_Os, metaclass=_OsEnumTypeWrapper):
+    """OS that an image is built for and runs on."""
+
+OS_UNSPECIFIED: Os.ValueType  # 0
+OS_LINUX: Os.ValueType  # 1
+OS_WINDOWS_SERVER: Os.ValueType  # 2
+OS_DARWIN: Os.ValueType  # 3
+global___Os = Os
+
 class _ParameterType:
     ValueType = typing.NewType("ValueType", builtins.int)
     V: typing_extensions.TypeAlias = ValueType
@@ -1019,6 +1066,8 @@ class _TaskTerminationReasonEnumTypeWrapper(google.protobuf.internal.enum_type_w
     TASK_TERMINATION_REASON_WORKER_HEARTBEAT_TIMEOUT: _TaskTerminationReason.ValueType  # 17
     """The worker lost contact with the control plane for too long."""
     TASK_TERMINATION_REASON_FUNCTION_NOT_FOUND: _TaskTerminationReason.ValueType  # 18
+    TASK_TERMINATION_REASON_SCHEDULING_TIMEOUT: _TaskTerminationReason.ValueType  # 19
+    """A sandbox was not scheduled onto a worker before its deadline."""
     TASK_TERMINATION_REASON_TIMEOUT: _TaskTerminationReason.ValueType  # 20
     """Worker initiated."""
     TASK_TERMINATION_REASON_IDLE_TIMEOUT: _TaskTerminationReason.ValueType  # 21
@@ -1058,6 +1107,8 @@ TASK_TERMINATION_REASON_SECURITY_EVENT: TaskTerminationReason.ValueType  # 16
 TASK_TERMINATION_REASON_WORKER_HEARTBEAT_TIMEOUT: TaskTerminationReason.ValueType  # 17
 """The worker lost contact with the control plane for too long."""
 TASK_TERMINATION_REASON_FUNCTION_NOT_FOUND: TaskTerminationReason.ValueType  # 18
+TASK_TERMINATION_REASON_SCHEDULING_TIMEOUT: TaskTerminationReason.ValueType  # 19
+"""A sandbox was not scheduled onto a worker before its deadline."""
 TASK_TERMINATION_REASON_TIMEOUT: TaskTerminationReason.ValueType  # 20
 """Worker initiated."""
 TASK_TERMINATION_REASON_IDLE_TIMEOUT: TaskTerminationReason.ValueType  # 21
@@ -3434,6 +3485,7 @@ class AuditLogEntry(google.protobuf.message.Message):
     EVENT_AT_FIELD_NUMBER: builtins.int
     STATUS_FIELD_NUMBER: builtins.int
     METADATA_JSON_FIELD_NUMBER: builtins.int
+    EVENT_AT_TIMESTAMP_FIELD_NUMBER: builtins.int
     id: builtins.str
     @property
     def actor(self) -> global___AuditLogActor: ...
@@ -3448,6 +3500,8 @@ class AuditLogEntry(google.protobuf.message.Message):
     """"success" or "error" """
     metadata_json: builtins.str
     """JSON-encoded string"""
+    @property
+    def event_at_timestamp(self) -> google.protobuf.timestamp_pb2.Timestamp: ...
     def __init__(
         self,
         *,
@@ -3459,9 +3513,10 @@ class AuditLogEntry(google.protobuf.message.Message):
         event_at: builtins.str = ...,
         status: builtins.str = ...,
         metadata_json: builtins.str = ...,
+        event_at_timestamp: google.protobuf.timestamp_pb2.Timestamp | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["actor", b"actor", "context", b"context"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["action", b"action", "actor", b"actor", "context", b"context", "event_at", b"event_at", "id", b"id", "metadata_json", b"metadata_json", "status", b"status", "targets", b"targets"]) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["actor", b"actor", "context", b"context", "event_at_timestamp", b"event_at_timestamp"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["action", b"action", "actor", b"actor", "context", b"context", "event_at", b"event_at", "event_at_timestamp", b"event_at_timestamp", "id", b"id", "metadata_json", b"metadata_json", "status", b"status", "targets", b"targets"]) -> None: ...
 
 global___AuditLogEntry = AuditLogEntry
 
@@ -3797,20 +3852,22 @@ class BlobCreateRequest(google.protobuf.message.Message):
     CONTENT_MD5_FIELD_NUMBER: builtins.int
     CONTENT_SHA256_BASE64_FIELD_NUMBER: builtins.int
     CONTENT_LENGTH_FIELD_NUMBER: builtins.int
+    FUNCTION_ID_FIELD_NUMBER: builtins.int
     content_md5: builtins.str
-    """TODO(erikbern): how are these garbage collected?
-    Shouldn't they belong to an app?
-    """
+    """Blobs have no owning object; a bucket lifecycle rule expires them."""
     content_sha256_base64: builtins.str
     content_length: builtins.int
+    function_id: builtins.str
+    """Only for FunctionBlobCreate, which stores the blob under the caller's workspace and this function."""
     def __init__(
         self,
         *,
         content_md5: builtins.str = ...,
         content_sha256_base64: builtins.str = ...,
         content_length: builtins.int = ...,
+        function_id: builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["content_length", b"content_length", "content_md5", b"content_md5", "content_sha256_base64", b"content_sha256_base64"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["content_length", b"content_length", "content_md5", b"content_md5", "content_sha256_base64", b"content_sha256_base64", "function_id", b"function_id"]) -> None: ...
 
 global___BlobCreateRequest = BlobCreateRequest
 
@@ -6710,12 +6767,28 @@ global___EnvironmentBillingSummaryResponse = EnvironmentBillingSummaryResponse
 class EnvironmentCreateRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
+    class ExperimentalOptionsEntry(google.protobuf.message.Message):
+        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: builtins.int
+        VALUE_FIELD_NUMBER: builtins.int
+        key: builtins.str
+        value: builtins.str
+        def __init__(
+            self,
+            *,
+            key: builtins.str = ...,
+            value: builtins.str = ...,
+        ) -> None: ...
+        def ClearField(self, field_name: typing_extensions.Literal["key", b"key", "value", b"value"]) -> None: ...
+
     NAME_FIELD_NUMBER: builtins.int
     IS_MANAGED_FIELD_NUMBER: builtins.int
     SETTINGS_FIELD_NUMBER: builtins.int
     ENVIRONMENT_TYPE_FIELD_NUMBER: builtins.int
     DEFAULT_MEMBER_ROLE_FIELD_NUMBER: builtins.int
     DEFAULT_MEMBER_ROLE_STR_FIELD_NUMBER: builtins.int
+    EXPERIMENTAL_OPTIONS_FIELD_NUMBER: builtins.int
     name: builtins.str
     is_managed: builtins.bool
     @property
@@ -6724,6 +6797,8 @@ class EnvironmentCreateRequest(google.protobuf.message.Message):
     default_member_role: global___EnvironmentRole.ValueType
     default_member_role_str: builtins.str
     """String representation; parsed when the enum is unspecified."""
+    @property
+    def experimental_options(self) -> google.protobuf.internal.containers.ScalarMap[builtins.str, builtins.str]: ...
     def __init__(
         self,
         *,
@@ -6733,9 +6808,10 @@ class EnvironmentCreateRequest(google.protobuf.message.Message):
         environment_type: global___EnvironmentType.ValueType = ...,
         default_member_role: global___EnvironmentRole.ValueType | None = ...,
         default_member_role_str: builtins.str = ...,
+        experimental_options: collections.abc.Mapping[builtins.str, builtins.str] | None = ...,
     ) -> None: ...
     def HasField(self, field_name: typing_extensions.Literal["_default_member_role", b"_default_member_role", "default_member_role", b"default_member_role", "settings", b"settings"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_default_member_role", b"_default_member_role", "default_member_role", b"default_member_role", "default_member_role_str", b"default_member_role_str", "environment_type", b"environment_type", "is_managed", b"is_managed", "name", b"name", "settings", b"settings"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_default_member_role", b"_default_member_role", "default_member_role", b"default_member_role", "default_member_role_str", b"default_member_role_str", "environment_type", b"environment_type", "experimental_options", b"experimental_options", "is_managed", b"is_managed", "name", b"name", "settings", b"settings"]) -> None: ...
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_default_member_role", b"_default_member_role"]) -> typing_extensions.Literal["default_member_role"] | None: ...
 
 global___EnvironmentCreateRequest = EnvironmentCreateRequest
@@ -7026,6 +7102,9 @@ class EnvironmentListItem(google.protobuf.message.Message):
     BLOCK_UNAUTHENTICATED_RESOURCES_FIELD_NUMBER: builtins.int
     EFFECTIVE_ROLE_FIELD_NUMBER: builtins.int
     IMAGE_BUILDER_VERSION_FIELD_NUMBER: builtins.int
+    CAN_MANAGE_FIELD_NUMBER: builtins.int
+    CREATED_BY_FIELD_NUMBER: builtins.int
+    CREATED_BY_AVATAR_URL_FIELD_NUMBER: builtins.int
     name: builtins.str
     webhook_suffix: builtins.str
     created_at: builtins.float
@@ -7046,6 +7125,9 @@ class EnvironmentListItem(google.protobuf.message.Message):
     block_unauthenticated_resources: builtins.bool
     effective_role: global___EnvironmentRole.ValueType
     image_builder_version: builtins.str
+    can_manage: builtins.bool
+    created_by: builtins.str
+    created_by_avatar_url: builtins.str
     def __init__(
         self,
         *,
@@ -7068,11 +7150,20 @@ class EnvironmentListItem(google.protobuf.message.Message):
         block_unauthenticated_resources: builtins.bool | None = ...,
         effective_role: global___EnvironmentRole.ValueType | None = ...,
         image_builder_version: builtins.str | None = ...,
+        can_manage: builtins.bool | None = ...,
+        created_by: builtins.str | None = ...,
+        created_by_avatar_url: builtins.str | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["_block_unauthenticated_resources", b"_block_unauthenticated_resources", "_cycle_budget_dollars", b"_cycle_budget_dollars", "_default_member_role", b"_default_member_role", "_effective_role", b"_effective_role", "_image_builder_version", b"_image_builder_version", "_max_concurrent_gpus", b"_max_concurrent_gpus", "_max_concurrent_tasks", b"_max_concurrent_tasks", "block_unauthenticated_resources", b"block_unauthenticated_resources", "cycle_budget_dollars", b"cycle_budget_dollars", "default_member_role", b"default_member_role", "effective_role", b"effective_role", "image_builder_version", b"image_builder_version", "max_concurrent_gpus", b"max_concurrent_gpus", "max_concurrent_tasks", b"max_concurrent_tasks"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_block_unauthenticated_resources", b"_block_unauthenticated_resources", "_cycle_budget_dollars", b"_cycle_budget_dollars", "_default_member_role", b"_default_member_role", "_effective_role", b"_effective_role", "_image_builder_version", b"_image_builder_version", "_max_concurrent_gpus", b"_max_concurrent_gpus", "_max_concurrent_tasks", b"_max_concurrent_tasks", "block_unauthenticated_resources", b"block_unauthenticated_resources", "created_at", b"created_at", "current_concurrent_gpus", b"current_concurrent_gpus", "current_concurrent_tasks", b"current_concurrent_tasks", "current_cycle_usage", b"current_cycle_usage", "cycle_budget_dollars", b"cycle_budget_dollars", "default", b"default", "default_member_role", b"default_member_role", "effective_cycle_spend_limit", b"effective_cycle_spend_limit", "effective_role", b"effective_role", "environment_id", b"environment_id", "environment_type", b"environment_type", "image_builder_version", b"image_builder_version", "is_managed", b"is_managed", "max_concurrent_gpus", b"max_concurrent_gpus", "max_concurrent_tasks", b"max_concurrent_tasks", "name", b"name", "spend_limit_reached", b"spend_limit_reached", "webhook_suffix", b"webhook_suffix"]) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_block_unauthenticated_resources", b"_block_unauthenticated_resources", "_can_manage", b"_can_manage", "_created_by", b"_created_by", "_created_by_avatar_url", b"_created_by_avatar_url", "_cycle_budget_dollars", b"_cycle_budget_dollars", "_default_member_role", b"_default_member_role", "_effective_role", b"_effective_role", "_image_builder_version", b"_image_builder_version", "_max_concurrent_gpus", b"_max_concurrent_gpus", "_max_concurrent_tasks", b"_max_concurrent_tasks", "block_unauthenticated_resources", b"block_unauthenticated_resources", "can_manage", b"can_manage", "created_by", b"created_by", "created_by_avatar_url", b"created_by_avatar_url", "cycle_budget_dollars", b"cycle_budget_dollars", "default_member_role", b"default_member_role", "effective_role", b"effective_role", "image_builder_version", b"image_builder_version", "max_concurrent_gpus", b"max_concurrent_gpus", "max_concurrent_tasks", b"max_concurrent_tasks"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_block_unauthenticated_resources", b"_block_unauthenticated_resources", "_can_manage", b"_can_manage", "_created_by", b"_created_by", "_created_by_avatar_url", b"_created_by_avatar_url", "_cycle_budget_dollars", b"_cycle_budget_dollars", "_default_member_role", b"_default_member_role", "_effective_role", b"_effective_role", "_image_builder_version", b"_image_builder_version", "_max_concurrent_gpus", b"_max_concurrent_gpus", "_max_concurrent_tasks", b"_max_concurrent_tasks", "block_unauthenticated_resources", b"block_unauthenticated_resources", "can_manage", b"can_manage", "created_at", b"created_at", "created_by", b"created_by", "created_by_avatar_url", b"created_by_avatar_url", "current_concurrent_gpus", b"current_concurrent_gpus", "current_concurrent_tasks", b"current_concurrent_tasks", "current_cycle_usage", b"current_cycle_usage", "cycle_budget_dollars", b"cycle_budget_dollars", "default", b"default", "default_member_role", b"default_member_role", "effective_cycle_spend_limit", b"effective_cycle_spend_limit", "effective_role", b"effective_role", "environment_id", b"environment_id", "environment_type", b"environment_type", "image_builder_version", b"image_builder_version", "is_managed", b"is_managed", "max_concurrent_gpus", b"max_concurrent_gpus", "max_concurrent_tasks", b"max_concurrent_tasks", "name", b"name", "spend_limit_reached", b"spend_limit_reached", "webhook_suffix", b"webhook_suffix"]) -> None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_block_unauthenticated_resources", b"_block_unauthenticated_resources"]) -> typing_extensions.Literal["block_unauthenticated_resources"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_can_manage", b"_can_manage"]) -> typing_extensions.Literal["can_manage"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_created_by", b"_created_by"]) -> typing_extensions.Literal["created_by"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_created_by_avatar_url", b"_created_by_avatar_url"]) -> typing_extensions.Literal["created_by_avatar_url"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_cycle_budget_dollars", b"_cycle_budget_dollars"]) -> typing_extensions.Literal["cycle_budget_dollars"] | None: ...
     @typing.overload
@@ -7741,6 +7832,8 @@ class Function(google.protobuf.message.Message):
     ROUTING_REGION_FIELD_NUMBER: builtins.int
     IS_SESSIONED_FIELD_NUMBER: builtins.int
     NETWORK_ACCESS_FIELD_NUMBER: builtins.int
+    LOCALIZED_CONFIG_FIELD_NUMBER: builtins.int
+    ALLOW_PICKLE_FIELD_NUMBER: builtins.int
     module_name: builtins.str
     function_name: builtins.str
     @property
@@ -7824,7 +7917,7 @@ class Function(google.protobuf.message.Message):
     _experimental_concurrent_cancellations: builtins.bool
     target_concurrent_inputs: builtins.int
     _experimental_task_templates_enabled: builtins.bool
-    """TODO(irfansharif): Remove, once https://github.com/modal-labs/modal/pull/15645 lands.
+    """TODO(colin, was irfansharif): Remove, once https://github.com/modal-labs/modal/pull/15645 lands.
     forces going through the new gpu-fallbacks integration path, even if no fallback options are specified
     """
     @property
@@ -7901,6 +7994,12 @@ class Function(google.protobuf.message.Message):
     @property
     def network_access(self) -> global___NetworkAccess:
         """Outbound network access of the Function's containers. Takes precedence over block_network."""
+    @property
+    def localized_config(self) -> global___LocalizedConfig: ...
+    allow_pickle: builtins.bool
+    """Whether the Function's containers may pickle or unpickle data, e.g. for modal.Dict and
+    modal.Queue values or when calling other Functions. Unset means pickle is allowed.
+    """
     def __init__(
         self,
         *,
@@ -7984,13 +8083,19 @@ class Function(google.protobuf.message.Message):
         routing_region: builtins.str = ...,
         is_sessioned: builtins.bool = ...,
         network_access: global___NetworkAccess | None = ...,
+        localized_config: global___LocalizedConfig | None = ...,
+        allow_pickle: builtins.bool | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["_cloud_provider", b"_cloud_provider", "_http_config", b"_http_config", "_network_access", b"_network_access", "_proxy_id", b"_proxy_id", "_scheduler_placement", b"_scheduler_placement", "autoscaler_settings", b"autoscaler_settings", "checkpoint", b"checkpoint", "class_parameter_info", b"class_parameter_info", "cloud_provider", b"cloud_provider", "function_schema", b"function_schema", "http_config", b"http_config", "network_access", b"network_access", "proxy_id", b"proxy_id", "pty_info", b"pty_info", "rate_limit", b"rate_limit", "resources", b"resources", "retry_policy", b"retry_policy", "schedule", b"schedule", "scheduler_placement", b"scheduler_placement", "web_url_info", b"web_url_info", "webhook_config", b"webhook_config"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_cloud_provider", b"_cloud_provider", "_experimental_buffer_containers", b"_experimental_buffer_containers", "_experimental_concurrent_cancellations", b"_experimental_concurrent_cancellations", "_experimental_custom_scaling", b"_experimental_custom_scaling", "_experimental_enable_gpu_snapshot", b"_experimental_enable_gpu_snapshot", "_experimental_fabric_size", b"_experimental_fabric_size", "_experimental_group_size", b"_experimental_group_size", "_experimental_task_templates", b"_experimental_task_templates", "_experimental_task_templates_enabled", b"_experimental_task_templates_enabled", "_http_config", b"_http_config", "_network_access", b"_network_access", "_proxy_id", b"_proxy_id", "_scheduler_placement", b"_scheduler_placement", "app_name", b"app_name", "autoscaler_settings", b"autoscaler_settings", "batch_linger_ms", b"batch_linger_ms", "batch_max_size", b"batch_max_size", "block_network", b"block_network", "checkpoint", b"checkpoint", "checkpointing_enabled", b"checkpointing_enabled", "class_parameter_info", b"class_parameter_info", "class_serialized", b"class_serialized", "cloud_bucket_mounts", b"cloud_bucket_mounts", "cloud_provider", b"cloud_provider", "cloud_provider_str", b"cloud_provider_str", "concurrency_limit", b"concurrency_limit", "custom_domain_info", b"custom_domain_info", "definition_type", b"definition_type", "enable_gpu_snapshot", b"enable_gpu_snapshot", "experimental_options", b"experimental_options", "flash_service_label", b"flash_service_label", "flash_service_urls", b"flash_service_urls", "function_name", b"function_name", "function_schema", b"function_schema", "function_serialized", b"function_serialized", "function_type", b"function_type", "http_config", b"http_config", "i6pn_enabled", b"i6pn_enabled", "image_id", b"image_id", "implementation_name", b"implementation_name", "is_auto_snapshot", b"is_auto_snapshot", "is_builder_function", b"is_builder_function", "is_checkpointing_function", b"is_checkpointing_function", "is_class", b"is_class", "is_method", b"is_method", "is_server", b"is_server", "is_sessioned", b"is_sessioned", "max_concurrent_inputs", b"max_concurrent_inputs", "max_inputs", b"max_inputs", "method_definitions", b"method_definitions", "method_definitions_set", b"method_definitions_set", "module_name", b"module_name", "mount_client_dependencies", b"mount_client_dependencies", "mount_ids", b"mount_ids", "network_access", b"network_access", "object_dependencies", b"object_dependencies", "proxy_id", b"proxy_id", "pty_info", b"pty_info", "rate_limit", b"rate_limit", "resources", b"resources", "retry_policy", b"retry_policy", "routing_region", b"routing_region", "runtime", b"runtime", "runtime_debug", b"runtime_debug", "runtime_perf_record", b"runtime_perf_record", "s3_mounts", b"s3_mounts", "schedule", b"schedule", "scheduler_placement", b"scheduler_placement", "secret_ids", b"secret_ids", "shared_volume_mounts", b"shared_volume_mounts", "single_use_containers", b"single_use_containers", "snapshot_debug", b"snapshot_debug", "startup_timeout_secs", b"startup_timeout_secs", "supported_input_formats", b"supported_input_formats", "supported_output_formats", b"supported_output_formats", "target_concurrent_inputs", b"target_concurrent_inputs", "task_idle_timeout_secs", b"task_idle_timeout_secs", "timeout_secs", b"timeout_secs", "untrusted", b"untrusted", "volume_mounts", b"volume_mounts", "warm_pool_size", b"warm_pool_size", "web_url", b"web_url", "web_url_info", b"web_url_info", "webhook_config", b"webhook_config", "worker_id", b"worker_id"]) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_allow_pickle", b"_allow_pickle", "_cloud_provider", b"_cloud_provider", "_http_config", b"_http_config", "_localized_config", b"_localized_config", "_network_access", b"_network_access", "_proxy_id", b"_proxy_id", "_scheduler_placement", b"_scheduler_placement", "allow_pickle", b"allow_pickle", "autoscaler_settings", b"autoscaler_settings", "checkpoint", b"checkpoint", "class_parameter_info", b"class_parameter_info", "cloud_provider", b"cloud_provider", "function_schema", b"function_schema", "http_config", b"http_config", "localized_config", b"localized_config", "network_access", b"network_access", "proxy_id", b"proxy_id", "pty_info", b"pty_info", "rate_limit", b"rate_limit", "resources", b"resources", "retry_policy", b"retry_policy", "schedule", b"schedule", "scheduler_placement", b"scheduler_placement", "web_url_info", b"web_url_info", "webhook_config", b"webhook_config"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_allow_pickle", b"_allow_pickle", "_cloud_provider", b"_cloud_provider", "_experimental_buffer_containers", b"_experimental_buffer_containers", "_experimental_concurrent_cancellations", b"_experimental_concurrent_cancellations", "_experimental_custom_scaling", b"_experimental_custom_scaling", "_experimental_enable_gpu_snapshot", b"_experimental_enable_gpu_snapshot", "_experimental_fabric_size", b"_experimental_fabric_size", "_experimental_group_size", b"_experimental_group_size", "_experimental_task_templates", b"_experimental_task_templates", "_experimental_task_templates_enabled", b"_experimental_task_templates_enabled", "_http_config", b"_http_config", "_localized_config", b"_localized_config", "_network_access", b"_network_access", "_proxy_id", b"_proxy_id", "_scheduler_placement", b"_scheduler_placement", "allow_pickle", b"allow_pickle", "app_name", b"app_name", "autoscaler_settings", b"autoscaler_settings", "batch_linger_ms", b"batch_linger_ms", "batch_max_size", b"batch_max_size", "block_network", b"block_network", "checkpoint", b"checkpoint", "checkpointing_enabled", b"checkpointing_enabled", "class_parameter_info", b"class_parameter_info", "class_serialized", b"class_serialized", "cloud_bucket_mounts", b"cloud_bucket_mounts", "cloud_provider", b"cloud_provider", "cloud_provider_str", b"cloud_provider_str", "concurrency_limit", b"concurrency_limit", "custom_domain_info", b"custom_domain_info", "definition_type", b"definition_type", "enable_gpu_snapshot", b"enable_gpu_snapshot", "experimental_options", b"experimental_options", "flash_service_label", b"flash_service_label", "flash_service_urls", b"flash_service_urls", "function_name", b"function_name", "function_schema", b"function_schema", "function_serialized", b"function_serialized", "function_type", b"function_type", "http_config", b"http_config", "i6pn_enabled", b"i6pn_enabled", "image_id", b"image_id", "implementation_name", b"implementation_name", "is_auto_snapshot", b"is_auto_snapshot", "is_builder_function", b"is_builder_function", "is_checkpointing_function", b"is_checkpointing_function", "is_class", b"is_class", "is_method", b"is_method", "is_server", b"is_server", "is_sessioned", b"is_sessioned", "localized_config", b"localized_config", "max_concurrent_inputs", b"max_concurrent_inputs", "max_inputs", b"max_inputs", "method_definitions", b"method_definitions", "method_definitions_set", b"method_definitions_set", "module_name", b"module_name", "mount_client_dependencies", b"mount_client_dependencies", "mount_ids", b"mount_ids", "network_access", b"network_access", "object_dependencies", b"object_dependencies", "proxy_id", b"proxy_id", "pty_info", b"pty_info", "rate_limit", b"rate_limit", "resources", b"resources", "retry_policy", b"retry_policy", "routing_region", b"routing_region", "runtime", b"runtime", "runtime_debug", b"runtime_debug", "runtime_perf_record", b"runtime_perf_record", "s3_mounts", b"s3_mounts", "schedule", b"schedule", "scheduler_placement", b"scheduler_placement", "secret_ids", b"secret_ids", "shared_volume_mounts", b"shared_volume_mounts", "single_use_containers", b"single_use_containers", "snapshot_debug", b"snapshot_debug", "startup_timeout_secs", b"startup_timeout_secs", "supported_input_formats", b"supported_input_formats", "supported_output_formats", b"supported_output_formats", "target_concurrent_inputs", b"target_concurrent_inputs", "task_idle_timeout_secs", b"task_idle_timeout_secs", "timeout_secs", b"timeout_secs", "untrusted", b"untrusted", "volume_mounts", b"volume_mounts", "warm_pool_size", b"warm_pool_size", "web_url", b"web_url", "web_url_info", b"web_url_info", "webhook_config", b"webhook_config", "worker_id", b"worker_id"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_allow_pickle", b"_allow_pickle"]) -> typing_extensions.Literal["allow_pickle"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_cloud_provider", b"_cloud_provider"]) -> typing_extensions.Literal["cloud_provider"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_http_config", b"_http_config"]) -> typing_extensions.Literal["http_config"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_localized_config", b"_localized_config"]) -> typing_extensions.Literal["localized_config"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_network_access", b"_network_access"]) -> typing_extensions.Literal["network_access"] | None: ...
     @typing.overload
@@ -8713,6 +8818,7 @@ class FunctionData(google.protobuf.message.Message):
     IS_SERVER_FIELD_NUMBER: builtins.int
     ROUTING_REGION_FIELD_NUMBER: builtins.int
     IS_SESSIONED_FIELD_NUMBER: builtins.int
+    LOCALIZED_CONFIG_FIELD_NUMBER: builtins.int
     module_name: builtins.str
     function_name: builtins.str
     function_type: global___Function.FunctionType.ValueType
@@ -8784,6 +8890,8 @@ class FunctionData(google.protobuf.message.Message):
     """Where inputs to a function should be routed through."""
     is_sessioned: builtins.bool
     """True when the function is a Sessioned Server. Only valid together with is_server."""
+    @property
+    def localized_config(self) -> global___LocalizedConfig: ...
     def __init__(
         self,
         *,
@@ -8827,10 +8935,14 @@ class FunctionData(google.protobuf.message.Message):
         is_server: builtins.bool = ...,
         routing_region: builtins.str = ...,
         is_sessioned: builtins.bool = ...,
+        localized_config: global___LocalizedConfig | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["_http_config", b"_http_config", "autoscaler_settings", b"autoscaler_settings", "class_parameter_info", b"class_parameter_info", "function_schema", b"function_schema", "http_config", b"http_config", "schedule", b"schedule", "web_url_info", b"web_url_info", "webhook_config", b"webhook_config"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_experimental_buffer_containers", b"_experimental_buffer_containers", "_experimental_custom_scaling", b"_experimental_custom_scaling", "_experimental_enable_gpu_snapshot", b"_experimental_enable_gpu_snapshot", "_experimental_fabric_size", b"_experimental_fabric_size", "_experimental_group_size", b"_experimental_group_size", "_http_config", b"_http_config", "autoscaler_settings", b"autoscaler_settings", "class_parameter_info", b"class_parameter_info", "concurrency_limit", b"concurrency_limit", "custom_domain_info", b"custom_domain_info", "experimental_options", b"experimental_options", "flash_service_label", b"flash_service_label", "flash_service_urls", b"flash_service_urls", "function_name", b"function_name", "function_schema", b"function_schema", "function_type", b"function_type", "http_config", b"http_config", "implementation_name", b"implementation_name", "is_class", b"is_class", "is_method", b"is_method", "is_server", b"is_server", "is_sessioned", b"is_sessioned", "method_definitions", b"method_definitions", "method_definitions_set", b"method_definitions_set", "module_name", b"module_name", "ranked_functions", b"ranked_functions", "routing_region", b"routing_region", "runtime_perf_record", b"runtime_perf_record", "schedule", b"schedule", "snapshot_debug", b"snapshot_debug", "startup_timeout_secs", b"startup_timeout_secs", "supported_input_formats", b"supported_input_formats", "supported_output_formats", b"supported_output_formats", "task_idle_timeout_secs", b"task_idle_timeout_secs", "timeout_secs", b"timeout_secs", "untrusted", b"untrusted", "warm_pool_size", b"warm_pool_size", "web_url", b"web_url", "web_url_info", b"web_url_info", "webhook_config", b"webhook_config", "worker_id", b"worker_id"]) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_http_config", b"_http_config", "_localized_config", b"_localized_config", "autoscaler_settings", b"autoscaler_settings", "class_parameter_info", b"class_parameter_info", "function_schema", b"function_schema", "http_config", b"http_config", "localized_config", b"localized_config", "schedule", b"schedule", "web_url_info", b"web_url_info", "webhook_config", b"webhook_config"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_experimental_buffer_containers", b"_experimental_buffer_containers", "_experimental_custom_scaling", b"_experimental_custom_scaling", "_experimental_enable_gpu_snapshot", b"_experimental_enable_gpu_snapshot", "_experimental_fabric_size", b"_experimental_fabric_size", "_experimental_group_size", b"_experimental_group_size", "_http_config", b"_http_config", "_localized_config", b"_localized_config", "autoscaler_settings", b"autoscaler_settings", "class_parameter_info", b"class_parameter_info", "concurrency_limit", b"concurrency_limit", "custom_domain_info", b"custom_domain_info", "experimental_options", b"experimental_options", "flash_service_label", b"flash_service_label", "flash_service_urls", b"flash_service_urls", "function_name", b"function_name", "function_schema", b"function_schema", "function_type", b"function_type", "http_config", b"http_config", "implementation_name", b"implementation_name", "is_class", b"is_class", "is_method", b"is_method", "is_server", b"is_server", "is_sessioned", b"is_sessioned", "localized_config", b"localized_config", "method_definitions", b"method_definitions", "method_definitions_set", b"method_definitions_set", "module_name", b"module_name", "ranked_functions", b"ranked_functions", "routing_region", b"routing_region", "runtime_perf_record", b"runtime_perf_record", "schedule", b"schedule", "snapshot_debug", b"snapshot_debug", "startup_timeout_secs", b"startup_timeout_secs", "supported_input_formats", b"supported_input_formats", "supported_output_formats", b"supported_output_formats", "task_idle_timeout_secs", b"task_idle_timeout_secs", "timeout_secs", b"timeout_secs", "untrusted", b"untrusted", "warm_pool_size", b"warm_pool_size", "web_url", b"web_url", "web_url_info", b"web_url_info", "webhook_config", b"webhook_config", "worker_id", b"worker_id"]) -> None: ...
+    @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_http_config", b"_http_config"]) -> typing_extensions.Literal["http_config"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_localized_config", b"_localized_config"]) -> typing_extensions.Literal["localized_config"] | None: ...
 
 global___FunctionData = FunctionData
 
@@ -9037,6 +9149,7 @@ class FunctionGetInputsItem(google.protobuf.message.Message):
     FUNCTION_MAP_IDX_FIELD_NUMBER: builtins.int
     ATTEMPT_TOKEN_FIELD_NUMBER: builtins.int
     FROM_INPUT_PLANE_FIELD_NUMBER: builtins.int
+    USES_REGIONAL_BLOBS_FIELD_NUMBER: builtins.int
     input_id: builtins.str
     @property
     def input(self) -> global___FunctionInput: ...
@@ -9048,6 +9161,7 @@ class FunctionGetInputsItem(google.protobuf.message.Message):
     """intercepted and only used by the worker."""
     attempt_token: builtins.str
     from_input_plane: builtins.bool
+    uses_regional_blobs: builtins.bool
     def __init__(
         self,
         *,
@@ -9060,9 +9174,10 @@ class FunctionGetInputsItem(google.protobuf.message.Message):
         function_map_idx: builtins.int | None = ...,
         attempt_token: builtins.str = ...,
         from_input_plane: builtins.bool = ...,
+        uses_regional_blobs: builtins.bool = ...,
     ) -> None: ...
     def HasField(self, field_name: typing_extensions.Literal["_function_map_idx", b"_function_map_idx", "function_map_idx", b"function_map_idx", "input", b"input"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_function_map_idx", b"_function_map_idx", "attempt_token", b"attempt_token", "from_input_plane", b"from_input_plane", "function_call_id", b"function_call_id", "function_call_invocation_type", b"function_call_invocation_type", "function_map_idx", b"function_map_idx", "input", b"input", "input_id", b"input_id", "kill_switch", b"kill_switch", "retry_count", b"retry_count"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_function_map_idx", b"_function_map_idx", "attempt_token", b"attempt_token", "from_input_plane", b"from_input_plane", "function_call_id", b"function_call_id", "function_call_invocation_type", b"function_call_invocation_type", "function_map_idx", b"function_map_idx", "input", b"input", "input_id", b"input_id", "kill_switch", b"kill_switch", "retry_count", b"retry_count", "uses_regional_blobs", b"uses_regional_blobs"]) -> None: ...
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_function_map_idx", b"_function_map_idx"]) -> typing_extensions.Literal["function_map_idx"] | None: ...
 
 global___FunctionGetInputsItem = FunctionGetInputsItem
@@ -9598,6 +9713,7 @@ class FunctionHandleMetadata(google.protobuf.message.Message):
     SUPPORTED_OUTPUT_FORMATS_FIELD_NUMBER: builtins.int
     APP_ID_FIELD_NUMBER: builtins.int
     BASE_FUNCTION_ID_FIELD_NUMBER: builtins.int
+    REGIONAL_BLOBS_ENABLED_FIELD_NUMBER: builtins.int
     function_name: builtins.str
     """Should be a subset and use IDs/types from `Function` above"""
     function_type: global___Function.FunctionType.ValueType
@@ -9628,6 +9744,7 @@ class FunctionHandleMetadata(google.protobuf.message.Message):
     app_id: builtins.str
     base_function_id: builtins.str
     """The base Function ID for a variant, or the Function's own ID otherwise."""
+    regional_blobs_enabled: builtins.bool
     def __init__(
         self,
         *,
@@ -9649,9 +9766,10 @@ class FunctionHandleMetadata(google.protobuf.message.Message):
         supported_output_formats: collections.abc.Iterable[global___DataFormat.ValueType] | None = ...,
         app_id: builtins.str = ...,
         base_function_id: builtins.str = ...,
+        regional_blobs_enabled: builtins.bool = ...,
     ) -> None: ...
     def HasField(self, field_name: typing_extensions.Literal["_input_plane_region", b"_input_plane_region", "_input_plane_url", b"_input_plane_url", "_max_async_object_size_bytes", b"_max_async_object_size_bytes", "_max_object_size_bytes", b"_max_object_size_bytes", "class_parameter_info", b"class_parameter_info", "function_schema", b"function_schema", "input_plane_region", b"input_plane_region", "input_plane_url", b"input_plane_url", "max_async_object_size_bytes", b"max_async_object_size_bytes", "max_object_size_bytes", b"max_object_size_bytes"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_experimental_flash_urls", b"_experimental_flash_urls", "_input_plane_region", b"_input_plane_region", "_input_plane_url", b"_input_plane_url", "_max_async_object_size_bytes", b"_max_async_object_size_bytes", "_max_object_size_bytes", b"_max_object_size_bytes", "app_id", b"app_id", "base_function_id", b"base_function_id", "class_parameter_info", b"class_parameter_info", "definition_id", b"definition_id", "function_name", b"function_name", "function_schema", b"function_schema", "function_type", b"function_type", "input_plane_region", b"input_plane_region", "input_plane_url", b"input_plane_url", "is_method", b"is_method", "max_async_object_size_bytes", b"max_async_object_size_bytes", "max_object_size_bytes", b"max_object_size_bytes", "method_handle_metadata", b"method_handle_metadata", "supported_input_formats", b"supported_input_formats", "supported_output_formats", b"supported_output_formats", "use_method_name", b"use_method_name", "web_url", b"web_url"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_experimental_flash_urls", b"_experimental_flash_urls", "_input_plane_region", b"_input_plane_region", "_input_plane_url", b"_input_plane_url", "_max_async_object_size_bytes", b"_max_async_object_size_bytes", "_max_object_size_bytes", b"_max_object_size_bytes", "app_id", b"app_id", "base_function_id", b"base_function_id", "class_parameter_info", b"class_parameter_info", "definition_id", b"definition_id", "function_name", b"function_name", "function_schema", b"function_schema", "function_type", b"function_type", "input_plane_region", b"input_plane_region", "input_plane_url", b"input_plane_url", "is_method", b"is_method", "max_async_object_size_bytes", b"max_async_object_size_bytes", "max_object_size_bytes", b"max_object_size_bytes", "method_handle_metadata", b"method_handle_metadata", "regional_blobs_enabled", b"regional_blobs_enabled", "supported_input_formats", b"supported_input_formats", "supported_output_formats", b"supported_output_formats", "use_method_name", b"use_method_name", "web_url", b"web_url"]) -> None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_input_plane_region", b"_input_plane_region"]) -> typing_extensions.Literal["input_plane_region"] | None: ...
     @typing.overload
@@ -10682,6 +10800,8 @@ class Image(google.protobuf.message.Message):
     BUILD_ARGS_FIELD_NUMBER: builtins.int
     VOLUME_MOUNTS_FIELD_NUMBER: builtins.int
     ARCH_FIELD_NUMBER: builtins.int
+    OS_FIELD_NUMBER: builtins.int
+    PLATFORM_FIELD_NUMBER: builtins.int
     @property
     def base_images(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___BaseImage]: ...
     @property
@@ -10719,6 +10839,12 @@ class Image(google.protobuf.message.Message):
     """CPU architecture the image is built for. Images with an unspecified
     arch predate this field and are treated as x86_64.
     """
+    os: global___Os.ValueType
+    """OS_UNSPECIFIED means Linux."""
+    platform: builtins.str
+    """OCI platform "<os>/<arch>", e.g. "linux/arm64". The server parses it into
+    os and arch and clears it.
+    """
     def __init__(
         self,
         *,
@@ -10738,9 +10864,11 @@ class Image(google.protobuf.message.Message):
         build_args: collections.abc.Mapping[builtins.str, builtins.str] | None = ...,
         volume_mounts: collections.abc.Iterable[global___VolumeMount] | None = ...,
         arch: global___Arch.ValueType = ...,
+        os: global___Os.ValueType = ...,
+        platform: builtins.str = ...,
     ) -> None: ...
     def HasField(self, field_name: typing_extensions.Literal["build_function", b"build_function", "gpu_config", b"gpu_config", "image_registry_config", b"image_registry_config"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["arch", b"arch", "base_images", b"base_images", "build_args", b"build_args", "build_function", b"build_function", "build_function_def", b"build_function_def", "build_function_globals", b"build_function_globals", "context_files", b"context_files", "context_mount_id", b"context_mount_id", "dockerfile_commands", b"dockerfile_commands", "gpu_config", b"gpu_config", "image_registry_config", b"image_registry_config", "runtime", b"runtime", "runtime_debug", b"runtime_debug", "secret_ids", b"secret_ids", "version", b"version", "volume_mounts", b"volume_mounts"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["arch", b"arch", "base_images", b"base_images", "build_args", b"build_args", "build_function", b"build_function", "build_function_def", b"build_function_def", "build_function_globals", b"build_function_globals", "context_files", b"context_files", "context_mount_id", b"context_mount_id", "dockerfile_commands", b"dockerfile_commands", "gpu_config", b"gpu_config", "image_registry_config", b"image_registry_config", "os", b"os", "platform", b"platform", "runtime", b"runtime", "runtime_debug", b"runtime_debug", "secret_ids", b"secret_ids", "version", b"version", "volume_mounts", b"volume_mounts"]) -> None: ...
 
 global___Image = Image
 
@@ -11129,6 +11257,8 @@ class ImageMetadata(google.protobuf.message.Message):
     WORKDIR_FIELD_NUMBER: builtins.int
     LIBC_VERSION_INFO_FIELD_NUMBER: builtins.int
     IMAGE_BUILDER_VERSION_FIELD_NUMBER: builtins.int
+    ENTRYPOINT_FIELD_NUMBER: builtins.int
+    CMD_FIELD_NUMBER: builtins.int
     python_version_info: builtins.str
     """The output of `python -VV. Not set if missing"""
     @property
@@ -11147,6 +11277,14 @@ class ImageMetadata(google.protobuf.message.Message):
     """The version of glibc in this image, if any."""
     image_builder_version: builtins.str
     """The builder version for/with which the image was created."""
+    @property
+    def entrypoint(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]:
+        """The image's ENTRYPOINT, including one inherited from a base image. Empty if unset."""
+    @property
+    def cmd(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]:
+        """The image's CMD: the default arguments to the entrypoint when a container is
+        started without any, including a CMD inherited from a base image. Empty if unset.
+        """
     def __init__(
         self,
         *,
@@ -11155,9 +11293,11 @@ class ImageMetadata(google.protobuf.message.Message):
         workdir: builtins.str | None = ...,
         libc_version_info: builtins.str | None = ...,
         image_builder_version: builtins.str | None = ...,
+        entrypoint: collections.abc.Iterable[builtins.str] | None = ...,
+        cmd: collections.abc.Iterable[builtins.str] | None = ...,
     ) -> None: ...
     def HasField(self, field_name: typing_extensions.Literal["_image_builder_version", b"_image_builder_version", "_libc_version_info", b"_libc_version_info", "_python_version_info", b"_python_version_info", "_workdir", b"_workdir", "image_builder_version", b"image_builder_version", "libc_version_info", b"libc_version_info", "python_version_info", b"python_version_info", "workdir", b"workdir"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_image_builder_version", b"_image_builder_version", "_libc_version_info", b"_libc_version_info", "_python_version_info", b"_python_version_info", "_workdir", b"_workdir", "image_builder_version", b"image_builder_version", "libc_version_info", b"libc_version_info", "python_packages", b"python_packages", "python_version_info", b"python_version_info", "workdir", b"workdir"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_image_builder_version", b"_image_builder_version", "_libc_version_info", b"_libc_version_info", "_python_version_info", b"_python_version_info", "_workdir", b"_workdir", "cmd", b"cmd", "entrypoint", b"entrypoint", "image_builder_version", b"image_builder_version", "libc_version_info", b"libc_version_info", "python_packages", b"python_packages", "python_version_info", b"python_version_info", "workdir", b"workdir"]) -> None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_image_builder_version", b"_image_builder_version"]) -> typing_extensions.Literal["image_builder_version"] | None: ...
     @typing.overload
@@ -11423,6 +11563,33 @@ class ListPagination(google.protobuf.message.Message):
     def ClearField(self, field_name: typing_extensions.Literal["created_before", b"created_before", "max_objects", b"max_objects"]) -> None: ...
 
 global___ListPagination = ListPagination
+
+class LocalizedConfig(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    TARGET_LOCATION_FIELD_NUMBER: builtins.int
+    PREFERRED_DISTANCE_FIELD_NUMBER: builtins.int
+    MAX_DISTANCE_FIELD_NUMBER: builtins.int
+    target_location: builtins.str
+    preferred_distance: builtins.str
+    max_distance: builtins.str
+    def __init__(
+        self,
+        *,
+        target_location: builtins.str | None = ...,
+        preferred_distance: builtins.str | None = ...,
+        max_distance: builtins.str | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_max_distance", b"_max_distance", "_preferred_distance", b"_preferred_distance", "_target_location", b"_target_location", "max_distance", b"max_distance", "preferred_distance", b"preferred_distance", "target_location", b"target_location"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_max_distance", b"_max_distance", "_preferred_distance", b"_preferred_distance", "_target_location", b"_target_location", "max_distance", b"max_distance", "preferred_distance", b"preferred_distance", "target_location", b"target_location"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_max_distance", b"_max_distance"]) -> typing_extensions.Literal["max_distance"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_preferred_distance", b"_preferred_distance"]) -> typing_extensions.Literal["preferred_distance"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_target_location", b"_target_location"]) -> typing_extensions.Literal["target_location"] | None: ...
+
+global___LocalizedConfig = LocalizedConfig
 
 class MapAwaitRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
@@ -12657,6 +12824,49 @@ class PTYInfo(google.protobuf.message.Message):
 
 global___PTYInfo = PTYInfo
 
+class PersistentSandboxCreateConnectTokenRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    PERSISTENT_SANDBOX_ID_FIELD_NUMBER: builtins.int
+    USER_METADATA_FIELD_NUMBER: builtins.int
+    PORT_FIELD_NUMBER: builtins.int
+    persistent_sandbox_id: builtins.str
+    user_metadata: builtins.str
+    port: builtins.int
+    """Uses port 8080 if unspecified."""
+    def __init__(
+        self,
+        *,
+        persistent_sandbox_id: builtins.str = ...,
+        user_metadata: builtins.str = ...,
+        port: builtins.int | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_port", b"_port", "port", b"port"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_port", b"_port", "persistent_sandbox_id", b"persistent_sandbox_id", "port", b"port", "user_metadata", b"user_metadata"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_port", b"_port"]) -> typing_extensions.Literal["port"] | None: ...
+
+global___PersistentSandboxCreateConnectTokenRequest = PersistentSandboxCreateConnectTokenRequest
+
+class PersistentSandboxCreateConnectTokenResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    URL_FIELD_NUMBER: builtins.int
+    TOKEN_FIELD_NUMBER: builtins.int
+    url: builtins.str
+    """Stays the same across the persistent sandbox's sessions for a given port
+    and user metadata.
+    """
+    token: builtins.str
+    def __init__(
+        self,
+        *,
+        url: builtins.str = ...,
+        token: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["token", b"token", "url", b"url"]) -> None: ...
+
+global___PersistentSandboxCreateConnectTokenResponse = PersistentSandboxCreateConnectTokenResponse
+
 class PersistentSandboxCreateRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
@@ -12717,16 +12927,24 @@ class PersistentSandboxGetResponse(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
     PERSISTENT_SANDBOX_ID_FIELD_NUMBER: builtins.int
-    SANDBOX_ID_FIELD_NUMBER: builtins.int
+    CURRENT_SANDBOX_ID_FIELD_NUMBER: builtins.int
+    TERMINATED_AT_FIELD_NUMBER: builtins.int
     persistent_sandbox_id: builtins.str
-    sandbox_id: builtins.str
+    current_sandbox_id: builtins.str
+    """The most recent session, which may be running or already finished. Unset if there has never been one."""
+    @property
+    def terminated_at(self) -> google.protobuf.timestamp_pb2.Timestamp:
+        """Set once the persistent Sandbox is terminated; unset otherwise."""
     def __init__(
         self,
         *,
         persistent_sandbox_id: builtins.str = ...,
-        sandbox_id: builtins.str = ...,
+        current_sandbox_id: builtins.str | None = ...,
+        terminated_at: google.protobuf.timestamp_pb2.Timestamp | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["persistent_sandbox_id", b"persistent_sandbox_id", "sandbox_id", b"sandbox_id"]) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_current_sandbox_id", b"_current_sandbox_id", "current_sandbox_id", b"current_sandbox_id", "terminated_at", b"terminated_at"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_current_sandbox_id", b"_current_sandbox_id", "current_sandbox_id", b"current_sandbox_id", "persistent_sandbox_id", b"persistent_sandbox_id", "terminated_at", b"terminated_at"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_current_sandbox_id", b"_current_sandbox_id"]) -> typing_extensions.Literal["current_sandbox_id"] | None: ...
 
 global___PersistentSandboxGetResponse = PersistentSandboxGetResponse
 
@@ -12795,9 +13013,17 @@ global___PersistentSandboxTerminateRequest = PersistentSandboxTerminateRequest
 class PersistentSandboxTerminateResponse(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
+    LAST_SESSION_SANDBOX_ID_FIELD_NUMBER: builtins.int
+    last_session_sandbox_id: builtins.str
+    """The last session of the persistent Sandbox. Unset if it never had one."""
     def __init__(
         self,
+        *,
+        last_session_sandbox_id: builtins.str | None = ...,
     ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_last_session_sandbox_id", b"_last_session_sandbox_id", "last_session_sandbox_id", b"last_session_sandbox_id"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_last_session_sandbox_id", b"_last_session_sandbox_id", "last_session_sandbox_id", b"last_session_sandbox_id"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_last_session_sandbox_id", b"_last_session_sandbox_id"]) -> typing_extensions.Literal["last_session_sandbox_id"] | None: ...
 
 global___PersistentSandboxTerminateResponse = PersistentSandboxTerminateResponse
 
@@ -13017,41 +13243,6 @@ class ProxyDeleteRequest(google.protobuf.message.Message):
 
 global___ProxyDeleteRequest = ProxyDeleteRequest
 
-class ProxyGetOrCreateRequest(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    DEPLOYMENT_NAME_FIELD_NUMBER: builtins.int
-    ENVIRONMENT_NAME_FIELD_NUMBER: builtins.int
-    OBJECT_CREATION_TYPE_FIELD_NUMBER: builtins.int
-    deployment_name: builtins.str
-    environment_name: builtins.str
-    object_creation_type: global___ObjectCreationType.ValueType
-    """must be UNSPECIFIED"""
-    def __init__(
-        self,
-        *,
-        deployment_name: builtins.str = ...,
-        environment_name: builtins.str = ...,
-        object_creation_type: global___ObjectCreationType.ValueType = ...,
-    ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["deployment_name", b"deployment_name", "environment_name", b"environment_name", "object_creation_type", b"object_creation_type"]) -> None: ...
-
-global___ProxyGetOrCreateRequest = ProxyGetOrCreateRequest
-
-class ProxyGetOrCreateResponse(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    PROXY_ID_FIELD_NUMBER: builtins.int
-    proxy_id: builtins.str
-    def __init__(
-        self,
-        *,
-        proxy_id: builtins.str = ...,
-    ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["proxy_id", b"proxy_id"]) -> None: ...
-
-global___ProxyGetOrCreateResponse = ProxyGetOrCreateResponse
-
 class ProxyGetRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
@@ -13090,21 +13281,21 @@ class ProxyInfo(google.protobuf.message.Message):
 
     ELASTIC_IP_FIELD_NUMBER: builtins.int
     PROXY_KEY_FIELD_NUMBER: builtins.int
-    USE_OIDC_FIELD_NUMBER: builtins.int
     VPROX_NODE_ID_FIELD_NUMBER: builtins.int
+    OIDC_TOKEN_FIELD_NUMBER: builtins.int
     elastic_ip: builtins.str
     proxy_key: builtins.str
-    use_oidc: builtins.bool
     vprox_node_id: builtins.str
+    oidc_token: builtins.str
     def __init__(
         self,
         *,
         elastic_ip: builtins.str = ...,
         proxy_key: builtins.str = ...,
-        use_oidc: builtins.bool = ...,
         vprox_node_id: builtins.str = ...,
+        oidc_token: builtins.str = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["elastic_ip", b"elastic_ip", "proxy_key", b"proxy_key", "use_oidc", b"use_oidc", "vprox_node_id", b"vprox_node_id"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["elastic_ip", b"elastic_ip", "oidc_token", b"oidc_token", "proxy_key", b"proxy_key", "vprox_node_id", b"vprox_node_id"]) -> None: ...
 
 global___ProxyInfo = ProxyInfo
 
@@ -13858,6 +14049,9 @@ class Sandbox(google.protobuf.message.Message):
     EXPERIMENTAL_OUTBOUND_POLICY_FIELD_NUMBER: builtins.int
     INCLUDE_X509_SVID_FIELD_NUMBER: builtins.int
     OUTBOUND_POLICY_FIELD_NUMBER: builtins.int
+    OIDC_SUBJECT_VERSION_FIELD_NUMBER: builtins.int
+    DRAIN_TIMEOUT_SECS_FIELD_NUMBER: builtins.int
+    RANKED_GPUS_FIELD_NUMBER: builtins.int
     @property
     def entrypoint_args(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
     @property
@@ -13968,6 +14162,23 @@ class Sandbox(google.protobuf.message.Message):
         experimental_outbound_policy (superseded, experimental API) and with any
         network_access other than OPEN.
         """
+    oidc_subject_version: global___OidcSubjectVersion.ValueType
+    """Layout of the `sub` claim in the sandbox's OIDC identity tokens. Values
+    other than those of OidcSubjectVersion are rejected. Sidecars added to a
+    sandbox use the value from the sandbox's create request, and the value on
+    a sidecar's own definition is ignored.
+    """
+    drain_timeout_secs: builtins.int
+    """How long the Sandbox drains before it stops at its timeout or when idle:
+    it refuses new exec commands and lets running ones finish for up to this
+    long. Only persistent Sandboxes accept it for now.
+    """
+    @property
+    def ranked_gpus(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___GPUConfig]:
+        """GPUs the Sandbox may run on, in order of preference. When set,
+        `resources.gpu_config` must be one of the entries and every entry must
+        request a GPU.
+        """
     def __init__(
         self,
         *,
@@ -14013,9 +14224,14 @@ class Sandbox(google.protobuf.message.Message):
         experimental_outbound_policy: global___ExperimentalOutboundPolicy | None = ...,
         include_x509_svid: builtins.bool = ...,
         outbound_policy: global___OutboundPolicy | None = ...,
+        oidc_subject_version: global___OidcSubjectVersion.ValueType = ...,
+        drain_timeout_secs: builtins.int | None = ...,
+        ranked_gpus: collections.abc.Iterable[global___GPUConfig] | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["_experimental_outbound_policy", b"_experimental_outbound_policy", "_idle_timeout_secs", b"_idle_timeout_secs", "_name", b"_name", "_outbound_policy", b"_outbound_policy", "_proxy_id", b"_proxy_id", "_readiness_probe", b"_readiness_probe", "_runsc_runtime_version", b"_runsc_runtime_version", "_runtime", b"_runtime", "_scheduler_placement", b"_scheduler_placement", "_snapshot_version", b"_snapshot_version", "_workdir", b"_workdir", "environment_variables", b"environment_variables", "experimental_outbound_policy", b"experimental_outbound_policy", "idle_timeout_secs", b"idle_timeout_secs", "name", b"name", "network_access", b"network_access", "open_ports", b"open_ports", "open_ports_oneof", b"open_ports_oneof", "outbound_policy", b"outbound_policy", "proxy_id", b"proxy_id", "pty_info", b"pty_info", "readiness_probe", b"readiness_probe", "resources", b"resources", "runsc_runtime_version", b"runsc_runtime_version", "runtime", b"runtime", "scheduler_placement", b"scheduler_placement", "snapshot_version", b"snapshot_version", "workdir", b"workdir"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_experimental_outbound_policy", b"_experimental_outbound_policy", "_idle_timeout_secs", b"_idle_timeout_secs", "_name", b"_name", "_outbound_policy", b"_outbound_policy", "_proxy_id", b"_proxy_id", "_readiness_probe", b"_readiness_probe", "_restore_instance_type", b"_restore_instance_type", "_runsc_runtime_version", b"_runsc_runtime_version", "_runtime", b"_runtime", "_scheduler_placement", b"_scheduler_placement", "_snapshot_version", b"_snapshot_version", "_workdir", b"_workdir", "block_network", b"block_network", "cloud_bucket_mounts", b"cloud_bucket_mounts", "cloud_provider", b"cloud_provider", "cloud_provider_str", b"cloud_provider_str", "custom_domain", b"custom_domain", "direct_sandbox_commands_enabled", b"direct_sandbox_commands_enabled", "enable_snapshot", b"enable_snapshot", "entrypoint_args", b"entrypoint_args", "environment_variables", b"environment_variables", "experimental_options", b"experimental_options", "experimental_options_v2", b"experimental_options_v2", "experimental_outbound_policy", b"experimental_outbound_policy", "i6pn_enabled", b"i6pn_enabled", "idle_timeout_secs", b"idle_timeout_secs", "image_id", b"image_id", "inbound_cidr_allowlist", b"inbound_cidr_allowlist", "include_oidc_identity_token", b"include_oidc_identity_token", "include_x509_svid", b"include_x509_svid", "mount_ids", b"mount_ids", "name", b"name", "network_access", b"network_access", "nfs_mounts", b"nfs_mounts", "open_ports", b"open_ports", "open_ports_oneof", b"open_ports_oneof", "outbound_policy", b"outbound_policy", "preload_path_prefixes", b"preload_path_prefixes", "proxy_id", b"proxy_id", "pty_info", b"pty_info", "readiness_probe", b"readiness_probe", "resources", b"resources", "runsc_runtime_version", b"runsc_runtime_version", "runtime", b"runtime", "runtime_debug", b"runtime_debug", "s3_mounts", b"s3_mounts", "scheduler_placement", b"scheduler_placement", "secret_ids", b"secret_ids", "snapshot_version", b"snapshot_version", "timeout_secs", b"timeout_secs", "verbose", b"verbose", "volume_mounts", b"volume_mounts", "workdir", b"workdir", "worker_id", b"worker_id"]) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_drain_timeout_secs", b"_drain_timeout_secs", "_experimental_outbound_policy", b"_experimental_outbound_policy", "_idle_timeout_secs", b"_idle_timeout_secs", "_name", b"_name", "_outbound_policy", b"_outbound_policy", "_proxy_id", b"_proxy_id", "_readiness_probe", b"_readiness_probe", "_runsc_runtime_version", b"_runsc_runtime_version", "_runtime", b"_runtime", "_scheduler_placement", b"_scheduler_placement", "_snapshot_version", b"_snapshot_version", "_workdir", b"_workdir", "drain_timeout_secs", b"drain_timeout_secs", "environment_variables", b"environment_variables", "experimental_outbound_policy", b"experimental_outbound_policy", "idle_timeout_secs", b"idle_timeout_secs", "name", b"name", "network_access", b"network_access", "open_ports", b"open_ports", "open_ports_oneof", b"open_ports_oneof", "outbound_policy", b"outbound_policy", "proxy_id", b"proxy_id", "pty_info", b"pty_info", "readiness_probe", b"readiness_probe", "resources", b"resources", "runsc_runtime_version", b"runsc_runtime_version", "runtime", b"runtime", "scheduler_placement", b"scheduler_placement", "snapshot_version", b"snapshot_version", "workdir", b"workdir"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_drain_timeout_secs", b"_drain_timeout_secs", "_experimental_outbound_policy", b"_experimental_outbound_policy", "_idle_timeout_secs", b"_idle_timeout_secs", "_name", b"_name", "_outbound_policy", b"_outbound_policy", "_proxy_id", b"_proxy_id", "_readiness_probe", b"_readiness_probe", "_restore_instance_type", b"_restore_instance_type", "_runsc_runtime_version", b"_runsc_runtime_version", "_runtime", b"_runtime", "_scheduler_placement", b"_scheduler_placement", "_snapshot_version", b"_snapshot_version", "_workdir", b"_workdir", "block_network", b"block_network", "cloud_bucket_mounts", b"cloud_bucket_mounts", "cloud_provider", b"cloud_provider", "cloud_provider_str", b"cloud_provider_str", "custom_domain", b"custom_domain", "direct_sandbox_commands_enabled", b"direct_sandbox_commands_enabled", "drain_timeout_secs", b"drain_timeout_secs", "enable_snapshot", b"enable_snapshot", "entrypoint_args", b"entrypoint_args", "environment_variables", b"environment_variables", "experimental_options", b"experimental_options", "experimental_options_v2", b"experimental_options_v2", "experimental_outbound_policy", b"experimental_outbound_policy", "i6pn_enabled", b"i6pn_enabled", "idle_timeout_secs", b"idle_timeout_secs", "image_id", b"image_id", "inbound_cidr_allowlist", b"inbound_cidr_allowlist", "include_oidc_identity_token", b"include_oidc_identity_token", "include_x509_svid", b"include_x509_svid", "mount_ids", b"mount_ids", "name", b"name", "network_access", b"network_access", "nfs_mounts", b"nfs_mounts", "oidc_subject_version", b"oidc_subject_version", "open_ports", b"open_ports", "open_ports_oneof", b"open_ports_oneof", "outbound_policy", b"outbound_policy", "preload_path_prefixes", b"preload_path_prefixes", "proxy_id", b"proxy_id", "pty_info", b"pty_info", "ranked_gpus", b"ranked_gpus", "readiness_probe", b"readiness_probe", "resources", b"resources", "runsc_runtime_version", b"runsc_runtime_version", "runtime", b"runtime", "runtime_debug", b"runtime_debug", "s3_mounts", b"s3_mounts", "scheduler_placement", b"scheduler_placement", "secret_ids", b"secret_ids", "snapshot_version", b"snapshot_version", "timeout_secs", b"timeout_secs", "verbose", b"verbose", "volume_mounts", b"volume_mounts", "workdir", b"workdir", "worker_id", b"worker_id"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_drain_timeout_secs", b"_drain_timeout_secs"]) -> typing_extensions.Literal["drain_timeout_secs"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_experimental_outbound_policy", b"_experimental_outbound_policy"]) -> typing_extensions.Literal["experimental_outbound_policy"] | None: ...
     @typing.overload
@@ -14690,6 +14906,36 @@ class SandboxGetStatsResponse(google.protobuf.message.Message):
 
 global___SandboxGetStatsResponse = SandboxGetStatsResponse
 
+class SandboxGetStatusRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SANDBOX_ID_FIELD_NUMBER: builtins.int
+    sandbox_id: builtins.str
+    def __init__(
+        self,
+        *,
+        sandbox_id: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["sandbox_id", b"sandbox_id"]) -> None: ...
+
+global___SandboxGetStatusRequest = SandboxGetStatusRequest
+
+class SandboxGetStatusResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    STATUS_FIELD_NUMBER: builtins.int
+    @property
+    def status(self) -> global___SandboxStatus: ...
+    def __init__(
+        self,
+        *,
+        status: global___SandboxStatus | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["status", b"status"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["status", b"status"]) -> None: ...
+
+global___SandboxGetStatusResponse = SandboxGetStatusResponse
+
 class SandboxGetTaskIdRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
@@ -14880,6 +15126,7 @@ class SandboxInfo(google.protobuf.message.Message):
     READINESS_PROBE_FIELD_NUMBER: builtins.int
     TUNNELS_FIELD_NUMBER: builtins.int
     METADATA_FIELD_NUMBER: builtins.int
+    STATUS_FIELD_NUMBER: builtins.int
     id: builtins.str
     created_at: builtins.float
     @property
@@ -14903,6 +15150,8 @@ class SandboxInfo(google.protobuf.message.Message):
     def tunnels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___TunnelData]: ...
     @property
     def metadata(self) -> global___SandboxHandleMetadata: ...
+    @property
+    def status(self) -> global___SandboxStatus: ...
     def __init__(
         self,
         *,
@@ -14921,9 +15170,10 @@ class SandboxInfo(google.protobuf.message.Message):
         readiness_probe: global___Probe | None = ...,
         tunnels: collections.abc.Iterable[global___TunnelData] | None = ...,
         metadata: global___SandboxHandleMetadata | None = ...,
+        status: global___SandboxStatus | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["_idle_timeout_secs", b"_idle_timeout_secs", "_readiness_probe", b"_readiness_probe", "_ready_at", b"_ready_at", "idle_timeout_secs", b"idle_timeout_secs", "metadata", b"metadata", "readiness_probe", b"readiness_probe", "ready_at", b"ready_at", "resource_info", b"resource_info", "task_info", b"task_info"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_idle_timeout_secs", b"_idle_timeout_secs", "_readiness_probe", b"_readiness_probe", "_ready_at", b"_ready_at", "app_id", b"app_id", "created_at", b"created_at", "id", b"id", "idle_timeout_secs", b"idle_timeout_secs", "image_id", b"image_id", "metadata", b"metadata", "name", b"name", "readiness_probe", b"readiness_probe", "ready_at", b"ready_at", "regions", b"regions", "resource_info", b"resource_info", "tags", b"tags", "task_info", b"task_info", "timeout_secs", b"timeout_secs", "tunnels", b"tunnels"]) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_idle_timeout_secs", b"_idle_timeout_secs", "_readiness_probe", b"_readiness_probe", "_ready_at", b"_ready_at", "idle_timeout_secs", b"idle_timeout_secs", "metadata", b"metadata", "readiness_probe", b"readiness_probe", "ready_at", b"ready_at", "resource_info", b"resource_info", "status", b"status", "task_info", b"task_info"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_idle_timeout_secs", b"_idle_timeout_secs", "_readiness_probe", b"_readiness_probe", "_ready_at", b"_ready_at", "app_id", b"app_id", "created_at", b"created_at", "id", b"id", "idle_timeout_secs", b"idle_timeout_secs", "image_id", b"image_id", "metadata", b"metadata", "name", b"name", "readiness_probe", b"readiness_probe", "ready_at", b"ready_at", "regions", b"regions", "resource_info", b"resource_info", "status", b"status", "tags", b"tags", "task_info", b"task_info", "timeout_secs", b"timeout_secs", "tunnels", b"tunnels"]) -> None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_idle_timeout_secs", b"_idle_timeout_secs"]) -> typing_extensions.Literal["idle_timeout_secs"] | None: ...
     @typing.overload
@@ -15143,6 +15393,20 @@ class SandboxSetOutboundPolicyResponse(google.protobuf.message.Message):
     ) -> None: ...
 
 global___SandboxSetOutboundPolicyResponse = SandboxSetOutboundPolicyResponse
+
+class SandboxSnapshotDeleteRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SNAPSHOT_ID_FIELD_NUMBER: builtins.int
+    snapshot_id: builtins.str
+    def __init__(
+        self,
+        *,
+        snapshot_id: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["snapshot_id", b"snapshot_id"]) -> None: ...
+
+global___SandboxSnapshotDeleteRequest = SandboxSnapshotDeleteRequest
 
 class SandboxSnapshotFsAsyncGetRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
@@ -15429,6 +15693,148 @@ class SandboxStatsGroup(google.protobuf.message.Message):
     def ClearField(self, field_name: typing_extensions.Literal["cost", b"cost", "cost_by_resource", b"cost_by_resource", "cost_by_resource_str", b"cost_by_resource_str", "cost_str", b"cost_str", "tags", b"tags"]) -> None: ...
 
 global___SandboxStatsGroup = SandboxStatsGroup
+
+class SandboxStatus(google.protobuf.message.Message):
+    """The public-facing Sandbox Status taxonomy. Computed server-side from the
+    task's lifecycle timestamps and its TaskTerminationReason; clients should never
+    reconstruct it themselves. New states/reasons carry their older classification
+    in the *_fallbacks lists so older clients keep working.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    class _State:
+        ValueType = typing.NewType("ValueType", builtins.int)
+        V: typing_extensions.TypeAlias = ValueType
+
+    class _StateEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[SandboxStatus._State.ValueType], builtins.type):  # noqa: F821
+        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+        STATE_UNSPECIFIED: SandboxStatus._State.ValueType  # 0
+        STATE_CREATED: SandboxStatus._State.ValueType  # 1
+        STATE_SCHEDULED: SandboxStatus._State.ValueType  # 2
+        STATE_STARTING: SandboxStatus._State.ValueType  # 3
+        STATE_READY: SandboxStatus._State.ValueType  # 4
+        STATE_TERMINATING: SandboxStatus._State.ValueType  # 5
+        STATE_TERMINATED: SandboxStatus._State.ValueType  # 6
+
+    class State(_State, metaclass=_StateEnumTypeWrapper): ...
+    STATE_UNSPECIFIED: SandboxStatus.State.ValueType  # 0
+    STATE_CREATED: SandboxStatus.State.ValueType  # 1
+    STATE_SCHEDULED: SandboxStatus.State.ValueType  # 2
+    STATE_STARTING: SandboxStatus.State.ValueType  # 3
+    STATE_READY: SandboxStatus.State.ValueType  # 4
+    STATE_TERMINATING: SandboxStatus.State.ValueType  # 5
+    STATE_TERMINATED: SandboxStatus.State.ValueType  # 6
+
+    class _TerminationReason:
+        ValueType = typing.NewType("ValueType", builtins.int)
+        V: typing_extensions.TypeAlias = ValueType
+
+    class _TerminationReasonEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[SandboxStatus._TerminationReason.ValueType], builtins.type):  # noqa: F821
+        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+        TERMINATION_REASON_UNSPECIFIED: SandboxStatus._TerminationReason.ValueType  # 0
+        TERMINATION_REASON_EXITED: SandboxStatus._TerminationReason.ValueType  # 1
+        TERMINATION_REASON_FAILED: SandboxStatus._TerminationReason.ValueType  # 2
+        TERMINATION_REASON_START_FAILED: SandboxStatus._TerminationReason.ValueType  # 3
+        TERMINATION_REASON_USER_TERMINATED: SandboxStatus._TerminationReason.ValueType  # 4
+        TERMINATION_REASON_PREEMPTED: SandboxStatus._TerminationReason.ValueType  # 5
+        TERMINATION_REASON_MEMORY_CONTENTION: SandboxStatus._TerminationReason.ValueType  # 6
+        TERMINATION_REASON_MEMORY_THRASHING: SandboxStatus._TerminationReason.ValueType  # 7
+        TERMINATION_REASON_MEMORY_LIMIT: SandboxStatus._TerminationReason.ValueType  # 8
+        TERMINATION_REASON_TIMEOUT: SandboxStatus._TerminationReason.ValueType  # 9
+        TERMINATION_REASON_IDLE_TIMEOUT: SandboxStatus._TerminationReason.ValueType  # 10
+        TERMINATION_REASON_PLATFORM_ERROR: SandboxStatus._TerminationReason.ValueType  # 11
+        TERMINATION_REASON_SECURITY_POLICY: SandboxStatus._TerminationReason.ValueType  # 12
+        TERMINATION_REASON_SPEND_LIMIT: SandboxStatus._TerminationReason.ValueType  # 13
+        TERMINATION_REASON_APP_STOPPED: SandboxStatus._TerminationReason.ValueType  # 14
+        TERMINATION_REASON_SCHEDULING_TIMEOUT: SandboxStatus._TerminationReason.ValueType  # 15
+
+    class TerminationReason(_TerminationReason, metaclass=_TerminationReasonEnumTypeWrapper): ...
+    TERMINATION_REASON_UNSPECIFIED: SandboxStatus.TerminationReason.ValueType  # 0
+    TERMINATION_REASON_EXITED: SandboxStatus.TerminationReason.ValueType  # 1
+    TERMINATION_REASON_FAILED: SandboxStatus.TerminationReason.ValueType  # 2
+    TERMINATION_REASON_START_FAILED: SandboxStatus.TerminationReason.ValueType  # 3
+    TERMINATION_REASON_USER_TERMINATED: SandboxStatus.TerminationReason.ValueType  # 4
+    TERMINATION_REASON_PREEMPTED: SandboxStatus.TerminationReason.ValueType  # 5
+    TERMINATION_REASON_MEMORY_CONTENTION: SandboxStatus.TerminationReason.ValueType  # 6
+    TERMINATION_REASON_MEMORY_THRASHING: SandboxStatus.TerminationReason.ValueType  # 7
+    TERMINATION_REASON_MEMORY_LIMIT: SandboxStatus.TerminationReason.ValueType  # 8
+    TERMINATION_REASON_TIMEOUT: SandboxStatus.TerminationReason.ValueType  # 9
+    TERMINATION_REASON_IDLE_TIMEOUT: SandboxStatus.TerminationReason.ValueType  # 10
+    TERMINATION_REASON_PLATFORM_ERROR: SandboxStatus.TerminationReason.ValueType  # 11
+    TERMINATION_REASON_SECURITY_POLICY: SandboxStatus.TerminationReason.ValueType  # 12
+    TERMINATION_REASON_SPEND_LIMIT: SandboxStatus.TerminationReason.ValueType  # 13
+    TERMINATION_REASON_APP_STOPPED: SandboxStatus.TerminationReason.ValueType  # 14
+    TERMINATION_REASON_SCHEDULING_TIMEOUT: SandboxStatus.TerminationReason.ValueType  # 15
+
+    STATE_FIELD_NUMBER: builtins.int
+    STATE_STR_FIELD_NUMBER: builtins.int
+    STATE_FALLBACKS_FIELD_NUMBER: builtins.int
+    TERMINATION_REASON_FIELD_NUMBER: builtins.int
+    TERMINATION_REASON_STR_FIELD_NUMBER: builtins.int
+    TERMINATION_REASON_FALLBACKS_FIELD_NUMBER: builtins.int
+    EXIT_CODE_FIELD_NUMBER: builtins.int
+    MESSAGE_FIELD_NUMBER: builtins.int
+    SINCE_FIELD_NUMBER: builtins.int
+    DEADLINE_FIELD_NUMBER: builtins.int
+    IS_TERMINAL_FIELD_NUMBER: builtins.int
+    IS_RUNNING_FIELD_NUMBER: builtins.int
+    TERMINATED_WITH_ERROR_FIELD_NUMBER: builtins.int
+    state: global___SandboxStatus.State.ValueType
+    state_str: builtins.str
+    """the state as a string, for clients that predate the enum value"""
+    @property
+    def state_fallbacks(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[global___SandboxStatus.State.ValueType]:
+        """states older servers would have reported instead, most specific first"""
+    termination_reason: global___SandboxStatus.TerminationReason.ValueType
+    """only set for TERMINATING / TERMINATED"""
+    termination_reason_str: builtins.str
+    """see state_str"""
+    @property
+    def termination_reason_fallbacks(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[global___SandboxStatus.TerminationReason.ValueType]:
+        """see state_fallbacks"""
+    exit_code: builtins.int
+    """the exit status returned from the process; unset if no exit status was returned; 137 if sigkilled"""
+    message: builtins.str
+    """user-facing explanation, when there is one"""
+    @property
+    def since(self) -> google.protobuf.timestamp_pb2.Timestamp:
+        """when the Sandbox entered its current state"""
+    @property
+    def deadline(self) -> google.protobuf.timestamp_pb2.Timestamp:
+        """for TERMINATING, when the Sandbox will be SIGKILLed"""
+    is_terminal: builtins.bool
+    is_running: builtins.bool
+    terminated_with_error: builtins.bool
+    def __init__(
+        self,
+        *,
+        state: global___SandboxStatus.State.ValueType = ...,
+        state_str: builtins.str = ...,
+        state_fallbacks: collections.abc.Iterable[global___SandboxStatus.State.ValueType] | None = ...,
+        termination_reason: global___SandboxStatus.TerminationReason.ValueType = ...,
+        termination_reason_str: builtins.str = ...,
+        termination_reason_fallbacks: collections.abc.Iterable[global___SandboxStatus.TerminationReason.ValueType] | None = ...,
+        exit_code: builtins.int | None = ...,
+        message: builtins.str | None = ...,
+        since: google.protobuf.timestamp_pb2.Timestamp | None = ...,
+        deadline: google.protobuf.timestamp_pb2.Timestamp | None = ...,
+        is_terminal: builtins.bool = ...,
+        is_running: builtins.bool = ...,
+        terminated_with_error: builtins.bool | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_deadline", b"_deadline", "_exit_code", b"_exit_code", "_message", b"_message", "_terminated_with_error", b"_terminated_with_error", "deadline", b"deadline", "exit_code", b"exit_code", "message", b"message", "since", b"since", "terminated_with_error", b"terminated_with_error"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_deadline", b"_deadline", "_exit_code", b"_exit_code", "_message", b"_message", "_terminated_with_error", b"_terminated_with_error", "deadline", b"deadline", "exit_code", b"exit_code", "is_running", b"is_running", "is_terminal", b"is_terminal", "message", b"message", "since", b"since", "state", b"state", "state_fallbacks", b"state_fallbacks", "state_str", b"state_str", "terminated_with_error", b"terminated_with_error", "termination_reason", b"termination_reason", "termination_reason_fallbacks", b"termination_reason_fallbacks", "termination_reason_str", b"termination_reason_str"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_deadline", b"_deadline"]) -> typing_extensions.Literal["deadline"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_exit_code", b"_exit_code"]) -> typing_extensions.Literal["exit_code"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_message", b"_message"]) -> typing_extensions.Literal["message"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_terminated_with_error", b"_terminated_with_error"]) -> typing_extensions.Literal["terminated_with_error"] | None: ...
+
+global___SandboxStatus = SandboxStatus
 
 class SandboxStdinWriteRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
@@ -16534,6 +16940,24 @@ class ServiceUser(google.protobuf.message.Message):
         def HasField(self, field_name: typing_extensions.Literal["environment_role_definition", b"environment_role_definition"]) -> builtins.bool: ...
         def ClearField(self, field_name: typing_extensions.Literal["environment_id", b"environment_id", "environment_name", b"environment_name", "environment_role_definition", b"environment_role_definition", "role", b"role", "role_str", b"role_str"]) -> None: ...
 
+    class TokenMetadata(google.protobuf.message.Message):
+        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+        TOKEN_ID_FIELD_NUMBER: builtins.int
+        EXPIRES_AT_FIELD_NUMBER: builtins.int
+        token_id: builtins.str
+        @property
+        def expires_at(self) -> google.protobuf.timestamp_pb2.Timestamp: ...
+        def __init__(
+            self,
+            *,
+            token_id: builtins.str = ...,
+            expires_at: google.protobuf.timestamp_pb2.Timestamp | None = ...,
+        ) -> None: ...
+        def HasField(self, field_name: typing_extensions.Literal["_expires_at", b"_expires_at", "expires_at", b"expires_at"]) -> builtins.bool: ...
+        def ClearField(self, field_name: typing_extensions.Literal["_expires_at", b"_expires_at", "expires_at", b"expires_at", "token_id", b"token_id"]) -> None: ...
+        def WhichOneof(self, oneof_group: typing_extensions.Literal["_expires_at", b"_expires_at"]) -> typing_extensions.Literal["expires_at"] | None: ...
+
     NAME_FIELD_NUMBER: builtins.int
     TOKEN_ID_FIELD_NUMBER: builtins.int
     CREATED_BY_FIELD_NUMBER: builtins.int
@@ -16545,8 +16969,12 @@ class ServiceUser(google.protobuf.message.Message):
     SCOPED_FIELD_NUMBER: builtins.int
     ENVIRONMENT_ROLES_FIELD_NUMBER: builtins.int
     EXPIRES_AT_FIELD_NUMBER: builtins.int
+    TOKENLESS_FIELD_NUMBER: builtins.int
+    BOUND_SERVICE_FIELD_NUMBER: builtins.int
+    TOKENS_FIELD_NUMBER: builtins.int
     name: builtins.str
     token_id: builtins.str
+    """Deprecated: use tokens instead"""
     created_by: builtins.str
     created_at: builtins.float
     last_used_at: builtins.float
@@ -16558,6 +16986,10 @@ class ServiceUser(google.protobuf.message.Message):
     def environment_roles(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ServiceUser.EnvironmentRoleEntry]: ...
     expires_at: builtins.float
     """This should be a TImestamp type, but keeping as a double for compatibility with public_api.proto"""
+    tokenless: builtins.bool
+    bound_service: builtins.str
+    @property
+    def tokens(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ServiceUser.TokenMetadata]: ...
     def __init__(
         self,
         *,
@@ -16572,9 +17004,12 @@ class ServiceUser(google.protobuf.message.Message):
         scoped: builtins.bool = ...,
         environment_roles: collections.abc.Iterable[global___ServiceUser.EnvironmentRoleEntry] | None = ...,
         expires_at: builtins.float | None = ...,
+        tokenless: builtins.bool = ...,
+        bound_service: builtins.str = ...,
+        tokens: collections.abc.Iterable[global___ServiceUser.TokenMetadata] | None = ...,
     ) -> None: ...
     def HasField(self, field_name: typing_extensions.Literal["_expires_at", b"_expires_at", "expires_at", b"expires_at"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_expires_at", b"_expires_at", "created_at", b"created_at", "created_by", b"created_by", "created_by_avatar_url", b"created_by_avatar_url", "environment_roles", b"environment_roles", "expires_at", b"expires_at", "last_used_at", b"last_used_at", "name", b"name", "scoped", b"scoped", "service_user_id", b"service_user_id", "status", b"status", "token_id", b"token_id"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_expires_at", b"_expires_at", "bound_service", b"bound_service", "created_at", b"created_at", "created_by", b"created_by", "created_by_avatar_url", b"created_by_avatar_url", "environment_roles", b"environment_roles", "expires_at", b"expires_at", "last_used_at", b"last_used_at", "name", b"name", "scoped", b"scoped", "service_user_id", b"service_user_id", "status", b"status", "token_id", b"token_id", "tokenless", b"tokenless", "tokens", b"tokens"]) -> None: ...
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_expires_at", b"_expires_at"]) -> typing_extensions.Literal["expires_at"] | None: ...
 
 global___ServiceUser = ServiceUser
@@ -16585,17 +17020,21 @@ class ServiceUserCreateRequest(google.protobuf.message.Message):
     NAME_FIELD_NUMBER: builtins.int
     SCOPED_FIELD_NUMBER: builtins.int
     EXPIRES_IN_SECONDS_FIELD_NUMBER: builtins.int
+    SKIP_TOKEN_FIELD_NUMBER: builtins.int
     name: builtins.str
     scoped: builtins.bool
     expires_in_seconds: builtins.int
+    skip_token: builtins.bool
+    """Create the service user with no standing API token."""
     def __init__(
         self,
         *,
         name: builtins.str = ...,
         scoped: builtins.bool = ...,
         expires_in_seconds: builtins.int = ...,
+        skip_token: builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["expires_in_seconds", b"expires_in_seconds", "name", b"name", "scoped", b"scoped"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["expires_in_seconds", b"expires_in_seconds", "name", b"name", "scoped", b"scoped", "skip_token", b"skip_token"]) -> None: ...
 
 global___ServiceUserCreateRequest = ServiceUserCreateRequest
 
@@ -16708,8 +17147,70 @@ class ServiceUserListResponse(google.protobuf.message.Message):
 
 global___ServiceUserListResponse = ServiceUserListResponse
 
+class ServiceUserRotateRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SERVICE_USER_NAMES_FIELD_NUMBER: builtins.int
+    GRACE_PERIOD_SECONDS_FIELD_NUMBER: builtins.int
+    ALLOW_MISSING_FIELD_NUMBER: builtins.int
+    EXPIRES_IN_SECONDS_FIELD_NUMBER: builtins.int
+    @property
+    def service_user_names(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
+    grace_period_seconds: builtins.int
+    allow_missing: builtins.bool
+    expires_in_seconds: builtins.int
+    def __init__(
+        self,
+        *,
+        service_user_names: collections.abc.Iterable[builtins.str] | None = ...,
+        grace_period_seconds: builtins.int = ...,
+        allow_missing: builtins.bool = ...,
+        expires_in_seconds: builtins.int = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["allow_missing", b"allow_missing", "expires_in_seconds", b"expires_in_seconds", "grace_period_seconds", b"grace_period_seconds", "service_user_names", b"service_user_names"]) -> None: ...
+
+global___ServiceUserRotateRequest = ServiceUserRotateRequest
+
+class ServiceUserRotateResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    class RotationInfo(google.protobuf.message.Message):
+        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+        SERVICE_USER_NAME_FIELD_NUMBER: builtins.int
+        TOKEN_ID_FIELD_NUMBER: builtins.int
+        TOKEN_SECRET_FIELD_NUMBER: builtins.int
+        EXPIRES_AT_FIELD_NUMBER: builtins.int
+        service_user_name: builtins.str
+        token_id: builtins.str
+        token_secret: builtins.str
+        @property
+        def expires_at(self) -> google.protobuf.timestamp_pb2.Timestamp: ...
+        def __init__(
+            self,
+            *,
+            service_user_name: builtins.str = ...,
+            token_id: builtins.str = ...,
+            token_secret: builtins.str = ...,
+            expires_at: google.protobuf.timestamp_pb2.Timestamp | None = ...,
+        ) -> None: ...
+        def HasField(self, field_name: typing_extensions.Literal["expires_at", b"expires_at"]) -> builtins.bool: ...
+        def ClearField(self, field_name: typing_extensions.Literal["expires_at", b"expires_at", "service_user_name", b"service_user_name", "token_id", b"token_id", "token_secret", b"token_secret"]) -> None: ...
+
+    ROTATED_FIELD_NUMBER: builtins.int
+    @property
+    def rotated(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___ServiceUserRotateResponse.RotationInfo]: ...
+    def __init__(
+        self,
+        *,
+        rotated: collections.abc.Iterable[global___ServiceUserRotateResponse.RotationInfo] | None = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["rotated", b"rotated"]) -> None: ...
+
+global___ServiceUserRotateResponse = ServiceUserRotateResponse
+
 class SharedVolumeDeleteRequest(google.protobuf.message.Message):
-    """SharedVolume in the backend corresponds to NetworkFileSystem in the current API"""
+    """SharedVolume is the API name of NetworkFileSystem, retired in Python SDK v1.7."""
 
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
@@ -17052,6 +17553,281 @@ class StringMap(google.protobuf.message.Message):
     def ClearField(self, field_name: typing_extensions.Literal["contents", b"contents"]) -> None: ...
 
 global___StringMap = StringMap
+
+class SxSandboxCreateConnectTokenRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SX_ID_FIELD_NUMBER: builtins.int
+    USER_METADATA_FIELD_NUMBER: builtins.int
+    PORT_FIELD_NUMBER: builtins.int
+    sx_id: builtins.str
+    user_metadata: builtins.str
+    port: builtins.int
+    """Uses port 8080 if unspecified."""
+    def __init__(
+        self,
+        *,
+        sx_id: builtins.str = ...,
+        user_metadata: builtins.str = ...,
+        port: builtins.int | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_port", b"_port", "port", b"port"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_port", b"_port", "port", b"port", "sx_id", b"sx_id", "user_metadata", b"user_metadata"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_port", b"_port"]) -> typing_extensions.Literal["port"] | None: ...
+
+global___SxSandboxCreateConnectTokenRequest = SxSandboxCreateConnectTokenRequest
+
+class SxSandboxCreateConnectTokenResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    URL_FIELD_NUMBER: builtins.int
+    TOKEN_FIELD_NUMBER: builtins.int
+    url: builtins.str
+    """Stays the same across the SX Sandbox's sessions for a given port and user metadata."""
+    token: builtins.str
+    def __init__(
+        self,
+        *,
+        url: builtins.str = ...,
+        token: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["token", b"token", "url", b"url"]) -> None: ...
+
+global___SxSandboxCreateConnectTokenResponse = SxSandboxCreateConnectTokenResponse
+
+class SxSandboxCreateRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    APP_ID_FIELD_NUMBER: builtins.int
+    DEFINITION_FIELD_NUMBER: builtins.int
+    app_id: builtins.str
+    @property
+    def definition(self) -> global___Sandbox: ...
+    def __init__(
+        self,
+        *,
+        app_id: builtins.str = ...,
+        definition: global___Sandbox | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["definition", b"definition"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["app_id", b"app_id", "definition", b"definition"]) -> None: ...
+
+global___SxSandboxCreateRequest = SxSandboxCreateRequest
+
+class SxSandboxCreateResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SX_ID_FIELD_NUMBER: builtins.int
+    SANDBOX_ID_FIELD_NUMBER: builtins.int
+    sx_id: builtins.str
+    sandbox_id: builtins.str
+    """The Sandbox running the first session."""
+    def __init__(
+        self,
+        *,
+        sx_id: builtins.str = ...,
+        sandbox_id: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["sandbox_id", b"sandbox_id", "sx_id", b"sx_id"]) -> None: ...
+
+global___SxSandboxCreateResponse = SxSandboxCreateResponse
+
+class SxSandboxGetRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SX_ID_FIELD_NUMBER: builtins.int
+    NAME_FIELD_NUMBER: builtins.int
+    sx_id: builtins.str
+    @property
+    def name(self) -> global___SxSandboxNameLookup: ...
+    def __init__(
+        self,
+        *,
+        sx_id: builtins.str = ...,
+        name: global___SxSandboxNameLookup | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["lookup", b"lookup", "name", b"name", "sx_id", b"sx_id"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["lookup", b"lookup", "name", b"name", "sx_id", b"sx_id"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["lookup", b"lookup"]) -> typing_extensions.Literal["sx_id", "name"] | None: ...
+
+global___SxSandboxGetRequest = SxSandboxGetRequest
+
+class SxSandboxGetResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SX_ID_FIELD_NUMBER: builtins.int
+    CURRENT_SANDBOX_ID_FIELD_NUMBER: builtins.int
+    TERMINATED_AT_FIELD_NUMBER: builtins.int
+    sx_id: builtins.str
+    current_sandbox_id: builtins.str
+    """The Sandbox of the most recent session that started, which may be running or already finished. Unset if no
+    session has started.
+    """
+    @property
+    def terminated_at(self) -> google.protobuf.timestamp_pb2.Timestamp:
+        """Set once the SX Sandbox is terminated; unset otherwise."""
+    def __init__(
+        self,
+        *,
+        sx_id: builtins.str = ...,
+        current_sandbox_id: builtins.str | None = ...,
+        terminated_at: google.protobuf.timestamp_pb2.Timestamp | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_current_sandbox_id", b"_current_sandbox_id", "current_sandbox_id", b"current_sandbox_id", "terminated_at", b"terminated_at"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_current_sandbox_id", b"_current_sandbox_id", "current_sandbox_id", b"current_sandbox_id", "sx_id", b"sx_id", "terminated_at", b"terminated_at"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_current_sandbox_id", b"_current_sandbox_id"]) -> typing_extensions.Literal["current_sandbox_id"] | None: ...
+
+global___SxSandboxGetResponse = SxSandboxGetResponse
+
+class SxSandboxNameLookup(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    APP_NAME_FIELD_NUMBER: builtins.int
+    ENVIRONMENT_NAME_FIELD_NUMBER: builtins.int
+    NAME_FIELD_NUMBER: builtins.int
+    app_name: builtins.str
+    environment_name: builtins.str
+    name: builtins.str
+    def __init__(
+        self,
+        *,
+        app_name: builtins.str = ...,
+        environment_name: builtins.str = ...,
+        name: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["app_name", b"app_name", "environment_name", b"environment_name", "name", b"name"]) -> None: ...
+
+global___SxSandboxNameLookup = SxSandboxNameLookup
+
+class SxSandboxPauseRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SX_ID_FIELD_NUMBER: builtins.int
+    DRAIN_TIMEOUT_SECS_FIELD_NUMBER: builtins.int
+    sx_id: builtins.str
+    drain_timeout_secs: builtins.int
+    """How long the session lets running exec commands finish before it stops,
+    refusing new ones meanwhile. Unset uses the SX Sandbox's own drain timeout.
+    """
+    def __init__(
+        self,
+        *,
+        sx_id: builtins.str = ...,
+        drain_timeout_secs: builtins.int | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_drain_timeout_secs", b"_drain_timeout_secs", "drain_timeout_secs", b"drain_timeout_secs"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_drain_timeout_secs", b"_drain_timeout_secs", "drain_timeout_secs", b"drain_timeout_secs", "sx_id", b"sx_id"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_drain_timeout_secs", b"_drain_timeout_secs"]) -> typing_extensions.Literal["drain_timeout_secs"] | None: ...
+
+global___SxSandboxPauseRequest = SxSandboxPauseRequest
+
+class SxSandboxPauseResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SANDBOX_ID_FIELD_NUMBER: builtins.int
+    sandbox_id: builtins.str
+    """The Sandbox of the session being paused, which is stopped unless it has already finished. Unset if the SX Sandbox
+    was already paused.
+    """
+    def __init__(
+        self,
+        *,
+        sandbox_id: builtins.str | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_sandbox_id", b"_sandbox_id", "sandbox_id", b"sandbox_id"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_sandbox_id", b"_sandbox_id", "sandbox_id", b"sandbox_id"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_sandbox_id", b"_sandbox_id"]) -> typing_extensions.Literal["sandbox_id"] | None: ...
+
+global___SxSandboxPauseResponse = SxSandboxPauseResponse
+
+class SxSandboxResumeRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SX_ID_FIELD_NUMBER: builtins.int
+    sx_id: builtins.str
+    def __init__(
+        self,
+        *,
+        sx_id: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["sx_id", b"sx_id"]) -> None: ...
+
+global___SxSandboxResumeRequest = SxSandboxResumeRequest
+
+class SxSandboxResumeResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SANDBOX_ID_FIELD_NUMBER: builtins.int
+    sandbox_id: builtins.str
+    """The Sandbox running the new session."""
+    def __init__(
+        self,
+        *,
+        sandbox_id: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["sandbox_id", b"sandbox_id"]) -> None: ...
+
+global___SxSandboxResumeResponse = SxSandboxResumeResponse
+
+class SxSandboxTerminateRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SX_ID_FIELD_NUMBER: builtins.int
+    sx_id: builtins.str
+    def __init__(
+        self,
+        *,
+        sx_id: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["sx_id", b"sx_id"]) -> None: ...
+
+global___SxSandboxTerminateRequest = SxSandboxTerminateRequest
+
+class SxSandboxTerminateResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    LAST_SESSION_SANDBOX_ID_FIELD_NUMBER: builtins.int
+    last_session_sandbox_id: builtins.str
+    """The Sandbox of the last session that started. Unset if no session started."""
+    def __init__(
+        self,
+        *,
+        last_session_sandbox_id: builtins.str | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_last_session_sandbox_id", b"_last_session_sandbox_id", "last_session_sandbox_id", b"last_session_sandbox_id"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_last_session_sandbox_id", b"_last_session_sandbox_id", "last_session_sandbox_id", b"last_session_sandbox_id"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_last_session_sandbox_id", b"_last_session_sandbox_id"]) -> typing_extensions.Literal["last_session_sandbox_id"] | None: ...
+
+global___SxSandboxTerminateResponse = SxSandboxTerminateResponse
+
+class SxSandboxTunnelsListRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SX_ID_FIELD_NUMBER: builtins.int
+    sx_id: builtins.str
+    def __init__(
+        self,
+        *,
+        sx_id: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["sx_id", b"sx_id"]) -> None: ...
+
+global___SxSandboxTunnelsListRequest = SxSandboxTunnelsListRequest
+
+class SxSandboxTunnelsListResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    TUNNELS_FIELD_NUMBER: builtins.int
+    @property
+    def tunnels(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___TunnelData]: ...
+    def __init__(
+        self,
+        *,
+        tunnels: collections.abc.Iterable[global___TunnelData] | None = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["tunnels", b"tunnels"]) -> None: ...
+
+global___SxSandboxTunnelsListResponse = SxSandboxTunnelsListResponse
 
 class TaskClusterHelloRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
@@ -17444,7 +18220,7 @@ class TaskTemplate(google.protobuf.message.Message):
     target_concurrent_inputs: builtins.int
     max_concurrent_inputs: builtins.int
     index: builtins.int
-    """TODO(irfansharif): Just move this into a column in the task table instead?
+    """TODO(colin, was irfansharif): Just move this into a column in the task table instead?
     Deprecate all above fields and get rid of this message altogether
     pointer into FunctionData, if using that as the underlying definition type
     """
@@ -17525,15 +18301,37 @@ class TokenDeleteRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
     TOKEN_ID_FIELD_NUMBER: builtins.int
+    TOKEN_IDS_FIELD_NUMBER: builtins.int
+    ALLOW_MISSING_FIELD_NUMBER: builtins.int
     token_id: builtins.str
+    @property
+    def token_ids(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
+    allow_missing: builtins.bool
     def __init__(
         self,
         *,
         token_id: builtins.str = ...,
+        token_ids: collections.abc.Iterable[builtins.str] | None = ...,
+        allow_missing: builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["token_id", b"token_id"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["allow_missing", b"allow_missing", "token_id", b"token_id", "token_ids", b"token_ids"]) -> None: ...
 
 global___TokenDeleteRequest = TokenDeleteRequest
+
+class TokenDeleteResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    DELETED_TOKEN_IDS_FIELD_NUMBER: builtins.int
+    @property
+    def deleted_token_ids(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        deleted_token_ids: collections.abc.Iterable[builtins.str] | None = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["deleted_token_ids", b"deleted_token_ids"]) -> None: ...
+
+global___TokenDeleteResponse = TokenDeleteResponse
 
 class TokenDisableRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor

@@ -51,6 +51,7 @@ from astropy.utils.exceptions import (
     AstropyUserWarning,
     AstropyWarning,
 )
+from astropy.utils.shapes import simplify_basic_index
 
 from . import docstrings
 from ._wcs import (
@@ -347,6 +348,53 @@ class NoConvergence(Exception):
         self.niter = niter
         self.divergent = divergent
         self.slow_conv = slow_conv
+
+
+def _scale_pixel_axis(wcsprm, index, factor):
+    """
+    Change the linear transformation of ``wcsprm`` in-place so that one unit
+    along pixel axis ``index`` corresponds to ``factor`` of the original units.
+
+    A pixel axis corresponds to a column of the linear transformation matrix,
+    whereas CDELTi scales a row (a world axis), so CDELTi can only be used if
+    PCi_j has no off-diagonal terms in that row and column. With the CROTAi
+    convention, CDELTj multiplies column j so can always be used. As in WCSLIB,
+    PCi_j takes precedence over CDi_j, which takes precedence over CROTAi.
+    """
+    if wcsprm.has_pc():
+        pc = wcsprm.pc.copy()
+        off_diagonal = np.delete(pc[index], index), np.delete(pc[:, index], index)
+        if np.any(off_diagonal[0]) or np.any(off_diagonal[1]):
+            pc[:, index] *= factor
+            wcsprm.pc = pc
+            return
+    elif wcsprm.has_cd():
+        cd = wcsprm.cd.copy()
+        cd[:, index] *= factor
+        wcsprm.cd = cd
+        return
+    # We set the whole array rather than a single element, since the array
+    # returned by wcs.cdelt is read-only if the original units are being
+    # preserved.
+    cdelt = wcsprm.cdelt.copy()
+    cdelt[index] *= factor
+    wcsprm.cdelt = cdelt
+
+
+def _scale_sip_coefficients(coeffs, factors, axis):
+    """
+    Return SIP polynomial coefficients for the distortion along ``axis`` after
+    scaling the two pixel axes by ``factors``, so that one new pixel along
+    axis i corresponds to ``factors[i]`` original pixels.
+
+    If a polynomial gives the distortion f(u, v) in original pixels, the
+    distortion in new pixels is f(su * u, sv * v) / s_axis, so the coefficient
+    of u**p v**q is multiplied by su**p * sv**q / s_axis.
+    """
+    if coeffs is None:
+        return None
+    p, q = np.indices(coeffs.shape)
+    return coeffs * factors[0] ** p * factors[1] ** q / factors[axis]
 
 
 class FITSFixedWarning(AstropyWarning):
@@ -732,6 +780,12 @@ reduce these to 2 dimensions using the naxis kwarg.
     def __deepcopy__(self, memo):
         from copy import deepcopy
 
+        # Snapshot the instance dict up front so that we are not sensitive
+        # to it changing while this method runs (e.g. lazy caches inserted
+        # by another thread); unlike iteration, dict.copy() is atomic on
+        # free-threaded builds as it holds the dict's per-object lock
+        state = self.__dict__.copy()
+
         new_copy = self.__class__()
         new_copy.naxis = deepcopy(self.naxis, memo)
         WCSBase.__init__(
@@ -741,7 +795,7 @@ reduce these to 2 dimensions using the naxis kwarg.
             deepcopy(self.wcs, memo),
             (deepcopy(self.det2im1, memo), deepcopy(self.det2im2, memo)),
         )
-        for key, val in self.__dict__.items():
+        for key, val in state.items():
             new_copy.__dict__[key] = deepcopy(val, memo)
         return new_copy
 
@@ -2967,8 +3021,11 @@ reduce these to 2 dimensions using the naxis kwarg.
              be translated to standard (this is partially dependent on
              whether ``fix`` was applied).
 
-          3. Quantities will be converted to the units used internally,
-             basically SI with the addition of degrees.
+          3. Unless the `WCS` was created with ``preserve_units=True``,
+             quantities will be converted to the units used internally,
+             basically SI with the addition of degrees. If
+             ``preserve_units=True``, quantities are written in the
+             original units given by ``CUNITia``.
 
           4. Floating-point quantities may be given to a different decimal
              precision.
@@ -3375,8 +3432,6 @@ reduce these to 2 dimensions using the naxis kwarg.
 
         Parameters
         ----------
-        wcs : `~astropy.wcs.WCS`
-            The WCS with naxis to be chopped to naxis-1
         dropax : int
             The index of the WCS to drop, counting from 0 (i.e., python convention,
             not FITS convention)
@@ -3400,8 +3455,6 @@ reduce these to 2 dimensions using the naxis kwarg.
 
         Parameters
         ----------
-        wcs : `~astropy.wcs.WCS`
-            The WCS to have its axes swapped
         ax0 : int
         ax1 : int
             The indices of the WCS to be swapped, counting from 0 (i.e., python
@@ -3437,8 +3490,19 @@ reduce these to 2 dimensions using the naxis kwarg.
         ----------
         view : tuple
             A tuple containing the same number of slices as the WCS system.
-            The ``step`` method, the third argument to a slice, is not
-            presently supported.
+            If the shape of the data is known (for example if ``array_shape``
+            is set), negative values for the ``start`` and ``stop`` attributes
+            of the slices are interpreted relative to the end of the axis, as
+            for Numpy arrays. If the shape is not known, a negative ``start``
+            raises a `ValueError`, since the offset of the sliced WCS relative
+            to the original one cannot be determined. A negative ``stop`` is
+            still allowed in this case, since it only determines the number of
+            pixels along the sliced axis, which is unknown anyway, and does not
+            affect the coordinate transformation.
+            The ``step`` attribute of the slices can be `None` or a positive
+            integer, in which case the pixel grid is downsampled by that
+            factor. Negative steps, which would reverse an axis, are not
+            supported.
         numpy_order : bool, default: True
             Use numpy order, i.e. slice the WCS so that an identical slice
             applied to a numpy array will slice the array and WCS in the same
@@ -3451,16 +3515,19 @@ reduce these to 2 dimensions using the naxis kwarg.
         wcs_new : `~astropy.wcs.WCS`
             A new resampled WCS axis
         """
-        if view is Ellipsis:
-            return self.deepcopy()
-
-        if hasattr(view, "__len__") and len(view) > self.wcs.naxis:
-            raise ValueError("Must have # of slices <= # of WCS axes")
-        elif not hasattr(view, "__len__"):  # view MUST be an iterable
-            view = [view]
-
-        if len(view) < self.wcs.naxis:
-            view = list(view) + [slice(None) for i in range(self.wcs.naxis - len(view))]
+        # If the shape of the data is known, this resolves negative values and
+        # default values in the slices, otherwise it just checks the slices
+        # and fills in any missing dimensions. The shape is stored in FITS
+        # order so needs to be reversed if the view is in Numpy order.
+        shape = [n or None for n in self._naxis]
+        if numpy_order:
+            shape.reverse()
+        try:
+            view = simplify_basic_index(view, shape=shape)
+        except TypeError:
+            # Non-integer slice values are tolerated, in which case the values
+            # cannot be resolved so the shape is treated as unknown.
+            view = simplify_basic_index(view, shape=[None] * self.naxis)
 
         if not numpy_order:
             view = view[::-1]
@@ -3479,11 +3546,17 @@ reduce these to 2 dimensions using the naxis kwarg.
         wcs_new = self.deepcopy()
         if wcs_new.sip is not None:
             sip_crpix = wcs_new.sip.crpix.tolist()
+        sip_steps = [1, 1]
 
         # Group the distortion tables by which axis (x or y) they correspond to
         x_tables = [t for t in (wcs_new.cpdis1, wcs_new.det2im1) if t is not None]
         y_tables = [t for t in (wcs_new.cpdis2, wcs_new.det2im2) if t is not None]
         distortion_tables = [*x_tables, *y_tables]
+
+        if self.pixel_bounds is None:
+            pixel_bounds = None
+        else:
+            pixel_bounds = list(self.pixel_bounds)
 
         for i, iview in enumerate(view):
             if iview.step is not None and iview.step < 0:
@@ -3504,8 +3577,7 @@ reduce these to 2 dimensions using the naxis kwarg.
 
             if iview.start is not None:
                 if iview.step not in (None, 1):
-                    crpix = self.wcs.crpix[wcs_index]
-                    cdelt = self.wcs.cdelt[wcs_index]
+                    crpix = wcs_new.wcs.crpix[wcs_index]
                     # equivalently (keep this comment so you can compare eqns):
                     # wcs_new.wcs.crpix[wcs_index] =
                     # (crpix - iview.start)*iview.step + 0.5 - iview.step/2.
@@ -3530,13 +3602,29 @@ reduce these to 2 dimensions using the naxis kwarg.
                         # If we stride an x axis, for example, x distortions
                         # should be adjusted in magnitude
                         table.data /= iview.step
-                    wcs_new.wcs.cdelt[wcs_index] = cdelt * iview.step
+                    _scale_pixel_axis(wcs_new.wcs, wcs_index, iview.step)
+                    if wcs_index < 2:
+                        sip_steps[wcs_index] = iview.step
                 else:
                     wcs_new.wcs.crpix[wcs_index] -= iview.start
                     if wcs_new.sip is not None:
                         sip_crpix[wcs_index] -= iview.start
                     for table in distortion_tables:
                         table.crval[wcs_index] -= iview.start
+
+            if (
+                pixel_bounds is not None
+                and pixel_bounds[wcs_index] is not None
+                and iview.start is not None
+            ):
+                # The bounds are in pixel coordinates so these need to be
+                # converted to the pixel coordinates of the sliced WCS, taking
+                # into account that pixel centers are at integer values.
+                step = iview.step or 1
+                pixel_bounds[wcs_index] = tuple(
+                    (bound - iview.start + 0.5) / step - 0.5
+                    for bound in pixel_bounds[wcs_index]
+                )
 
             try:
                 # range requires integers but the other attributes can also
@@ -3555,8 +3643,19 @@ reduce these to 2 dimensions using the naxis kwarg.
 
         if wcs_new.sip is not None:
             wcs_new.sip = Sip(
-                self.sip.a, self.sip.b, self.sip.ap, self.sip.bp, sip_crpix
+                *(
+                    _scale_sip_coefficients(coeffs, sip_steps, axis)
+                    for coeffs, axis in (
+                        (self.sip.a, 0),
+                        (self.sip.b, 1),
+                        (self.sip.ap, 0),
+                        (self.sip.bp, 1),
+                    )
+                ),
+                sip_crpix,
             )
+
+        wcs_new.pixel_bounds = pixel_bounds
 
         return wcs_new
 

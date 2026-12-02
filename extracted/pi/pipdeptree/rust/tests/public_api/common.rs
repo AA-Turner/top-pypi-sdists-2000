@@ -70,6 +70,44 @@ pub fn extra_clauses(count: usize) -> String {
         .join(" and ")
 }
 
+// Every first value sorts before every second one, so a decision diagram of this marker keeps all
+// 2^clauses combinations of the first values apart.
+pub fn crossed_containment(clauses: usize) -> String {
+    (0..clauses)
+        .map(|index| format!("os_name in 'a{index:02}' and os_name in 'b{index:02}'"))
+        .collect::<Vec<_>>()
+        .join(" or ")
+}
+
+// A decision diagram of this marker is one short chain, with 30 * 30 * 3^12 paths through it.
+pub fn branching_chain() -> String {
+    let versions = (0..30).map(|version| version.to_string());
+    let versions = versions.collect::<Vec<_>>().join(" ");
+    ["python_version", "implementation_version"]
+        .iter()
+        .map(|key| format!("{key} in '{versions}'"))
+        .chain(
+            [
+                "os_name",
+                "os.name",
+                "sys_platform",
+                "sys.platform",
+                "platform_system",
+                "platform_machine",
+                "platform.machine",
+                "platform_release",
+                "platform_version",
+                "platform.version",
+                "implementation_name",
+                "python_implementation",
+            ]
+            .iter()
+            .map(|key| format!("{key} != 'a' and {key} != 'c'")),
+        )
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
 pub fn stdout(output: &Execution) -> &str {
     std::str::from_utf8(&output.stdout).unwrap()
 }
@@ -221,6 +259,14 @@ def resolved(
             ),
         },
     }
+    if '"underscore"' in source:
+        # packaging reads ``helper_`` as a name, and canonicalizing it leaves the hyphen last.
+        pins["helper-"] = Version("1")
+        dependencies["parent"] += ("helper-",)
+        declarations["parent"]["helper-"] = ()
+    if '"unnamed"' in source:
+        dependencies["parent"] += ("",)
+        declarations["parent"][""] = ()
     if chain:
         pins.update(chain=Version("1"), other=Version("1"), plain=Version("1"))
         dependencies.update(chain=("parent",), other=("parent",), plain=("parent",))

@@ -13,6 +13,7 @@ from astropy.utils.compat import chararray, get_chararray
 from astropy.utils.exceptions import AstropyUserWarning
 
 from ._logical_helpers import (
+    _VALID_LOGICAL_BYTES,
     _detect_legacy_logical_vla_heap,
     _logical_to_fits_bytes,
     _logical_vla_heap_has_null,
@@ -386,7 +387,17 @@ class FITS_rec(np.recarray):
 
             if arr is None:
                 # The input column had an empty array, so just use the fill
-                # value
+                # value.  For a binary-table logical ('L') column the fill
+                # byte is 0x00, which the FITS standard reserves for NULL
+                # (undefined); a column created without data should instead
+                # default to False (b'F'), matching the ``field[:] = ord("F")``
+                # default applied below when an explicit bool array is given.
+                recformat = column.format.recformat
+                if (
+                    not isinstance(recformat, _FormatP)
+                    and recformat[-2:] == FITS2NUMPY["L"]
+                ):
+                    _get_recarray_field(data, idx)[:] = ord("F")
                 continue
 
             n = min(len(arr), nrows)
@@ -923,8 +934,12 @@ class FITS_rec(np.recarray):
                 dt = np.dtype(recformat.dtype)
                 arr_len = count * dt.itemsize
                 dummy[idx] = raw_data[offset : offset + arr_len].view(dt)
-                if column.dim and len(vla_shape) > 1:
-                    # The VLA is reshaped consistently with TDIM instructions
+                if column.dim and len(vla_shape) > 1 and count > 0:
+                    # The VLA is reshaped consistently with TDIM instructions.
+                    # Empty entries (count == 0) are skipped: per the FITS
+                    # standard the TDIMn keyword is not applicable when the VLA
+                    # descriptor has a size of zero, so such entries keep their
+                    # natural ``(0,)`` shape instead of being reshaped.
                     if vla_shape[0] == 1:
                         dummy[idx] = dummy[idx].reshape(1, len(dummy[idx]))
                     else:
@@ -1349,6 +1364,26 @@ class FITS_rec(np.recarray):
                 current_as_bool = raw_field == ord("T")
                 needs_update = field != current_as_bool
                 raw_field[needs_update] = np.choose(field[needs_update], choices)
+
+            # Validate the on-disk bytes of a fixed-length logical ('L')
+            # column: only b'T', b'F', and b'\x00' are legal. This catches
+            # invalid bytes assigned directly into a logical_as_bytes view,
+            # which aliases the raw data and so bypasses the validation applied
+            # to |S1 column input at construction time.
+            if (
+                _bool
+                and not isinstance(recformat, _FormatP)
+                and not isinstance(self._coldefs, _AsciiColDefs)
+            ):
+                invalid = ~np.isin(raw_field, _VALID_LOGICAL_BYTES)
+                if invalid.any():
+                    bad = ", ".join(
+                        repr(bytes([int(b)])) for b in np.unique(raw_field[invalid])
+                    )
+                    raise ValueError(
+                        f"FITS logical ('L') column {name!r} contains invalid "
+                        f"byte(s) {bad}; only b'T', b'F', and b'\\x00' are allowed."
+                    )
 
         # Store the updated heapsize
         self._heapsize = heapsize

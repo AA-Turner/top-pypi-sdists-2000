@@ -12,16 +12,15 @@ use tracing::{debug, trace, warn};
 
 use prek_consts::env_vars::{EnvVars, EnvVarsRead};
 
-use crate::archive;
 use crate::checksum::{digest_from_sha256sums, fetch_checksum};
 use crate::fs::LockedFile;
-use crate::http::{REQWEST_CLIENT, TempDownload, download_artifact};
+use crate::http::{TempDownload, download_artifact, reqwest_client};
 use crate::process::Cmd;
 use crate::store::{CacheBucket, Store};
 use crate::warn_user;
 
 // The default version of `uv` to install. Should update periodically.
-const DEFAULT_UV_VERSION: &str = "0.13.7";
+const DEFAULT_UV_VERSION: &str = "0.13.9";
 static UV_INSTALL_VERSION: LazyLock<String> = LazyLock::new(|| {
     EnvVars
         .var(EnvVars::PREK_UV_VERSION)
@@ -352,14 +351,12 @@ impl InstallSource {
         })
         .await
         .context("Failed to download uv")?;
-        let extracted = archive::extract_archive(download.path())
-            .await
-            .context("Failed to extract uv")?;
-        let path = extracted.join("uv").with_extension(EXE_EXTENSION);
+        let extracted = download.extract().await.context("Failed to extract uv")?;
+        let path = extracted.path().join("uv").with_extension(EXE_EXTENSION);
 
         Ok(DownloadedUv {
             path,
-            _download: download,
+            _download: extracted,
         })
     }
 
@@ -381,7 +378,7 @@ impl InstallSource {
         };
 
         debug!("Fetching uv metadata from: {}", api_url);
-        let response = REQWEST_CLIENT
+        let response = reqwest_client()?
             .get(&api_url)
             .header("Accept", "*/*")
             .send()
@@ -426,7 +423,7 @@ impl InstallSource {
         let simple_url = format!("{}uv/", source.url());
 
         debug!("Fetching from simple API: {}", simple_url);
-        let response = REQWEST_CLIENT
+        let response = reqwest_client()?
             .get(&simple_url)
             .header(ACCEPT, "*/*")
             .send()
@@ -483,7 +480,8 @@ impl InstallSource {
         })
         .await
         .context("Failed to download uv wheel")?;
-        let extracted = archive::extract_archive(download.path())
+        let extracted = download
+            .extract()
             .await
             .context("Failed to extract uv wheel")?;
 
@@ -491,6 +489,7 @@ impl InstallSource {
         let version = &*UV_INSTALL_VERSION;
         let data_dir = format!("uv-{version}.data");
         let extracted_uv = extracted
+            .path()
             .join(data_dir)
             .join("scripts")
             .join("uv")
@@ -866,30 +865,24 @@ mod tests {
         use std::collections::HashMap;
 
         use anyhow::{Context, Result};
-        use async_compression::tokio::write::GzipEncoder;
         use aws_lc_rs::digest::{SHA256, digest};
+        use flate2::Compression;
+        use flate2::write::GzEncoder;
+        use tar::{Builder, Header};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpListener;
         use tokio::task::JoinHandle;
-        use tokio_tar::{Builder, Header};
 
         use super::*;
 
-        async fn uv_archive(contents: &[u8]) -> Result<Vec<u8>> {
+        fn uv_archive(contents: &[u8]) -> Result<Vec<u8>> {
             let mut header = Header::new_gnu();
             header.set_mode(0o755);
             header.set_size(contents.len().try_into()?);
 
-            let mut archive = Builder::new(Vec::new());
-            archive
-                .append_data(&mut header, "uv-release/uv", contents)
-                .await?;
-            let archive = archive.into_inner().await?;
-
-            let mut encoder = GzipEncoder::new(Vec::new());
-            encoder.write_all(&archive).await?;
-            encoder.shutdown().await?;
-            Ok(encoder.into_inner())
+            let mut archive = Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+            archive.append_data(&mut header, "uv-release/uv", contents)?;
+            Ok(archive.into_inner()?.finish()?)
         }
 
         fn add_release(
@@ -971,9 +964,9 @@ mod tests {
             add_release(
                 &mut files,
                 &host.to_string(),
-                uv_archive(b"#!/definitely/missing/prek-uv-interpreter\n").await?,
+                uv_archive(b"#!/definitely/missing/prek-uv-interpreter\n")?,
             );
-            add_release(&mut files, static_target, uv_archive(&working_uv).await?);
+            add_release(&mut files, static_target, uv_archive(&working_uv)?);
             let (base_url, server) = serve_files(files).await?;
 
             let temp = tempfile::tempdir()?;

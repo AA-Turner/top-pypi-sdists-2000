@@ -15,6 +15,7 @@ __lazy_modules__ = [
     "tox.tox_env.api",
     "tox.tox_env.errors",
     "tox.tox_env.package",
+    "tox.tox_env.python.api",
     "tox.tox_env.register",
     "tox.tox_env.runner",
 ]
@@ -39,6 +40,7 @@ from tox.report import HandledError
 from tox.tox_env.api import ToxEnvCreateArgs
 from tox.tox_env.errors import RunnerUnavailable, Skip
 from tox.tox_env.package import PackageToxEnv
+from tox.tox_env.python.api import PY_FACTORS_RE_EXPLICIT_VERSION, Python
 from tox.tox_env.register import REGISTER
 from tox.tox_env.runner import RunToxEnv
 from tox.util.typing_compat import override
@@ -232,22 +234,7 @@ def _env_completer(
         return ["ALL", *conf]
 
 
-_DYNAMIC_ENV_FACTORS: Final[re.Pattern[str]] = re.compile(
-    r"""
-    (?: pypy | py | cpython | jython | graalpy | rustpython | ironpython | )  # interpreter prefix (or empty)
-    (?:                                # version group
-        (?:
-            (?: \d                     # major digit
-                (?: \. \d+ (?: \. \d+ )? )?  # optional minor.patch
-            )
-            | \d+                    # or just digits
-        )
-        t?                           # optional free-threaded suffix
-        d?                           # optional debug-build suffix
-    )?
-    """,
-    re.VERBOSE,
-)
+_DEFAULT_ENV: Final[str] = "py"  #: run when no environment is selected
 _PY_PRE_RELEASE_FACTOR: Final[re.Pattern[str]] = re.compile(
     r"""
     alpha       # alpha release
@@ -362,7 +349,7 @@ class EnvSelector:
             and self.on_empty_fallback_py
             and not any(env_name_to_active_map.values())
         ):
-            env_name_to_active_map["py"] = True
+            env_name_to_active_map[_DEFAULT_ENV] = True
         return env_name_to_active_map
 
     def _collect_names(self) -> Iterator[tuple[Iterable[str], bool]]:
@@ -435,7 +422,7 @@ class EnvSelector:
         factors = env_name.split("-")
         normalized_factors = []
         for factor in factors:
-            if _DYNAMIC_ENV_FACTORS.fullmatch(factor):
+            if Python.extract_base_python(factor) is not None:
                 normalized_factors.append(factor.replace(".", ""))
             else:
                 normalized_factors.append(factor)
@@ -445,7 +432,12 @@ class EnvSelector:
         self, env: str, normalized_env: str, factors: _CombinableFactors
     ) -> tuple[bool, str | None]:
         names = env.split("-")
-        invalid = {factor for factor in names if not factors.is_combinable(factor)}
+        # a version such as cpython-3.12.1 is read with the factor before it
+        invalid = {
+            factor
+            for previous, factor in zip(["", *names], names, strict=False)
+            if not (factors.is_combinable(factor) or PY_FACTORS_RE_EXPLICIT_VERSION.match(f"{previous}-{factor}"))
+        }
         if not invalid:
             return False, None
 
@@ -706,11 +698,14 @@ class EnvSelector:
         if labels or factors:
             for env_info in self._defined_envs_.values():
                 env_info.is_active = False  # if any was selected reset
-            # ignore labels when provisioning will occur
-            if labels and (self._provision is None or not self._provision[0]):
+            # ignore labels and factors when provisioning will occur
+            provisioning = self._provision is not None and self._provision[0]
+            if labels and not provisioning:
                 self._ensure_labels_valid(labels)
                 _activate_by_labels(self._defined_envs_, labels, self._state.conf.core["labels"])
             if factors:  # if matches mark it active
+                if not provisioning:
+                    self._ensure_factors_valid(factors)
                 _activate_by_factors(self._defined_envs_, factors)
 
     def _parse_factors(self) -> tuple[set[str], ...]:
@@ -734,6 +729,27 @@ class EnvSelector:
             msg += f"\n{label}"
             if suggestion := get_close_matches(label, sorted(known), n=1):
                 msg += f" - did you mean {suggestion[0]}?"
+        raise HandledError(msg)
+
+    def _ensure_factors_valid(self, factors: tuple[set[str], ...]) -> None:
+        assert self._defined_envs_ is not None  # ruff:ignore[assert]  # invariant, narrows type
+        known = {factor for name in self._defined_envs_ for factor in name.split("-")}
+        unknown = sorted(set().union(*factors) - known - {""})
+        # an empty factor (py310-, py310--lint) is a stray dash, so suggest the value without it
+        stray = sorted({
+            value for values in self._state.conf.options.factors for value in values if "" in value.split("-")
+        })
+        if not (unknown or stray):
+            return
+        msg = "provided factors not found in any environment name:"
+        for factor in unknown:
+            msg += f"\n{factor}"
+            if suggestion := get_close_matches(factor, sorted(known), n=1):
+                msg += f" - did you mean {suggestion[0]}?"
+        for value in stray:
+            msg += f"\n{value}"
+            if (parts := [part for part in value.split("-") if part]) and known.issuperset(parts):
+                msg += f" - did you mean {'-'.join(parts)}?"
         raise HandledError(msg)
 
     def iter(
@@ -800,7 +816,9 @@ class _CombinableFactors(NamedTuple):
     def is_combinable(self, factor: str) -> bool:
         return (
             factor in self.combinable
-            or _DYNAMIC_ENV_FACTORS.fullmatch(factor) is not None
+            or factor == _DEFAULT_ENV
+            # a factor base_python cannot read would silently run on the fallback interpreter
+            or Python.extract_base_python(factor) is not None
             or _PY_PRE_RELEASE_FACTOR.fullmatch(factor) is not None
         )
 

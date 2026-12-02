@@ -2,13 +2,88 @@
 """Public data types returned by Modal APIs."""
 
 import enum
+import ipaddress
+import json
 from collections.abc import Iterator, Mapping
 from dataclasses import FrozenInstanceError, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Iterable, Literal, Optional, TypedDict
+from typing import TYPE_CHECKING, Any, Iterable, Literal, Optional, TypedDict
+
+import typing_extensions
 
 from modal_proto import api_pb2
+
+if TYPE_CHECKING:
+    from .secret import Secret
+
+
+@dataclass(frozen=True)
+class AuditEvent:
+    """An audit event. Metadata is the decoded JSON object, or the original text if it cannot be decoded."""
+
+    @dataclass(frozen=True)
+    class Actor:
+        """The actor responsible for an audit log event."""
+
+        type: str
+        id: str
+        name: str
+        email: str
+
+    @dataclass(frozen=True)
+    class Target:
+        """An object affected by an audit log event."""
+
+        type: str
+        id: str
+
+    @dataclass(frozen=True)
+    class Context:
+        """The workspace and request context of an audit log event."""
+
+        workspace_id: str
+        environment_id: str
+        source: str
+        ip_address: ipaddress.IPv4Address | ipaddress.IPv6Address | None
+        """The caller's IP address, or `None` if it was not recorded or could not be parsed."""
+        environment_name: str
+
+    id: str
+    timestamp: datetime
+    action: str
+    status: str
+    actor: Actor
+    targets: list[Target]
+    context: Context
+    metadata: dict[str, Any] | str
+
+    @classmethod
+    def _from_proto(cls, entry: api_pb2.AuditLogEntry) -> "AuditEvent":
+        try:
+            metadata = json.loads(entry.metadata_json) if entry.metadata_json else {}
+        except ValueError:
+            metadata = entry.metadata_json
+        try:
+            ip_address = ipaddress.ip_address(entry.context.ip_address)
+        except ValueError:
+            ip_address = None
+        return cls(
+            id=entry.id,
+            timestamp=entry.event_at_timestamp.ToDatetime(tzinfo=UTC),
+            action=entry.action,
+            status=entry.status,
+            actor=cls.Actor(type=entry.actor.type, id=entry.actor.id, name=entry.actor.name, email=entry.actor.email),
+            targets=[cls.Target(type=t.type, id=t.id) for t in entry.targets],
+            context=cls.Context(
+                workspace_id=entry.context.workspace_id,
+                environment_id=entry.context.environment_id,
+                environment_name=entry.context.environment_name,
+                source=entry.context.source,
+                ip_address=ip_address,
+            ),
+            metadata=metadata,
+        )
 
 
 @dataclass(frozen=True)
@@ -175,6 +250,20 @@ class VolumeCreateOptions(TypedDict, total=False):
     experimental_options: dict[str, Any]
 
 
+class OutboundHeaderReplacement(typing_extensions.TypedDict):
+    """Headers to set on requests matched by an HTTPS route of an `OutboundPolicy`.
+
+    Header values support templating with keys in `secret`: a `$`-prefixed key
+    name in the secret is replaced with the secret value. Literal `$`
+    characters are written `$$`.
+    """
+
+    headers: dict[str, str]
+    """Header name -> header value template."""
+    secret: typing_extensions.NotRequired["Secret"]
+    """Named Secret (e.g. from `Secret.from_name`) whose keys the header values may reference."""
+
+
 @dataclass
 class VolumeInfo:
     """Information about a Volume object."""
@@ -245,8 +334,8 @@ class FunctionStats:
     @classmethod
     def _from_proto(cls, proto: api_pb2.FunctionGetTimeRangeStatsResponse, all_variants: bool) -> "FunctionStats":
         return cls(
-            since=proto.since.ToDatetime(tzinfo=timezone.utc),
-            until=proto.until.ToDatetime(tzinfo=timezone.utc),
+            since=proto.since.ToDatetime(tzinfo=UTC),
+            until=proto.until.ToDatetime(tzinfo=UTC),
             input_success_count=proto.input_success_count,
             input_failure_count=proto.input_failure_count,
             input_timeout_count=proto.input_timeout_count,
@@ -322,8 +411,8 @@ class ServerStats:
     @classmethod
     def _from_proto(cls, proto: api_pb2.ServerGetTimeRangeStatsResponse) -> "ServerStats":
         return cls(
-            since=proto.since.ToDatetime(tzinfo=timezone.utc),
-            until=proto.until.ToDatetime(tzinfo=timezone.utc),
+            since=proto.since.ToDatetime(tzinfo=UTC),
+            until=proto.until.ToDatetime(tzinfo=UTC),
             request_count=proto.request_count,
             request_count_by_status_code={item.status_code: item.count for item in proto.request_count_by_status_code},
             request_rate_per_second=proto.request_rate_per_second,
@@ -444,6 +533,7 @@ class TokenData:
 
     token_id: str
     token_secret: str
+    expires_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -464,9 +554,9 @@ class MemberTokenInfo:
             token_id=proto.token_id,
             user_id=proto.user_id,
             username=proto.member_displayname,
-            created_at=datetime.fromtimestamp(proto.created_at, timezone.utc),
-            last_used_at=datetime.fromtimestamp(proto.last_used_at, timezone.utc) if proto.last_used_at else None,
-            expires_at=datetime.fromtimestamp(proto.expires_at, timezone.utc) if proto.expires_at else None,
+            created_at=datetime.fromtimestamp(proto.created_at, UTC),
+            last_used_at=datetime.fromtimestamp(proto.last_used_at, UTC) if proto.last_used_at else None,
+            expires_at=datetime.fromtimestamp(proto.expires_at, UTC) if proto.expires_at else None,
             disabled=proto.disabled,
         )
 
@@ -475,9 +565,13 @@ class MemberTokenInfo:
 class ServiceUserInfo:
     """A lightweight dataclass containing metadata about a Modal Service User."""
 
+    @dataclass(frozen=True)
+    class TokenMetadata:
+        token_id: str
+        expires_at: datetime | None
+
     service_user_id: str
     name: str
-    token_id: str
     created_by: str
     created_at: datetime
     last_used_at: datetime | None
@@ -486,11 +580,23 @@ class ServiceUserInfo:
     # Environment Name -> Role
     environment_roles: dict[str, str]
 
+    tokens: list[TokenMetadata]
+
+    @property
+    def token_id(self):
+        from modal._utils.deprecation import deprecation_warning
+
+        deprecation_warning((2026, 11, 19), "`ServiceUserInfo.token_id` is deprecated. Use `.token_ids` instead.")
+        if len(self.tokens) == 0:
+            return ""
+
+        return self.tokens[0].token_id
+
     @classmethod
     def _from_proto(cls, proto: api_pb2.ServiceUser) -> "ServiceUserInfo":
-        created_at = datetime.fromtimestamp(proto.created_at, tz=timezone.utc)
-        last_used_at = datetime.fromtimestamp(proto.last_used_at, tz=timezone.utc) if proto.last_used_at else None
-        expires_at = datetime.fromtimestamp(proto.expires_at, tz=timezone.utc) if proto.expires_at else None
+        created_at = datetime.fromtimestamp(proto.created_at, tz=UTC)
+        last_used_at = datetime.fromtimestamp(proto.last_used_at, tz=UTC) if proto.last_used_at else None
+        expires_at = datetime.fromtimestamp(proto.expires_at, tz=UTC) if proto.expires_at else None
 
         environment_roles: dict[str, str] = {}
         for item in proto.environment_roles:
@@ -499,12 +605,18 @@ class ServiceUserInfo:
         return cls(
             service_user_id=proto.service_user_id,
             name=proto.name,
-            token_id=proto.token_id,
             created_by=proto.created_by,
             created_at=created_at,
             last_used_at=last_used_at,
             expires_at=expires_at,
             environment_roles=environment_roles,
+            tokens=[
+                ServiceUserInfo.TokenMetadata(
+                    t.token_id,
+                    t.expires_at.ToDatetime(UTC) if t.HasField("expires_at") else None,
+                )
+                for t in proto.tokens
+            ],
         )
 
 
@@ -570,7 +682,7 @@ class BillingReportItem:
             object_id=pb_item.object_id,
             description=pb_item.description,
             environment_name=pb_item.environment_name,
-            interval_start=pb_item.interval.ToDatetime().replace(tzinfo=timezone.utc),
+            interval_start=pb_item.interval.ToDatetime().replace(tzinfo=UTC),
             cost=Decimal(pb_item.cost),
             cost_by_resource={k: Decimal(v) for k, v in pb_item.cost_by_resource.items()},
             tags=dict(pb_item.tags),
@@ -610,8 +722,8 @@ class SandboxStats:
     @classmethod
     def _from_proto(cls, pb: "api_pb2.SandboxGetStatsResponse") -> "SandboxStats":
         return cls(
-            since=pb.since.ToDatetime(tzinfo=timezone.utc),
-            until=pb.until.ToDatetime(tzinfo=timezone.utc),
+            since=pb.since.ToDatetime(tzinfo=UTC),
+            until=pb.until.ToDatetime(tzinfo=UTC),
             duration=timedelta(hours=pb.duration_hours),
             percentile_stats={k: StatsPercentileDistribution._from_proto(v) for k, v in pb.percentile_stats.items()},
             cost=Decimal(pb.cost) if pb.HasField("cost") else None,
@@ -647,8 +759,8 @@ class WorkspaceBillingSummary:
             adjustments[key] = Decimal(value)
 
         return cls(
-            start=pb_item.start_timestamp.ToDatetime(timezone.utc),
-            end=pb_item.end_timestamp.ToDatetime(timezone.utc),
+            start=pb_item.start_timestamp.ToDatetime(UTC),
+            end=pb_item.end_timestamp.ToDatetime(UTC),
             metered_cost=Decimal(pb_item.metered_cost),
             billed_cost=Decimal(pb_item.billed_cost),
             metered_cost_breakdown=metered_cost_breakdown,
@@ -673,8 +785,8 @@ class EnvironmentBillingSummary:
             metered_cost_breakdown[key] = Decimal(value)
 
         return cls(
-            start=pb_item.start_timestamp.ToDatetime(timezone.utc),
-            end=pb_item.end_timestamp.ToDatetime(timezone.utc),
+            start=pb_item.start_timestamp.ToDatetime(UTC),
+            end=pb_item.end_timestamp.ToDatetime(UTC),
             metered_cost=Decimal(pb_item.metered_cost),
             metered_cost_breakdown=metered_cost_breakdown,
         )
@@ -1167,11 +1279,11 @@ class AppLifecycle:
             state=proto_to_state[proto.app_state],
             version=proto.version if proto.version else None,
             deployed_by=proto.deployed_by if proto.deployed_by else None,
-            stopped_at=datetime.fromtimestamp(proto.stopped_at, tz=timezone.utc) if proto.stopped_at > 0 else None,
+            stopped_at=datetime.fromtimestamp(proto.stopped_at, tz=UTC) if proto.stopped_at > 0 else None,
             stopped_by=proto.stopped_by if proto.stopped_by else None,
             created_by=proto.created_by,
-            deployed_at=datetime.fromtimestamp(proto.deployed_at, tz=timezone.utc) if proto.deployed_at > 0 else None,
-            created_at=datetime.fromtimestamp(proto.created_at, tz=timezone.utc),
+            deployed_at=datetime.fromtimestamp(proto.deployed_at, tz=UTC) if proto.deployed_at > 0 else None,
+            created_at=datetime.fromtimestamp(proto.created_at, tz=UTC),
         )
 
 
@@ -1326,8 +1438,8 @@ class AppStats:
     @classmethod
     def _from_proto(cls, proto: api_pb2.AppGetTimeRangeStatsResponse) -> "AppStats":
         return cls(
-            since=proto.since.ToDatetime(tzinfo=timezone.utc),
-            until=proto.until.ToDatetime(tzinfo=timezone.utc),
+            since=proto.since.ToDatetime(tzinfo=UTC),
+            until=proto.until.ToDatetime(tzinfo=UTC),
             functions=cls.FunctionStatsGroup(
                 total=cls.FunctionCounts._from_proto(proto.functions.total),
                 by_name={

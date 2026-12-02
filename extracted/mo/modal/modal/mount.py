@@ -96,7 +96,7 @@ def client_mount_name() -> str:
     return f"modal-client-mount-{version}"
 
 
-def python_standalone_mount_name(version: str, builder_version: str) -> str:
+def python_standalone_mount_name(version: str, builder_version: str, arch: str = "x86_64") -> str:
     """Get the deployed name of the python-build-standalone mount."""
     if "-" in version:  # default to glibc
         version, libc = version.split("-")
@@ -110,7 +110,9 @@ def python_standalone_mount_name(version: str, builder_version: str) -> str:
     if libc != "gnu":
         raise modal.exception.InvalidError(f"Unsupported libc identifier: {libc}")
     release, full_version = standalone_versions[version]
-    return f"python-build-standalone.{release}.{full_version}-{libc}"
+    # x86_64 names have no arch suffix, so that x86_64 images keep resolving to the same mount objects.
+    arch_suffix = "" if arch == "x86_64" else f"-{arch}"
+    return f"python-build-standalone.{release}.{full_version}-{libc}{arch_suffix}"
 
 
 class _MountEntry(metaclass=abc.ABCMeta):
@@ -629,7 +631,11 @@ class _Mount(_Object, type_prefixes=("mo",)):
                 async with blob_upload_concurrency:
                     with file_spec.source() as fp:
                         blob_id = await blob_upload_file(
-                            fp, load_context.client._stub, sha256_hex=file_spec.sha256_hex, md5_hex=file_spec.md5_hex
+                            fp,
+                            load_context.client._stub,
+                            sha256_hex=file_spec.sha256_hex,
+                            md5_hex=file_spec.md5_hex,
+                            byte_budget=resolver.mount_upload_byte_budget,
                         )
 
                 logger.debug(f"Uploading blob file {file_spec.source_description} as {remote_filename}")
@@ -902,6 +908,7 @@ async def _create_single_client_dependency_mount(
             "--strict",
             "--no-deps",
             "--no-cache",
+            "--no-build",
             "-r",
             requirements,
             "--compile-bytecode",
@@ -978,13 +985,17 @@ async def _create_client_dependency_mounts(
     builder_versions: list[str] | None = None,  # Pass "PREVIEW" during testing
     check_if_exists=True,
     dry_run=False,
+    archs: Sequence[str] = ("x86_64", "aarch64"),
 ):
     from ._image import LATEST_IMAGE_BUILDER_VERSION, SUPPORTED_PYTHON_SERIES
 
-    arch = "x86_64"
     platform_tags = [
-        ("manylinux_2_17", f"{arch}-manylinux_2_17"),  # glibc >= 2.17
-        ("musllinux_1_2", f"{arch}-unknown-linux-musl"),  # musl >= 1.2
+        (arch, platform, uv_python_platform)
+        for arch in archs
+        for platform, uv_python_platform in [
+            ("manylinux_2_17", f"{arch}-manylinux_2_17"),  # glibc >= 2.17
+            ("musllinux_1_2", f"{arch}-unknown-linux-musl"),  # musl >= 1.2
+        ]
     ]
     coros = []
     for builder_version in builder_versions or [LATEST_IMAGE_BUILDER_VERSION]:
@@ -993,7 +1004,7 @@ async def _create_client_dependency_mounts(
         else:
             builder_python_versions = python_versions
         for python_version in builder_python_versions:
-            for platform, uv_python_platform in platform_tags:
+            for arch, platform, uv_python_platform in platform_tags:
                 coros.append(
                     _create_single_client_dependency_mount(
                         client,

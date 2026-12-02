@@ -1,6 +1,8 @@
 import unittest
 import os
 import tempfile
+from packaging.version import Version
+from parse_clean_version import parse_clean_version
 
 import numpy as np
 from numpy import ma
@@ -17,7 +19,7 @@ class VectorMissingValues(unittest.TestCase):
 
         self.missing_values = [-999,999,0]
         self.v    = np.array([-999,0,1,2,3,999], dtype = "i2")
-        self.v_ma = ma.array([-1,0,1,2,3,4], dtype = "i2", \
+        self.v_ma = ma.MaskedArray([-1,0,1,2,3,4], dtype = "i2", \
                     mask = [True, True, False, False, False, True])
 
         f = Dataset(self.testfile, 'w')
@@ -55,7 +57,7 @@ class VectorMissingValues(unittest.TestCase):
         # issue 730
         # this part fails with netcdf 4.1.3
         # a bug in vlen strings?
-        if __netcdf4libversion__ >= '4.4.0':
+        if parse_clean_version(__netcdf4libversion__) >= Version('4.4.0'):
             assert v2[0] == 'first'
             assert v2[1] == '<missing>'
 

@@ -1,9 +1,8 @@
 # Copyright Modal Labs 2022
-import os
 import sys
 
-if sys.version_info[:2] < (3, 10):
-    raise RuntimeError("This version of Modal requires at least Python 3.10")
+if sys.version_info[:2] < (3, 11):
+    raise RuntimeError("This version of Modal requires at least Python 3.11")
 if sys.version_info[:2] >= (3, 16):
     raise RuntimeError("This version of Modal does not support Python 3.16+")
 
@@ -11,6 +10,7 @@ from modal_version import __version__
 
 try:
     from . import billing, experimental, types
+    from ._outbound_policy import OutboundPolicy, OutboundRoute
     from ._runtime.execution_context import current_function_call_id, current_input_id, interact, is_local
     from ._tunnel import Tunnel, forward
     from .app import App
@@ -24,7 +24,6 @@ try:
     from .file_pattern_matcher import FilePatternMatcher
     from .functions import Function, FunctionCall
     from .image import Image
-    from .network_file_system import NetworkFileSystem
     from .output import enable_output
     from .partial_function import (
         asgi_app,
@@ -60,17 +59,6 @@ except Exception:
     print()
     raise
 
-if sys.version_info[:2] == (3, 10) and os.environ.get("MODAL_IS_REMOTE") != "1":
-    from ._utils.deprecation import deprecation_warning
-
-    deprecation_warning(
-        (2026, 11, 4),
-        "Python 3.10 is EOL and Modal will not support it in version 1.7.0. "
-        "Please upgrade your local Python to 3.11 or later.",
-        show_source=False,
-    )
-
-
 __all__ = [
     "__version__",
     "App",
@@ -85,7 +73,8 @@ __all__ = [
     "Function",
     "FunctionCall",
     "Image",
-    "NetworkFileSystem",
+    "OutboundPolicy",
+    "OutboundRoute",
     "Period",
     "Probe",
     "Proxy",

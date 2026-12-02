@@ -1,12 +1,11 @@
 # Copyright Modal Labs 2025
-import asyncio
 import dataclasses
 import inspect
 import json
 import time
 import typing
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from typing_extensions import Self
 
@@ -28,7 +27,7 @@ from ._utils.deprecation import deprecation_warning
 from ._utils.function_utils import normalize_fractional_target_concurrency, validate_target_concurrency
 from ._utils.http_utils import ClientSessionRegistry
 from .client import _Client
-from .cls import is_parameter
+from .cls import _get_parameters
 from .config import logger
 from .exception import ExecutionError, InvalidError, ServiceError
 from .types import ServerAutoscalerSettings, ServerContainerInfo, ServerInfo, ServerSessionCredentials, ServerStats
@@ -98,6 +97,20 @@ class _Server:
 
     def _get_service_function(self) -> _Function:
         return self._service_function
+
+    @property
+    def name(self) -> str | None:
+        """Name of the Server object.
+
+        For Servers referenced with `Server.from_id()`, this is None until the Server is hydrated.
+
+        Examples:
+            ```python notest
+            server = modal.Server.from_name("my-app", "MyServer")
+            print(server.name)
+            ```
+        """
+        return self._service_function.name
 
     @property
     def object_id(self) -> str:
@@ -402,7 +415,7 @@ class _Server:
             raise TypeError("The @app.server() decorator must be used on a class.")
 
         # Check for modal.parameter() - not allowed on server classes
-        params = {k: v for k, v in user_cls.__dict__.items() if is_parameter(v)}
+        params = _get_parameters(user_cls)
         if params:
             raise InvalidError(
                 f"Server class {user_cls.__name__} cannot use modal.parameter(). "
@@ -486,15 +499,15 @@ class _Server:
         Returns:
             A `ServerStats` object
         """
-        until = until or datetime.now(timezone.utc)
+        until = until or datetime.now(UTC)
         if until.tzinfo is None:
             until = until.astimezone()
-        until = until.astimezone(timezone.utc)
+        until = until.astimezone(UTC)
 
         since = since or until - timedelta(hours=1)
         if since.tzinfo is None:
             since = since.astimezone()
-        since = since.astimezone(timezone.utc)
+        since = since.astimezone(UTC)
         if since >= until:
             raise InvalidError("`since` must be before `until`.")
 
@@ -588,8 +601,8 @@ class _ServerSessionsManager:
 
         try:
             status, reason, body = await _post_session_start(url, fn, idle_timeout)
-        except asyncio.TimeoutError:
-            raise asyncio.TimeoutError("Failed to start session: timed out") from None
+        except TimeoutError:
+            raise TimeoutError("Failed to start session: timed out") from None
         except ServiceError as exc:
             raise ExecutionError(f"Failed to start session: {exc}") from None
         if status >= 400:

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pinecone
-Version: 10.0.0
+Version: 10.3.0
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: Intended Audience :: Information Technology
@@ -12,13 +12,14 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Database
 Classifier: Topic :: Software Development
 Classifier: Topic :: Software Development :: Libraries
 Classifier: Topic :: Software Development :: Libraries :: Application Frameworks
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Requires-Dist: httpx[http2]>=0.27,<1.0
-Requires-Dist: msgspec>=0.19,<0.22
+Requires-Dist: msgspec>=0.19,<0.23
 Requires-Dist: orjson>=3.11,<4
 Requires-Dist: anyio>=4.0
 Requires-Dist: sphinx>=8.0 ; extra == 'docs'
@@ -26,6 +27,8 @@ Requires-Dist: furo ; extra == 'docs'
 Requires-Dist: myst-parser>=4.0 ; extra == 'docs'
 Requires-Dist: sphinx-copybutton ; extra == 'docs'
 Requires-Dist: sphinx-tabs ; extra == 'docs'
+Requires-Dist: sphinx-reredirects>=0.1.6 ; extra == 'docs'
+Requires-Dist: sphinx-sitemap>=2.9.0 ; extra == 'docs'
 Provides-Extra: docs
 License-File: LICENSE
 Summary: Pinecone Python SDK
@@ -35,7 +38,7 @@ License-Expression: Apache-2.0
 Requires-Python: >=3.10
 Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM
 Project-URL: Changelog, https://sdk.pinecone.io/python/migration/v10-migration.html
-Project-URL: Documentation, https://docs.pinecone.io
+Project-URL: Documentation, https://sdk.pinecone.io/python/
 Project-URL: Homepage, https://www.pinecone.io
 Project-URL: Issues, https://github.com/pinecone-io/python-sdk/issues
 Project-URL: Source, https://github.com/pinecone-io/python-sdk
@@ -68,7 +71,7 @@ pc = Pinecone(api_key="your-api-key")  # or omit and set PINECONE_API_KEY
 # Create an index. This blocks until the index is ready.
 pc.indexes.create(
     name="movie-recommendations",
-    schema={"fields": {"embedding": {"type": "dense_vector", "dimension": 3, "metric": "cosine"}}},
+    schema={"fields": {"your_vector": {"type": "dense_vector", "dimension": 3, "metric": "cosine"}}},
     deployment={"deployment_type": "managed", "cloud": "aws", "region": "us-east-1"},
 )
 
@@ -80,8 +83,8 @@ index = pc.index("movie-recommendations")
 index.documents.upsert(
     namespace="movies-en",
     documents=[
-        {"_id": "movie-001", "embedding": [0.1, 0.2, 0.3], "title": "Arrival"},
-        {"_id": "movie-002", "embedding": [0.4, 0.5, 0.6], "title": "Interstellar"},
+        {"_id": "movie-001", "your_vector": [0.1, 0.2, 0.3], "title": "Arrival"},
+        {"_id": "movie-002", "your_vector": [0.4, 0.5, 0.6], "title": "Interstellar"},
     ],
 )
 
@@ -89,7 +92,7 @@ index.documents.upsert(
 results = index.documents.search(
     namespace="movies-en",
     top_k=5,
-    score_by=[DenseVectorQuery(field="embedding", values=[0.1, 0.2, 0.3])],
+    score_by=[DenseVectorQuery(field="your_vector", values=[0.1, 0.2, 0.3])],
     include_fields=["title"],
 )
 for doc in results.matches:
@@ -99,14 +102,13 @@ for doc in results.matches:
 Upserts apply asynchronously, so a document may not be visible to the next search
 immediately.
 
-Two other data-plane interfaces exist, and the way the index was created decides
-which one applies: an index created with the deprecated top-level vector
-arguments answers on `index.upsert` / `index.query`, and one created with
-`pc.indexes.create_for_model(...)` embeds text server-side and answers on
-`index.upsert_records` / `index.search`. See the
-[quickstart](https://sdk.pinecone.io/python/getting-started/quickstart.html) and
-the rest of the [documentation](https://sdk.pinecone.io/python/) for the full
-picture.
+Indexes created another way use other methods: an index created with the
+deprecated top-level `dimension=`/`metric=` uses `index.upsert` / `index.query`, and
+a legacy integrated index (`pc.indexes.create_for_model(...)`) uses
+`index.upsert_records` / `index.search`. For new indexes that embed text for you,
+give a document index a field with integrated embedding. See the
+[quickstart](https://sdk.pinecone.io/python/getting-started/quickstart.html) and the
+[documentation](https://sdk.pinecone.io/python/).
 
 ## Async usage
 
@@ -126,7 +128,7 @@ async def main():
             results = await index.documents.search(
                 namespace="movies-en",
                 top_k=5,
-                score_by=[DenseVectorQuery(field="embedding", values=[0.1, 0.2, 0.3])],
+                score_by=[DenseVectorQuery(field="your_vector", values=[0.1, 0.2, 0.3])],
                 include_fields=["title"],
             )
             for doc in results.matches:
@@ -138,42 +140,22 @@ asyncio.run(main())
 
 ## Configuration
 
-### API key
-
-Pass the API key directly or set the `PINECONE_API_KEY` environment variable:
-
 ```python
 from pinecone import Pinecone
 
-# Explicit API key
-pc = Pinecone(api_key="your-api-key")
-
-# From environment variable (PINECONE_API_KEY)
-pc = Pinecone()
+pc = Pinecone(
+    api_key="your-api-key",  # or omit and set PINECONE_API_KEY
+    timeout=60,  # request timeout in seconds; index handles inherit it
+)
 ```
 
-### Custom host
-
-Connect to a specific control plane host:
+Setting `PINECONE_DEBUG=1` before importing `pinecone` sets the `pinecone` logger
+to `DEBUG`. The SDK installs no log handler, so configure one to see the output:
 
 ```python
-pc = Pinecone(api_key="your-api-key", host="https://api.pinecone.io")
-```
+import logging
 
-### Timeout
-
-Configure request timeouts in seconds:
-
-```python
-pc = Pinecone(api_key="your-api-key", timeout=30)
-```
-
-### Debug logging
-
-Enable debug logging by setting the `PINECONE_DEBUG` environment variable:
-
-```bash
-export PINECONE_DEBUG=1
+logging.basicConfig()
 ```
 
 ## Development
@@ -196,11 +178,11 @@ The unit suite must leave the working tree clean: `git status` is expected to re
 no changes after a bare `uv run pytest tests/unit`. Use `tmp_path` /
 `tmp_path_factory` if a test genuinely needs a file on disk.
 
-Some suites are opt-in because they hit a real backend and cost money. The live
-retry/throttle smoke tests in `tests/integration/test_retry_smoke.py` need
-`PINECONE_API_KEY` plus `PINECONE_RETRY_SMOKE=1`; run them before any release that
-touches retry logic, HTTP transport, the AIMD adaptive-concurrency limiter, or the
-batch-upsert path. Each module documents its own gate and cost.
+Integration suites that hit a real backend are opt-in because they cost money;
+each module documents its own gate. Before any release that touches retry logic, HTTP
+transport, the AIMD adaptive-concurrency limiter, or the batch-upsert path, run
+`tests/integration/test_retry_smoke.py` with `PINECONE_API_KEY` and
+`PINECONE_RETRY_SMOKE=1` set.
 
 ## License
 

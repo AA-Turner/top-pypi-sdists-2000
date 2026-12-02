@@ -6,7 +6,7 @@ import asyncio
 import dataclasses
 import json
 import threading
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -448,10 +448,17 @@ def _agent_identity_sort_key(
     )
 
 
+def _iter_agents_with_duplicate_names(initial_agent: Agent[Any]) -> Iterator[Agent[Any]]:
+    # Unique names never need a signature, which may include non-copyable model state.
+    agents = list(_iter_agent_graph(initial_agent))
+    counts = Counter(agent.name for agent in agents)
+    return (agent for agent in agents if counts[agent.name] > 1)
+
+
 def _get_ambiguous_agent_ids(initial_agent: Agent[Any]) -> set[int]:
     """Find owners distinguishable only by graph traversal order."""
     groups: dict[tuple[str, int, str], list[int]] = {}
-    for agent in _iter_agent_graph(initial_agent):
+    for agent in _iter_agents_with_duplicate_names(initial_agent):
         priority, signature, _ = _agent_identity_sort_key(
             agent, root_agent=initial_agent, original_index=0
         )
@@ -462,7 +469,7 @@ def _get_ambiguous_agent_ids(initial_agent: Agent[Any]) -> set[int]:
 def _has_legacy_hook_identity_ambiguity(initial_agent: Agent[Any]) -> bool:
     """Whether old ordinal identities could depend on unrecorded hook state."""
     seen_prefixes: set[tuple[str, str]] = set()
-    for agent in _iter_agent_graph(initial_agent):
+    for agent in _iter_agents_with_duplicate_names(initial_agent):
         # Root priority is independent of its signature and always sorts first.
         if agent is initial_agent or agent.hooks is None or callable(agent.hooks):
             continue
@@ -500,30 +507,23 @@ def _build_agent_identity_map(initial_agent: Agent[Any]) -> dict[str, Agent[Any]
 
     agent_identity_map: dict[str, Agent[Any]] = {}
     used_identities: set[str] = set()
-    processed_names: set[str] = set()
 
-    for agent in ordered_agents:
-        agent_name = agent.name
-        if agent_name in processed_names:
-            continue
-        processed_names.add(agent_name)
+    for agent_name, group in agents_by_name.items():
+        if len(group) > 1:
+            group.sort(
+                key=lambda candidate: _agent_identity_sort_key(
+                    candidate,
+                    root_agent=initial_agent,
+                    original_index=original_indices[id(candidate)],
+                ),
+            )
 
-        group = agents_by_name[agent_name]
-        sorted_group = sorted(
-            group,
-            key=lambda candidate: _agent_identity_sort_key(
-                candidate,
-                root_agent=initial_agent,
-                original_index=original_indices[id(candidate)],
-            ),
-        )
-
-        base_agent = sorted_group[0]
+        base_agent = group[0]
         used_identities.add(agent_name)
         agent_identity_map[agent_name] = base_agent
 
         next_index = 2
-        for duplicate_agent in sorted_group[1:]:
+        for duplicate_agent in group[1:]:
             candidate = f"{agent_name}#{next_index}"
             while candidate in used_identities or candidate in literal_names:
                 next_index += 1

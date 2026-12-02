@@ -1,6 +1,7 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 
 from collections import defaultdict
+from contextlib import nullcontext
 from functools import partial
 
 import numpy as np
@@ -141,12 +142,12 @@ class WCSAxes(Axes):
             # data->pixel mapping
             self.transData = transData
 
+        self._display_coords_index = 0
         self.reset_wcs(
             wcs=wcs, slices=slices, transform=transform, coord_meta=coord_meta
         )
         self._hide_parent_artists()
         self.format_coord = self._display_world_coords
-        self._display_coords_index = 0
         fig.canvas.mpl_connect("key_press_event", self._set_cursor_prefs)
         self.patch = self.coords.frame.patch
         self._wcsaxesartist = _WCSAxesArtist()
@@ -320,7 +321,7 @@ class WCSAxes(Axes):
                     " as it is automatically determined by the input coordinate frame."
                 )
 
-            transform = self.get_transform(native_frame)
+            transform = self.get_transform("world")
             kwargs.update({"transform": transform})
 
             args = tuple(plot_data) + args[1:]
@@ -467,6 +468,13 @@ class WCSAxes(Axes):
             self.coords.frame.set_linewidth(previous_frame["linewidth"])
 
         self._all_coords = [self.coords]
+
+        # Any overlays added via get_coords_overlay have been dropped above,
+        # so make sure the cursor position display does not try to index
+        # into a now out-of-range overlay. The -1 (pixel display) state
+        # remains valid, so leave it alone.
+        if self._display_coords_index >= len(self._all_coords):
+            self._display_coords_index = 0
 
         # Common default settings for Rectangular Frame
         for ind, pos in enumerate(
@@ -673,9 +681,11 @@ class WCSAxes(Axes):
         # Here we can't use get_transform because that deals with
         # pixel-to-pixel transformations when passing a WCS object.
         if isinstance(frame, WCS):
-            transform, coord_meta = transform_coord_meta_from_wcs(
+            transform, wcs_coord_meta = transform_coord_meta_from_wcs(
                 frame, self.frame_class
             )
+            if coord_meta is None:
+                coord_meta = wcs_coord_meta
         else:
             transform = self._get_transform_no_transdata(frame)
 
@@ -797,7 +807,8 @@ class WCSAxes(Axes):
                     ["deg", "deg"],
                 )
 
-                if coordinate_transform.same_frames:
+                # The frame and the units both have to match, the world units are not necessarily in degrees.
+                if coordinate_transform.same_frames and coordinate_transform.same_units:
                     return self._transform_pixel2world
                 else:
                     return self._transform_pixel2world + coordinate_transform
@@ -810,8 +821,11 @@ class WCSAxes(Axes):
         if not self.get_visible():
             return
 
-        # Do a draw to populate the self._bboxes list
-        self.draw_wcsaxes(renderer)
+        # Do a draw to populate the self._bboxes list, disabling any actual
+        # drawing commands since some renderers used for layout (e.g. the PGF
+        # measurement renderer) cannot accept them.
+        with getattr(renderer, "_draw_disabled", nullcontext)():
+            self.draw_wcsaxes(renderer)
         bb = [b for b in self._bboxes if b and (b.width != 0 or b.height != 0)]
         bb.append(super().get_tightbbox(renderer, *args, **kwargs))
 

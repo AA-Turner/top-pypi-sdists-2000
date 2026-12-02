@@ -15,7 +15,8 @@ use crate::{
             BoundRational, CanonicalJson, ContainsFacet, Discrete, Distinctness, Divisors,
             ExcludedDivisors, IntegerBounds, IntegerLeaf, IntegerLeaves, LengthBounds, NonEmpty,
             NumberLeaf, NumberLeaves, ObjectLeaf, ObjectLeaves, ObjectViolation, PropertyMap,
-            Round, Schema, SchemaKind, Side, StringLeaf, StringLeaves, UncheckableFacet, Verdict,
+            Round, Schema, SchemaKind, Side, Spelling, StringLeaf, StringLeaves, UncheckableFacet,
+            Verdict,
         },
         negate, parse, DefinitionMap,
     },
@@ -2062,9 +2063,10 @@ fn holds_a_value_the_siblings_miss(
             let Value::Object(map) = candidate else {
                 return ControlFlow::Continue(());
             };
-            if object_leaf_accepts(&leaves[index], &map, ctx) == Verdict::Accepts
+            if object_leaf_accepts(&leaves[index], &map, Spelling::Every, ctx) == Verdict::Accepts
                 && leaves.iter().enumerate().all(|(sibling, leaf)| {
-                    sibling == index || object_leaf_accepts(leaf, &map, ctx) == Verdict::Rejects
+                    sibling == index
+                        || object_leaf_accepts(leaf, &map, Spelling::Every, ctx) == Verdict::Rejects
                 })
             {
                 return ControlFlow::Break(());
@@ -3016,12 +3018,18 @@ fn leaf_absorbs_member(
 ) -> bool {
     match member.as_value() {
         // Absorbing a member narrows the schema, so only a definite admission absorbs one.
-        Value::Array(items) => arrays
-            .iter()
-            .any(|leaf| matches!(array_leaf_accepts(leaf, items, ctx), Verdict::Accepts)),
-        Value::Object(map) => objects
-            .iter()
-            .any(|leaf| matches!(object_leaf_accepts(leaf, map, ctx), Verdict::Accepts)),
+        Value::Array(items) => arrays.iter().any(|leaf| {
+            matches!(
+                array_leaf_accepts(leaf, items, Spelling::Every, ctx),
+                Verdict::Accepts
+            )
+        }),
+        Value::Object(map) => objects.iter().any(|leaf| {
+            matches!(
+                object_leaf_accepts(leaf, map, Spelling::Every, ctx),
+                Verdict::Accepts
+            )
+        }),
         Value::String(_) => strings.iter().any(|(leaf, matchers)| {
             matches!(
                 string_leaf_accepts(leaf, matchers, member, UncheckableFacet::Undecided),
@@ -3049,12 +3057,11 @@ fn union_type_sets(left: JsonTypeSet, right: JsonTypeSet) -> JsonTypeSet {
 /// A `String` node, collapsed to `False` when no string fits and to the empty string when
 /// `maxLength: 0` leaves only that one.
 pub(crate) fn string_leaf(mut leaf: StringLeaf, ctx: &CanonicalizationContext) -> Schema {
-    if formats_conflict(&leaf) || patterns_conflict(&leaf) {
+    if formats_conflict(&leaf) || patterns_conflict(&leaf) || lengths_conflict(&leaf, ctx) {
         return Schema::falsy();
     }
     absorb_empty_exclusion(&mut leaf);
-    // No barred-pattern counterpart: a format has a length window to test against, a regex has
-    // none, so nothing prunes one that cannot bite.
+    // No barred-pattern counterpart: nothing prunes a barred pattern that cannot bite.
     prune_excluded_formats(&mut leaf);
     prune_excluded(&mut leaf, ctx);
     let Some(leaf) = NonEmpty::new(leaf) else {
@@ -3944,7 +3951,12 @@ fn satisfies_distinctness(leaf: &ArrayLeaf, elements: &[Value]) -> bool {
 
 /// Whether the leaf accepts `items`: length, distinctness, `contains` counts, and each element's
 /// schema.
-fn array_leaf_accepts(leaf: &ArrayLeaf, items: &[Value], ctx: &CanonicalizationContext) -> Verdict {
+fn array_leaf_accepts(
+    leaf: &ArrayLeaf,
+    items: &[Value],
+    spelling: Spelling,
+    ctx: &CanonicalizationContext,
+) -> Verdict {
     if !leaf
         .lengths
         .contains(&BoundCardinality::from(items.len() as u64))
@@ -3959,7 +3971,9 @@ fn array_leaf_accepts(leaf: &ArrayLeaf, items: &[Value], ctx: &CanonicalizationC
             .iter()
             .enumerate()
             .map(|(index, element)| match element_schema(leaf, index) {
-                Some(schema) => accepts_value(schema, element, UncheckableFacet::Undecided, ctx),
+                Some(schema) => {
+                    accepts_spelling(schema, element, UncheckableFacet::Undecided, spelling, ctx)
+                }
                 None => Verdict::Accepts,
             }),
     ))
@@ -4725,6 +4739,28 @@ pub(crate) fn accepts_value(
     uncheckable: UncheckableFacet,
     ctx: &CanonicalizationContext,
 ) -> Verdict {
+    accepts_spelling(schema, value, uncheckable, Spelling::Every, ctx)
+}
+
+/// Whether `schema` accepts `value` the way it is written, which is what exhibiting an instance
+/// takes.
+// e.g.  Draft 4, {"type": "integer", "minimum": 1} accepts `1` as written and rejects `1.0`
+pub(crate) fn accepts_written_value(
+    schema: &Schema,
+    value: &Value,
+    uncheckable: UncheckableFacet,
+    ctx: &CanonicalizationContext,
+) -> Verdict {
+    accepts_spelling(schema, value, uncheckable, Spelling::Written, ctx)
+}
+
+fn accepts_spelling(
+    schema: &Schema,
+    value: &Value,
+    uncheckable: UncheckableFacet,
+    spelling: Spelling,
+    ctx: &CanonicalizationContext,
+) -> Verdict {
     // An unresolvable pointer says nothing about the value; a resolvable one is handled by the
     // intersection below like any other node.
     if holds_unreadable_reference(schema, ctx) {
@@ -4743,8 +4779,15 @@ pub(crate) fn accepts_value(
         ctx.record_inexact_intersection();
         return Verdict::Unknown;
     }
-    if resolved(intersection, ctx) != member {
-        return Verdict::Rejects;
+    let accepted = resolved(intersection, ctx);
+    if accepted != member {
+        if matches!(spelling, Spelling::Every) || !matches!(ctx.draft(), Draft::Draft4) {
+            return Verdict::Rejects;
+        }
+        let written = accepts_as_written(&accepted, value, ctx);
+        if written != Verdict::Accepts {
+            return written;
+        }
     }
     // Intersection reads a facet no checker covers the way a validator without one does, so its
     // "yes" is definite only when the schema carries none.
@@ -4754,6 +4797,32 @@ pub(crate) fn accepts_value(
         return Verdict::Unknown;
     }
     Verdict::Accepts
+}
+
+/// Whether `value` as written is among `accepted`, the part of its equality class a Draft 4 schema
+/// accepts.
+fn accepts_as_written(accepted: &Schema, value: &Value, ctx: &CanonicalizationContext) -> Verdict {
+    // The arms are guarded on the value, so they cannot be enumerated.
+    #[allow(clippy::wildcard_enum_match_arm)]
+    match (accepted.kind(), value) {
+        (SchemaKind::False, _) => Verdict::Rejects,
+        // The integer form of a whole number: the value itself when written without a fraction.
+        (
+            SchemaKind::TypedGroup {
+                ty: JsonType::Integer,
+                ..
+            },
+            Value::Number(number),
+        ) if number.is_i64() || number.is_u64() => Verdict::Accepts,
+        // What an element or a property value is pinned to is read off the leaf.
+        (SchemaKind::Array(leaf), Value::Array(items)) => {
+            array_leaf_accepts(leaf.get(), items, Spelling::Written, ctx)
+        }
+        (SchemaKind::Object(leaf), Value::Object(map)) => {
+            object_leaf_accepts(leaf.get(), map, Spelling::Written, ctx)
+        }
+        _ => Verdict::Unknown,
+    }
 }
 
 /// Whether `schema` contains a `$ref` this run cannot resolve: one whose target is not in the map.
@@ -5427,6 +5496,7 @@ fn restrict_object_member(
 fn object_leaf_accepts(
     leaf: &ObjectLeaf,
     map: &serde_json::Map<String, Value>,
+    spelling: Spelling,
     ctx: &CanonicalizationContext,
 ) -> Verdict {
     if !leaf
@@ -5469,7 +5539,13 @@ fn object_leaf_accepts(
                 {
                     continue;
                 }
-                match accepts_value(additional, value, UncheckableFacet::Undecided, ctx) {
+                match accepts_spelling(
+                    additional,
+                    value,
+                    UncheckableFacet::Undecided,
+                    spelling,
+                    ctx,
+                ) {
                     Verdict::Rejects => return Verdict::Accepts,
                     Verdict::Unknown => satisfied = Verdict::Unknown,
                     Verdict::Accepts => {}
@@ -5483,7 +5559,7 @@ fn object_leaf_accepts(
                 if !matches_key(pattern, key, ctx) {
                     continue;
                 }
-                match accepts_value(schema, value, UncheckableFacet::Undecided, ctx) {
+                match accepts_spelling(schema, value, UncheckableFacet::Undecided, spelling, ctx) {
                     Verdict::Rejects => return Verdict::Accepts,
                     Verdict::Unknown => satisfied = Verdict::Unknown,
                     Verdict::Accepts => {}
@@ -5500,10 +5576,16 @@ fn object_leaf_accepts(
             leaf.properties.get(key.as_str()),
             additional_for_key(leaf, key, ctx),
         ) {
-            (Some(schema), _) => accepts_value(schema, value, UncheckableFacet::Undecided, ctx),
-            (None, Some(additional)) => {
-                accepts_value(additional, value, UncheckableFacet::Undecided, ctx)
+            (Some(schema), _) => {
+                accepts_spelling(schema, value, UncheckableFacet::Undecided, spelling, ctx)
             }
+            (None, Some(additional)) => accepts_spelling(
+                additional,
+                value,
+                UncheckableFacet::Undecided,
+                spelling,
+                ctx,
+            ),
             (None, None) => Verdict::Accepts,
         };
         if named == Verdict::Rejects {
@@ -5512,7 +5594,7 @@ fn object_leaf_accepts(
         named.and(Verdict::all(leaf.pattern_properties.iter().map(
             |(pattern, schema)| {
                 if matches_key(pattern, key, ctx) {
-                    accepts_value(schema, value, UncheckableFacet::Undecided, ctx)
+                    accepts_spelling(schema, value, UncheckableFacet::Undecided, spelling, ctx)
                 } else {
                     Verdict::Accepts
                 }
@@ -5854,20 +5936,26 @@ fn intersect_string_leaves(first: StringLeaf, second: StringLeaf) -> StringLeaf 
     }
 }
 
-/// Whether the leaf's formats and length window leave no string. A format whose grammar pins a
-/// length narrows the window; two such formats of different lengths accept nothing.
+/// Whether the leaf both demands and bars one format, which no string can satisfy.
+fn formats_conflict(leaf: &StringLeaf) -> bool {
+    leaf.excluded_formats
+        .iter()
+        .any(|format| leaf.formats.contains(format))
+}
+
+/// Whether no length fits `minLength`, `maxLength`, the formats and the patterns at once. A format
+/// whose grammar pins a length narrows the lengths left, and so does a pattern: no string is
+/// shorter than its shortest match, and none is longer than its longest one where `^` and `$`
+/// make every match span the whole string. A pattern no lengths are derived for narrows nothing.
 /// e.g.  allOf [
 ///         {"type": "string", "format": "date"},
 ///         {"type": "string", "format": "uuid"}
 ///       ]  =>  false
-fn formats_conflict(leaf: &StringLeaf) -> bool {
-    if leaf
-        .excluded_formats
-        .iter()
-        .any(|format| leaf.formats.contains(format))
-    {
-        return true;
-    }
+/// e.g.  {"type": "string", "maxLength": 3, "pattern": "^[0-9]{4}$"}  =>  false
+/// e.g.  {"type": "string", "maxLength": 3, "pattern": "[0-9]{4}"}  =>  false
+/// e.g.  {"type": "string", "minLength": 5, "pattern": "[0-9]{4}"}  =>  unchanged: a longer string
+///       holds a match
+fn lengths_conflict(leaf: &StringLeaf, ctx: &CanonicalizationContext) -> bool {
     let mut window = leaf.lengths.clone();
     for format in &leaf.formats {
         let Some((minimum, maximum)) = format.length_window() else {
@@ -5876,6 +5964,15 @@ fn formats_conflict(leaf: &StringLeaf) -> bool {
         window = window.intersect(LengthBounds {
             minimum: Some(BoundCardinality::from(minimum)),
             maximum: Some(BoundCardinality::from(maximum)),
+        });
+    }
+    for pattern in &leaf.patterns {
+        let Some(lengths) = ctx.pattern_lengths(pattern) else {
+            continue;
+        };
+        window = window.intersect(LengthBounds {
+            minimum: Some(BoundCardinality::from(lengths.minimum)),
+            maximum: lengths.maximum.map(BoundCardinality::from),
         });
     }
     window.is_empty()

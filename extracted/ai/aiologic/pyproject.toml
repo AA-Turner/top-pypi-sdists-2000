@@ -1,18 +1,47 @@
-# SPDX-FileCopyrightText: 2024 Ilya Egorov <0x42005e1f@gmail.com>
-# SPDX-License-Identifier: CC0-1.0
-
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+docs = [
+    "docutils>=0.17",
+    "myst-parser",
+    "packaging",
+    "Sphinx",
+    "sphinx-copybutton",
+    "sphinx-inline-tabs",
+    "sphinx-rtd-theme",
+    "sphinxcontrib.autodoc-inherit-overload; python_version>='3.11'",
+]
 
 [project]
 name = "aiologic"
-version = "0.14.0"
-authors = [{name = "Ilya Egorov", email = "0x42005e1f@gmail.com"}]
+dynamic = ["version"]
 description = "GIL-powered* locking library for Python"
 readme = {file = "README.rst", content-type = "text/x-rst"}
+authors = [{name = "Ilya Egorov", email = "0x42005e1f@gmail.com"}]
 requires-python = ">=3.8"
-dependencies = [
-    "wrapt>=1.16.0",
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "License :: OSI Approved :: ISC License (ISCL)",
+    "Intended Audience :: Developers",
+    "Typing :: Typed",
+    "Framework :: AsyncIO",
+    "Framework :: Trio",
+    "Framework :: AnyIO",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: Free Threading :: 2 - Beta",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Python :: Implementation :: PyPy",
+    "Operating System :: OS Independent",
 ]
 keywords = [
     "anyio",
@@ -32,50 +61,38 @@ keywords = [
     "thread-safety",
     "trio",
 ]
-classifiers = [
-    "Development Status :: 3 - Alpha",
-    "Topic :: Software Development :: Libraries :: Python Modules",
-    "License :: OSI Approved :: ISC License (ISCL)",
-    "Intended Audience :: Developers",
-    "Typing :: Typed",
-    "Framework :: AsyncIO",
-    "Framework :: Trio",
-    "Framework :: AnyIO",
-    "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: Implementation :: CPython",
-    "Programming Language :: Python :: Implementation :: PyPy",
-    "Operating System :: OS Independent",
+dependencies = [
+    "sniffio>=1.3.0",
+    "typing-extensions>=4.10.0; python_version<'3.13'",
+    "wrapt>=1.16.0",
 ]
 
 [project.optional-dependencies]
 anyio = ["anyio>=3.0.0"]
 curio = ["curio>=1.4"]
-docs = [
-    "docutils>=0.17",
-    "myst-parser",
-    "packaging",
-    "Sphinx",
-    "sphinx-copybutton",
-    "sphinx-inline-tabs",
-    "sphinx-rtd-theme",
-]
 eventlet = ["eventlet>=0.17.0"]
 gevent = ["gevent>=21.1.0"]
-sniffio = ["sniffio>=1.3.0"]
 trio = ["trio>=0.23.0"]
 trio-asyncio = ["trio-asyncio>=0.13.0"]
-typing-extensions = ["typing-extensions>=4.1.0"]
 
 [project.urls]
 Homepage = "https://github.com/x42005e1f/aiologic"
 Documentation = "https://aiologic.readthedocs.io"
 Changelog = "https://aiologic.readthedocs.io/latest/changelog.html"
+
+[tool.codespell]
+ignore-words-list = [
+    "asend",
+]
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/aiologic/_version.py"
+
+[tool.hatch.build.targets.sdist]
+exclude = [".*"]
+
+[tool.hatch.version]
+source = "vcs"
 
 [tool.ruff]
 fix = true
@@ -169,10 +186,13 @@ select = [
 ignore = [
     # flake8-async
     "ASYNC105",  # trio-sync-call
+    "ASYNC109",  # async-function-with-timeout
     "ASYNC110",  # async-busy-wait
     # flake8-bandit
     "S101",  # assert
     # flake8-bugbear
+    "B004",  # unreliable-callable-check
+    "B901",  # return-in-generator
     "B905",  # zip-without-explicit-strict
     "B911",  # batched-without-explicit-strict
     # flake8-commas
@@ -184,9 +204,13 @@ ignore = [
     "ISC001",  # single-line-implicit-string-concatenation
     "ISC002",  # multi-line-implicit-string-concatenation
     # flake8-pyi
+    "PYI011",  # typed-argument-default-in-stub
+    "PYI015",  # assignment-default-in-stub
+    "PYI029",  # str-or-repr-defined-in-stub
     "PYI053",  # string-or-bytes-too-long
     "PYI054",  # numeric-literal-too-long
     # flake8-return
+    "RET501",  # unnecessary-return-none
     "RET504",  # unnecessary-assign
     "RET505",  # superfluous-else-return
     "RET506",  # superfluous-else-raise
@@ -203,6 +227,7 @@ ignore = [
     "SIM211",  # if-expr-with-false-true
     "SIM300",  # yoda-conditions
     # pylint
+    "PLC0414",  # useless-import-alias
     "PLC0415",  # import-outside-top-level
     "PLC2701",  # import-private-name
     "PLC2801",  # unnecessary-dunder-call
@@ -223,16 +248,21 @@ ignore = [
     "PLR5501",  # collapsible-else-if
     "PLR6301",  # no-self-use
     "PLW0603",  # global-statement
+    "PLW0717",  # too-many-statements-in-try-clause
     # tryceratops
     "TRY003",  # raise-vanilla-args
     "TRY301",  # raise-within-try
+    "TRY400",  # error-instead-of-exception
     # perflint
     "PERF203",  # try-except-in-loop
     # refurb
     "FURB101",  # read-whole-file
     "FURB103",  # write-whole-file
+    "FURB154",  # repeated-global
     # ruff-specific rules
-    "RUF052",
+    "RUF029",  # unused-async
+    "RUF052",  # used-dummy-variable
+    "RUF067",  # non-empty-init-module
 ]
 fixable = [
     "ALL",
@@ -269,10 +299,6 @@ unfixable = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = [
-    # pylint
-    "PLC0414",  # useless-import-alias
-]
 "tests/**.py" = [
     # flake8-bandit
     "S301",  # suspicious-pickle-usage

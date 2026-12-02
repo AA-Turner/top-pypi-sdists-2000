@@ -26,6 +26,44 @@ fn names_the_distribution_with_an_invalid_requirement() {
     );
 }
 
+#[rstest]
+#[case::length_at_limit("child @ x:", "z", 4085, " ; python_version > '1'", true)]
+#[case::length_over_limit("child @ x:", "z", 4086, " ; python_version > '1'", false)]
+#[case::extras_at_limit("child[a", ",a", 2044, "]", true)]
+#[case::extras_over_limit("child[a", ",a", 2045, "]", false)]
+#[case::run_at_limit("child @ x:", " ", 32, "y", true)]
+#[case::run_over_limit("child @ x:", " ", 33, "y", false)]
+#[case::length_over_limit_after_a_semicolon_in_a_url("child @ x:;", "z", 4086, "", false)]
+#[case::run_of_tabs_in_a_url_with_a_semicolon("child @ x:;a", "\t", 33, "y", false)]
+#[case::run_outside_a_url("child", " ", 33, ">=1", true)]
+fn caps_requirement_text_before_parsing(
+    #[case] head: &str,
+    #[case] filler: &str,
+    #[case] count: usize,
+    #[case] tail: &str,
+    #[case] accepted: bool,
+) {
+    let requirement = format!("{head}{}{tail}", filler.repeat(count));
+    let site = PackageSite::new();
+    site.write(
+        "root-1.dist-info",
+        &format!("Name: root\nVersion: 1\nRequires-Dist: {requirement}\n"),
+    );
+    site.write("child-1.dist-info", "Name: child\nVersion: 1\n");
+
+    let output = execute(&["--path", site.path().to_str().unwrap(), "-p", "root"]);
+
+    assert_eq!(
+        (
+            stdout(&output).lines().count(),
+            output
+                .stderr
+                .contains("Invalid requirement found in root: child"),
+        ),
+        (1 + usize::from(accepted), !accepted)
+    );
+}
+
 #[test]
 fn judges_unique_dependencies_on_the_full_environment() {
     let site = PackageSite::new();
@@ -57,6 +95,75 @@ fn judges_unique_dependencies_on_the_full_environment() {
             stdout(&output).contains("\"unique_deps_count\": 1"),
         ),
         (0, true, false)
+    );
+}
+
+#[test]
+fn follows_unique_dependencies_through_chains_and_cycles() {
+    let site = PackageSite::new();
+    for (position, (name, requires)) in [
+        ("web", "Requires-Dist: api\n"),
+        ("api", "Requires-Dist: store\n"),
+        ("store", "Requires-Dist: cache\n"),
+        ("cache", ""),
+        ("left", "Requires-Dist: right\nRequires-Dist: tail\n"),
+        ("right", "Requires-Dist: left\nRequires-Dist: tail\n"),
+        ("tail", ""),
+        ("entry", "Requires-Dist: head\n"),
+        ("head", "Requires-Dist: back\n"),
+        ("back", "Requires-Dist: head\n"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        site.write(
+            &format!("{name}-1.dist-info"),
+            &format!("Name: {name}\nVersion: 1\n{requires}"),
+        );
+        // Each package is twice the size of the one before, so a sum names the packages in it.
+        site.write_file(
+            format!("{name}-1.dist-info/RECORD"),
+            &format!("{name}.bin,,\n"),
+        );
+        site.write_file(format!("{name}.bin"), &"x".repeat(1 << position));
+    }
+
+    let output = execute_in(
+        &site,
+        &["--computed", "unique-deps-names,unique-deps-size", "--json"],
+    );
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let unique = value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            let computed = &entry["package"]["computed"];
+            format!(
+                "{}: {} {}",
+                entry["package"]["key"].as_str().unwrap(),
+                computed["unique_deps_names"],
+                computed["unique_deps_size"]
+            )
+        })
+        .collect::<Vec<_>>();
+
+    // A package that a cycle through itself keeps installed (head, through back) survives losing
+    // its other dependent, while packages that only depend on each other (left, right) go together.
+    assert_eq!(
+        unique,
+        [
+            "api: [\"cache\",\"store\"] \"12 B\"",
+            "back: [] \"0 B\"",
+            "cache: [] \"0 B\"",
+            "entry: [] \"0 B\"",
+            "head: [\"back\"] \"512 B\"",
+            "left: [\"right\",\"tail\"] \"96 B\"",
+            "right: [\"left\",\"tail\"] \"80 B\"",
+            "store: [\"cache\"] \"8 B\"",
+            "tail: [] \"0 B\"",
+            "web: [\"api\",\"cache\",\"store\"] \"14 B\"",
+        ]
     );
 }
 
@@ -111,6 +218,32 @@ fn keeps_duplicate_requirement_edges() {
             stdout(&output).contains("child [required: >=2, installed: 1]"),
         ),
         (1, true, true)
+    );
+}
+
+#[test]
+fn merges_only_requirements_with_the_same_marker() {
+    let site = PackageSite::new();
+    site.write(
+        "root-1.dist-info",
+        concat!(
+            "Name: root\nVersion: 1\n",
+            "Requires-Dist: child; python_version >= '3'\n",
+            "Requires-Dist: child; python_version >= '3'\n",
+            "Requires-Dist: child; python_version >= '2'\n",
+        ),
+    );
+    site.write("child-1.dist-info", "Name: child\nVersion: 1\n");
+
+    let output = execute_in(&site, &["--packages", "root"]);
+
+    assert_eq!(
+        stdout(&output),
+        concat!(
+            "root==1\n",
+            "├── child [required: Any, installed: 1]\n",
+            "└── child [required: Any, installed: 1]\n",
+        )
     );
 }
 

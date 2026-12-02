@@ -60,12 +60,28 @@ class Logo(_message.Message):
     SIZE_FIELD_NUMBER: _builtins.int
     IMAGE_TYPE_FIELD_NUMBER: _builtins.int
     ICON_IMAGE_TYPE_FIELD_NUMBER: _builtins.int
+    SIZE_PX_FIELD_NUMBER: _builtins.int
+    ICON_SIZE_FIELD_NUMBER: _builtins.int
+    ICON_SIZE_PX_FIELD_NUMBER: _builtins.int
     image: _builtins.str
     link: _builtins.str
     icon_image: _builtins.str
     size: _builtins.str
+    """Preset size for the open-sidebar logo: "small", "medium", or "large".
+    Empty when size_px is set.
+    """
     image_type: Global___Logo.ImageType.ValueType
     icon_image_type: Global___Logo.ImageType.ValueType
+    size_px: _builtins.int
+    """Pixel max height for the open-sidebar logo. 0 means unset (use size)."""
+    icon_size: _builtins.str
+    """Preset size for the header logo (sidebar closed or no sidebar).
+    Empty means follow size / size_px.
+    """
+    icon_size_px: _builtins.int
+    """Pixel max height for the header logo. 0 means unset (use icon_size, then
+    size / size_px).
+    """
     def __init__(
         self,
         *,
@@ -75,10 +91,13 @@ class Logo(_message.Message):
         size: _builtins.str = ...,
         image_type: Global___Logo.ImageType.ValueType = ...,
         icon_image_type: Global___Logo.ImageType.ValueType = ...,
+        size_px: _builtins.int = ...,
+        icon_size: _builtins.str = ...,
+        icon_size_px: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["icon_image", b"icon_image", "icon_image_type", b"icon_image_type", "image", b"image", "image_type", b"image_type", "link", b"link", "size", b"size"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["icon_image", b"icon_image", "icon_image_type", b"icon_image_type", "icon_size", b"icon_size", "icon_size_px", b"icon_size_px", "image", b"image", "image_type", b"image_type", "link", b"link", "size", b"size", "size_px", b"size_px"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

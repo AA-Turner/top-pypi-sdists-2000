@@ -14,8 +14,8 @@ from modal._utils.blob_utils import MAX_OBJECT_SIZE_BYTES
 from modal._utils.package_utils import parse_major_minor_version
 from modal.config import logger
 from modal.exception import ExecutionError, InvalidError
-from modal.experimental import stop_fetching_inputs
 
+from .container_io_manager import ContainerIOManager
 from .execution_context import current_attempt_token, current_function_call_id
 
 FIRST_MESSAGE_TIMEOUT_SECONDS = 5.0
@@ -158,7 +158,7 @@ def asgi_app_wrapper(asgi_app, container_io_manager) -> tuple[Callable[..., Asyn
                     # see comment above about manual cancellation
                     first_message_task.cancel()
                 raise
-            except (asyncio.TimeoutError, StopAsyncIteration):
+            except (TimeoutError, StopAsyncIteration):
                 # About `StopAsyncIteration` above: The generator shouldn't typically exit,
                 # but if it does, we handle it like a timeout in that case.
                 await handle_first_input_timeout()
@@ -523,6 +523,6 @@ def web_server_proxy(host: str, port: int):
         except aiohttp.ClientConnectorError as exc:
             # If the server is not running or not reachable, we should stop fetching new inputs.
             logger.warning(f"Terminating runner due to @web_server connection issue: {exc}")
-            await stop_fetching_inputs.aio()  # type: ignore
+            await ContainerIOManager.stop_fetching_inputs.aio()
 
     return web_server_proxy_app

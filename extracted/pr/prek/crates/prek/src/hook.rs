@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fmt::{Display, Formatter};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ use crate::config::{
     self, BuiltinHook, Config, FilePattern, HookOptions, Language, LocalHook, ManifestHook,
     MetaHook, PassFilenames, RemoteHook, Stages, read_manifest,
 };
-use crate::hook_entry::HookEntry;
+use crate::hook_entry::{ExpandContext, HookEntry};
 use crate::hooks::{self, BuiltinHooks, FileReadCache, HookOutput, MetaHooks};
 use crate::languages::version::LanguageRequest;
 use crate::languages::{ShellSupport, extract_metadata};
@@ -63,6 +64,7 @@ pub(crate) struct HookSpec {
     entry_overridden: bool,
     language_overridden: bool,
     priority: Option<config::Priority>,
+    stage_fixed: bool,
     groups: Option<Vec<String>>,
     options: HookOptions,
 }
@@ -82,6 +84,7 @@ impl HookSpec {
             spec.language.clone_from(language);
             spec.language_overridden = true;
         }
+        spec.stage_fixed = config.stage_fixed;
         if config.priority.is_some() {
             spec.priority.clone_from(&config.priority);
         }
@@ -185,6 +188,7 @@ impl From<ManifestHook> for HookSpec {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: hook.options,
         }
@@ -201,6 +205,7 @@ impl From<LocalHook> for HookSpec {
             entry_overridden: false,
             language_overridden: false,
             priority: hook.priority,
+            stage_fixed: hook.stage_fixed,
             groups: hook.groups,
             options: hook.options,
         }
@@ -217,6 +222,7 @@ impl From<MetaHook> for HookSpec {
             entry_overridden: false,
             language_overridden: false,
             priority: hook.priority,
+            stage_fixed: hook.stage_fixed,
             groups: hook.groups,
             options: hook.options,
         }
@@ -226,13 +232,15 @@ impl From<MetaHook> for HookSpec {
 impl From<BuiltinHook> for HookSpec {
     fn from(hook: BuiltinHook) -> Self {
         Self {
+            // Builtins dispatch by id. The argument parser uses it as argv[0].
+            entry: hook.id.clone(),
             id: hook.id,
             name: hook.name,
-            entry: hook.entry,
             language: Language::System,
             entry_overridden: false,
             language_overridden: false,
             priority: hook.priority,
+            stage_fixed: hook.stage_fixed,
             groups: hook.groups,
             options: hook.options,
         }
@@ -449,8 +457,8 @@ impl HookImpl {
             Repo::Local => None,
         };
 
-        // TODO: Decide whether fast-path hooks should honor or ignore a configured `shell`.
         if !*NO_FAST_PATH
+            && spec.options.shell.is_none()
             && !spec.language_overridden
             && let Some(remote) = remote
             && remote.matches("github.com", "pre-commit/pre-commit-hooks")
@@ -494,7 +502,7 @@ pub(crate) struct Hook {
     pub types_or: TagSet,
     pub exclude_types: TagSet,
     pub additional_dependencies: Vec<String>,
-    pub args: Vec<String>,
+    pub args: Vec<OsString>,
     pub env: FxHashMap<String, String>,
     pub always_run: bool,
     pub fail_fast: bool,
@@ -507,9 +515,9 @@ pub(crate) struct Hook {
     pub require_serial: bool,
     pub stages: Stages,
     pub verbose: bool,
-    pub minimum_prek_version: Option<String>,
     /// An explicit priority, or `None` to schedule by configuration order.
     pub priority: Option<u32>,
+    pub stage_fixed: bool,
     pub groups: BTreeSet<String>,
 }
 
@@ -546,6 +554,7 @@ impl Hook {
             entry_overridden: _,
             language_overridden: _,
             priority,
+            stage_fixed,
             groups,
             options,
         } = hook_spec;
@@ -580,13 +589,32 @@ impl Hook {
             require_serial,
             stages,
             verbose,
-            minimum_prek_version,
+            minimum_prek_version: (),
             _unused_keys: _,
         } = options;
 
         let language_request = LanguageRequest::from_config(language, language_version.as_ref())
             .map_err(|error| hook_error(&id, error))?;
-        let entry = HookEntry::new(id.clone(), raw_entry, shell);
+        let ctx = ExpandContext {
+            hook_repo: repo.path().unwrap_or(project.path()),
+            config_dir: project.config_dir(),
+        };
+        let args = ctx.expand_args(args.unwrap_or_default());
+        let entry = match (shell, implementation) {
+            (Some(shell), _) => HookEntry::shell(id.clone(), raw_entry, shell),
+            (None, HookImpl::Meta(_) | HookImpl::Language(Language::Fail | Language::Pygrep)) => {
+                HookEntry::Literal(raw_entry)
+            }
+            (None, _) => {
+                let mut argv = ctx
+                    .parse_command(&raw_entry)
+                    .map_err(|error| hook_error(&id, error))?;
+                if matches!(implementation, HookImpl::Language(Language::Script)) {
+                    argv[0] = ctx.hook_repo.join(&argv[0]).into_os_string();
+                }
+                HookEntry::Argv(argv)
+            }
+        };
 
         let mut hook = Self {
             project,
@@ -604,7 +632,7 @@ impl Hook {
             types_or: types_or.unwrap_or_default(),
             exclude_types: exclude_types.unwrap_or_default(),
             additional_dependencies: additional_dependencies.unwrap_or_default(),
-            args: args.unwrap_or_default(),
+            args,
             env: env.unwrap_or_default(),
             always_run: always_run.unwrap_or(false),
             fail_fast: fail_fast.unwrap_or(false),
@@ -617,8 +645,8 @@ impl Hook {
             require_serial: require_serial.unwrap_or(false),
             stages: stages.unwrap_or(Stages::ALL),
             verbose: verbose.unwrap_or(false),
-            minimum_prek_version,
             priority,
+            stage_fixed,
             groups,
         };
 
@@ -654,8 +682,11 @@ impl Hook {
         self.effect == HookEffect::ReadOnly
     }
 
-    pub(crate) fn uses_builtin(&self) -> bool {
-        matches!(self.implementation, HookImpl::Builtin(_))
+    pub(crate) fn builtin(&self) -> Option<BuiltinHooks> {
+        match self.implementation {
+            HookImpl::Builtin(builtin) => Some(builtin),
+            _ => None,
+        }
     }
 
     /// Native implementations report file changes directly, including writes by fixers.
@@ -811,7 +842,7 @@ impl Display for InstalledHook {
     }
 }
 
-pub(crate) const HOOK_MARKER: &str = ".prek-hook.json";
+const HOOK_MARKER: &str = ".prek-hook.json";
 pub(crate) const INSTALL_INFO_SCHEMA_VERSION: u8 = 1;
 
 impl InstalledHook {
@@ -824,18 +855,9 @@ impl InstalledHook {
         cache: &FileReadCache,
     ) -> Result<HookOutput> {
         match self.implementation {
-            HookImpl::Builtin(builtin) => {
-                builtin.run(store, self, filenames, reporter, cache).await
-            }
+            HookImpl::Builtin(builtin) => builtin.run(self, filenames, reporter, cache).await,
             HookImpl::Meta(meta) => meta.run(store, self, filenames, reporter).await,
-            HookImpl::Language(language) => {
-                let (exit_status, output) = language.run(store, self, filenames, reporter).await?;
-                if self.is_workspace_read_only() {
-                    Ok(HookOutput::unchanged(exit_status, output))
-                } else {
-                    Ok(HookOutput::unknown(exit_status, output))
-                }
-            }
+            HookImpl::Language(language) => language.run(store, self, filenames, reporter).await,
         }
     }
 
@@ -959,6 +981,11 @@ impl InstallInfo {
         self.repo.as_ref().map(RepoIdentity::as_ref)
     }
 
+    pub(crate) fn read(root: &Path) -> Option<Self> {
+        let content = fs_err::read(root.join(HOOK_MARKER)).ok()?;
+        serde_json::from_slice(&content).ok()
+    }
+
     pub(crate) async fn from_env_path(path: &Path) -> Result<Self> {
         let content = fs_err::tokio::read_to_string(path.join(HOOK_MARKER)).await?;
         let info: InstallInfo = serde_json::from_str(&content)?;
@@ -1067,6 +1094,7 @@ mod tests {
             entry: Some("python3 -c 'print(2)'".to_string()),
             language: None,
             priority: Some(Priority::Number(42)),
+            stage_fixed: false,
             groups: Some(vec!["ci".to_string(), "format".to_string()]),
             options: HookOptions {
                 alias: Some("alias-1".to_string()),
@@ -1121,7 +1149,7 @@ mod tests {
                     exclude: None,
                     fail_fast: None,
                     hide_status: None,
-                    minimum_prek_version: None,
+                    _minimum_prek_version: (),
                     orphan: None,
                     _unused_keys: {},
                 },
@@ -1181,10 +1209,10 @@ mod tests {
             require_serial: false,
             stages: Stages(manual),
             verbose: true,
-            minimum_prek_version: None,
             priority: Some(
                 42,
             ),
+            stage_fixed: false,
             groups: {
                 "ci",
                 "format",
@@ -1215,6 +1243,7 @@ mod tests {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: HookOptions {
                 stages: Some(Stages::from([])),
@@ -1240,6 +1269,7 @@ mod tests {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: HookOptions::default(),
         };
@@ -1269,6 +1299,7 @@ mod tests {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: HookOptions {
                 language_version: Some(language_version),
@@ -1305,6 +1336,7 @@ mod tests {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: HookOptions::default(),
         };
@@ -1335,6 +1367,7 @@ mod tests {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: HookOptions::default(),
         };
@@ -1366,6 +1399,7 @@ mod tests {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: HookOptions {
                 stages: Some(Stages::from([])),
@@ -1404,6 +1438,7 @@ mod tests {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: HookOptions {
                 additional_dependencies: Some(additional_dependencies.clone()),
@@ -1561,6 +1596,7 @@ mod tests {
             entry_overridden: false,
             language_overridden: false,
             priority: None,
+            stage_fixed: false,
             groups: None,
             options: HookOptions {
                 language_version: language_version.map(LanguageVersion::from),

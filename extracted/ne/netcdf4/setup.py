@@ -3,9 +3,27 @@ import os.path as osp
 import pathlib
 import shutil
 import configparser
+import sysconfig
 from setuptools import setup, Extension
 from setuptools.dist import Distribution
 from typing import List
+
+
+USE_PY_LIMITED_API = (
+    # require opt-in (builds are specialized by default)
+    os.getenv('NETCDF4_LIMITED_API', '0') == '1'
+    # Cython + numpy + limited API de facto requires Python >=3.11
+    and sys.version_info >= (3, 11)
+    # as of Python 3.14t, free-threaded builds don't support the limited API
+    and not sysconfig.get_config_var("Py_GIL_DISABLED")
+)
+ABI3_TARGET_VERSION = "".join(str(_) for _ in sys.version_info[:2])
+ABI3_TARGET_HEX = hex(sys.hexversion & 0xFFFF00F0)
+
+if USE_PY_LIMITED_API:
+    SETUP_OPTIONS = {"bdist_wheel": {"py_limited_api": f"cp{ABI3_TARGET_VERSION}"}}
+else:
+    SETUP_OPTIONS = {}
 
 open_kwargs = {'encoding': 'utf-8'}
 
@@ -139,6 +157,8 @@ mpi_incdir = os.environ.get('MPI_INCDIR')
 USE_NCCONFIG = bool(int(os.environ.get('USE_NCCONFIG', 0)))
 # override use of setup.cfg with env var.
 USE_SETUPCFG = bool(int(os.environ.get('USE_SETUPCFG', 1)))
+# disable parallel support even if libs support it (issue #1389)
+DISABLE_PARALLEL_SUPPORT = bool(int(os.environ.get('DISABLE_PARALLEL_SUPPORT', 0)))
 
 setup_cfg = 'setup.cfg'
 # contents of setup.cfg will override env vars, unless
@@ -260,6 +280,8 @@ if USE_NCCONFIG and HAS_NCCONFIG and ncconfig is not None:
     for direc in inc_dirs:
         hdf5_version = get_hdf5_version(direc)
         if hdf5_version is not None:
+            if sys.platform == "cygwin":
+                _populate_hdf5_info(dirstosearch, inc_dirs, libs, lib_dirs)
             break
     # if hdf5 not found, search other standard locations (including those specified in env vars).
     if hdf5_version is None:
@@ -302,7 +324,7 @@ else:
         netCDF4_libdir = os.path.join(netCDF4_dir, 'lib')
 
     if sys.platform == 'win32':
-        libs.extend(['netcdf', 'zlib'])
+        libs.extend(['netcdf'])
     else:
         libs.extend(['netcdf', 'z'])
 
@@ -351,7 +373,7 @@ else:
         lib_dirs.append(curl_libdir)
         inc_dirs.append(curl_incdir)
 
-if sys.platform == 'win32':
+if sys.platform == 'win32' or sys.platform == 'cygwin':
     runtime_lib_dirs = []
 else:
     runtime_lib_dirs = lib_dirs
@@ -392,17 +414,27 @@ if 'sdist' not in sys.argv[1:] and 'clean' not in sys.argv[1:] and '--version' n
        (netcdf_lib_version > "4.4" and netcdf_lib_version < "4.5"):
         has_cdf5_format = True
 
-    has_parallel_support = check_has_parallel_support(inc_dirs)
-    has_has_not = "has" if has_parallel_support else "does not have"
-    print(f"netcdf lib {has_has_not} parallel functions")
+    if DISABLE_PARALLEL_SUPPORT:
+        has_parallel_support = False
+        print("parallel support disabled via DISABLE_PARALLEL_SUPPORT env var")
+    else:
+        has_parallel_support = check_has_parallel_support(inc_dirs)
+        has_has_not = "has" if has_parallel_support else "does not have"
+        print(f"netcdf lib {has_has_not} parallel functions")
 
     if has_parallel_support:
-        import mpi4py
-        inc_dirs.append(mpi4py.get_include())
-        # mpi_incdir should not be needed if using nc-config
-        # (should be included in nc-config --cflags)
-        if mpi_incdir is not None:
-            inc_dirs.append(mpi_incdir)
+        # note(stubbiali): mpi4py is not available when using the in-tree build backend
+        try:
+            import mpi4py
+        except ImportError:
+            mpi4py = None
+
+        if mpi4py is not None:
+            inc_dirs.append(mpi4py.get_include())
+            # mpi_incdir should not be needed if using nc-config
+            # (should be included in nc-config --cflags)
+            if mpi_incdir is not None:
+                inc_dirs.append(mpi_incdir)
 
         # Name of file containing imports required for parallel support
         parallel_support_imports = "parallel_support_imports.pxi.in"
@@ -427,6 +459,8 @@ if 'sdist' not in sys.argv[1:] and 'clean' not in sys.argv[1:] and '--version' n
         str(nc_complex_dir / "include/generated_fallbacks"),
     ]
     DEFINE_MACROS += [("NC_COMPLEX_NO_EXPORT", "1")]
+    if USE_PY_LIMITED_API:
+        DEFINE_MACROS.append(("Py_LIMITED_API", ABI3_TARGET_HEX))
 
     ext_modules = [Extension("netCDF4._netCDF4",
                              source_files,
@@ -434,7 +468,8 @@ if 'sdist' not in sys.argv[1:] and 'clean' not in sys.argv[1:] and '--version' n
                              libraries=libs,
                              library_dirs=lib_dirs,
                              include_dirs=include_dirs,
-                             runtime_library_dirs=runtime_lib_dirs)]
+                             runtime_library_dirs=runtime_lib_dirs,
+                             py_limited_api=USE_PY_LIMITED_API)]
     # set language_level directive to 3
     for e in ext_modules:
         e.cython_directives = {'language_level': "3"} #
@@ -446,9 +481,11 @@ else:
 copied_plugins=False
 if os.environ.get("NETCDF_PLUGIN_DIR"):
     plugin_dir = os.environ.get("NETCDF_PLUGIN_DIR")
-    plugins = glob.glob(os.path.join(plugin_dir, "lib__nc*"))
+    plugins = glob.glob(os.path.join(plugin_dir, "*__nc*"))
     if not plugins:
-        print('no plugin files in NETCDF_PLUGIN_DIR, not installing...')
+        print('no plugin files in %s, not installing...' % plugin_dir)
+        if not os.path.exists(plugin_dir):
+            print('directory %s does not exist!' % plugin_dir)
         data_files = []
     else:
         data_files = plugins
@@ -468,6 +505,7 @@ setup(
     name="netCDF4",  # need by GitHub dependency graph
     version=extract_version(netcdf4_src_pyx),
     ext_modules=ext_modules,
+    options=SETUP_OPTIONS,
 )
 
 # remove plugin files copied from outside source tree

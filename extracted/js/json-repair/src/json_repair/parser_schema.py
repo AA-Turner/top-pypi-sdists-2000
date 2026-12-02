@@ -21,11 +21,23 @@ class ArraySchemaConfig:
     additional_items: object | None
 
 
+def tuple_item_schema(config: ArraySchemaConfig, index: int) -> tuple[object | None, bool]:
+    """Return the schema at a tuple position and whether it belongs to the tail.
+
+    Returns:
+        The item schema and whether the position belongs to the tail.
+    """
+    assert isinstance(config.items_schema, list)
+    if index < len(config.items_schema):
+        return config.items_schema[index], False
+    return config.additional_items, True
+
+
 def resolve_parser_object_schema(
     repairer: SchemaRepairer | None,
     schema: dict[str, Any] | bool | None,
 ) -> tuple[SchemaRepairer | None, dict[str, Any] | bool | None, ObjectSchemaConfig | None]:
-    if repairer is None or schema in (None, True):
+    if repairer is None or schema is None or schema is True:
         return None, schema, None
 
     schema = repairer.resolve_schema(schema)
@@ -40,7 +52,7 @@ def resolve_parser_array_schema(
     repairer: SchemaRepairer | None,
     schema: dict[str, Any] | bool | None,
 ) -> tuple[SchemaRepairer | None, dict[str, Any] | bool | None, ArraySchemaConfig | None]:
-    if repairer is None or schema in (None, True):
+    if repairer is None or schema is None or schema is True:
         return None, schema, None
 
     schema = repairer.resolve_schema(schema)
@@ -52,12 +64,10 @@ def resolve_parser_array_schema(
 
 
 def object_schema_config(schema: dict[str, Any]) -> ObjectSchemaConfig:
-    properties = schema.get("properties", {})
-    if not isinstance(properties, dict):
-        properties = {}
-    pattern_properties = schema.get("patternProperties", {})
-    if not isinstance(pattern_properties, dict):
-        pattern_properties = {}
+    raw_properties = schema.get("properties")
+    properties: dict[str, Any] = raw_properties if isinstance(raw_properties, dict) else {}
+    raw_pattern_properties = schema.get("patternProperties")
+    pattern_properties: dict[str, Any] = raw_pattern_properties if isinstance(raw_pattern_properties, dict) else {}
     return ObjectSchemaConfig(
         properties=properties,
         pattern_properties=pattern_properties,

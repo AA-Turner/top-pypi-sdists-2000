@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::prelude::{Engine as _, BASE64_STANDARD};
+use http::header::HeaderValue;
 use hyper_util::client::legacy::connect::{proxy::Tunnel, HttpConnector};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -14,6 +16,96 @@ use crate::retry::{retry_on_transient_request, RetryConfig, ThrottleCallback};
 
 /// Maximum gRPC message size for both send and receive (128 MB).
 const MAX_MESSAGE_SIZE: usize = 128 * 1024 * 1024;
+
+fn redact_url_userinfo(url: &str) -> String {
+    let start = scheme_prefix_len(url);
+    match url[start..].rfind('@') {
+        Some(at) => format!("{}***{}", &url[..start], &url[start + at..]),
+        None => url.to_string(),
+    }
+}
+
+/// Length of a leading `scheme://`, or 0 when the URL does not start with one.
+fn scheme_prefix_len(url: &str) -> usize {
+    url.find("://")
+        .filter(|&i| {
+            let mut scheme = url[..i].chars();
+            scheme.next().is_some_and(|c| c.is_ascii_alphabetic())
+                && scheme.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+        })
+        .map_or(0, |i| i + 3)
+}
+
+/// `proxy_url` fit for an error message, matching the Python validator's rule.
+///
+/// A URL that did not parse may hide its password anywhere, and one that parsed
+/// without userinfo may still carry an encoded or look-alike `@` (`%40`, or any
+/// non-ASCII character); both show only their scheme.
+fn redact_proxy_url(url: &str, parsed: Option<&http::Uri>) -> String {
+    let prefix = &url[..scheme_prefix_len(url)];
+    let Some(uri) = parsed else {
+        return format!("{prefix}***");
+    };
+    if let Some((_, host_port)) = uri.authority().and_then(|a| a.as_str().rsplit_once('@')) {
+        return format!("{prefix}***@{host_port}");
+    }
+    if url.contains("%40") || !url.is_ascii() {
+        return format!("{prefix}***");
+    }
+    redact_url_userinfo(url)
+}
+
+const GRPC_PROXY_REMEDY: &str =
+    "use an http:// proxy URL (traffic inside the tunnel is still TLS) \
+     or use REST (grpc=False), which also supports https:// and SOCKS proxies";
+
+/// `Basic` credentials for the CONNECT request, decoded from the proxy URL's
+/// userinfo. `None` when the URL has no userinfo.
+fn proxy_basic_auth(proxy_dst: &http::Uri) -> Option<HeaderValue> {
+    let (userinfo, _) = proxy_dst.authority()?.as_str().rsplit_once('@')?;
+    let (user, password) = userinfo.split_once(':').unwrap_or((userinfo, ""));
+    let mut credentials: Vec<u8> = percent_encoding::percent_decode_str(user).collect();
+    credentials.push(b':');
+    credentials.extend(percent_encoding::percent_decode_str(password));
+    HeaderValue::from_str(&format!("Basic {}", BASE64_STANDARD.encode(credentials))).ok()
+}
+
+/// Parse `proxy_url` for the CONNECT tunnel. Only `http` is accepted: the
+/// tunnel always dials the proxy in plaintext, so any other scheme would send
+/// the credentials unprotected or not as the user asked.
+fn parse_proxy_url(proxy_url: &str) -> Result<http::Uri, String> {
+    let Ok(proxy_dst) = proxy_url.parse::<http::Uri>() else {
+        let redacted = redact_proxy_url(proxy_url, None);
+        return Err(format!(
+            "Invalid proxy URL '{redacted}': it could not be parsed; percent-encode \
+             reserved characters and spaces in the username and password"
+        ));
+    };
+    // Python's validate_proxy_url(..., grpc=True) runs first; this is the
+    // last-line guard at the code that sends the credentials.
+    if !proxy_dst
+        .scheme_str()
+        .is_some_and(|s| s.eq_ignore_ascii_case("http"))
+    {
+        let redacted = redact_proxy_url(proxy_url, Some(&proxy_dst));
+        return Err(format!(
+            "gRPC supports only http:// proxies; got '{redacted}'; {GRPC_PROXY_REMEDY}"
+        ));
+    }
+    Ok(proxy_dst)
+}
+
+/// CONNECT tunnel through `proxy_dst`, sending any credentials in its userinfo.
+fn proxy_tunnel(proxy_dst: http::Uri) -> Tunnel<HttpConnector> {
+    let auth = proxy_basic_auth(&proxy_dst);
+    let mut http_connector = HttpConnector::new();
+    http_connector.enforce_http(false);
+    let mut tunnel = Tunnel::new(proxy_dst, http_connector);
+    if let Some(auth) = auth {
+        tunnel = tunnel.with_auth(auth);
+    }
+    tunnel
+}
 
 /// Normalize a source tag string.
 ///
@@ -598,6 +690,8 @@ impl GrpcChannel {
     ///     source_tag: Optional source tag appended to the User-Agent string.
     ///     proxy_url: Optional HTTP proxy URL (e.g. "http://proxy.example.com:8080").
     ///                When set, gRPC traffic is tunnelled through the proxy via HTTP CONNECT.
+    ///                Percent-encoded userinfo ("http://user:pass@host:port") is sent as
+    ///                `Proxy-Authorization: Basic ...`.
     ///     on_throttle: Optional Python callable invoked with the host string on every
     ///                  retryable error. Signature: ``(host: str) -> None``. Used by the
     ///                  SDK's adaptive concurrency limiter to self-tune bulk-operation
@@ -658,13 +752,9 @@ impl GrpcChannel {
         let channel = {
             let _guard = runtime.enter();
             if let Some(proxy_url_str) = proxy_url {
-                let proxy_dst: http::Uri = proxy_url_str.parse().map_err(|e| {
-                    pinecone_value_error(py, &format!("Invalid proxy URL '{proxy_url_str}': {e}"))
-                })?;
-                let mut http_connector = HttpConnector::new();
-                http_connector.enforce_http(false);
-                let tunnel_connector = Tunnel::new(proxy_dst, http_connector);
-                endpoint_builder.connect_with_connector_lazy(tunnel_connector)
+                let proxy_dst =
+                    parse_proxy_url(proxy_url_str).map_err(|msg| pinecone_value_error(py, &msg))?;
+                endpoint_builder.connect_with_connector_lazy(proxy_tunnel(proxy_dst))
             } else {
                 endpoint_builder.connect_lazy()
             }
@@ -1532,6 +1622,95 @@ mod tests {
     use std::time::Duration;
     use tonic::service::Interceptor;
 
+    #[test]
+    fn redact_url_userinfo_masks_credentials() {
+        assert_eq!(
+            redact_url_userinfo("http://user:SENTINEL-SECRET-1234@proxy:8080/path"),
+            "http://***@proxy:8080/path"
+        );
+        assert_eq!(redact_url_userinfo("http://proxy:8080/a@b"), "http://***@b");
+        assert_eq!(
+            redact_url_userinfo("http://proxy:8080"),
+            "http://proxy:8080"
+        );
+    }
+
+    #[test]
+    fn parse_proxy_url_accepts_only_http() {
+        for url in [
+            "http://proxy:8080",
+            "HTTP://user:pass@proxy:8080",
+            "Http://[::1]:8080",
+        ] {
+            assert!(parse_proxy_url(url).is_ok(), "input: {url}");
+        }
+        for url in [
+            "https://user:SENTINEL-SECRET-1234@proxy:443",
+            "socks5://user:SENTINEL-SECRET-1234@proxy:1080",
+            "socks5h://proxy:1080",
+            "ftp://user:SENTINEL-SECRET-1234@proxy:21",
+            "user:SENTINEL-SECRET-1234@proxy:8080",
+            "proxy:8080",
+        ] {
+            let err = parse_proxy_url(url).expect_err(url);
+            assert!(
+                err.starts_with("gRPC supports only http:// proxies; got '"),
+                "{err}"
+            );
+            assert!(!err.contains("SENTINEL-SECRET-1234"), "{err}");
+        }
+    }
+
+    #[test]
+    fn redact_proxy_url_hides_unparsed_and_encoded_separators() {
+        for url in [
+            "http://u:SENTINEL-SECRET-1234%40proxy:3128",
+            "http://u:SENTINEL-SECRET-1234\u{ff20}proxy:3128",
+            "http://u:SENTINEL SECRET/x@proxy:3128",
+        ] {
+            let parsed = url.parse::<http::Uri>().ok();
+            let redacted = redact_proxy_url(url, parsed.as_ref());
+            assert_eq!(redacted, "http://***", "input: {url}");
+        }
+        let url = "https://u:SENTINEL-SECRET-1234@proxy:443";
+        let parsed = url.parse::<http::Uri>().ok();
+        assert_eq!(
+            redact_proxy_url(url, parsed.as_ref()),
+            "https://***@proxy:443"
+        );
+        let err = parse_proxy_url(url).unwrap_err();
+        assert!(!err.contains("SENTINEL"), "{err}");
+        assert!(err.ends_with(GRPC_PROXY_REMEDY), "{err}");
+    }
+
+    #[test]
+    fn redact_url_userinfo_edge_cases() {
+        for (url, expected) in [
+            ("http://user:pa#ss@proxy:8080", "http://***@proxy:8080"),
+            ("http://user:pa/ss@proxy:8080", "http://***@proxy:8080"),
+            ("http://user:pa?ss@proxy:8080", "http://***@proxy:8080"),
+            ("http://user:pa ss/x@proxy:8080", "http://***@proxy:8080"),
+            (
+                "user:pass@proxy:8080/?next=http://x",
+                "***@proxy:8080/?next=http://x",
+            ),
+            ("http://user:p@ss@proxy:8080", "http://***@proxy:8080"),
+            ("http://user:p%40ss@proxy:8080", "http://***@proxy:8080"),
+            ("http://user@proxy:8080", "http://***@proxy:8080"),
+            ("user:pass@proxy:8080", "***@proxy:8080"),
+            ("http://user:pass@[::1]:8080", "http://***@[::1]:8080"),
+            (
+                "http://user:pass@[fe80::1%25en0]:8080",
+                "http://***@[fe80::1%25en0]:8080",
+            ),
+            ("HTTP://user:pass@proxy:8080", "HTTP://***@proxy:8080"),
+            ("socks5://user:pass@proxy:1080", "socks5://***@proxy:1080"),
+            ("http://[::1]:8080", "http://[::1]:8080"),
+        ] {
+            assert_eq!(redact_url_userinfo(url), expected, "input: {url}");
+        }
+    }
+
     fn size_bytes_through_converter(size_bytes: u64) -> u64 {
         Python::initialize();
         Python::attach(|py| {
@@ -2040,6 +2219,100 @@ mod tests {
         let _tunnel = Tunnel::new(proxy_dst, http_connector);
     }
 
+    fn basic_auth(proxy_url: &str) -> Option<String> {
+        proxy_basic_auth(&proxy_url.parse().unwrap()).map(|v| v.to_str().unwrap().to_string())
+    }
+
+    #[test]
+    fn proxy_basic_auth_decodes_userinfo() {
+        // base64("proxyuser:s3cret")
+        assert_eq!(
+            basic_auth("http://proxyuser:s3cret@proxy:8080").as_deref(),
+            Some("Basic cHJveHl1c2VyOnMzY3JldA==")
+        );
+        // base64("us@r:p:ss w") — percent-decoded, split on the first ':'
+        assert_eq!(
+            basic_auth("http://us%40r:p%3Ass%20w@proxy:8080").as_deref(),
+            Some("Basic dXNAcjpwOnNzIHc=")
+        );
+        // base64("proxyuser:")
+        assert_eq!(
+            basic_auth("http://proxyuser@proxy:8080").as_deref(),
+            Some("Basic cHJveHl1c2VyOg==")
+        );
+        assert_eq!(basic_auth("http://proxy:8080"), None);
+    }
+
+    /// Open a tunnel through a one-shot fake proxy and return the CONNECT request it saw.
+    async fn captured_connect(proxy_userinfo: &str) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        use tonic::codegen::Service;
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let proxy = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" || line.is_empty() {
+                    break;
+                }
+                request.push_str(&line);
+            }
+            reader
+                .get_mut()
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+            request
+        });
+
+        let proxy_dst = format!("http://{proxy_userinfo}127.0.0.1:{port}")
+            .parse()
+            .unwrap();
+        let mut tunnel = proxy_tunnel(proxy_dst);
+        tunnel
+            .call("http://idx.svc.example.test:443".parse().unwrap())
+            .await
+            .expect("tunnel established");
+        proxy.join().unwrap()
+    }
+
+    fn proxy_authorization(request: &str) -> Vec<&str> {
+        request
+            .lines()
+            .filter_map(|line| {
+                let (name, value) = line.split_once(": ")?;
+                name.eq_ignore_ascii_case("proxy-authorization")
+                    .then_some(value)
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn tunnel_sends_basic_auth_from_proxy_url() {
+        let request = captured_connect("proxyuser:s3cret@").await;
+        assert!(request.starts_with("CONNECT idx.svc.example.test:443 HTTP/1.1\r\n"));
+        assert_eq!(
+            proxy_authorization(&request),
+            ["Basic cHJveHl1c2VyOnMzY3JldA=="]
+        );
+    }
+
+    #[tokio::test]
+    async fn tunnel_decodes_percent_encoded_credentials() {
+        let request = captured_connect("us%40r:p%3Ass%20w@").await;
+        assert_eq!(proxy_authorization(&request), ["Basic dXNAcjpwOnNzIHc="]);
+    }
+
+    #[tokio::test]
+    async fn tunnel_without_userinfo_sends_no_auth() {
+        let request = captured_connect("").await;
+        assert!(proxy_authorization(&request).is_empty(), "{request}");
+    }
+
     #[test]
     fn secs_to_duration_rejects_negative() {
         // secs_to_duration delegates to try_from_secs_f64; verify that returns Err.
@@ -2063,35 +2336,192 @@ mod tests {
     // exception class as `DeadlineExceeded`. This guards the fix for the tonic behaviour where
     // per-request `req.set_timeout()` expiry is surfaced as `Status::cancelled("Timeout expired")`
     // rather than `Status::deadline_exceeded(...)`.
+    // Stands in for the `pinecone.errors` module (under a fake `pinecone` package) so these tests run under `cargo test` with no
+    // project venv. Each class records the positional args and kwargs it was built with.
+    // This proves which class name and arguments `status_to_py_err` picks for a status;
+    // it does not prove the real Python classes accept them (the e2e tests in
+    // tests/unit/grpc/test_status_to_py_err_e2e.py cover that).
+    const FAKE_ERRORS_MODULE: &std::ffi::CStr = c"
+class _Recorded(Exception):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args)
+        self.kwargs = kwargs
+
+for _name in (
+    'ApiError', 'NotFoundError', 'ConflictError', 'UnauthorizedError', 'ForbiddenError',
+    'ServiceError', 'PineconeError', 'PineconeTimeoutError', 'PineconeConnectionError',
+):
+    globals()[_name] = type(_name, (_Recorded,), {})
+";
+
+    struct MappedError {
+        class_name: String,
+        args: Vec<String>,
+        kwargs: Vec<(String, String)>,
+    }
+
+    fn map_status(status: tonic::Status) -> MappedError {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = PyModule::from_code(
+                py,
+                FAKE_ERRORS_MODULE,
+                c"fake_pinecone_errors.py",
+                c"pinecone.errors",
+            )
+            .expect("fake module compiles");
+            let package = PyModule::new(py, "pinecone").expect("fake package");
+            package
+                .setattr("__path__", Vec::<String>::new())
+                .and_then(|_| package.setattr("errors", &module))
+                .expect("fake package wires up");
+            let modules = py
+                .import("sys")
+                .and_then(|sys| sys.getattr("modules"))
+                .expect("sys.modules");
+            modules
+                .set_item("pinecone", package)
+                .and_then(|_| modules.set_item("pinecone.errors", module))
+                .expect("fake modules install");
+
+            let value = status_to_py_err(status).into_value(py).into_bound(py);
+            let class_name = value.get_type().name().expect("class name").to_string();
+            let args = value
+                .getattr("args")
+                .and_then(|a| a.extract::<Vec<String>>())
+                .expect("args are strings");
+            let kwargs_dict = value
+                .getattr("kwargs")
+                .expect("built through the fake class")
+                .cast_into::<PyDict>()
+                .expect("kwargs is a dict");
+            let mut kwargs: Vec<(String, String)> = kwargs_dict
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.repr().expect("repr").to_string()))
+                .collect();
+            kwargs.sort();
+            MappedError {
+                class_name,
+                args,
+                kwargs,
+            }
+        })
+    }
+
+    fn api_error_kwargs(status_code: u16, code: &str, msg: &str) -> Vec<(String, String)> {
+        vec![
+            (
+                "body".to_string(),
+                format!("{{'error': {{'code': '{code}', 'message': '{msg}'}}}}"),
+            ),
+            ("error_code".to_string(), format!("'{code}'")),
+            ("status_code".to_string(), status_code.to_string()),
+        ]
+    }
+
     #[test]
-    fn cancelled_timeout_expired_routes_to_pinecone_timeout_error() {
-        let deadline_exceeded = tonic::Status::deadline_exceeded("some deadline");
-        let cancelled_timeout = tonic::Status::cancelled("Timeout expired");
-        let cancelled_other = tonic::Status::cancelled("operation cancelled by caller");
+    fn status_to_py_err_maps_api_error_codes_with_structured_kwargs() {
+        let cases = [
+            (tonic::Code::NotFound, "NotFoundError", 404, "NOT_FOUND"),
+            (
+                tonic::Code::AlreadyExists,
+                "ConflictError",
+                409,
+                "ALREADY_EXISTS",
+            ),
+            (
+                tonic::Code::Unauthenticated,
+                "UnauthorizedError",
+                401,
+                "UNAUTHENTICATED",
+            ),
+            (
+                tonic::Code::PermissionDenied,
+                "ForbiddenError",
+                403,
+                "PERMISSION_DENIED",
+            ),
+            (tonic::Code::Internal, "ServiceError", 500, "INTERNAL"),
+            (tonic::Code::Unknown, "ServiceError", 500, "UNKNOWN"),
+            (
+                tonic::Code::InvalidArgument,
+                "ApiError",
+                400,
+                "INVALID_ARGUMENT",
+            ),
+            (
+                tonic::Code::ResourceExhausted,
+                "ApiError",
+                429,
+                "RESOURCE_EXHAUSTED",
+            ),
+        ];
+        for (code, class_name, status_code, code_name) in cases {
+            let mapped = map_status(tonic::Status::new(code, "boom"));
+            assert_eq!(mapped.class_name, class_name, "{code:?}");
+            assert_eq!(mapped.args, vec!["boom".to_string()], "{code:?}");
+            assert_eq!(
+                mapped.kwargs,
+                api_error_kwargs(status_code, code_name, "boom"),
+                "{code:?}"
+            );
+        }
+    }
 
-        // The error class name is determined inside status_to_py_err, but we can verify the
-        // routing logic by checking the conditions the match uses directly.
-        let deadline_class = match deadline_exceeded.code() {
-            tonic::Code::DeadlineExceeded => "PineconeTimeoutError",
-            _ => "PineconeError",
-        };
-        let cancelled_timeout_class = match cancelled_timeout.code() {
-            tonic::Code::DeadlineExceeded => "PineconeTimeoutError",
-            tonic::Code::Cancelled if cancelled_timeout.message() == "Timeout expired" => {
-                "PineconeTimeoutError"
-            }
-            _ => "PineconeError",
-        };
-        let cancelled_other_class = match cancelled_other.code() {
-            tonic::Code::DeadlineExceeded => "PineconeTimeoutError",
-            tonic::Code::Cancelled if cancelled_other.message() == "Timeout expired" => {
-                "PineconeTimeoutError"
-            }
-            _ => "PineconeError",
-        };
+    #[test]
+    fn status_to_py_err_passes_request_id_from_trailer() {
+        let mut metadata = tonic::metadata::MetadataMap::new();
+        metadata.insert("x-pinecone-request-id", "req-fallback".parse().unwrap());
+        let mapped = map_status(tonic::Status::with_metadata(
+            tonic::Code::NotFound,
+            "missing",
+            metadata.clone(),
+        ));
+        let mut expected = api_error_kwargs(404, "NOT_FOUND", "missing");
+        expected.push(("request_id".to_string(), "'req-fallback'".to_string()));
+        expected.sort();
+        assert_eq!(mapped.kwargs, expected);
 
-        assert_eq!(deadline_class, "PineconeTimeoutError");
-        assert_eq!(cancelled_timeout_class, "PineconeTimeoutError");
-        assert_eq!(cancelled_other_class, "PineconeError");
+        metadata.insert("x-request-id", "req-primary".parse().unwrap());
+        let mapped = map_status(tonic::Status::with_metadata(
+            tonic::Code::NotFound,
+            "missing",
+            metadata,
+        ));
+        let mut expected = api_error_kwargs(404, "NOT_FOUND", "missing");
+        expected.push(("request_id".to_string(), "'req-primary'".to_string()));
+        expected.sort();
+        assert_eq!(mapped.kwargs, expected);
+    }
+
+    #[test]
+    fn status_to_py_err_maps_other_codes_with_message_only() {
+        let cases = [
+            (
+                tonic::Status::deadline_exceeded("slow"),
+                "PineconeTimeoutError",
+            ),
+            (
+                tonic::Status::cancelled("Timeout expired"),
+                "PineconeTimeoutError",
+            ),
+            (tonic::Status::cancelled("caller gave up"), "PineconeError"),
+            (
+                tonic::Status::unavailable("down"),
+                "PineconeConnectionError",
+            ),
+            (tonic::Status::failed_precondition("nope"), "PineconeError"),
+            (tonic::Status::aborted("conflict"), "PineconeError"),
+            (tonic::Status::out_of_range("far"), "PineconeError"),
+            (tonic::Status::unimplemented("later"), "PineconeError"),
+            (tonic::Status::data_loss("gone"), "PineconeError"),
+        ];
+        for (status, class_name) in cases {
+            let msg = status.message().to_string();
+            let mapped = map_status(status);
+            assert_eq!(mapped.class_name, class_name, "{msg}");
+            assert_eq!(mapped.args, vec![msg.clone()], "{msg}");
+            assert!(mapped.kwargs.is_empty(), "{msg}: {:?}", mapped.kwargs);
+        }
     }
 }

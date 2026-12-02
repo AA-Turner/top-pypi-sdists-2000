@@ -9,6 +9,7 @@ __lazy_modules__ = [
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.req.file",
     "tox.tox_env.python.pip.req_file",
+    "tox.util.redact",
     f"{__spec__.parent}.factor",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.replace",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
@@ -41,6 +42,7 @@ from tox.tox_env.python.pip.req_file import (
     PythonConstraints,
     PythonDeps,
 )
+from tox.util.redact import redact_exception
 from tox.util.typing_compat import override
 
 from .factor import filter_for_env
@@ -142,28 +144,30 @@ class IniLoader(StrConvert, Loader[str]):
 
         def replacer(raw_: str | MatchExpression, args_: ConfigLoadArgs, *, recursive: bool = True) -> str:
             try:
-                reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(conf, self)
+                reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(
+                    conf, self, command=of_type in {Command, list[Command]}
+                )
                 if not recursive:
                     return replace_once(conf, reference, raw_, args_)
-                if of_type in {PythonDeps, PythonConstraints}:
+                if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)):
                     return replace_requirement_lines(
                         conf,
                         reference,
                         raw_,
                         args_,
                         callbacks=RequirementLineCallbacks(
-                            validate_options=PythonDeps.validate_requirement_options,
+                            validate_options=of_type.validate_requirement_options,
                             protect_host_value=protect_env_variables,
                         ),
                     )
                 if of_type in {Command, list[Command]}:
-                    return replace_command_lines(conf, reference, raw_, args_)
+                    return replace_command_lines(conf, reference, raw_, args_, single_command=of_type == Command)
                 return replace_for(of_type)(conf, reference, raw_, args_)
             except Exception as exception:
                 if isinstance(exception, (HandledError, Skip)):
                     raise
                 name = self.core_section.key if args_.env_name is None else args_.env_name
-                msg = f"replace failed in {name}.{key} with {exception!r}"
+                msg = f"replace failed in {name}.{key} with {redact_exception(exception)}"
                 raise HandledError(msg) from exception
 
         converted: Final[V] = self.to(replacer(raw, args) if not delay_replace else raw, of_type, factory)
@@ -173,20 +177,22 @@ class IniLoader(StrConvert, Loader[str]):
 
     @override
     def substitute(self, value: str, conf: Config, args: ConfigLoadArgs, *, of_type: type[V] | UnionType) -> str:
-        reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(conf, self)
-        if of_type in {PythonDeps, PythonConstraints}:
+        reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(
+            conf, self, command=of_type in {Command, list[Command]}
+        )
+        if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)):
             return replace_requirement_lines(
                 conf,
                 reference,
                 value,
                 args,
                 callbacks=RequirementLineCallbacks(
-                    validate_options=PythonDeps.validate_requirement_options,
+                    validate_options=of_type.validate_requirement_options,
                     protect_host_value=protect_env_variables,
                 ),
             )
         if of_type in {Command, list[Command]}:
-            return replace_command_lines(conf, reference, value, args)
+            return replace_command_lines(conf, reference, value, args, single_command=of_type == Command)
         return replace_for(of_type)(conf, reference, value, args)
 
     @override

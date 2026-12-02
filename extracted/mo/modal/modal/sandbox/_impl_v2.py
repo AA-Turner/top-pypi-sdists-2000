@@ -10,8 +10,11 @@ from collections.abc import Callable, Collection, Sequence
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
+from google.protobuf.message import Message
+
 from modal_proto import api_pb2, task_command_router_pb2 as sr_pb2
 
+from .._experimental_outbound_policy import _OutboundPolicy as _ExperimentalOutboundPolicy
 from .._image import _Image
 from .._outbound_policy import _OutboundPolicy
 from .._resolver import Resolver
@@ -40,8 +43,8 @@ from ._common import (
     SandboxImpl,
     _format_sandbox_create_timing_log,
     _validate_sandbox_env,
+    apply_wait_response,
     command_router,
-    create_sidecar_via_tcr,
     exec_via_tcr,
     get_sidecar_via_tcr,
     list_sidecars_via_tcr,
@@ -50,8 +53,10 @@ from ._common import (
     raise_for_wait_result,
     raise_unless_retryable_task_id_error,
     reload_volumes_via_tcr,
+    retry_while_starting,
     sandbox_create_context,
     set_network_access_via_tcr,
+    set_outbound_policy_request,
     snapshot_directory_via_tcr,
     snapshot_filesystem_via_tcr,
     tag_protos,
@@ -63,7 +68,7 @@ from ._common import (
     tunnels_from_protos,
     tunnels_from_response,
     unmount_image_via_tcr,
-    update_outbound_policy_via_tcr,
+    update_experimental_outbound_policy_via_tcr,
     wait_poll_request,
     wait_sidecar_via_tcr,
     wait_until_ready_via_tcr,
@@ -77,9 +82,6 @@ from ._task_command_router_client import (
 
 if TYPE_CHECKING:
     import modal.app
-
-
-_CONTROL_PLANE_SIDECAR_CREATE_ENV_VAR = "MODAL_USE_CONTROL_PLANE_SIDECAR_CREATE"
 
 
 async def auth_metadata(client: _Client) -> list[tuple[str, str]]:
@@ -125,10 +127,11 @@ class SandboxImplV2:
 
     def __init__(
         self,
-        client: _Client,
+        client: _Client | None,
         sandbox_id: str,
         *,
         result: api_pb2.GenericResult | None = None,
+        app_id: str = "",
         task_id: str | None = None,
         sandbox_token: str | None = None,
         command_router_access: api_pb2.CommandRouterAccess | None = None,
@@ -138,6 +141,7 @@ class SandboxImplV2:
         self.client = client
         self.sandbox_id = sandbox_id
         self.result = result
+        self.app_id = app_id
         self._task_id = task_id
         self._command_router = LazyCommandRouterClient(self._open_command_router_client)
         self._sandbox_token = sandbox_token
@@ -145,18 +149,51 @@ class SandboxImplV2:
         self._tunnels = tunnels
 
     @property
-    def _client(self) -> _Client:
+    def is_hydrated(self) -> bool:
+        # An impl always has an object id, while its client is optional, so having a client
+        # is equivalent to being hydrated.
+        return self.client is not None
+
+    async def hydrate(self, client: _Client | None = None) -> None:
+        if self.client is not None and self.client._snapshotted:
+            self.client = client or await _Client.from_env()
+        else:
+            self.client = client or self.client or await _Client.from_env()
+
+    async def _get_client(self) -> _Client:
+        await self.hydrate()
+        assert self.client is not None
         return self.client
 
+    def _get_object_metadata(self) -> api_pb2.SandboxHandleMetadata:
+        metadata = api_pb2.SandboxHandleMetadata(app_id=self.app_id)
+        if self.result is not None:
+            metadata.result.CopyFrom(self.result)
+        return metadata
+
+    @classmethod
+    def _from_object_metadata(cls, client: _Client, sandbox_id: str, metadata: Message | None) -> "SandboxImplV2":
+        if metadata is None:
+            return cls(client, sandbox_id)
+        assert isinstance(metadata, api_pb2.SandboxHandleMetadata), f"{type(metadata)} is not SandboxHandleMetadata"
+        return cls(
+            client, sandbox_id, app_id=metadata.app_id, result=metadata.result if metadata.HasField("result") else None
+        )
+
+    async def get_app_id(self) -> str:
+        if not self.app_id:
+            await self.poll()
+        return self.app_id
+
     def clone(self) -> "SandboxImplV2":
-        return type(self)(self.client, self.sandbox_id, result=self.result)
+        return type(self)(self.client, self.sandbox_id, result=self.result, app_id=self.app_id)
 
     @classmethod
     async def create(
         cls, create_args: SandboxCreateArgs, *, app: "modal.app._App | None", client: _Client | None
-    ) -> "tuple[SandboxImpl, api_pb2.SandboxHandleMetadata]":
-        if create_args.gpu is not None or create_args.network_file_systems or create_args.pty_info is not None:
-            raise InvalidError("GPUs, network file systems and PTY info are not supported by V2 Sandboxes")
+    ) -> "SandboxImpl":
+        if create_args.gpu is not None or create_args.pty_info is not None:
+            raise InvalidError("GPUs and PTY info are not supported by V2 Sandboxes")
         if create_args.block_network and create_args.i6pn:
             raise InvalidError(
                 "`block_network` disables all networking, including i6pn. To keep i6pn while blocking "
@@ -223,10 +260,11 @@ class SandboxImplV2:
             if logger.isEnabledFor(logging.DEBUG):
                 total_elapsed = time.monotonic() - load_start
                 logger.debug(_format_sandbox_create_timing_log(sandbox_id, total_elapsed, rpc_elapsed, dep_timings))
-        return impl, create_resp.metadata
+        impl.app_id = create_resp.metadata.app_id
+        return impl
 
     async def _metadata(self, client: _Client | None = None) -> list[tuple[str, str]]:
-        metadata = await auth_metadata(client if client is not None else self.client)
+        metadata = await auth_metadata(client if client is not None else await self._get_client())
         if self._sandbox_token:
             metadata.append(("x-modal-sandbox-token", self._sandbox_token))
         return metadata
@@ -238,9 +276,12 @@ class SandboxImplV2:
         return await client._stub.SandboxGetFromNameV2(req, metadata=await auth_metadata(client))
 
     @classmethod
-    async def lookup_by_id(cls, client: _Client, sandbox_id: str) -> api_pb2.SandboxWaitResponse:
+    async def lookup_by_id(cls, client: _Client, sandbox_id: str) -> "SandboxImpl":
         req = api_pb2.SandboxWaitRequest(sandbox_id=sandbox_id, timeout=0)
-        return await client._stub.SandboxWaitV2(req, metadata=await auth_metadata(client))
+        resp = await client._stub.SandboxWaitV2(req, metadata=await auth_metadata(client))
+        impl = cls(client, sandbox_id)
+        apply_wait_response(impl, resp)
+        return impl
 
     @classmethod
     async def list_page(cls, client: _Client, req: api_pb2.SandboxListRequest) -> api_pb2.SandboxListResponse:
@@ -255,7 +296,7 @@ class SandboxImplV2:
         *,
         override_type: "api_pb2.SandboxRestoreRequest.SandboxNameOverrideType.ValueType",
         name_override: str | None,
-    ) -> "tuple[SandboxImpl, api_pb2.SandboxHandleMetadata]":
+    ) -> "SandboxImpl":
         restore_req = api_pb2.SandboxRestoreV2Request(
             snapshot_id=snapshot.object_id,
             sandbox_name_override_type=override_type,
@@ -269,17 +310,18 @@ class SandboxImplV2:
             restore_req, metadata=await auth_metadata(client)
         )
 
-        lookup_resp = await cls.lookup_by_id(client, restore_resp.sandbox_id)
+        looked_up = await cls.lookup_by_id(client, restore_resp.sandbox_id)
         impl = cls(
             client,
             restore_resp.sandbox_id,
-            result=lookup_resp.result if lookup_resp.result.status else None,
+            result=looked_up.result,
+            app_id=looked_up.app_id,
             task_id=restore_resp.task_id,
             command_router_access=(
                 restore_resp.command_router_access if restore_resp.HasField("command_router_access") else None
             ),
         )
-        return impl, lookup_resp.metadata
+        return impl
 
     def make_stdio(self, check_open: Callable[[], None]) -> tuple[StreamReader[str], StreamReader[str], StreamWriter]:
         """Create stdio streams that read directly from the worker.
@@ -328,68 +370,44 @@ class SandboxImplV2:
         return resp.snapshot_id
 
     async def snapshot_memory(self) -> _SandboxSnapshot:
+        client = await self._get_client()
         snapshot_id = await self._snapshot_memory()
-        return new_snapshot_handle(self.client, snapshot_id, api_pb2.SandboxSnapshotHandleMetadata(is_v2=True))
+        return new_snapshot_handle(client, snapshot_id, api_pb2.SandboxSnapshotHandleMetadata(is_v2=True))
 
     async def get_tags(self) -> dict[str, str]:
+        client = await self._get_client()
         req = api_pb2.SandboxTagsGetRequest(sandbox_id=self.sandbox_id)
-        resp = await self.client._stub.SandboxTagsGetV2(req, metadata=await self._metadata())
+        resp = await client._stub.SandboxTagsGetV2(req, metadata=await self._metadata())
         return tags_from_protos(resp.tags)
 
     async def set_tags(self, tags: dict[str, str]) -> None:
+        client = await self._get_client()
         tags_list = tag_protos(tags)
         req = api_pb2.SandboxTagsSetRequest(sandbox_id=self.sandbox_id, tags=tags_list)
-        await self.client._stub.SandboxTagsSetV2(req, metadata=await self._metadata())
+        await client._stub.SandboxTagsSetV2(req, metadata=await self._metadata())
 
     async def set_name(self, name: str) -> None:
+        client = await self._get_client()
         check_object_name(name, "Sandbox")
         req = api_pb2.SandboxSetNameRequest(sandbox_id=self.sandbox_id, name=name)
-        await self.client._stub.SandboxSetName(req, metadata=await self._metadata())
+        await client._stub.SandboxSetName(req, metadata=await self._metadata())
 
     async def create_connect_token(
         self, req: api_pb2.SandboxCreateConnectTokenRequest
     ) -> api_pb2.SandboxCreateConnectTokenResponse:
-        return await self.client._stub.SandboxCreateConnectTokenV2(req, metadata=await self._metadata())
+        client = await self._get_client()
+        return await client._stub.SandboxCreateConnectTokenV2(req, metadata=await self._metadata())
 
     async def terminate(self) -> None:
+        client = await self._get_client()
         req = api_pb2.SandboxTerminateRequest(sandbox_id=self.sandbox_id)
-        await self.client._stub.SandboxTerminateV2(req, metadata=await self._metadata())
+        await client._stub.SandboxTerminateV2(req, metadata=await self._metadata())
 
-    async def pause(self) -> None:
+    async def pause(self, drain_timeout: int | None) -> None:
         raise NotImplementedError(_PERSISTENT_ONLY_MESSAGE.format("_experimental_pause()"))
 
     async def resume(self) -> None:
         raise NotImplementedError(_PERSISTENT_ONLY_MESSAGE.format("_experimental_resume()"))
-
-    def _create_sidecar_via_control_plane(self) -> bool:
-        # Opt out via the `use_control_plane_sidecar_create` config setting to create
-        # sidecars over the task command router instead.
-        return config.get("use_control_plane_sidecar_create")
-
-    def validate_sidecar_create(
-        self,
-        *,
-        cloud_bucket_mounts: Sequence[tuple[str, _CloudBucketMount]],
-        has_proxy: bool,
-        include_oidc_identity_token: bool,
-    ) -> None:
-        if self._create_sidecar_via_control_plane():
-            return
-        if cloud_bucket_mounts:
-            raise InvalidError(
-                "CloudBucketMount is not supported in sidecars when MODAL_USE_CONTROL_PLANE_SIDECAR_CREATE=0 is set; "
-                "unset it to use cloud bucket mounts."
-            )
-        if has_proxy:
-            raise InvalidError(
-                "Sandbox._experimental_sidecars.create(proxy=...) is not supported when "
-                f"{_CONTROL_PLANE_SIDECAR_CREATE_ENV_VAR}=0 is set; unset it to use a proxy."
-            )
-        if include_oidc_identity_token:
-            raise InvalidError(
-                f"include_oidc_identity_token is not supported when {_CONTROL_PLANE_SIDECAR_CREATE_ENV_VAR}=0 is set; "
-                "unset it to use it."
-            )
 
     async def create_sidecar(
         self,
@@ -407,22 +425,7 @@ class SandboxImplV2:
         pty_info: api_pb2.PTYInfo | None,
         memory_reserve_consume_mib: int | None,
     ) -> tuple[str, str]:
-        if not self._create_sidecar_via_control_plane():
-            # TODO: Remove this path in favor of the control-plane creation below. Once it is gone,
-            # `create_sidecar_via_tcr` is only used by V1 Sandboxes and can move into `SandboxImplV1`.
-            return await create_sidecar_via_tcr(
-                self,
-                *args,
-                name=name,
-                image_id=image_id,
-                secret_sources=secret_sources,
-                workdir=workdir,
-                volume_mounts=volume_mounts,
-                network_access=network_access,
-                pty_info=pty_info,
-                memory_reserve_consume_mib=memory_reserve_consume_mib,
-            )
-
+        client = await self._get_client()
         cloud_bucket_mount_protos, cloud_bucket_credentials = cloud_bucket_mounts_to_proto(
             cloud_bucket_mounts, split_ephemeral_credentials=True
         )
@@ -435,6 +438,7 @@ class SandboxImplV2:
             cloud_bucket_mounts=cloud_bucket_mount_protos,
             network_access=network_access,
             include_oidc_identity_token=include_oidc_identity_token,
+            oidc_subject_version=api_pb2.OIDC_SUBJECT_VERSION_V2,
             proxy_id=proxy_id,
             pty_info=pty_info,
             resources=(
@@ -450,45 +454,49 @@ class SandboxImplV2:
             secret_sources=secret_sources,
             cloud_bucket_mount_credentials=cloud_bucket_credentials,
         )
-        client = self.client
         create_resp = await client._stub.SandboxContainerCreateV2(create_req, metadata=await self._metadata(client))
         return create_resp.container_id, create_resp.container_name or name
 
     async def close(self) -> None:
         await self._command_router.close()
 
+    def ensure_attached(self) -> None:
+        self._command_router.ensure_open()
+
     async def wait(self, raise_on_termination: bool) -> None:
-        client = self.client
+        client = await self._get_client()
         req, poll_retry = wait_poll_request(self.sandbox_id)
         while True:
             resp = await client._stub.SandboxWaitV2(req, retry=poll_retry, metadata=await self._metadata(client))
+            apply_wait_response(self, resp)
             if resp.result.status:
-                self.result = resp.result
                 raise_for_wait_result(self.sandbox_id, resp.result, raise_on_termination)
                 return
 
     async def poll(self) -> None:
+        client = await self._get_client()
         req = api_pb2.SandboxWaitRequest(sandbox_id=self.sandbox_id, timeout=0)
-        resp = await self.client._stub.SandboxWaitV2(req, metadata=await self._metadata())
-        if resp.result.status:
-            self.result = resp.result
+        resp = await client._stub.SandboxWaitV2(req, metadata=await self._metadata())
+        apply_wait_response(self, resp)
 
     async def tunnels(self, timeout: int) -> dict[int, Tunnel]:
+        client = await self._get_client()
         if self._tunnels:
             return self._tunnels
         req = api_pb2.SandboxGetTunnelsRequest(sandbox_id=self.sandbox_id, timeout=timeout)
-        resp = await self.client._stub.SandboxGetTunnelsV2(req, metadata=await self._metadata())
+        resp = await client._stub.SandboxGetTunnelsV2(req, metadata=await self._metadata())
         self._tunnels = tunnels_from_response(resp)
         return self._tunnels
 
     async def get_task_id(
         self, raise_if_task_complete: bool = False, timeout: float | None = None, retry_transient: bool = False
     ) -> str:
+        client = await self._get_client()
         deadline = task_id_poll_deadline(timeout)
         req = api_pb2.SandboxGetTaskIdRequest(sandbox_id=self.sandbox_id)
         while not self._task_id:
             try:
-                resp = await self.client._stub.SandboxGetTaskIdV2(req, metadata=await self._metadata())
+                resp = await client._stub.SandboxGetTaskIdV2(req, metadata=await self._metadata())
             except (ServiceError, InternalError, ConnectionError) as exc:
                 raise_unless_retryable_task_id_error(exc, retry_transient=retry_transient, deadline=deadline)
             else:
@@ -501,13 +509,14 @@ class SandboxImplV2:
         return self._task_id
 
     async def resolve_task_id_for_logs(self) -> str:
+        client = await self._get_client()
         if self._task_id:
             return self._task_id
         req = api_pb2.SandboxGetTaskIdRequest(sandbox_id=self.sandbox_id)
-        return task_id_for_logs(await self.client._stub.SandboxGetTaskIdV2(req, metadata=await self._metadata()))
+        return task_id_for_logs(await client._stub.SandboxGetTaskIdV2(req, metadata=await self._metadata()))
 
     async def get_exit_snapshot(self, timeout: float | None) -> _Image:
-        client = self.client
+        client = await self._get_client()
         poll = ExitSnapshotPoll(self.sandbox_id, timeout)
         while True:
             req, retry = poll.next_request()
@@ -524,13 +533,14 @@ class SandboxImplV2:
         return await self._command_router.get(task_id)
 
     async def _open_command_router_client(self, task_id: str) -> TaskCommandRouterClient:
+        client = await self._get_client()
         # Access returned at create or restore is only good for the first connection.
         access, self._init_command_router_access = self._init_command_router_access, None
         fetch_access = command_router_access_fetcher(
-            self.client, sandbox_id=self.sandbox_id, sandbox_token=self._sandbox_token
+            client, sandbox_id=self.sandbox_id, sandbox_token=self._sandbox_token
         )
         try:
-            return await TaskCommandRouterClient.connect(self.client, task_id, fetch_access, access=access)
+            return await TaskCommandRouterClient.connect(client, task_id, fetch_access, access=access)
         except ConflictError as e:
             raise NotFoundError(str(e)) from e
 
@@ -540,11 +550,19 @@ class SandboxImplV2:
     async def set_network_access(self, network_access: api_pb2.NetworkAccess) -> None:
         await set_network_access_via_tcr(self, network_access)
 
-    async def update_outbound_policy(self, outbound_policy: _OutboundPolicy) -> None:
-        await update_outbound_policy_via_tcr(self, self.client, outbound_policy)
+    async def set_outbound_policy(self, outbound_policy: _OutboundPolicy) -> None:
+        client = await self._get_client()
+        req = await set_outbound_policy_request(client, self.sandbox_id, outbound_policy)
+        metadata = await self._metadata()
+        await retry_while_starting(lambda: client._stub.SandboxSetOutboundPolicyV2(req, metadata=metadata))
+
+    async def update_experimental_outbound_policy(self, outbound_policy: _ExperimentalOutboundPolicy) -> None:
+        client = await self._get_client()
+        await update_experimental_outbound_policy_via_tcr(self, client, outbound_policy)
 
     async def snapshot_filesystem(self, timeout: int, *, ttl: int | None, container_id: str = "") -> _Image:
-        return await snapshot_filesystem_via_tcr(self, self.client, timeout, ttl=ttl, container_id=container_id)
+        client = await self._get_client()
+        return await snapshot_filesystem_via_tcr(self, client, timeout, ttl=ttl, container_id=container_id)
 
     async def mount_image(
         self,
@@ -568,8 +586,9 @@ class SandboxImplV2:
         encryption_key: bytes | None,
         container_id: str = "",
     ) -> _Image:
+        client = await self._get_client()
         return await snapshot_directory_via_tcr(
-            self, self.client, path, timeout=timeout, ttl=ttl, encryption_key=encryption_key, container_id=container_id
+            self, client, path, timeout=timeout, ttl=ttl, encryption_key=encryption_key, container_id=container_id
         )
 
     async def reload_volumes(self, *, timeout: int, container_id: str = "") -> None:
@@ -590,9 +609,10 @@ class SandboxImplV2:
         bufsize: Literal[-1, 1],
         container_id: str | None,
     ) -> _ContainerProcess[bytes] | _ContainerProcess[str]:
+        client = await self._get_client()
         return await exec_via_tcr(
             self,
-            self.client,
+            client,
             *args,
             pty_info=pty_info,
             stdout=stdout,

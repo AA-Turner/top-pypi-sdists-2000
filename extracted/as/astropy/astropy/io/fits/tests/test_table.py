@@ -2876,6 +2876,70 @@ class TestTableFunctions(FitsTestCase):
             with fits.open(out_path) as hdul:
                 assert hdul[1].data["flag"].tolist() == [True, False, False]
 
+    def test_logical_nrows_fill_then_assign(self, tmp_path):
+        """A logical ('L') column created via ``from_columns(..., nrows=N)``
+        without an input array must default to False (b'F'), not NULL
+        (b'\\x00'). Otherwise a row later assigned ``False`` is left as the
+        zero-fill byte and silently stored as NULL, because ``_scale_back``
+        cannot distinguish an untouched NULL from an explicit False once both
+        appear as raw 0x00 with a cached bool of ``False``. Regression test
+        for the breakage introduced by logical-NULL support in 8.0.0.
+        """
+        hdu = fits.BinTableHDU.from_columns([fits.Column("FLAG", "L")], nrows=4)
+        for i, value in enumerate([True, False, True, False]):
+            hdu.data[i]["FLAG"] = value
+        path = tmp_path / "flags.fits"
+        hdu.writeto(path)
+
+        # Raw bytes: the False rows must be b'F', never NULL (b'\x00').
+        with fits.open(path, logical_as_bytes=True) as hdul:
+            raw = hdul[1].data["FLAG"]
+            assert raw.tobytes() == b"TFTF"
+
+        # A normal read must therefore neither warn about NULL nor mangle
+        # the values.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", AstropyUserWarning)
+            with fits.open(path) as hdul:
+                assert hdul[1].data["FLAG"].tolist() == [True, False, True, False]
+
+        # Rows left untouched after creation also default to False, not NULL.
+        hdu = fits.BinTableHDU.from_columns([fits.Column("FLAG", "L")], nrows=3)
+        hdu.data[0]["FLAG"] = True
+        partial_path = tmp_path / "partial.fits"
+        hdu.writeto(partial_path)
+        with fits.open(partial_path, logical_as_bytes=True) as hdul:
+            assert hdul[1].data["FLAG"].tobytes() == b"TFF"
+
+    def test_logical_as_bytes_invalid_byte_rejected_on_write(self, tmp_path):
+        """Bytes assigned into a logical ('L') column read with
+        ``logical_as_bytes=True`` alias the raw data directly, bypassing the
+        construction-time validation. Writing a column whose raw bytes are not
+        one of the FITS L wire-format values b'T', b'F', b'\\x00' therefore
+        raises ``ValueError`` at write time.
+        """
+        src = np.array([b"T", b"\x00", b"F"], dtype="S1")
+        path = tmp_path / "src.fits"
+        fits.BinTableHDU.from_columns([fits.Column("flag", "L", array=src)]).writeto(
+            path
+        )
+
+        # Valid wire-format bytes round-trip without error.
+        with fits.open(path, logical_as_bytes=True) as hdul:
+            hdul[1].data["flag"][0] = b"\x00"
+            hdul[1].data["flag"][2] = b"T"
+            out = tmp_path / "ok.fits"
+            hdul.writeto(out)
+        with fits.open(out, logical_as_bytes=True) as hdul:
+            assert hdul[1].data["flag"].tobytes() == b"\x00\x00T"
+
+        # An invalid byte is rejected on write.
+        for bad in (b"X", b"1", b"t"):
+            with fits.open(path, logical_as_bytes=True) as hdul:
+                hdul[1].data["flag"][0] = bad
+                with pytest.raises(ValueError, match="only b'T', b'F'"):
+                    hdul.writeto(tmp_path / f"bad_{bad}.fits")
+
     def test_missing_tnull(self):
         """Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/197"""
 
@@ -3684,6 +3748,36 @@ class TestVLATables(FitsTestCase):
                 assert np.array_equal(
                     hdu[1].data["empty"][i], np.array([], dtype=np.int32)
                 )
+
+    def test_empty_vla_entry_with_dim(self):
+        """
+        Regression test for
+        https://github.com/astropy/astropy/issues/15105
+
+        A variable-length array column may set a ``dim`` (TDIMn) so that its
+        non-empty entries are reshaped multidimensionally.  An entry with zero
+        elements must still be read back with the natural ``(0,)`` shape: per
+        the FITS standard the TDIMn keyword is not applicable when the VLA
+        descriptor has a size of zero.  Previously the empty entry was reshaped
+        using the column dimension and came back with a spurious shape such as
+        ``(0, 5)``.
+        """
+
+        array = np.array([np.arange(20).reshape((4, 5)), np.array([])], dtype=object)
+        col = fits.Column(name="col", format="PI", array=array, dim="(5, 4)")
+        fits.BinTableHDU.from_columns([col]).writeto(self.temp("empty_dim_vla.fits"))
+        with fits.open(self.temp("empty_dim_vla.fits")) as hdus:
+            # The non-empty entry is still reshaped according to TDIM ...
+            assert hdus[1].data["col"][0].shape == (4, 5)
+            # ... while the empty entry keeps its natural (0,) shape.
+            assert hdus[1].data["col"][1].shape == (0,)
+
+        # Same expectation for the Q (64-bit descriptor) variant.
+        col_q = fits.Column(name="qcol", format="QI", array=array, dim="(5, 4)")
+        fits.BinTableHDU.from_columns([col_q]).writeto(self.temp("empty_dim_qvla.fits"))
+        with fits.open(self.temp("empty_dim_qvla.fits")) as hdus:
+            assert hdus[1].data["qcol"][0].shape == (4, 5)
+            assert hdus[1].data["qcol"][1].shape == (0,)
 
     def test_multidim_VLA_tables(self):
         """

@@ -3,7 +3,6 @@ import io
 import json
 import os
 import sys
-from typing import IO
 
 import click
 import PIL
@@ -20,7 +19,7 @@ from ..sessions import sessions_names
 @click.option(
     "-m",
     "--model",
-    default="u2net",
+    default="bria-rmbg",
     type=click.Choice(sessions_names),
     show_default=True,
     show_choices=True,
@@ -70,6 +69,13 @@ from ..sessions import sessions_names
     is_flag=True,
     show_default=True,
     help="post process the mask",
+)
+@click.option(
+    "-vm",
+    "--vitmatte",
+    is_flag=True,
+    show_default=True,
+    help="refine the edges with ViTMatte, recovering more fine detail than -a",
 )
 @click.option(
     "-bgc",

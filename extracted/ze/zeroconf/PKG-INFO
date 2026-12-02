@@ -1,23 +1,25 @@
-Metadata-Version: 2.3
+Metadata-Version: 2.4
 Name: zeroconf
-Version: 0.147.0
+Version: 0.154.0
 Summary: A pure python implementation of multicast DNS service discovery
-License: LGPL-2.1-or-later
-Author: Paul Scott-Murphy
-Requires-Python: >=3.9,<4.0
+License-Expression: LGPL-2.1-or-later
+License-File: COPYING
+Author: The python-zeroconf authors
+Maintainer: J. Nick Koston
+Maintainer-email: nick@koston.org
+Requires-Python: >=3.11
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: Intended Audience :: System Administrators
-Classifier: License :: OSI Approved
 Classifier: Operating System :: MacOS :: MacOS X
 Classifier: Operating System :: POSIX
 Classifier: Operating System :: POSIX :: Linux
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.9
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 Classifier: Topic :: Software Development :: Libraries
@@ -50,21 +52,9 @@ python-zeroconf
 
 `Documentation <https://python-zeroconf.readthedocs.io/en/latest/>`_.
 
-This is fork of pyzeroconf, Multicast DNS Service Discovery for Python,
-originally by Paul Scott-Murphy (https://github.com/paulsm/pyzeroconf),
-modified by William McBrine (https://github.com/wmcbrine/pyzeroconf).
-
-The original William McBrine's fork note::
-
-    This fork is used in all of my TiVo-related projects: HME for Python
-    (and therefore HME/VLC), Network Remote, Remote Proxy, and pyTivo.
-    Before this, I was tracking the changes for zeroconf.py in three
-    separate repos. I figured I should have an authoritative source.
-
-    Although I make changes based on my experience with TiVos, I expect that
-    they're generally applicable. This version also includes patches found
-    on the now-defunct (?) Launchpad repo of pyzeroconf, and elsewhere
-    around the net -- not always well-documented, sorry.
+This project is a fork of pyzeroconf, originally by Paul Scott-Murphy
+(https://github.com/paulsm/pyzeroconf), modified by William McBrine
+(https://github.com/wmcbrine/pyzeroconf).
 
 Compatible with:
 
@@ -83,8 +73,8 @@ Compared to some other Zeroconf/Bonjour/Avahi Python packages, python-zeroconf:
 Python compatibility
 --------------------
 
-* CPython 3.9+
-* PyPy 3.9+
+* CPython 3.11+
+* PyPy 3.11+
 
 Versioning
 ----------
@@ -130,33 +120,28 @@ The easiest way to install python-zeroconf is using pip::
 How do I use it?
 ================
 
-Here's an example of browsing for a service:
+Here's how to discover services:
 
 .. code-block:: python
 
     from zeroconf import ServiceBrowser, ServiceListener, Zeroconf
 
 
-    class MyListener(ServiceListener):
-
-        def update_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-            print(f"Service {name} updated")
-
-        def remove_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-            print(f"Service {name} removed")
-
+    class EventLogger(ServiceListener):
         def add_service(self, zc: Zeroconf, type_: str, name: str) -> None:
             info = zc.get_service_info(type_, name)
-            print(f"Service {name} added, service info: {info}")
+            print(f"discovered {name}: {info}")
+
+        def remove_service(self, zc: Zeroconf, type_: str, name: str) -> None:
+            print(f"lost {name}")
+
+        def update_service(self, zc: Zeroconf, type_: str, name: str) -> None:
+            print(f"refreshed {name}")
 
 
-    zeroconf = Zeroconf()
-    listener = MyListener()
-    browser = ServiceBrowser(zeroconf, "_http._tcp.local.", listener)
-    try:
-        input("Press enter to exit...\n\n")
-    finally:
-        zeroconf.close()
+    with Zeroconf() as zc:
+        ServiceBrowser(zc, "_http._tcp.local.", EventLogger())
+        input("browsing, press enter to stop\n")
 
 .. note::
 
@@ -164,7 +149,7 @@ Here's an example of browsing for a service:
     If you want to customize that you need to specify ``interfaces`` argument when
     constructing ``Zeroconf`` object (see the code for details).
 
-If you don't know the name of the service you need to browse for, try:
+To see which service types are present on the network, try:
 
 .. code-block:: python
 
@@ -181,5 +166,11 @@ Changelog
 License
 =======
 
-LGPL, see COPYING file for details.
+GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later).
+
+The full text of LGPL 2.1 is included in the `COPYING <COPYING>`_ file.
+You may, at your option, use this library under the terms of any later
+version of the LGPL published by the Free Software Foundation. The
+canonical SPDX identifier for this project is ``LGPL-2.1-or-later``, as
+declared in ``pyproject.toml``.
 

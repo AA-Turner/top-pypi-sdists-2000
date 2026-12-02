@@ -1,6 +1,6 @@
 #! /usr/bin/env python3
 
-# $Id: test_html4css1.py 10102 2025-04-23 15:54:44Z milde $
+# $Id: test_html4css1.py 10413 2026-11-24 17:27:06Z milde $
 # Author: reggie dugard <reggie@users.sourceforge.net>
 # Copyright: This module has been placed in the public domain.
 
@@ -125,6 +125,14 @@ reference and the target.</p>
 <tr><td class="label">[CIT2022]</td><td>A citation.</td></tr>
 </tbody>
 </table>
+""",
+],
+["""\
+.. image:: dummy.mp4
+   :alt: <script>alert(1)</script>
+""",
+"""\
+<object data="dummy.mp4" type="video/mp4">&lt;script&gt;alert(1)&lt;/script&gt;</object>
 """,
 ],
 ])

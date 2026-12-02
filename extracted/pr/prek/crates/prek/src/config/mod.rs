@@ -1,6 +1,7 @@
 mod hook;
 mod pattern;
 mod priority;
+mod project_toml;
 mod repo;
 mod update;
 
@@ -21,6 +22,7 @@ pub(crate) use hook::{
 };
 pub(crate) use pattern::{FilePattern, GlobPatterns};
 pub(crate) use priority::{Priority, PriorityAlias, validate_group_name};
+pub(crate) use project_toml::{has_project_config, parse_project_toml};
 #[cfg(feature = "schemars")]
 pub(crate) use repo::{BuiltinRepo, LocalRepo, MetaRepo};
 pub(crate) use repo::{RemoteRepo, RemoteRepoKey, Repo};
@@ -80,8 +82,13 @@ pub(crate) struct Config {
     /// Hide hook reports with these final statuses. An empty list shows all reports.
     pub hide_status: Option<Vec<HideStatus>>,
     /// The minimum version of prek required to run this configuration.
-    #[serde(deserialize_with = "deserialize_and_validate_minimum_version", default)]
-    pub minimum_prek_version: Option<String>,
+    #[serde(
+        rename = "minimum_prek_version",
+        default,
+        deserialize_with = "validate_minimum_version"
+    )]
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<String>"))]
+    _minimum_prek_version: (),
     /// Set to true to isolate this project from parent configurations in workspace mode.
     /// When true, files in this project are "consumed" by this project and will not be processed
     /// by parent projects.
@@ -146,6 +153,9 @@ pub(crate) enum Error {
 
     #[error("Failed to parse `{0}`")]
     Toml(String, #[source] Box<toml::de::Error>),
+
+    #[error("No prek configuration found in `{path}` (expected {expected})")]
+    MissingSection { path: String, expected: String },
 
     #[error("Priority alias `{alias}` referenced by hook `{hook}` is not declared in `priorities`")]
     UnknownPriorityAlias { hook: String, alias: PriorityAlias },
@@ -219,8 +229,13 @@ pub(crate) fn load_config(path: &Path) -> Result<Config, Error> {
     let content = fs_err::read_to_string(path)?;
 
     let mut config: Config = match path.extension() {
-        Some(ext) if ext.eq_ignore_ascii_case("toml") => toml::from_str(&content)
-            .map_err(|e| Error::Toml(path.user_display().to_string(), Box::new(e)))?,
+        Some(ext) if ext.eq_ignore_ascii_case("toml") => {
+            let section = parse_project_toml(path, &content)?;
+            Config::deserialize(toml::de::ValueDeserializer::from(section)).map_err(|mut e| {
+                e.set_input(Some(&content));
+                Error::Toml(path.user_display().to_string(), Box::new(e))
+            })?
+        }
         _ => serde_saphyr::from_str(&content)
             .map_err(|e| Error::Yaml(path.user_display().to_string(), Box::new(e)))?,
     };
@@ -282,15 +297,14 @@ pub(crate) fn looks_like_sha(s: &str) -> bool {
     !s.is_empty() && s.as_bytes().iter().all(u8::is_ascii_hexdigit)
 }
 
-fn deserialize_and_validate_minimum_version<'de, D>(
-    deserializer: D,
-) -> Result<Option<String>, D::Error>
+/// Check the requirement during deserialization so an error points to its value in the file.
+fn validate_minimum_version<'de, D>(deserializer: D) -> Result<(), D::Error>
 where
     D: Deserializer<'de>,
 {
     let s = String::deserialize(deserializer)?;
     if s.is_empty() {
-        return Ok(None);
+        return Ok(());
     }
 
     let version = s
@@ -310,7 +324,7 @@ where
         )));
     }
 
-    Ok(Some(s))
+    Ok(())
 }
 
 #[cfg(test)]
@@ -927,32 +941,13 @@ mod tests {
 
     #[test]
     fn test_minimum_prek_version() {
-        // Test that missing minimum_prek_version field doesn't cause an error
-        let yaml = indoc::indoc! {r"
-            repos:
-              - repo: local
-                hooks:
-                  - id: test-hook
-                    name: Test Hook
-                    entry: echo test
-                    language: system
-        "};
-        let config = serde_saphyr::from_str::<Config>(yaml).unwrap();
-        assert!(config.minimum_prek_version.is_none());
-
-        // Test that empty minimum_prek_version field is treated as None
-        let yaml = indoc::indoc! {r"
-            repos:
-              - repo: local
-                hooks:
-                  - id: test-hook
-                    name: Test Hook
-                    entry: echo test
-                    language: system
-            minimum_prek_version: ''
-        "};
-        let config = serde_saphyr::from_str::<Config>(yaml).unwrap();
-        assert!(config.minimum_prek_version.is_none());
+        for yaml in [
+            "repos: []",
+            "repos: []\nminimum_prek_version: ''",
+            "repos: []\nminimum_prek_version: '0.0.1'",
+        ] {
+            serde_saphyr::from_str::<Config>(yaml).unwrap();
+        }
 
         // Test that valid minimum_prek_version field works in top-level config
         let yaml = indoc::indoc! {r"

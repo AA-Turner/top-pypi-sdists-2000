@@ -81,9 +81,14 @@ class _StreamReaderThroughServerParams:
 
     file_descriptor: int
     object_id: str
-    client: modal.client._Client
+    get_client: collections.abc.Callable[[], collections.abc.Awaitable[modal.client._Client]]
 
-    def __init__(self, file_descriptor: int, object_id: str, client: modal.client._Client) -> None:
+    def __init__(
+        self,
+        file_descriptor: int,
+        object_id: str,
+        get_client: collections.abc.Callable[[], collections.abc.Awaitable[modal.client._Client]],
+    ) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
 
@@ -375,9 +380,11 @@ class _StreamWriterThroughServerParams:
     """Parameters for a ``_StreamWriter`` that writes sandbox stdin through the server."""
 
     object_id: str
-    client: modal.client._Client
+    get_client: collections.abc.Callable[[], collections.abc.Awaitable[modal.client._Client]]
 
-    def __init__(self, object_id: str, client: modal.client._Client) -> None:
+    def __init__(
+        self, object_id: str, get_client: collections.abc.Callable[[], collections.abc.Awaitable[modal.client._Client]]
+    ) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
 

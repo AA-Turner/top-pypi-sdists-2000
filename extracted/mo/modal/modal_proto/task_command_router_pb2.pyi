@@ -99,6 +99,32 @@ TASK_EXEC_STDOUT_CONFIG_PIPE: TaskExecStdoutConfig.ValueType  # 1
 """The output will be streamed to the client."""
 global___TaskExecStdoutConfig = TaskExecStdoutConfig
 
+class _TaskExecStopReason:
+    ValueType = typing.NewType("ValueType", builtins.int)
+    V: typing_extensions.TypeAlias = ValueType
+
+class _TaskExecStopReasonEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_TaskExecStopReason.ValueType], builtins.type):  # noqa: F821
+    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    TASK_EXEC_STOP_REASON_UNSPECIFIED: _TaskExecStopReason.ValueType  # 0
+    """The command exited on its own, or the task can't tell."""
+    TASK_EXEC_STOP_REASON_TASK_SHUTDOWN: _TaskExecStopReason.ValueType  # 1
+    """The task was shutting down when the command exited, so the shutdown may
+    have ended it.
+    """
+
+class TaskExecStopReason(_TaskExecStopReason, metaclass=_TaskExecStopReasonEnumTypeWrapper):
+    """Why Modal ended a command. A reason a client doesn't know counts as
+    UNSPECIFIED.
+    """
+
+TASK_EXEC_STOP_REASON_UNSPECIFIED: TaskExecStopReason.ValueType  # 0
+"""The command exited on its own, or the task can't tell."""
+TASK_EXEC_STOP_REASON_TASK_SHUTDOWN: TaskExecStopReason.ValueType  # 1
+"""The task was shutting down when the command exited, so the shutdown may
+have ended it.
+"""
+global___TaskExecStopReason = TaskExecStopReason
+
 class SandboxStdinWriteV2Request(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
@@ -492,18 +518,22 @@ class TaskExecPollResponse(google.protobuf.message.Message):
 
     CODE_FIELD_NUMBER: builtins.int
     SIGNAL_FIELD_NUMBER: builtins.int
+    STOP_REASON_FIELD_NUMBER: builtins.int
     code: builtins.int
     """The exit code of the command."""
     signal: builtins.int
     """The signal that terminated the command."""
+    stop_reason: global___TaskExecStopReason.ValueType
+    """Why Modal ended the command, if it did."""
     def __init__(
         self,
         *,
         code: builtins.int = ...,
         signal: builtins.int = ...,
+        stop_reason: global___TaskExecStopReason.ValueType = ...,
     ) -> None: ...
     def HasField(self, field_name: typing_extensions.Literal["code", b"code", "exit_status", b"exit_status", "signal", b"signal"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["code", b"code", "exit_status", b"exit_status", "signal", b"signal"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["code", b"code", "exit_status", b"exit_status", "signal", b"signal", "stop_reason", b"stop_reason"]) -> None: ...
     def WhichOneof(self, oneof_group: typing_extensions.Literal["exit_status", b"exit_status"]) -> typing_extensions.Literal["code", "signal"] | None: ...
 
 global___TaskExecPollResponse = TaskExecPollResponse
@@ -834,18 +864,22 @@ class TaskExecWaitResponse(google.protobuf.message.Message):
 
     CODE_FIELD_NUMBER: builtins.int
     SIGNAL_FIELD_NUMBER: builtins.int
+    STOP_REASON_FIELD_NUMBER: builtins.int
     code: builtins.int
     """The exit code of the command."""
     signal: builtins.int
     """The signal that terminated the command."""
+    stop_reason: global___TaskExecStopReason.ValueType
+    """As in TaskExecPollResponse."""
     def __init__(
         self,
         *,
         code: builtins.int = ...,
         signal: builtins.int = ...,
+        stop_reason: global___TaskExecStopReason.ValueType = ...,
     ) -> None: ...
     def HasField(self, field_name: typing_extensions.Literal["code", b"code", "exit_status", b"exit_status", "signal", b"signal"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["code", b"code", "exit_status", b"exit_status", "signal", b"signal"]) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["code", b"code", "exit_status", b"exit_status", "signal", b"signal", "stop_reason", b"stop_reason"]) -> None: ...
     def WhichOneof(self, oneof_group: typing_extensions.Literal["exit_status", b"exit_status"]) -> typing_extensions.Literal["code", "signal"] | None: ...
 
 global___TaskExecWaitResponse = TaskExecWaitResponse
@@ -968,6 +1002,19 @@ class TaskSetNetworkAccessResponse(google.protobuf.message.Message):
     ) -> None: ...
 
 global___TaskSetNetworkAccessResponse = TaskSetNetworkAccessResponse
+
+class TaskShuttingDown(google.protobuf.message.Message):
+    """A task that is shutting down. As the detail of an error, the task never
+    started the rejected request, so it is safe to send it elsewhere.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+
+global___TaskShuttingDown = TaskShuttingDown
 
 class TaskSnapshotDirectoryRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor

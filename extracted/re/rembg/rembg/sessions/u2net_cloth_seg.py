@@ -5,7 +5,6 @@ import numpy as np
 import pooch
 from PIL import Image
 from PIL.Image import Image as PILImage
-from scipy.special import log_softmax
 
 from .base import BaseSession
 
@@ -54,6 +53,21 @@ palette3 = [
     255,
 ]
 
+palette4 = [
+    0,
+    0,
+    0,
+    255,
+    255,
+    255,
+    255,
+    255,
+    255,
+    255,
+    255,
+    255,
+]
+
 
 class Unet2ClothSession(BaseSession):
     def predict(self, img: PILImage, *args, **kwargs) -> List[PILImage]:
@@ -80,14 +94,14 @@ class Unet2ClothSession(BaseSession):
             ),
         )
 
-        pred = ort_outs
-        pred = log_softmax(pred[0], 1)
-        pred = np.argmax(pred, axis=1, keepdims=True)
+        pred = np.argmax(ort_outs[0], axis=1, keepdims=True)
         pred = np.squeeze(pred, 0)
         pred = np.squeeze(pred, 0)
 
         mask = Image.fromarray(pred.astype("uint8"), mode="L")
-        mask = mask.resize(img.size, Image.Resampling.LANCZOS)
+        # The mask holds class labels, so it must not be interpolated: LANCZOS
+        # turns a boundary between classes 1 and 3 into a line of class 2.
+        mask = mask.resize(img.size, Image.Resampling.NEAREST)
 
         masks = []
 
@@ -111,12 +125,20 @@ class Unet2ClothSession(BaseSession):
             mask3 = mask3.convert("RGB").convert("L")
             masks.append(mask3)
 
+        def full_attire():
+            mask4 = mask.copy()
+            mask4.putpalette(palette4)
+            mask4 = mask4.convert("RGB").convert("L")
+            masks.append(mask4)
+
         if cloth_category == "upper":
             upper_cloth()
         elif cloth_category == "lower":
             lower_cloth()
         elif cloth_category == "full":
             full_cloth()
+        elif cloth_category == "attire":
+            full_attire()
         else:
             upper_cloth()
             lower_cloth()
@@ -127,6 +149,10 @@ class Unet2ClothSession(BaseSession):
     @classmethod
     def download_models(cls, *args, **kwargs):
         fname = f"{cls.name(*args, **kwargs)}.onnx"
+        existing = cls.resolve_existing(fname, *args, **kwargs)
+        if existing is not None:
+            return existing
+
         pooch.retrieve(
             "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net_cloth_seg.onnx",
             (
@@ -135,11 +161,11 @@ class Unet2ClothSession(BaseSession):
                 else "md5:2434d1f3cb744e0e49386c906e5a08bb"
             ),
             fname=fname,
-            path=cls.u2net_home(*args, **kwargs),
+            path=cls.model_dir(*args, **kwargs),
             progressbar=True,
         )
 
-        return os.path.join(cls.u2net_home(*args, **kwargs), fname)
+        return os.path.join(cls.model_dir(*args, **kwargs), fname)
 
     @classmethod
     def name(cls, *args, **kwargs):

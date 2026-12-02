@@ -20,6 +20,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+import pytest
+
 from cron_descriptor import Options, get_description
 
 """
@@ -367,6 +369,18 @@ def test_minutes_interval_with_step_value(options: Options) -> None:
 def test_hours_interval_with_step_value(options: Options) -> None:
     assert get_description("* * 5/8 * * ?", options) == "Every second, every 8 hours, starting at 05:00 AM"
 
+def test_seconds_interval_with_step_of_one(options: Options) -> None:
+    assert get_description("5/1 * * * * ?", options) == "Every second, starting at 5 seconds past the minute"
+
+def test_minutes_interval_with_step_of_one(options: Options) -> None:
+    assert get_description("0 5/1 * * * ?", options) == "Every minute, starting at 5 minutes past the hour"
+
+def test_hours_interval_with_step_of_one(options: Options) -> None:
+    assert get_description("0 0 1/1 * * ?", options) == "Every hour, starting at 01:00 AM"
+
+def test_years_interval_with_step_of_one(options: Options) -> None:
+    assert get_description("0 0 12 * * ? 2025/1", options) == "At 12:00 PM, 2025 through 9999"
+
 def test_day_of_month_interval_with_step_value(options: Options) -> None:
     assert get_description("0 5 7 2/3 * ? *", options) == "At 07:05 AM, every 3 days, starting on day 2 of the month"
 
@@ -493,6 +507,74 @@ def test_comma_with_start_step_in_months(options: Options) -> None:
     )
 
 
+def test_comma_with_trailing_every_step(options: Options) -> None:
+    assert get_description("5,*/10 * * * *", options) == "At 5 minutes past the hour and every 10 minutes"
+    assert get_description("5,15,*/10 * * * *", options) == "At 5, 15 minutes past the hour, and every 10 minutes"
+    assert get_description("5,*/10 * * * * *", options) == "At 5 seconds past the minute and every 10 seconds"
+    assert (
+        get_description("5,*/10,*/15 * * * *", options)
+        == "At 5 minutes past the hour, every 10 minutes, and every 15 minutes"
+    )
+    assert get_description("0 0 10,*/3 * *", options) == "At 12:00 AM, on day 10 of the month and every 3 days"
+
+
+def test_comma_with_leading_every_step(options: Options) -> None:
+    assert get_description("*/10,5 * * * *", options) == "Every 10 minutes and at 5 minutes past the hour"
+    assert get_description("*/10,5 * * * * *", options) == "Every 10 seconds and at 5 seconds past the minute"
+    assert get_description("0 */6,1 * * *", options) == "Every 6 hours and at 01:00 AM"
+    assert get_description("0 0 */5,3 * *", options) == "At 12:00 AM, every 5 days and on day 3 of the month"
+    assert get_description("0 0 1 */3,2 *", options) == (
+        "At 12:00 AM, on day 1 of the month, every 3 months and only in February"
+    )
+    assert get_description("0 0 * * */2,4", options) == "At 12:00 AM, every 2 days of the week and only on Thursday"
+    assert get_description("*/10,5,*/15 * * * *", options) == (
+        "Every 10 minutes, at 5 minutes past the hour, and every 15 minutes"
+    )
+
+
+def test_day_of_month_with_day_of_week_list(options: Options) -> None:
+    # Cron ANDs the two fields when day-of-week starts with "*" and ORs them when it starts with a value
+    assert get_description("0 0 10 * */2,4", options) == (
+        "At 12:00 AM, on day 10 of the month, only on every 2 days of the week and Thursday"
+    )
+    assert get_description("0 0 10 * */2", options) == (
+        "At 12:00 AM, on day 10 of the month, only on every 2 days of the week"
+    )
+    assert get_description("0 0 10 * 4,*/2", options) == (
+        "At 12:00 AM, on day 10 of the month, or on Thursday and every 2 days of the week"
+    )
+
+
+def test_comma_with_only_every_steps(options: Options) -> None:
+    assert get_description("*/10,*/15 * * * *", options) == "Every 10 minutes and every 15 minutes"
+    assert get_description("*/10,*/15 * * * * *", options) == "Every 10 seconds and every 15 seconds"
+    assert get_description("0 */2,*/3 * * *", options) == "Every 2 hours and every 3 hours"
+    assert get_description("5 */2,*/3 * * *", options) == (
+        "At 5 minutes past the hour, every 2 hours and every 3 hours"
+    )
+    assert get_description("*/5,*/10,*/15 * * * *", options) == (
+        "Every 5 minutes, every 10 minutes, and every 15 minutes"
+    )
+    assert get_description("0 0 */2,*/3 * *", options) == "At 12:00 AM, every 2 days and every 3 days"
+    assert get_description("0 0 1 */2,*/3 *", options) == (
+        "At 12:00 AM, on day 1 of the month, every 2 months and every 3 months"
+    )
+    assert get_description("0 0 * * */2,*/3", options) == (
+        "At 12:00 AM, every 2 days of the week and every 3 days of the week"
+    )
+
+
+def test_comma_with_only_every_steps_keeps_locale_separator_once() -> None:
+    # ja_JP interval formats start with "、" and fa_IR ones with "، ": it belongs before the
+    # whole list, not before each item
+    ja = Options(locale_code="ja_JP")
+    assert get_description("0 0 */2,*/3 * *", ja) == "次において実施 00:00、2 日ごと と 3 日ごと"
+    assert get_description("0 0 1 */2,*/3 *", ja) == "次において実施 00:00、月の 1 日目、2 か月ごと と 3 か月ごと"
+    assert get_description("0 0 1,*/3 * *", ja) == "次において実施 00:00、月の 1 日目 と 3 日ごと"
+    fa = Options(locale_code="fa_IR")
+    assert get_description("0 0 */2,*/3 * *", fa) == "در 00:00، هر 2 روز و هر 3 روز"
+
+
 def test_day_of_week_nth_list_same_day(options: Options) -> None:
     assert get_description("0 0 9 * * 1#2,1#4", options) == "At 09:00 AM, on the second and fourth Monday of the month"
     assert get_description("0 45 7 * * 5#1,5#3,5#5", options) == (
@@ -551,3 +633,33 @@ def test_list_starting_with_zero_or_one_step(options: Options) -> None:
     assert get_description("0 0 1 1/6,11/6 *", options) == (
         "At 12:00 AM, on day 1 of the month, only in every 6 months and every 6 months, starting November"
     )
+
+
+def test_step_of_one_in_list(options: Options) -> None:
+    # "*/1" covers every value, so the whole list does
+    assert get_description("* * */1,5 * *", options) == "Every minute"
+    assert get_description("* * * 5,*/1 *", options) == "Every minute"
+    assert get_description("0 0/1,30 * * * ?", options) == "Every minute"
+    # "1-3/1" is the range "1-3"
+    assert get_description("* * * 1-3/1,8 *", options) == "Every minute, only in January through March and August"
+    assert get_description("* * 1-5/1,20 * *", options) == "Every minute, on day 1 through 5 and 20 of the month"
+    # the hour reads as it does without the "/1"
+    assert get_description("0,8-31/1 23 * * *", options) == get_description("0,8-31 23 * * *", options)
+    # other steps are kept
+    assert get_description("5,*/10 * * * *", options) == "At 5 minutes past the hour and every 10 minutes"
+
+
+@pytest.mark.parametrize(("expression", "expected"), [  # type: ignore[untyped-decorator]
+    # neither day field starts with "*", so either one may match and every day does
+    ("0 0 10,*/1 * MON", "At 12:00 AM"),
+    ("0 0 10 * MON,*/1", "At 12:00 AM"),
+    ("0 0 1/1,10 * MON", "At 12:00 AM"),
+    # one day field starts with "*", so both have to match
+    ("0 0 */1,10 * MON", "At 12:00 AM, only on Monday"),
+    ("0 0 10 * */1,MON", "At 12:00 AM, on day 10 of the month"),
+    ("0 0 10,*/1 * *", "At 12:00 AM"),
+    ("0 0 * * MON,*/1", "At 12:00 AM"),
+    ("0 0 10,*/1 * */2", "At 12:00 AM, every 2 days of the week"),
+])
+def test_step_of_one_in_day_list(options: Options, expression: str, expected: str) -> None:
+    assert get_description(expression, options) == expected

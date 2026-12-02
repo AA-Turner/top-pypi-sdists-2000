@@ -201,7 +201,6 @@ def _start_shell_from_function_spec(
         image=function_spec.image,
         mounts=function_spec.mounts,
         secrets=function_spec.secrets,
-        network_file_systems=function_spec.network_file_systems,
         gpu=function_spec.gpus,
         cloud=function_spec.cloud,
         cpu=function_spec.cpu,
@@ -277,6 +276,13 @@ def _start_shell_from_image(
 @click.option("--image", default=None, help="Container image tag for inside the shell (if not using REF).")
 @click.option("--add-python", default=None, help="Add Python to the image (if not using REF).")
 @click.option(
+    "--platform",
+    "image_platform",
+    default=None,
+    metavar="OS/ARCH",
+    help="Platform of the image, e.g. `linux/arm64` (if not using REF).",
+)
+@click.option(
     "--volume",
     multiple=True,
     help="Name of a modal.Volume to mount inside the shell at /mnt/{name} (if not using REF). "
@@ -293,8 +299,18 @@ def _start_shell_from_image(
     multiple=True,
     help="Name of a modal.Secret to mount inside the shell (if not using REF). Can be used multiple times.",
 )
-@click.option("--cpu", default=None, type=int, help="Number of CPUs to allocate to the shell (if not using REF).")
-@click.option("--memory", default=None, type=int, help="Memory to allocate for the shell, in MiB (if not using REF).")
+@click.option(
+    "--cpu",
+    default=None,
+    type=int,
+    help="Number of CPU cores to request for the shell (if not using REF). The shell can burst above this request.",
+)
+@click.option(
+    "--memory",
+    default=None,
+    type=int,
+    help="Memory to request for the shell, in MiB (if not using REF). The shell can burst above this request.",
+)
 @click.option(
     "--gpu",
     default=None,
@@ -347,6 +363,7 @@ def shell(
     env: str | None = None,
     image: str | None = None,
     add_python: str | None = None,
+    image_platform: str | None = None,
     volume: tuple[str, ...] = (),
     add_local: tuple[str, ...] = (),
     secret: tuple[str, ...] = (),
@@ -395,6 +412,12 @@ def shell(
 
     ```
     modal shell hello_world.py -c 'uv pip list' > env.txt
+    ```
+
+    Start a shell inside an arm64 image:
+
+    ```
+    modal shell --platform linux/arm64
     ```
 
     Start a shell inside a virtual machine:
@@ -462,7 +485,7 @@ def shell(
     if ref is not None and _is_valid_modal_id(ref, "im-"):
         ctx = click.get_current_context()
         if passed_forbidden := _passed_forbidden_args(
-            shell.params, ctx, locals(), allowed=lambda p: p not in {"add_python", "image"}
+            shell.params, ctx, locals(), allowed=lambda p: p not in {"add_python", "image", "image_platform"}
         ):
             raise ClickException(
                 f"Cannot specify {', '.join(passed_forbidden)} argument(s) "
@@ -470,7 +493,12 @@ def shell(
             )
         modal_image = Image.from_id(ref)
     else:
-        modal_image = Image.from_registry(image, add_python=add_python) if image else None
+        if image:
+            modal_image = Image.from_registry(image, add_python=add_python, platform=image_platform)
+        elif image_platform:
+            modal_image = Image.debian_slim(platform=image_platform)
+        else:
+            modal_image = None
 
     _start_shell_from_image(
         app,

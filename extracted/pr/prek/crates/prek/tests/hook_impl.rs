@@ -234,6 +234,9 @@ fn hook_impl_pre_push_uses_first_ref_with_commits() -> anyhow::Result<()> {
         .git()
         .run(["update-ref", "refs/remotes/origin/master", &base]);
 
+    // The hook must include files from both commits on the new branch.
+    context.write_file("early.txt", "early");
+    context.git().add(".").commit("Add early file");
     context.write_file("a.txt", "a");
     context.git().add(".").commit("Add a").branch("a");
     let a = context.git().rev_parse("HEAD")?;
@@ -253,7 +256,7 @@ fn hook_impl_pre_push_uses_first_ref_with_commits() -> anyhow::Result<()> {
     );
     cmd_snapshot!(context, context.command()
         .args(["hook-impl", "--hook-type", "pre-push", "--", "origin", "unused"])
-        .pass_stdin(stdin), @r#"
+        .pass_stdin(stdin), @"
     success: true
     exit_code: 0
     ----- stdout -----
@@ -265,10 +268,10 @@ fn hook_impl_pre_push_uses_first_ref_with_commits() -> anyhow::Result<()> {
       refs/heads/a -> refs/heads/remote-a
       FROM_REF: Initial commit
       TO_REF: Add a
-      files: a.txt
+      files: a.txt, early.txt
 
     ----- stderr -----
-    "#);
+    ");
 
     Ok(())
 }
@@ -1060,15 +1063,15 @@ fn workspace_hook_impl_no_project_found() {
     let mut commit = context.git_at(&empty_dir).command();
     commit.arg("commit").arg("-m").arg("Test commit");
 
-    cmd_snapshot!(context, commit, @r"
+    cmd_snapshot!(context, commit, @"
     success: false
     exit_code: 1
     ----- stdout -----
 
     ----- stderr -----
-    error: No `prek.toml` or `.pre-commit-config.yaml` found in the current directory or parent directories.
+    error: No prek configuration found in the current directory or parent directories.
 
-    hint: If you just added one, rerun your command with the `--refresh` flag to rescan the workspace.
+    hint: If you just added a configuration, rerun your command with the `--refresh` flag to rescan the workspace.
     - To temporarily silence this, run `PREK_ALLOW_NO_CONFIG=1 git ...`
     - To permanently silence this, install hooks with the `--allow-missing-config` flag
     - To uninstall hooks, run `prek uninstall`
@@ -1157,8 +1160,8 @@ fn hook_impl_does_not_fail_when_no_hooks_match_stage() {
 
     context.git().add(".");
 
-    // Install the git hook (which invokes `prek hook-impl`).
-    cmd_snapshot!(context, context.install(), @r#"
+    // Git supplies the stage even when the installed shim names a specific hook.
+    cmd_snapshot!(context, context.install().arg("manual-only"), @r#"
     success: true
     exit_code: 0
     ----- stdout -----

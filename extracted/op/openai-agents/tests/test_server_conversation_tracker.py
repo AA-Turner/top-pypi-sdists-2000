@@ -357,6 +357,36 @@ def test_mark_input_as_sent_and_rewind_input_respects_remaining_initial_input() 
     assert tracker.remaining_initial_input == [pending_1]
 
 
+def test_mark_input_as_sent_preserves_source_identity_and_delivery_order() -> None:
+    tracker = OpenAIServerConversationTracker(conversation_id="conv")
+    first: TResponseInputItem = {"role": "user", "content": "same"}
+    second: TResponseInputItem = {"role": "user", "content": "same"}
+    prepared = [first, first, second]
+    tracker.remaining_initial_input = prepared
+
+    tracker.mark_input_as_sent([prepared[2], prepared[0], prepared[1], prepared[2]])
+
+    assert len(tracker.sent_items) == 2
+    assert tracker.sent_items[0] is second
+    assert tracker.sent_items[1] is first
+    assert tracker.remaining_initial_input is None
+
+    tracker.rewind_input([prepared[0]])
+
+    assert len(tracker.sent_items) == 1
+    assert tracker.sent_items[0] is second
+    assert tracker.remaining_initial_input is not None
+    assert len(tracker.remaining_initial_input) == 1
+    assert tracker.remaining_initial_input[0] is first
+
+    tracker.mark_input_as_sent([prepared[0], prepared[0]])
+
+    assert len(tracker.sent_items) == 2
+    assert tracker.sent_items[0] is second
+    assert tracker.sent_items[1] is first
+    assert tracker.remaining_initial_input is None
+
+
 def test_mark_input_as_sent_ignores_stale_id_for_rebuilt_filtered_item(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1149,3 +1179,20 @@ def test_prepare_input_dedupes_same_delivered_tool_output_object() -> None:
         generated_items=cast(list[Any], generated_items),
     )
     assert all(not (isinstance(item, dict) and item.get("call_id") == "call_X") for item in second)
+
+
+def test_repeated_delivery_tracks_aligned_and_reordered_items_by_identity() -> None:
+    tracker = OpenAIServerConversationTracker(conversation_id="conv_test")
+    first: TResponseInputItem = {"role": "user", "content": "equal"}
+    second: TResponseInputItem = {"role": "user", "content": "equal"}
+    added: TResponseInputItem = {"role": "user", "content": "equal"}
+
+    tracker.mark_input_as_sent([first, second])
+    tracker.mark_input_as_sent([first, second])
+    tracker.mark_input_as_sent([added, second, first, second])
+    assert [id(item) for item in tracker.sent_items] == [id(first), id(second), id(added)]
+
+    tracker.rewind_input([first])
+    tracker.mark_input_as_sent([second, first])
+    assert [id(item) for item in tracker.sent_items] == [id(second), id(added), id(first)]
+    assert tracker.remaining_initial_input is None

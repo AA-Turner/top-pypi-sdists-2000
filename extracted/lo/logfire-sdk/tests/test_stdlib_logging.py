@@ -1,0 +1,566 @@
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from contextlib import contextmanager
+from logging import Logger, getLogger
+from pathlib import Path
+from typing import Any
+
+import pytest
+from dirty_equals import IsPositiveInt
+from inline_snapshot import snapshot
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor, SpanExporter
+from opentelemetry.trace import Status
+
+import logfire
+from logfire.integrations.logging import LogfireLoggingHandler
+from logfire.testing import TestExporter
+from logfire.types import SpanLevel
+
+
+@pytest.fixture(scope='module')
+def logger() -> Logger:
+    _logger = getLogger(__name__)
+    _logger.addHandler(LogfireLoggingHandler())
+    return _logger
+
+
+def test_stdlib_logging(exporter: TestExporter, logger: Logger) -> None:
+    logger.error('{first_name=} is in trouble!', extra={'first_name': 'Fred'})
+
+    assert exporter.exported_spans_as_dict(fixed_line_number=None) == snapshot(
+        [
+            {
+                'name': '{first_name=} is in trouble!',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 17,
+                    'logfire.msg_template': '{first_name=} is in trouble!',
+                    'logfire.msg': '{first_name=} is in trouble!',
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_stdlib_logging',
+                    'code.lineno': IsPositiveInt(),
+                    'first_name': 'Fred',
+                    'logfire.logger_name': 'tests.test_stdlib_logging',
+                    'logfire.json_schema': '{"type":"object","properties":{"first_name":{},"logfire.logger_name":{}}}',
+                },
+            }
+        ]
+    )
+
+
+def test_stdlib_logging_with_positional_params(exporter: TestExporter, logger: Logger) -> None:
+    logger.error('This is a test message %s.', 'with a parameter')
+
+    assert exporter.exported_spans_as_dict(fixed_line_number=None) == snapshot(
+        [
+            {
+                'name': 'This is a test message %s.',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 17,
+                    'logfire.msg_template': 'This is a test message %s.',
+                    'logfire.msg': 'This is a test message with a parameter.',
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_stdlib_logging_with_positional_params',
+                    'code.lineno': IsPositiveInt(),
+                    'logfire.logger_name': 'tests.test_stdlib_logging',
+                    'logfire.logging_args': '["with a parameter"]',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{},"logfire.logging_args":{"type":"array","x-python-datatype":"tuple"}}}',
+                },
+            }
+        ]
+    )
+
+
+def test_stdlib_logging_with_positional_dict_param(exporter: TestExporter, logger: Logger) -> None:
+    logger.error('This is a test message %s.', {'param': 'with a parameter'})
+
+    assert exporter.exported_spans_as_dict() == snapshot(
+        [
+            {
+                'name': 'This is a test message %s.',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 17,
+                    'logfire.msg_template': 'This is a test message %s.',
+                    'logfire.msg': "This is a test message {'param': 'with a parameter'}.",
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_stdlib_logging_with_positional_dict_param',
+                    'code.lineno': 123,
+                    'logfire.logger_name': 'tests.test_stdlib_logging',
+                    'logfire.logging_args': '[{"param":"with a parameter"}]',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{},"logfire.logging_args":{"type":"array","x-python-datatype":"tuple"}}}',
+                },
+            }
+        ]
+    )
+
+
+def test_stdlib_logging_with_parenthesis_params(exporter: TestExporter, logger: Logger) -> None:
+    logger.error('This is a test message %(module)s')
+
+    assert exporter.exported_spans_as_dict() == snapshot(
+        [
+            {
+                'name': 'This is a test message %(module)s',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 17,
+                    'logfire.msg_template': 'This is a test message %(module)s',
+                    'logfire.msg': 'This is a test message %(module)s',
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_stdlib_logging_with_parenthesis_params',
+                    'code.lineno': IsPositiveInt(),
+                    'logfire.logger_name': 'tests.test_stdlib_logging',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{}}}',
+                },
+            }
+        ]
+    )
+
+
+def test_stdlib_logging_with_custom_parenthesis_params(exporter: TestExporter, logger: Logger) -> None:
+    logger.error('abc %(blah)s', {'blah': 'blah'})
+
+    assert exporter.exported_spans_as_dict() == snapshot(
+        [
+            {
+                'name': 'abc %(blah)s',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 17,
+                    'logfire.msg_template': 'abc %(blah)s',
+                    'logfire.msg': 'abc blah',
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_stdlib_logging_with_custom_parenthesis_params',
+                    'code.lineno': IsPositiveInt(),
+                    'logfire.logger_name': 'tests.test_stdlib_logging',
+                    'blah': 'blah',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{},"blah":{}}}',
+                },
+            }
+        ]
+    )
+
+
+@pytest.mark.parametrize('source', ['args', 'extra'])
+@pytest.mark.parametrize('message', [None, 'custom message'])
+def test_stdlib_logging_message_template(
+    exporter: TestExporter, logger: Logger, source: str, message: str | None
+) -> None:
+    attributes = {
+        'username': 'bob',
+        'logfire.msg_template': '{username:>1000}',
+        'logfire.msg': message,
+        'logfire.tags': ['custom'],
+        'logfire.logger_name': 'custom',
+    }
+    if source == 'args':
+        logger.error('hello %(username)s', attributes)
+    else:
+        logger.error('hello %(username)s', {'username': 'bob'}, extra=attributes)
+
+    [span] = exporter.exported_spans_as_dict()
+    assert span['name'] == 'hello %(username)s'
+    assert span['attributes']['logfire.msg_template'] == 'hello %(username)s'
+    assert span['attributes']['logfire.msg'] == (str(message) if source == 'args' else 'hello bob')
+    assert span['attributes']['logfire.tags'] == ('custom',)
+    assert span['attributes']['logfire.logger_name'] == ('custom' if source == 'args' else __name__)
+
+
+def test_stdlib_logging_custom_message_template(exporter: TestExporter) -> None:
+    class CustomHandler(LogfireLoggingHandler):
+        def fill_attributes(self, record: logging.LogRecord) -> dict[str, Any]:
+            attributes = super().fill_attributes(record)
+            attributes['logfire.msg_template'] = 'custom template'
+            return attributes
+
+    custom_logger = getLogger(f'{__name__}.custom_template')
+    custom_logger.propagate = False
+    handler = CustomHandler()
+    custom_logger.addHandler(handler)
+    try:
+        custom_logger.error('hello %(username)s', {'username': 'bob'}, extra={'logfire.msg_template': 'other template'})
+    finally:
+        custom_logger.removeHandler(handler)
+
+    [span] = exporter.exported_spans_as_dict()
+    assert span['name'] == 'custom template'
+    assert span['attributes']['logfire.msg_template'] == 'custom template'
+    assert span['attributes']['logfire.msg'] == 'hello bob'
+
+
+def test_stdlib_logging_warning(exporter: TestExporter, logger: Logger) -> None:
+    logger.warning('%s is in some trouble', 'Fred')
+
+    assert exporter.exported_spans_as_dict(fixed_line_number=None) == snapshot(
+        [
+            {
+                'name': '%s is in some trouble',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 13,
+                    'logfire.msg_template': '%s is in some trouble',
+                    'logfire.msg': 'Fred is in some trouble',
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_stdlib_logging_warning',
+                    'code.lineno': IsPositiveInt(),
+                    'logfire.logger_name': 'tests.test_stdlib_logging',
+                    'logfire.logging_args': '["Fred"]',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{},"logfire.logging_args":{"type":"array","x-python-datatype":"tuple"}}}',
+                },
+            }
+        ]
+    )
+
+
+def test_stdlib_logging_tags(exporter: TestExporter, logger: Logger) -> None:
+    logger.error('tagged', extra={'logfire.tags': ['foo', 'bar']})
+
+    assert exporter.exported_spans_as_dict() == snapshot(
+        [
+            {
+                'name': 'tagged',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 17,
+                    'logfire.msg_template': 'tagged',
+                    'logfire.msg': 'tagged',
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_stdlib_logging_tags',
+                    'code.lineno': 123,
+                    'logfire.logger_name': 'tests.test_stdlib_logging',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{}}}',
+                    'logfire.tags': ('foo', 'bar'),
+                },
+            }
+        ]
+    )
+
+
+def test_stdlib_logging_tags_merged_with_instance_tags(exporter: TestExporter) -> None:
+    tagged_logger = getLogger(f'{__name__}.tagged')
+    tagged_logger.propagate = False
+    handler = LogfireLoggingHandler(logfire_instance=logfire.with_tags('instance'))
+    tagged_logger.addHandler(handler)
+    try:
+        tagged_logger.error('tagged', extra={'logfire.tags': ['foo']})
+    finally:
+        tagged_logger.removeHandler(handler)
+
+    [span] = exporter.exported_spans_as_dict()
+    assert span['attributes']['logfire.tags'] == ('instance', 'foo')
+
+
+def test_stdlib_logging_console_log_false(
+    capsys: pytest.CaptureFixture[str], exporter: TestExporter, config_kwargs: dict[str, Any]
+) -> None:
+    config_kwargs['console'] = logfire.ConsoleOptions(colors='never', include_timestamps=False)
+    logfire.configure(**config_kwargs)
+    quiet_logger = getLogger(f'{__name__}.quiet')
+    quiet_logger.propagate = False
+    handler = LogfireLoggingHandler(console_log=False)
+    quiet_logger.addHandler(handler)
+    try:
+        quiet_logger.error('From logging')
+        logfire.info('From Logfire')
+    finally:
+        quiet_logger.removeHandler(handler)
+
+    assert capsys.readouterr().out.splitlines() == ['From Logfire']
+    assert [span['name'] for span in exporter.exported_spans_as_dict()] == ['From logging', 'From Logfire']
+
+
+def test_stdlib_logging_single_string_tag(exporter: TestExporter, logger: Logger) -> None:
+    logger.error('tagged', extra={'logfire.tags': 'production'})
+
+    [span] = exporter.exported_spans_as_dict()
+    assert span['attributes']['logfire.tags'] == ('production',)
+
+
+class MockLoggingHandler(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.logs: list[logging.LogRecord] = []
+        self.emit = self.logs.append  # type: ignore
+
+
+@contextmanager
+def logfire_logging_handler_on_root_logger():
+    # Add our handler to the root logger (not the logger fixture) to get internal logs from OTEL.
+    logger = getLogger()
+    test_logging_handler = MockLoggingHandler()
+    logfire_logging_handler = LogfireLoggingHandler(fallback=test_logging_handler)
+    logger.addHandler(logfire_logging_handler)
+    try:
+        yield test_logging_handler
+    finally:
+        # Don't mess with the root logger longer than needed.
+        logger.removeHandler(logfire_logging_handler)
+
+
+def test_recursive_logging_from_opentelemetry() -> None:
+    class ExceptionExporter(SpanExporter):
+        def export(self, spans: Sequence[ReadableSpan]):
+            raise Exception()
+
+    logfire.configure(
+        send_to_logfire=False,
+        additional_span_processors=[SimpleSpanProcessor(ExceptionExporter())],
+    )
+
+    with logfire_logging_handler_on_root_logger() as test_logging_handler:
+        # This calls ExceptionExporter.export which causes OTEL to log an exception.
+        # That log call goes to LogfireLoggingHandler.emit, which usually tries to emit another logfire log,
+        # causing another stdlib log from OTEL, potentially leading to infinite recursion.
+        # Recursion is prevented by OTEL suppressing instrumentation, so the second logfire log isn't emitted.
+        # But when we detect this, we use the fallback handler instead, so this tests that.
+        logfire.info('test')
+
+    [record] = test_logging_handler.logs
+    # This is the message logged by OTEL.
+    assert record.message == 'Exception while exporting Span.'
+
+
+def test_recursive_logging_from_batch_span_processor(exporter: TestExporter, config_kwargs: dict[str, Any]) -> None:
+    config_kwargs = {
+        **config_kwargs,
+        'additional_span_processors': [BatchSpanProcessor(exporter, max_queue_size=1, max_export_batch_size=1)],
+    }
+    logfire.configure(**config_kwargs)
+
+    with logfire_logging_handler_on_root_logger() as test_logging_handler:
+        for _ in range(1000):  # just preventing an infinite loop, this should break much sooner.  # pragma: no branch
+            if test_logging_handler.logs:  # pragma: no cover
+                # Stop when we get the log we want caused by a full queue.
+                # It's not easy to predict when this will happen since the queue is processed in a separate thread.
+                break
+            logfire.info('test')
+
+    logfire.force_flush()
+
+    # This test no longer works as the log has been removed,
+    # but keeping it in case we test older OTel versions in the future.
+    if test_logging_handler.logs:  # pragma: no cover
+        [record] = test_logging_handler.logs
+        # This is the message logged by OTEL, in BatchSpanProcessor.on_end.
+        # We're testing that it doesn't get converted to a logfire log by LogfireLoggingHandler.
+        # To prevent that, MainSpanProcessorWrapper.on_end uses suppress_instrumentation.
+        assert record.message in ('Queue is full, likely spans will be dropped.', 'Queue full, dropping Span.')
+
+        # Ensure that we got some of the spans from `logfire.info('test')` above and nothing else.
+        assert exporter.exported_spans
+        for span in exporter.exported_spans:
+            assert span.name == 'test'
+
+        exporter.clear()
+
+        logfire.shutdown()
+
+        with logfire_logging_handler_on_root_logger() as test_logging_handler:
+            logfire.info('spans after shutdown are dropped')
+
+        if test_logging_handler.logs:
+            [record] = test_logging_handler.logs
+            # This is the message logged by OTEL, in BatchSpanProcessor.on_end, same as above.
+            # OTel 1.39 does not log shutdown.
+            assert record.message == 'Shutdown called, ignoring Span.'
+
+        assert not exporter.exported_spans
+
+
+def test_logging_from_opentelemetry(exporter: TestExporter) -> None:
+    with logfire_logging_handler_on_root_logger() as test_logging_handler:
+        logging.error('test')  # sanity check
+
+        # This causes OTEL to log a warning.
+        # Unlike the test_recursive_logging* tests above,
+        # there's no risk of recursion since the exporter doesn't raise errors.
+        # So the log appears in the exported spans below.
+        Status(description=4)  # type: ignore
+
+    assert not test_logging_handler.logs
+
+    assert exporter.exported_spans_as_dict() == snapshot(
+        [
+            {
+                'name': 'test',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 17,
+                    'logfire.msg_template': 'test',
+                    'logfire.msg': 'test',
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_logging_from_opentelemetry',
+                    'code.lineno': 123,
+                    'logfire.logger_name': 'root',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{}}}',
+                },
+            },
+            {
+                'name': 'Invalid status description type, expected str',
+                'context': {'trace_id': 2, 'span_id': 2, 'is_remote': False},
+                'parent': None,
+                'start_time': 2000000000,
+                'end_time': 2000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 13,
+                    'logfire.msg_template': 'Invalid status description type, expected str',
+                    'logfire.msg': 'Invalid status description type, expected str',
+                    'code.filepath': 'status.py',
+                    'code.function': '__init__',
+                    'code.lineno': 123,
+                    'logfire.logger_name': 'opentelemetry.trace.status',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{}}}',
+                },
+            },
+        ]
+    )
+
+    for span in exporter.exported_spans:
+        assert span.instrumentation_scope.name == 'logfire.stdlib.logging'  # type: ignore
+
+
+def test_logging_non_string(exporter: TestExporter, logger: Logger):
+    logger.error(123)
+
+    assert exporter.exported_spans_as_dict() == snapshot(
+        [
+            {
+                'name': '123',
+                'context': {'trace_id': 1, 'span_id': 1, 'is_remote': False},
+                'parent': None,
+                'start_time': 1000000000,
+                'end_time': 1000000000,
+                'attributes': {
+                    'logfire.span_type': 'log',
+                    'logfire.level_num': 17,
+                    'logfire.msg_template': '123',
+                    'logfire.msg': '123',
+                    'code.filepath': 'test_stdlib_logging.py',
+                    'code.function': 'test_logging_non_string',
+                    'code.lineno': 123,
+                    'logfire.logger_name': 'tests.test_stdlib_logging',
+                    'logfire.json_schema': '{"type":"object","properties":{"logfire.logger_name":{}}}',
+                },
+            }
+        ]
+    )
+
+
+class UnprintableArg:
+    def __str__(self) -> str:
+        raise RuntimeError('cannot be printed')
+
+
+def test_logging_with_bad_arguments_does_not_raise(exporter: TestExporter, capsys: pytest.CaptureFixture[str]) -> None:
+    # Like other handlers, `LogfireLoggingHandler` must report a log call that can't be formatted
+    # with `Handler.handleError` rather than raising from the application's `logger.info(...)` line.
+    bad_logger = getLogger('tests.test_stdlib_logging.bad_arguments')
+    bad_logger.propagate = False  # pytest's own handlers deliberately raise on badly formatted records
+    handler = LogfireLoggingHandler()
+    bad_logger.addHandler(handler)
+    try:
+        bad_logger.error('%d items', 'many')
+        bad_logger.error('value: %s', UnprintableArg())
+        bad_logger.error('fine: %s', 'ok')
+    finally:
+        bad_logger.removeHandler(handler)
+
+    errors = capsys.readouterr().err
+    assert errors.count('--- Logging error ---') == 2
+    assert 'TypeError: %d format' in errors
+    assert 'RuntimeError: cannot be printed' in errors
+    assert [span.attributes['logfire.msg'] for span in exporter.exported_spans] == ['fine: ok']  # type: ignore
+
+
+def test_logging_error_scrubs_arguments(exporter: TestExporter, capsys: pytest.CaptureFixture[str]) -> None:
+    # Preserve the message template in `handleError` diagnostics and scrub the arguments.
+    bad_logger = getLogger('tests.test_stdlib_logging.scrub_arguments')
+    bad_logger.propagate = False
+    handler = LogfireLoggingHandler()
+    bad_logger.addHandler(handler)
+    secret = 'hunter' + '2'  # not spelled out, as the printed call stack includes this file's source lines
+    try:
+        bad_logger.error('n=%(n)d', {'n': 'many', 'password': secret})
+        bad_logger.error('password check: %d', f'my password is {secret}')
+        # A mapping that `%y` can't format is treated as one positional argument, as when the record is exported.
+        bad_logger.error('%y', {'password': secret})
+        # A message that is not a string.
+        bad_logger.error(UnprintableArg())
+    finally:
+        bad_logger.removeHandler(handler)
+
+    errors = capsys.readouterr().err
+    assert errors.count('--- Logging error ---') == 4
+    assert "Message: 'password check: %d'" in errors
+    assert secret not in errors
+    assert "[Scrubbed due to 'password']" in errors
+    assert exporter.exported_spans == []
+
+
+@pytest.mark.parametrize('levelno', [logging.CRITICAL, logging.CRITICAL + 1, 60, 100])
+def test_stdlib_logging_levels_above_critical(exporter: TestExporter, logger: Logger, levelno: int) -> None:
+    logger.log(levelno, 'severe')
+
+    [span] = exporter.exported_spans
+    level = SpanLevel.from_span(span)
+    assert level.number == 21
+    assert level.name == 'fatal'
+
+
+def test_stdlib_logging_source_filepath(exporter: TestExporter, logger: Logger) -> None:
+    logfire.info('From Logfire')
+    logger.warning('From logging')
+
+    direct, integrated = exporter.exported_spans_as_dict(strip_filepaths=False)
+    expected = str(Path(__file__).resolve().relative_to(Path.cwd().resolve()))
+    assert direct['attributes']['code.filepath'] == expected
+    assert integrated['attributes']['code.filepath'] == expected
+
+
+def test_stdlib_logging_preserves_relative_and_external_filepaths(exporter: TestExporter, logger: Logger) -> None:
+    cwd = Path.cwd().resolve()
+    paths = [str(Path('package') / 'module.py'), str(cwd.parent / f'{cwd.name}-external' / 'module.py')]
+    for path in paths:
+        record = logger.makeRecord(logger.name, logging.WARNING, path, 1, 'From logging', (), None)
+        logger.handle(record)
+
+    spans = exporter.exported_spans_as_dict(strip_filepaths=False)
+    assert [span['attributes']['code.filepath'] for span in spans] == paths

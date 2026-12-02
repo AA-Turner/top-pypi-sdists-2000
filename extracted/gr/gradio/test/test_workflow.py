@@ -6,8 +6,10 @@ import warnings
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 from gradio_client import utils as client_utils
+from huggingface_hub.errors import BadRequestError
 
 import gradio as gr
 import gradio.workflow as workflow_module
@@ -657,6 +659,38 @@ class TestDispatchModelEndpoint:
                 client, "chat_completion", {"text": "rebuild this page"}
             )
 
+    def test_chat_completion_retries_without_max_tokens_past_the_context(self):
+        client = MagicMock()
+        client.chat_completion.side_effect = [
+            BadRequestError(
+                "Bad request:",
+                response=httpx.Response(
+                    400,
+                    text='{"message":"Requested token count exceeds the model\'s '
+                    'maximum context length of 16384 tokens."}',
+                    request=httpx.Request("POST", "https://router.huggingface.co"),
+                ),
+            ),
+            self._chunks(content="ok"),
+        ]
+
+        out = _dispatch_model_endpoint(client, "chat_completion", {"text": "hello"})
+
+        assert json.loads(out) == ["ok"]
+        first, second = client.chat_completion.call_args_list
+        assert first.kwargs["max_tokens"] == workflow_module._CHAT_MAX_TOKENS
+        assert "max_tokens" not in second.kwargs
+
+    def test_chat_completion_after_context_retry_does_not_blame_our_limit(self):
+        client = MagicMock()
+        client.chat_completion.side_effect = [
+            ValueError("maximum context length exceeded"),
+            self._chunks(reasoning="thinking", finish_reason="length"),
+        ]
+        with pytest.raises(ValueError, match="provider-token limit") as exc:
+            _dispatch_model_endpoint(client, "chat_completion", {"text": "hello"})
+        assert "_CHAT_MAX_TOKENS" not in str(exc.value)
+
     def test_chat_completion_reports_finish_reason_when_empty(self):
         client = MagicMock()
         client.chat_completion.return_value = self._chunks(
@@ -1179,3 +1213,36 @@ def test_call_space_relays_the_spaces_queue_messages():
 
     assert logs == [("Waiting for a GPU to become available", "info")]
     assert json.loads(out) == ["ok"]
+
+
+def test_another_site_cannot_read_the_token_with_the_visitors_cookies(
+    tmp_path, monkeypatch
+):
+    """get_token returns the HF token of whoever the cookies identify, so a
+    request another site's page makes with those cookies must not count."""
+    from fastapi.testclient import TestClient
+
+    monkeypatch.delenv("SPACE_ID", raising=False)
+    monkeypatch.setattr(
+        workflow_module, "_get_locally_saved_hf_token", lambda: "hf_secret"
+    )
+    wf = gr.Workflow(graph=str(tmp_path / "workflow.json"))
+    assert wf._canvas is not None
+    body = {
+        "session_hash": "s",
+        "component_id": wf._canvas._id,
+        "fn_name": "get_token",
+        "data": [],
+    }
+    app = gr.routes.App.create_app(wf)
+    with TestClient(app, base_url="https://app.example") as client:
+        client.cookies.set("gradio_workflow_write_token_7860", WRITE_TOKEN)
+
+        def get_token(headers):
+            return client.post(
+                "/gradio_api/component_server/", json=body, headers=headers
+            ).json()
+
+        assert get_token({"Sec-Fetch-Site": "same-origin"}) == "hf_secret"
+        assert get_token({"Sec-Fetch-Site": "cross-site"}) == ""
+    wf.close()

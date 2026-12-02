@@ -13,6 +13,8 @@ Kernel ids
 0 : generic -- use the pairwise ``dist`` function
 1 : squared euclidean (``distances.squared_euclidean``)
 2 : alternative dot (``distances.alternative_dot``), i.e. -log2(<x, y>)
+3 : proxy inner product query (``distances.proxy_inner_product_query``), used
+    only by graph search
 """
 import numpy as np
 import numba
@@ -25,6 +27,11 @@ FLOAT32_MAX = np.finfo(np.float32).max
 KERNEL_GENERIC = 0
 KERNEL_SQEUCLIDEAN = 1
 KERNEL_ALT_DOT = 2
+KERNEL_PROXY_IP_QUERY = 3
+# Quantized search of a metric='mips' index (data augmented with sqrt(M**2 - |x|**2),
+# queries padded with a zero): squared euclidean distances on the augmented data,
+# computed as |q|**2 + M**2 - 2 <q, x> (see quantized_search).
+KERNEL_MIPS = 4
 
 
 def select_kernel(dist, data):
@@ -93,12 +100,25 @@ def _four_alt_dot(x, data, q0, q1, q2, q3):
 
 @numba.njit(fastmath=True, inline="always")
 def _emit(update_array, t, idx, p, q, d, dist_thresh_p, heap_distances):
-    if d <= max(dist_thresh_p, heap_distances[q, 0]):
-        update_array[t, idx, 0] = int32_bits_as_float32(p)
-        update_array[t, idx, 1] = int32_bits_as_float32(q)
-        update_array[t, idx, 2] = d
-        return idx + 1
-    return idx
+    """Emit the update (p, q, d) for the endpoints whose heaps it can enter.
+
+    Heap thresholds only fall until the update is applied, so a side failing
+    ``d < threshold`` now is certain to be rejected then; most emitted updates
+    can only enter one heap. Those are written one-sided, as
+    ``(target, ~other, d)`` (see :func:`pynndescent.utils.decode_update`), so
+    the other endpoint's owner never sorts or reads them.
+    """
+    # Branch-free: the slot at idx is always written (callers guarantee room)
+    # and only kept, by advancing idx, when some side can take the update.
+    to_p = d < dist_thresh_p
+    to_q = d < heap_distances[q, 0]
+    target = p if to_p else q
+    other = q if to_p else p
+    other = other if (to_p and to_q) else ~other
+    update_array[t, idx, 0] = int32_bits_as_float32(target)
+    update_array[t, idx, 1] = int32_bits_as_float32(other)
+    update_array[t, idx, 2] = d
+    return idx + (1 if (to_p or to_q) else 0)
 
 
 @numba.njit(fastmath=True, inline="always")
@@ -166,7 +186,7 @@ def _join_row(
 @numba.njit(
     parallel=True,
     fastmath=True,
-    cache=False,
+    cache=True,
     locals={"p": numba.int32, "dist_thresh_p": numba.float32},
 )
 def generate_graph_update_array_batched(
@@ -249,6 +269,33 @@ def four_distances(query, data, candidates, out, kernel):
     else:
         d0, d1, d2, d3 = _four_alt_dot(
             query, data, candidates[0], candidates[1], candidates[2], candidates[3]
+        )
+    out[0] = d0
+    out[1] = d1
+    out[2] = d2
+    out[3] = d3
+
+
+@numba.njit(fastmath=True, inline="always")
+def four_distances_at(query, data, candidates, start, out, kernel):
+    """Distances from ``query`` to ``data[candidates[start:start + 4]]`` (kernels 1, 2)."""
+    if kernel == 1:
+        d0, d1, d2, d3 = _four_sqeuclidean(
+            query,
+            data,
+            candidates[start],
+            candidates[start + 1],
+            candidates[start + 2],
+            candidates[start + 3],
+        )
+    else:
+        d0, d1, d2, d3 = _four_alt_dot(
+            query,
+            data,
+            candidates[start],
+            candidates[start + 1],
+            candidates[start + 2],
+            candidates[start + 3],
         )
     out[0] = d0
     out[1] = d1

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import shlex
 import subprocess  # ruff:ignore[suspicious-subprocess-import]  # The query must run in a fresh interpreter.
 import sys
 import venv
@@ -42,6 +44,51 @@ def test_query_ignores_distribution_in_working_directory(
     assert (code, "planted" in capsys.readouterr().out) == (0, False)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the shim is a shell script")
+def test_query_runs_shim_in_root_directory(  # pragma: win32 no cover
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    interpreter: Path,
+    tmp_path: Path,
+) -> None:
+    shim: Final[Path] = tmp_path / "shim"
+    shim.write_text(f'#!/bin/sh\npwd -P > "$0.cwd"\nexec {shlex.quote(str(interpreter))} "$@"\n')
+    shim.chmod(0o755)
+
+    code: Final[int | None] = entry_point(["--python", str(shim), "--freeze"])
+
+    assert (code, shim.with_name("shim.cwd").read_text()) == (0, "/\n")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the query starts in an empty directory")
+def test_query_ignores_relative_search_path_below_root_directory(  # pragma: win32 no cover
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    interpreter: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    dist_info: Final[Path] = tmp_path / "site" / "planted-1.dist-info"
+    dist_info.mkdir(parents=True)
+    (dist_info / "METADATA").write_text("Name: planted\nVersion: 1\n")
+    monkeypatch.setenv("PYTHONPATH", str(dist_info.parent.relative_to(dist_info.anchor)))
+
+    code: Final[int | None] = entry_point(["--python", str(interpreter), "--freeze"])
+
+    assert (code, "planted" in capsys.readouterr().out) == (0, False)
+
+
+def test_bare_interpreter_name_uses_path(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    interpreter: Path,
+    working_directory: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (working_directory / interpreter.name).touch()
+    monkeypatch.setenv("PATH", str(interpreter.parent))
+
+    assert entry_point(["--python", interpreter.name, "--freeze"]) == 0
+
+
 _PYTHON: Final[str] = "python.exe" if sys.platform == "win32" else "python"
 
 
@@ -70,6 +117,37 @@ def test_detection_ignores_empty_environment_variable(
     code: Final[int | None] = entry_point(["--packages", "pipdeptree", "--depth", "0"])
 
     assert (code, capsys.readouterr().out.startswith("pipdeptree==")) == (0, True)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in for Poetry is a shell script")
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        pytest.param(["--packages", "pipdeptree", "--depth", "0"], 0, id="default"),
+        pytest.param(["--python", "auto"], 1, id="auto"),
+    ],
+)
+def test_detection_does_not_start_poetry(  # pragma: win32 no cover
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    working_directory: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    arguments: list[str],
+    expected: int,
+) -> None:
+    started: Final[Path] = tmp_path / "started"
+    poetry: Final[Path] = tmp_path / "bin" / "poetry"
+    poetry.parent.mkdir()
+    poetry.write_text(f"#!/bin/sh\n: > {shlex.quote(str(started))}\n")
+    poetry.chmod(0o755)
+    (working_directory / "pyproject.toml").write_text("")
+    for name in ("VIRTUAL_ENV", "CONDA_PREFIX"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PATH", str(poetry.parent), prepend=os.pathsep)
+
+    code: Final[int | None] = entry_point(arguments)
+
+    assert (code, started.exists()) == (expected, False)
 
 
 @pytest.mark.parametrize("module", [pytest.param("_json", id="json"), pytest.param("_wmi", id="platform")])

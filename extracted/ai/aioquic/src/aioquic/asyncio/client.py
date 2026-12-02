@@ -1,7 +1,8 @@
 import asyncio
 import socket
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator, Callable, Optional, cast
+from typing import cast
 
 from ..quic.configuration import QuicConfiguration
 from ..quic.connection import NetworkAddress, QuicConnection, QuicTokenHandler
@@ -16,11 +17,11 @@ async def connect(
     host: str,
     port: int,
     *,
-    configuration: Optional[QuicConfiguration] = None,
-    create_protocol: Optional[Callable] = QuicConnectionProtocol,
-    session_ticket_handler: Optional[SessionTicketHandler] = None,
-    stream_handler: Optional[QuicStreamHandler] = None,
-    token_handler: Optional[QuicTokenHandler] = None,
+    configuration: QuicConfiguration | None = None,
+    create_protocol: Callable | None = QuicConnectionProtocol,
+    session_ticket_handler: SessionTicketHandler | None = None,
+    stream_handler: QuicStreamHandler | None = None,
+    token_handler: QuicTokenHandler | None = None,
     wait_connected: bool = True,
     local_port: int = 0,
 ) -> AsyncGenerator[QuicConnectionProtocol, None]:
@@ -41,9 +42,10 @@ async def connect(
       an instance of :class:`~aioquic.asyncio.QuicConnectionProtocol` or a subclass.
     * ``session_ticket_handler`` is a callback which is invoked by the TLS
       engine when a new session ticket is received.
-    * ``stream_handler`` is a callback which is invoked whenever a stream is
-      created. It must accept two arguments: a :class:`asyncio.StreamReader`
-      and a :class:`asyncio.StreamWriter`.
+    * ``stream_handler`` is a callback which is invoked whenever the peer opens a
+      stream. It must accept two arguments: a :class:`asyncio.StreamReader`
+      and a :class:`asyncio.StreamWriter`. Without it, such streams are
+      ignored.
     * ``wait_connected`` indicates whether the context manager should wait for the
       connection to be established before yielding the
       :class:`~aioquic.asyncio.QuicConnectionProtocol`. By default this is `True` but

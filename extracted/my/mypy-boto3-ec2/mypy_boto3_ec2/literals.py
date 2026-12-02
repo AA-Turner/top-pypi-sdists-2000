@@ -320,6 +320,7 @@ __all__ = (
     "ExportTaskCancelledWaiterName",
     "ExportTaskCompletedWaiterName",
     "ExportTaskStateType",
+    "FailoverReadinessType",
     "FastLaunchResourceTypeType",
     "FastLaunchStateCodeType",
     "FastSnapshotRestoreStateCodeType",
@@ -524,6 +525,7 @@ __all__ = (
     "ModifyAvailabilityZoneOptInStatusType",
     "MonitoringStateType",
     "MoveStatusType",
+    "MultiAzConfigurationTypeType",
     "MulticastSupportValueType",
     "MultipathResilienceModeType",
     "MultipathResilienceStatusType",
@@ -578,6 +580,7 @@ __all__ = (
     "RegionName",
     "ReplaceRootVolumeTaskStateType",
     "ReplacementStrategyType",
+    "ReplicationDataStateType",
     "ReportInstanceReasonCodesType",
     "ReportStateType",
     "ReportStatusTypeType",
@@ -726,6 +729,8 @@ __all__ = (
     "TransitGatewayRouteTypeType",
     "TransitGatewayStateType",
     "TransportProtocolType",
+    "TrimOnAttachType",
+    "TrimStateType",
     "TrustProviderTypeType",
     "TunnelInsideIpVersionType",
     "UnlimitedSupportedInstanceFamilyType",
@@ -1346,6 +1351,7 @@ ExportEnvironmentType = Literal["citrix", "microsoft", "vmware"]
 ExportTaskCancelledWaiterName = Literal["export_task_cancelled"]
 ExportTaskCompletedWaiterName = Literal["export_task_completed"]
 ExportTaskStateType = Literal["active", "cancelled", "cancelling", "completed"]
+FailoverReadinessType = Literal["insufficient-data", "not-ready", "ready"]
 FastLaunchResourceTypeType = Literal["snapshot"]
 FastLaunchStateCodeType = Literal[
     "disabling", "disabling-failed", "enabled", "enabled-failed", "enabling", "enabling-failed"
@@ -3390,6 +3396,7 @@ MetricTypeType = Literal["aggregate-latency"]
 ModifyAvailabilityZoneOptInStatusType = Literal["not-opted-in", "opted-in"]
 MonitoringStateType = Literal["disabled", "disabling", "enabled", "pending"]
 MoveStatusType = Literal["movingToVpc", "restoringToClassic"]
+MultiAzConfigurationTypeType = Literal["multi-az-1"]
 MulticastSupportValueType = Literal["disable", "enable"]
 MultipathResilienceModeType = Literal["always-on"]
 MultipathResilienceStatusType = Literal["disabled", "enabled", "pending"]
@@ -3499,6 +3506,7 @@ ReplaceRootVolumeTaskStateType = Literal[
     "failed", "failed-detached", "failing", "in-progress", "pending", "succeeded"
 ]
 ReplacementStrategyType = Literal["launch", "launch-before-terminate"]
+ReplicationDataStateType = Literal["catching-up", "in-sync", "insufficient-data", "out-of-sync"]
 ReportInstanceReasonCodesType = Literal[
     "instance-stuck-in-state",
     "not-accepting-credentials",
@@ -3954,6 +3962,8 @@ TransitGatewayRouteTableStateType = Literal["available", "deleted", "deleting", 
 TransitGatewayRouteTypeType = Literal["propagated", "static", "system"]
 TransitGatewayStateType = Literal["available", "deleted", "deleting", "modifying", "pending"]
 TransportProtocolType = Literal["tcp", "udp"]
+TrimOnAttachType = Literal["disabled", "enabled"]
+TrimStateType = Literal["disabled", "enabled"]
 TrustProviderTypeType = Literal["device", "user"]
 TunnelInsideIpVersionType = Literal["ipv4", "ipv6"]
 UnlimitedSupportedInstanceFamilyType = Literal["t2", "t3", "t3a", "t4g", "t8i", "t9g"]
@@ -4087,7 +4097,7 @@ VolumeModificationStateType = Literal["completed", "failed", "modifying", "optim
 VolumeStateType = Literal["available", "creating", "deleted", "deleting", "error", "in-use"]
 VolumeStatusInfoStatusType = Literal["impaired", "insufficient-data", "ok", "warning"]
 VolumeStatusNameType = Literal["initialization-state", "io-enabled", "io-performance"]
-VolumeTypeType = Literal["gp2", "gp3", "io1", "io2", "sc1", "st1", "standard"]
+VolumeTypeType = Literal["gp2", "gp3", "gp3a", "io1", "io2", "io2a", "sc1", "st1", "standard"]
 VpcAttributeNameType = Literal[
     "enableDnsHostnames", "enableDnsSupport", "enableNetworkAddressUsageMetrics"
 ]
@@ -4169,6 +4179,7 @@ ServiceName = Literal[
     "amp",
     "amplify",
     "amplifybackend",
+    "amplifygen3",
     "amplifyuibuilder",
     "apigateway",
     "apigatewaymanagementapi",

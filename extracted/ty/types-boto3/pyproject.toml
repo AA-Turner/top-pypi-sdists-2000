@@ -4,10 +4,10 @@
 
 [project]
 name = "types-boto3"
-version = "1.44.15"
+version = "1.44.17"
 license = "MIT"
 authors = [{ name = "Vlad Emelianov", email = "vlad.emelianov.nz@gmail.com" }]
-description = "Type annotations for boto3 1.44.15 generated with mypy-boto3-builder 8.12.0"
+description = "Type annotations for boto3 1.44.17 generated with mypy-boto3-builder 8.12.0"
 readme = "README.md"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -69,7 +69,7 @@ full = [
     "types-boto3-full>=1.44.0, <1.45.0",
 ]
 boto3 = [
-    "boto3==1.44.15",
+    "boto3==1.44.17",
 ]
 all = [
     "types-boto3-abuse-signal>=1.44.0, <1.45.0",
@@ -86,6 +86,7 @@ all = [
     "types-boto3-amp>=1.44.0, <1.45.0",
     "types-boto3-amplify>=1.44.0, <1.45.0",
     "types-boto3-amplifybackend>=1.44.0, <1.45.0",
+    "types-boto3-amplifygen3>=1.44.0, <1.45.0",
     "types-boto3-amplifyuibuilder>=1.44.0, <1.45.0",
     "types-boto3-apigateway>=1.44.0, <1.45.0",
     "types-boto3-apigatewaymanagementapi>=1.44.0, <1.45.0",
@@ -109,6 +110,7 @@ all = [
     "types-boto3-arc-region-switch>=1.44.0, <1.45.0",
     "types-boto3-arc-zonal-shift>=1.44.0, <1.45.0",
     "types-boto3-artifact>=1.44.0, <1.45.0",
+    "types-boto3-assurance>=1.44.0, <1.45.0",
     "types-boto3-athena>=1.44.0, <1.45.0",
     "types-boto3-auditmanager>=1.44.0, <1.45.0",
     "types-boto3-autoscaling>=1.44.0, <1.45.0",
@@ -188,6 +190,7 @@ all = [
     "types-boto3-connecthealth>=1.44.0, <1.45.0",
     "types-boto3-connectparticipant>=1.44.0, <1.45.0",
     "types-boto3-connectscheduling>=1.44.0, <1.45.0",
+    "types-boto3-context>=1.44.0, <1.45.0",
     "types-boto3-continuum>=1.44.0, <1.45.0",
     "types-boto3-controlcatalog>=1.44.0, <1.45.0",
     "types-boto3-controltower>=1.44.0, <1.45.0",
@@ -575,6 +578,9 @@ amplify = [
 amplifybackend = [
     "types-boto3-amplifybackend>=1.44.0, <1.45.0",
 ]
+amplifygen3 = [
+    "types-boto3-amplifygen3>=1.44.0, <1.45.0",
+]
 amplifyuibuilder = [
     "types-boto3-amplifyuibuilder>=1.44.0, <1.45.0",
 ]
@@ -643,6 +649,9 @@ arc-zonal-shift = [
 ]
 artifact = [
     "types-boto3-artifact>=1.44.0, <1.45.0",
+]
+assurance = [
+    "types-boto3-assurance>=1.44.0, <1.45.0",
 ]
 athena = [
     "types-boto3-athena>=1.44.0, <1.45.0",
@@ -880,6 +889,9 @@ connectparticipant = [
 ]
 connectscheduling = [
     "types-boto3-connectscheduling>=1.44.0, <1.45.0",
+]
+context = [
+    "types-boto3-context>=1.44.0, <1.45.0",
 ]
 continuum = [
     "types-boto3-continuum>=1.44.0, <1.45.0",

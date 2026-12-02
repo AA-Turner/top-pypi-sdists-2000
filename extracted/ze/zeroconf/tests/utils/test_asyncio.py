@@ -86,18 +86,22 @@ def test_shutdown_loop() -> None:
         await asyncio.sleep(5)
 
     def _run_coro() -> None:
-        runcoro_thread_ready.set()
         assert loop is not None
+        future = asyncio.run_coroutine_threadsafe(_still_running(), loop)
+        runcoro_thread_ready.set()
         with contextlib.suppress(concurrent.futures.TimeoutError):
-            asyncio.run_coroutine_threadsafe(_still_running(), loop).result(1)
+            future.result(0.1)
 
     runcoro_thread = threading.Thread(target=_run_coro, daemon=True)
     runcoro_thread.start()
     runcoro_thread_ready.wait()
 
-    time.sleep(0.1)
     assert loop is not None
-    aioutils.shutdown_loop(loop)
+    # Patch _TASK_AWAIT_TIMEOUT so the inner `asyncio.wait` returns
+    # within 50ms instead of blocking the full 1s on the deliberately
+    # never-completing _still_running() task.
+    with patch.object(aioutils, "_TASK_AWAIT_TIMEOUT", 0.05):
+        aioutils.shutdown_loop(loop)
     for _ in range(5):
         if not loop.is_running():
             break
@@ -105,6 +109,7 @@ def test_shutdown_loop() -> None:
 
     assert loop.is_running() is False
     runcoro_thread.join()
+    loop.close()
 
 
 def test_cumulative_timeouts_less_than_close_plus_buffer():
@@ -123,19 +128,25 @@ async def test_run_coro_with_timeout() -> None:
     """Test running a coroutine with a timeout raises EventLoopBlocked."""
     loop = asyncio.get_event_loop()
     task: asyncio.Task | None = None
+    task_created = asyncio.Event()
 
     async def _saved_sleep_task():
         nonlocal task
-        task = asyncio.create_task(asyncio.sleep(0.2))
-        assert task is not None
+        task = asyncio.create_task(asyncio.sleep(1))
+        task_created.set()
         await task
 
     def _run_in_loop():
-        aioutils.run_coro_with_timeout(_saved_sleep_task(), loop, 0.1)
+        aioutils.run_coro_with_timeout(_saved_sleep_task(), loop, 50)
 
     with pytest.raises(EventLoopBlocked), patch.object(aioutils, "_LOADED_SYSTEM_TIMEOUT", 0.0):
         await loop.run_in_executor(None, _run_in_loop)
 
+    # The outer .result() can raise EventLoopBlocked before the loop
+    # has scheduled the coroutine — wait until the inner task is
+    # created before asserting on it. Use an asyncio.Event so the
+    # wait yields back to the loop instead of blocking it.
+    await asyncio.wait_for(task_created.wait(), 1.0)
     assert task is not None
     # ensure the thread is shutdown
     task.cancel()

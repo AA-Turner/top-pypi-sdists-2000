@@ -1,7 +1,8 @@
 import asyncio
 import os
+from collections.abc import Callable
 from functools import partial
-from typing import Callable, Optional, Text, Union, cast
+from typing import cast
 
 from ..buffer import Buffer
 from ..quic.configuration import SMALLEST_MAX_DATAGRAM_SIZE, QuicConfiguration
@@ -63,10 +64,10 @@ class QuicServer(asyncio.DatagramProtocol):
         *,
         configuration: QuicConfiguration,
         create_protocol: Callable = QuicConnectionProtocol,
-        session_ticket_fetcher: Optional[SessionTicketFetcher] = None,
-        session_ticket_handler: Optional[SessionTicketHandler] = None,
+        session_ticket_fetcher: SessionTicketFetcher | None = None,
+        session_ticket_handler: SessionTicketHandler | None = None,
         retry: bool = False,
-        stream_handler: Optional[QuicStreamHandler] = None,
+        stream_handler: QuicStreamHandler | None = None,
     ) -> None:
         self._configuration = configuration
         self._create_protocol = create_protocol
@@ -74,7 +75,7 @@ class QuicServer(asyncio.DatagramProtocol):
         self._protocols: dict[bytes, QuicConnectionProtocol] = {}
         self._session_ticket_fetcher = session_ticket_fetcher
         self._session_ticket_handler = session_ticket_handler
-        self._transport: Optional[asyncio.DatagramTransport] = None
+        self._transport: asyncio.DatagramTransport | None = None
 
         self._stream_handler = stream_handler
 
@@ -95,7 +96,7 @@ class QuicServer(asyncio.DatagramProtocol):
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self._transport = cast(asyncio.DatagramTransport, transport)
 
-    def datagram_received(self, data: Union[bytes, Text], addr: NetworkAddress) -> None:
+    def datagram_received(self, data: bytes | str, addr: NetworkAddress) -> None:
         data = cast(bytes, data)
         buf = Buffer(data=data)
 
@@ -129,8 +130,8 @@ class QuicServer(asyncio.DatagramProtocol):
             return
 
         protocol = self._protocols.get(header.destination_cid, None)
-        original_destination_connection_id: Optional[bytes] = None
-        retry_source_connection_id: Optional[bytes] = None
+        original_destination_connection_id: bytes | None = None
+        retry_source_connection_id: bytes | None = None
         if (
             protocol is None
             and len(data) >= SMALLEST_MAX_DATAGRAM_SIZE
@@ -212,7 +213,9 @@ class QuicServer(asyncio.DatagramProtocol):
         if protocol is not None:
             protocol.datagram_received(data, addr)
 
-    def _connection_id_issued(self, cid: bytes, protocol: QuicConnectionProtocol):
+    def _connection_id_issued(
+        self, cid: bytes, protocol: QuicConnectionProtocol
+    ) -> None:
         self._protocols[cid] = protocol
 
     def _connection_id_retired(
@@ -221,7 +224,7 @@ class QuicServer(asyncio.DatagramProtocol):
         assert self._protocols[cid] == protocol
         del self._protocols[cid]
 
-    def _connection_terminated(self, protocol: QuicConnectionProtocol):
+    def _connection_terminated(self, protocol: QuicConnectionProtocol) -> None:
         for cid, proto in list(self._protocols.items()):
             if proto == protocol:
                 del self._protocols[cid]
@@ -233,10 +236,10 @@ async def serve(
     *,
     configuration: QuicConfiguration,
     create_protocol: Callable = QuicConnectionProtocol,
-    session_ticket_fetcher: Optional[SessionTicketFetcher] = None,
-    session_ticket_handler: Optional[SessionTicketHandler] = None,
+    session_ticket_fetcher: SessionTicketFetcher | None = None,
+    session_ticket_handler: SessionTicketHandler | None = None,
     retry: bool = False,
-    stream_handler: QuicStreamHandler = None,
+    stream_handler: QuicStreamHandler | None = None,
 ) -> QuicServer:
     """
     Start a QUIC server at the given `host` and `port`.
@@ -258,9 +261,10 @@ async def serve(
       ticket for future lookup.
     * ``retry`` specifies whether client addresses should be validated prior to
       the cryptographic handshake using a retry packet.
-    * ``stream_handler`` is a callback which is invoked whenever a stream is
-      created. It must accept two arguments: a :class:`asyncio.StreamReader`
-      and a :class:`asyncio.StreamWriter`.
+    * ``stream_handler`` is a callback which is invoked whenever the peer opens a
+      stream. It must accept two arguments: a :class:`asyncio.StreamReader`
+      and a :class:`asyncio.StreamWriter`. Without it, such streams are
+      ignored.
     """
 
     loop = asyncio.get_running_loop()

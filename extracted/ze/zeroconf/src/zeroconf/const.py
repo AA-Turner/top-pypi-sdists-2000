@@ -1,23 +1,8 @@
-"""Multicast DNS Service Discovery for Python, v0.14-wmcbrine
-Copyright 2003 Paul Scott-Murphy, 2014 William McBrine
+"""A pure python implementation of multicast DNS service discovery.
 
-This module provides a framework for the use of DNS Service Discovery
-using IP multicast.
-
-This library is free software; you can redistribute it and/or
-modify it under the terms of the GNU Lesser General Public
-License as published by the Free Software Foundation; either
-version 2.1 of the License, or (at your option) any later version.
-
-This library is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
-Lesser General Public License for more details.
-
-You should have received a copy of the GNU Lesser General Public
-License along with this library; if not, write to the Free Software
-Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301
-USA
+Licensed under LGPL-2.1-or-later; see COPYING for details. This file is
+part of a continuously modified work; modification dates are recorded
+in the project's git history.
 """
 
 from __future__ import annotations
@@ -25,15 +10,21 @@ from __future__ import annotations
 import re
 import socket
 
-# Some timing constants
-
-_UNREGISTER_TIME = 125  # ms
-_CHECK_TIME = 175  # ms
-_REGISTER_TIME = 225  # ms
-_LISTENER_TIME = 200  # ms
 _BROWSER_TIME = 10000  # ms
-_DUPLICATE_PACKET_SUPPRESSION_INTERVAL = 1000  # ms
-_DUPLICATE_QUESTION_INTERVAL = 999  # ms # Must be 1ms less than _DUPLICATE_PACKET_SUPPRESSION_INTERVAL
+_CHECK_TIME = 500  # ms
+_LISTENER_TIME = 200  # ms
+_REGISTER_TIME = 225  # ms
+_UNREGISTER_TIME = 125  # ms
+# Below the ~1s spacing of repeated announcements (RFC 6762 §8.3), which some
+# responders jitter to a little under a second.
+_DUPLICATE_PACKET_SUPPRESSION_INTERVAL = 800  # ms
+# Per-listener bounded recency window. 16 is large enough to defeat
+# the alternating-payload bypass (RFC 6762 §6.2, issue #1724 — even a
+# rotation of a dozen distinct payloads still dedups), and small
+# enough that the dict bookkeeping per miss stays cheap under a
+# hostile flood.
+_RECENT_PACKETS_MAX = 16
+_DUPLICATE_QUESTION_INTERVAL = 999  # ms
 _CACHE_CLEANUP_INTERVAL = 10  # s
 _LOADED_SYSTEM_TIMEOUT = 10  # s
 _STARTUP_TIMEOUT = 9  # s must be lower than _LOADED_SYSTEM_TIMEOUT
@@ -45,7 +36,6 @@ _ONE_SECOND = 1000  # ms
 # a buffer timeout to ensure a coroutine can finish before
 # the future times out
 
-# Some DNS constants
 
 _MDNS_ADDR = "224.0.0.251"
 _MDNS_ADDR6 = "ff02::fb"
@@ -59,23 +49,64 @@ _DNS_OTHER_TTL = 4500  # 75 minutes for non-host records (PTR, TXT etc) as-per R
 # level of rate limit and safe guards so we use 1/4 of the recommended value
 _DNS_PTR_MIN_TTL = 1125
 
+# Upper bound on the number of records the DNSCache will hold before it
+# starts evicting the closest-to-expiration entry to make room for new
+# arrivals. Bounds the memory a malicious LAN peer can force the cache
+# to retain by multicasting many unique-name records.
+_MAX_CACHE_RECORDS = 10000
+
+# Upper bound on the number of entries QuestionHistory will hold between
+# the periodic 10s cache-cleanup ticks. Bounds the memory a malicious LAN
+# peer can force the duplicate-question-suppression history to retain by
+# flooding distinct questions (RFC 6762 §7.3, defense-in-depth).
+_MAX_QUESTION_HISTORY_ENTRIES = 10000
+
+# Per-entry cap on the number of known-answer records QuestionHistory
+# will retain. Each TC-deferred reassembly can carry up to ~12k records
+# (~750 records/packet x _MAX_DEFERRED_PER_ADDR fragments), and the
+# resulting set is stored by reference under each non-unicast question
+# in the history dict; without a per-entry cap a LAN attacker can pin
+# hundreds of MB across the _MAX_QUESTION_HISTORY_ENTRIES dimension.
+# 256 is well above any RFC-realistic known-answer list for a single
+# question; oversized payloads are dropped from the history (no
+# suppression for that one query) rather than truncated, since a
+# truncated stored set would over-suppress legitimate follow-up
+# queries (`suppresses()` returns True when stored set is a subset of
+# the incoming known-answers, so a smaller stored set matches more
+# easily).
+_MAX_KNOWN_ANSWERS_PER_HISTORY_ENTRY = 256
+
+# Per-addr cap on the number of truncated (TC-bit) packets retained for
+# RFC 6762 §18.5 reassembly. The spec anticipates only a handful of
+# segments per truncated query; 16 is well above legitimate need and
+# keeps the per-arrival dedup scan a constant-time cost under a flood.
+_MAX_DEFERRED_PER_ADDR = 16
+
+# Per-listener cap on the number of distinct addrs with in-flight
+# TC-deferral state. Each entry can hold up to _MAX_DEFERRED_PER_ADDR
+# packets of up to _MAX_MSG_ABSOLUTE bytes; 512 leaves headroom for a
+# legitimate burst (LAN-wide power-resume / boot storm where many
+# devices announce at once) while bounding worst-case memory at
+# ~72 MB even when a peer floods with spoofed source IPs.
+_MAX_DEFERRED_ADDRS = 512
+
 _DNS_PACKET_HEADER_LEN = 12
 
-_MAX_MSG_TYPICAL = 1460  # unused
 _MAX_MSG_ABSOLUTE = 8966
+_MAX_MSG_TYPICAL = 1460
 
-_FLAGS_QR_MASK = 0x8000  # query response mask
-_FLAGS_QR_QUERY = 0x0000  # query
-_FLAGS_QR_RESPONSE = 0x8000  # response
+# DNS header flag bits, RFC 1035 section 4.1.1 and RFC 6762 section 18
+_FLAGS_AA = 0x0400
+_FLAGS_AD = 0x0020
+_FLAGS_CD = 0x0010
+_FLAGS_QR_MASK = 0x8000
+_FLAGS_QR_QUERY = 0x0000
+_FLAGS_QR_RESPONSE = 0x8000
+_FLAGS_RA = 0x0080
+_FLAGS_RD = 0x0100
+_FLAGS_TC = 0x0200
+_FLAGS_Z = 0x0040
 
-_FLAGS_AA = 0x0400  # Authoritative answer
-_FLAGS_TC = 0x0200  # Truncated
-_FLAGS_RD = 0x0100  # Recursion desired
-_FLAGS_RA = 0x8000  # Recursion available
-
-_FLAGS_Z = 0x0040  # Zero
-_FLAGS_AD = 0x0020  # Authentic data
-_FLAGS_CD = 0x0010  # Checking disabled
 
 _CLASS_IN = 1
 _CLASS_CS = 2
@@ -108,38 +139,39 @@ _TYPE_SRV = 33
 _TYPE_NSEC = 47
 _TYPE_ANY = 255
 
-# Mapping constants to names
 
+# Wire values mapped to short human readable names, used only for reprs
+# and debug logging; _type_label and _class_label in _dns.py supply the
+# unknown-value fallback. Sorted by mnemonic.
 _CLASSES = {
-    _CLASS_IN: "in",
-    _CLASS_CS: "cs",
-    _CLASS_CH: "ch",
-    _CLASS_HS: "hs",
-    _CLASS_NONE: "none",
     _CLASS_ANY: "any",
+    _CLASS_CH: "ch",
+    _CLASS_CS: "cs",
+    _CLASS_HS: "hs",
+    _CLASS_IN: "in",
+    _CLASS_NONE: "none",
 }
-
 _TYPES = {
     _TYPE_A: "a",
-    _TYPE_NS: "ns",
+    _TYPE_AAAA: "aaaa",
+    _TYPE_ANY: "any",
+    _TYPE_CNAME: "cname",
+    _TYPE_HINFO: "hinfo",
+    _TYPE_MB: "mb",
     _TYPE_MD: "md",
     _TYPE_MF: "mf",
-    _TYPE_CNAME: "cname",
-    _TYPE_SOA: "soa",
-    _TYPE_MB: "mb",
     _TYPE_MG: "mg",
-    _TYPE_MR: "mr",
-    _TYPE_NULL: "null",
-    _TYPE_WKS: "wks",
-    _TYPE_PTR: "ptr",
-    _TYPE_HINFO: "hinfo",
     _TYPE_MINFO: "minfo",
+    _TYPE_MR: "mr",
     _TYPE_MX: "mx",
-    _TYPE_TXT: "txt",
-    _TYPE_AAAA: "quada",
-    _TYPE_SRV: "srv",
-    _TYPE_ANY: "any",
+    _TYPE_NS: "ns",
     _TYPE_NSEC: "nsec",
+    _TYPE_NULL: "null",
+    _TYPE_PTR: "ptr",
+    _TYPE_SOA: "soa",
+    _TYPE_SRV: "srv",
+    _TYPE_TXT: "txt",
+    _TYPE_WKS: "wks",
 }
 
 _ADDRESS_RECORD_TYPES = {_TYPE_A, _TYPE_AAAA}

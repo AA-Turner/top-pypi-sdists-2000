@@ -2,15 +2,68 @@ import os
 from copy import deepcopy
 from typing import List
 
-import cv2
 import numpy as np
 import onnxruntime as ort
 import pooch
 from jsonschema import validate
 from PIL import Image
 from PIL.Image import Image as PILImage
+from scipy.ndimage import map_coordinates
 
 from .base import BaseSession
+
+
+def warp_affine(
+    image: np.ndarray, matrix: np.ndarray, output_shape: tuple
+) -> np.ndarray:
+    """
+    Apply affine transformation to an image (matching cv2.warpAffine behavior).
+
+    cv2.warpAffine maps source coordinates to destination coordinates:
+        dst(M @ [x, y, 1]^T) = src(x, y)
+
+    So to fill dst(x', y'), we compute the inverse:
+        src_coords = M^(-1) @ [x', y', 1]^T
+
+    Args:
+        image: Input image (H, W) or (H, W, C)
+        matrix: 2x3 affine transformation matrix
+        output_shape: (height, width) of output
+
+    Returns:
+        Transformed image
+    """
+    h, w = output_shape
+
+    # Build full 3x3 matrix and compute inverse
+    M_full = np.vstack([matrix, [0, 0, 1]])
+    M_inv = np.linalg.inv(M_full)[:2]
+
+    # Create output coordinate grid
+    cols = np.arange(w)
+    rows = np.arange(h)
+    x_coords, y_coords = np.meshgrid(cols, rows)
+
+    # Apply inverse transform to get source coordinates
+    src_x = M_inv[0, 0] * x_coords + M_inv[0, 1] * y_coords + M_inv[0, 2]
+    src_y = M_inv[1, 0] * x_coords + M_inv[1, 1] * y_coords + M_inv[1, 2]
+
+    if image.ndim == 2:
+        result = map_coordinates(
+            image.astype(np.float64), [src_y, src_x], order=1, mode="constant", cval=0
+        )
+    else:
+        result = np.zeros((h, w, image.shape[2]), dtype=np.float64)
+        for c in range(image.shape[2]):
+            result[:, :, c] = map_coordinates(
+                image[:, :, c].astype(np.float64),
+                [src_y, src_x],
+                order=1,
+                mode="constant",
+                cval=0,
+            )
+
+    return result.astype(image.dtype)
 
 
 def get_preprocess_shape(oldh: int, oldw: int, long_side_length: int):
@@ -60,16 +113,51 @@ def transform_masks(masks, original_size, transform_matrix):
         batch_masks = []
         for mask_id in range(masks.shape[1]):
             mask = masks[batch, mask_id]
-            mask = cv2.warpAffine(
+            mask = warp_affine(
                 mask,
                 transform_matrix[:2],
-                (original_size[1], original_size[0]),
-                flags=cv2.INTER_LINEAR,
+                (original_size[0], original_size[1]),
             )
             batch_masks.append(mask)
         output_masks.append(batch_masks)
 
     return np.array(output_masks)
+
+
+#: md5 of every SAM release asset, keyed by filename.
+#:
+#: Two things depend on this table. `sam_model` reaches this module straight
+#: from the public `extras` payload of `/api/remove`, and its value is
+#: interpolated into both download URLs and local filenames, so a name outside
+#: these keys is rejected before it can steer a path or a URL. The digests then
+#: pin what is fetched, matching every other session; SAM used to pass no hash
+#: at all, which left a swapped asset undetected.
+SAM_CHECKSUMS = {
+    "sam_vit_b_01ec64.encoder.onnx": "md5:a780f8ba09bceceaa1435724ed354848",
+    "sam_vit_b_01ec64.decoder.onnx": "md5:c4218b16ec1cb09889fcd6eb7a42a7c9",
+    "sam_vit_b_01ec64.encoder.quant.onnx": "md5:26fc0e01d2fa34ed2d3f91259118482d",
+    "sam_vit_b_01ec64.decoder.quant.onnx": "md5:45391530307d1aee79b2a1507769e6c7",
+    "sam_vit_l_0b3195.encoder.onnx": "md5:6e7c5e3e97b50a9e833e55062ae35182",
+    "sam_vit_l_0b3195.decoder.onnx": "md5:dc760a2912862c05ec3ac2658162a1b5",
+    "sam_vit_l_0b3195.encoder.quant.onnx": "md5:83f7fe08c2f8b94b6d08c3e44cf1de0e",
+    "sam_vit_l_0b3195.decoder.quant.onnx": "md5:e78ca201f5ae92288945623f48088b7c",
+    "sam_vit_h_4b8939.encoder.onnx": "md5:2630bbbf7f256ff82455ecce70467734",
+    "sam_vit_h_4b8939.decoder.onnx": "md5:2241a15c7c5e5b6ac018223d1a795a94",
+    "sam_vit_h_4b8939.encoder.quant.onnx": "md5:391503beb5e5d7d1ae6f55d0cecabd50",
+    "sam_vit_h_4b8939.decoder.quant.onnx": "md5:4c86ebeecbe2e6325203b641b8702a5b",
+    "sam_vit_h_4b8939.encoder_data.1.bin": "md5:22316455879cd64f1414bc2cc84772ab",
+    "sam_vit_h_4b8939.encoder_data.2.bin": "md5:3ca4efe12cd9a686e60364a628546440",
+    "sam_vit_h_4b8939.encoder_data.3.bin": "md5:635041e6eac1c3e6ac7eceeef1ed1f38",
+}
+
+#: SAM checkpoints published as release assets, as an allowlist.
+SAM_MODELS = frozenset(
+    {
+        "sam_vit_b_01ec64",
+        "sam_vit_l_0b3195",
+        "sam_vit_h_4b8939",
+    }
+)
 
 
 class SamSession(BaseSession):
@@ -177,11 +265,10 @@ class SamSession(BaseSession):
             ]
         )
 
-        cv_image = cv2.warpAffine(
+        cv_image = warp_affine(
             cv_image,
             transform_matrix[:2],
-            (input_size[1], input_size[0]),
-            flags=cv2.INTER_LINEAR,
+            (input_size[0], input_size[1]),
         )
 
         ## encoder
@@ -192,12 +279,6 @@ class SamSession(BaseSession):
 
         encoder_output = self.encoder.run(None, encoder_inputs)
         image_embedding = encoder_output[0]
-
-        embedding = {
-            "image_embedding": image_embedding,
-            "original_size": original_size,
-            "transform_matrix": transform_matrix,
-        }
 
         ## decoder
 
@@ -260,7 +341,18 @@ class SamSession(BaseSession):
             tuple: A tuple containing the file paths of the downloaded encoder and decoder models.
         """
         model_name = kwargs.get("sam_model", "sam_vit_b_01ec64")
-        quant = kwargs.get("sam_quant", False)
+        quant = bool(kwargs.get("sam_quant", False))
+
+        if model_name not in SAM_MODELS:
+            raise ValueError(
+                f"unknown sam_model {model_name!r}; "
+                f"expected one of {', '.join(sorted(SAM_MODELS))}"
+            )
+
+        def known_hash(fname):
+            if cls.checksum_disabled(*args, **kwargs):
+                return None
+            return SAM_CHECKSUMS.get(fname)
 
         fname_encoder = f"{model_name}.encoder.onnx"
         fname_decoder = f"{model_name}.decoder.onnx"
@@ -269,57 +361,70 @@ class SamSession(BaseSession):
             fname_encoder = f"{model_name}.encoder.quant.onnx"
             fname_decoder = f"{model_name}.decoder.quant.onnx"
 
+        existing_encoder = cls.resolve_existing(fname_encoder, *args, **kwargs)
+        existing_decoder = cls.resolve_existing(fname_decoder, *args, **kwargs)
+
+        # The large encoder loads `encoder_data.bin` as a sidecar from its own
+        # directory, so encoder and blob have to stay together. Only reuse a
+        # previous download when the whole set is present in one place.
+        if existing_encoder is not None and existing_decoder is not None:
+            base = os.path.dirname(existing_encoder)
+            needs_blob = fname_encoder == "sam_vit_h_4b8939.encoder.onnx"
+            blob_ok = not needs_blob or os.path.exists(
+                os.path.join(base, "sam_vit_h_4b8939.encoder_data.bin")
+            )
+
+            if os.path.dirname(existing_decoder) == base and blob_ok:
+                return (existing_encoder, existing_decoder)
+
+        target = cls.model_dir(*args, **kwargs)
+
         pooch.retrieve(
             f"https://github.com/danielgatis/rembg/releases/download/v0.0.0/{fname_encoder}",
-            None,
+            known_hash(fname_encoder),
             fname=fname_encoder,
-            path=cls.u2net_home(*args, **kwargs),
+            path=target,
             progressbar=True,
         )
 
         pooch.retrieve(
             f"https://github.com/danielgatis/rembg/releases/download/v0.0.0/{fname_decoder}",
-            None,
+            known_hash(fname_decoder),
             fname=fname_decoder,
-            path=cls.u2net_home(*args, **kwargs),
+            path=target,
             progressbar=True,
         )
 
         if fname_encoder == "sam_vit_h_4b8939.encoder.onnx" and not os.path.exists(
-            os.path.join(
-                cls.u2net_home(*args, **kwargs), "sam_vit_h_4b8939.encoder_data.bin"
-            )
+            os.path.join(target, "sam_vit_h_4b8939.encoder_data.bin")
         ):
             content = bytearray()
 
             for i in range(1, 4):
                 pooch.retrieve(
                     f"https://github.com/danielgatis/rembg/releases/download/v0.0.0/sam_vit_h_4b8939.encoder_data.{i}.bin",
-                    None,
+                    known_hash(f"sam_vit_h_4b8939.encoder_data.{i}.bin"),
                     fname=f"sam_vit_h_4b8939.encoder_data.{i}.bin",
-                    path=cls.u2net_home(*args, **kwargs),
+                    path=target,
                     progressbar=True,
                 )
 
                 fbin = os.path.join(
-                    cls.u2net_home(*args, **kwargs),
+                    target,
                     f"sam_vit_h_4b8939.encoder_data.{i}.bin",
                 )
                 content.extend(open(fbin, "rb").read())
                 os.remove(fbin)
 
             with open(
-                os.path.join(
-                    cls.u2net_home(*args, **kwargs),
-                    "sam_vit_h_4b8939.encoder_data.bin",
-                ),
+                os.path.join(target, "sam_vit_h_4b8939.encoder_data.bin"),
                 "wb",
             ) as fp:
                 fp.write(content)
 
         return (
-            os.path.join(cls.u2net_home(*args, **kwargs), fname_encoder),
-            os.path.join(cls.u2net_home(*args, **kwargs), fname_decoder),
+            os.path.join(target, fname_encoder),
+            os.path.join(target, fname_decoder),
         )
 
     @classmethod

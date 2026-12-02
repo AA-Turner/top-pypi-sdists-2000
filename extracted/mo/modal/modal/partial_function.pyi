@@ -2,7 +2,6 @@ import collections.abc
 import modal._partial_function
 import modal.functions
 import typing
-import typing_extensions
 
 class PartialFunction(
     typing.Generic[
@@ -31,7 +30,7 @@ class PartialFunction(
         self,
         flags: modal._partial_function._PartialFunctionFlags,
         params: modal._partial_function._PartialFunctionParams,
-    ) -> typing_extensions.Self:
+    ) -> typing.Self:
         """Implement decorator composition by combining the flags and params."""
         ...
 
@@ -336,7 +335,7 @@ def concurrent(
     """
     ...
 
-def clustered(*, size: int, rdma: bool = False) -> modal._partial_function._ClusteredDecorator:
+def clustered(*, size: int, rdma: bool = False) -> modal._partial_function._ServiceDecorator:
     """Run a Function or Server on a cluster of colocated, networked containers.
 
     Apply below `@app.function()`, `@app.cls()`, or `@app.server()`. Each container
@@ -370,6 +369,56 @@ def clustered(*, size: int, rdma: bool = False) -> modal._partial_function._Clus
         GPU collectives during distributed training. With False, containers
         can still communicate over the private IP network without requiring
         RDMA-capable placement.
+    """
+    ...
+
+def localized(
+    *,
+    target_location: typing.Optional[str] = None,
+    preferred_distance: typing.Optional[str] = None,
+    max_distance: typing.Optional[str] = None,
+) -> modal._partial_function._ServiceDecorator:
+    """Localized placement lets you specify where you would prefer your containers to run.
+
+    Modal will attempt to schedule your containers as close to that location as possible,
+    at an additional cost. If Modal places a container outside your preferred area,
+    the container is billed at a lower rate.
+
+    This controls compute placement; request routing is unchanged.
+
+    Apply below `@app.function()`, `@app.cls()`, or `@app.server()`.
+    Distance categories are `short`, `medium`, `long`, and `none` (anywhere).
+    This interface is experimental and cannot be combined with `@modal.clustered()`.
+
+    Args:
+        target_location: The location you want containers to run near. When omitted, it uses
+            the location of your routing region (`us-east` when unset).
+        preferred_distance: The maximum pricing multiplier. Defaults to `medium`, or `max_distance` if narrower.
+        max_distance: The furthest distance category in which containers may run.
+            Defaults to `"none"` (anywhere).
+            Set only for strict latency requirements: restricting placement can delay startups.
+
+    Examples:
+        ```python
+        @app.function(gpu="H100")
+        @modal.experimental.localized(
+            target_location="san-jose",
+            preferred_distance="medium",
+            max_distance="long",
+        )
+        ```
+
+        Omit `target_location` to prefer containers near your routing region:
+
+        ```python
+        @app.server(port=8000, routing_region="us-west")
+        @modal.experimental.localized(
+            preferred_distance="medium",
+            max_distance="long",
+        )
+        ```
+
+    See the [localized placement guide](https://modal.com/docs/guide/localized) for more information.
     """
     ...
 

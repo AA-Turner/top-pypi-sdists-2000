@@ -88,6 +88,16 @@ class MetricsEvent(_message.Message):
     INSTALLED_SKILLS_FIELD_NUMBER: _builtins.int
     INSTALLED_AGENTS_FIELD_NUMBER: _builtins.int
     AGENT_API_USAGE_FIELD_NUMBER: _builtins.int
+    CACHE_USAGE_FIELD_NUMBER: _builtins.int
+    SERVER_UPTIME_SECONDS_FIELD_NUMBER: _builtins.int
+    SCRIPT_CPU_TIME_FIELD_NUMBER: _builtins.int
+    COMMAND_CPU_TIME_FIELD_NUMBER: _builtins.int
+    PARALLEL_FRAGMENT_CPU_TIME_FIELD_NUMBER: _builtins.int
+    PROCESS_CPU_TIME_FIELD_NUMBER: _builtins.int
+    PARALLEL_FRAGMENT_USAGE_FIELD_NUMBER: _builtins.int
+    QUERY_USAGE_FIELD_NUMBER: _builtins.int
+    ARROW_BYTES_FIELD_NUMBER: _builtins.int
+    RECEIVED_MESSAGES_FIELD_NUMBER: _builtins.int
     event: _builtins.str
     """Common Event Fields:"""
     anonymous_id: _builtins.str
@@ -139,6 +149,20 @@ class MetricsEvent(_message.Message):
     active_theme: _builtins.str
     total_load_time: _builtins.int
     server_mode: _builtins.str
+    server_uptime_seconds: _builtins.int
+    """Same as PageProfile.server_uptime_seconds."""
+    script_cpu_time: _builtins.int
+    """Same as PageProfile.script_cpu_time."""
+    command_cpu_time: _builtins.int
+    """Same as PageProfile.command_cpu_time."""
+    parallel_fragment_cpu_time: _builtins.int
+    """Same as PageProfile.parallel_fragment_cpu_time."""
+    process_cpu_time: _builtins.int
+    """Same as PageProfile.process_cpu_time."""
+    arrow_bytes: _builtins.int
+    """58-61 are held for planned rerun-reason and render-timing fields.
+    Same as PageProfile.arrow_bytes.
+    """
     @_builtins.property
     def commands(self) -> _containers.RepeatedCompositeFieldContainer[_PageProfile_pb2.Command]:
         """Page Profile Event fields:
@@ -158,6 +182,24 @@ class MetricsEvent(_message.Message):
     @_builtins.property
     def agent_api_usage(self) -> _PageProfile_pb2.AgentApiUsage:
         """Same as PageProfile.agent_api_usage."""
+
+    @_builtins.property
+    def cache_usage(self) -> _PageProfile_pb2.CacheUsage:
+        """Same as PageProfile.cache_usage."""
+
+    @_builtins.property
+    def parallel_fragment_usage(self) -> _PageProfile_pb2.ParallelFragmentUsage:
+        """Same as PageProfile.parallel_fragment_usage."""
+
+    @_builtins.property
+    def query_usage(self) -> _PageProfile_pb2.QueryUsage:
+        """Same as PageProfile.query_usage."""
+
+    @_builtins.property
+    def received_messages(self) -> Global___ReceivedMessages:
+        """Messages the browser received for this script run. Not in PageProfile,
+        because only the browser measures it.
+        """
 
     def __init__(
         self,
@@ -211,14 +253,77 @@ class MetricsEvent(_message.Message):
         installed_skills: _abc.Iterable[_builtins.str] | None = ...,
         installed_agents: _abc.Iterable[_builtins.str] | None = ...,
         agent_api_usage: _PageProfile_pb2.AgentApiUsage | None = ...,
+        cache_usage: _PageProfile_pb2.CacheUsage | None = ...,
+        server_uptime_seconds: _builtins.int | None = ...,
+        script_cpu_time: _builtins.int | None = ...,
+        command_cpu_time: _builtins.int | None = ...,
+        parallel_fragment_cpu_time: _builtins.int | None = ...,
+        process_cpu_time: _builtins.int | None = ...,
+        parallel_fragment_usage: _PageProfile_pb2.ParallelFragmentUsage | None = ...,
+        query_usage: _PageProfile_pb2.QueryUsage | None = ...,
+        arrow_bytes: _builtins.int | None = ...,
+        received_messages: Global___ReceivedMessages | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["agent_api_usage", b"agent_api_usage", "browser_info", b"browser_info"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "agent_api_usage", b"agent_api_usage", "arrow_bytes", b"arrow_bytes", "browser_info", b"browser_info", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "process_cpu_time", b"process_cpu_time", "query_usage", b"query_usage", "received_messages", b"received_messages", "script_cpu_time", b"script_cpu_time", "server_uptime_seconds", b"server_uptime_seconds"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["active_theme", b"active_theme", "agent_api_usage", b"agent_api_usage", "anonymous_id", b"anonymous_id", "app_id", b"app_id", "attributions", b"attributions", "branch", b"branch", "browser_info", b"browser_info", "commands", b"commands", "config", b"config", "context_locale", b"context_locale", "context_page_path", b"context_page_path", "context_page_referrer", b"context_page_referrer", "context_page_search", b"context_page_search", "context_page_title", b"context_page_title", "context_page_url", b"context_page_url", "context_user_agent", b"context_user_agent", "creator_id", b"creator_id", "dev", b"dev", "event", b"event", "exec_time", b"exec_time", "has_display", b"has_display", "headless", b"headless", "hosted_at", b"hosted_at", "installed_agents", b"installed_agents", "installed_skills", b"installed_skills", "is_fragment_run", b"is_fragment_run", "is_hello", b"is_hello", "is_webdriver", b"is_webdriver", "label", b"label", "machine_id_v3", b"machine_id_v3", "machine_id_v4", b"machine_id_v4", "main_module", b"main_module", "num_pages", b"num_pages", "os", b"os", "owner", b"owner", "page_script_hash", b"page_script_hash", "prep_time", b"prep_time", "python_version", b"python_version", "repo", b"repo", "report_hash", b"report_hash", "server_mode", b"server_mode", "server_os", b"server_os", "session_id", b"session_id", "source", b"source", "streamlit_version", b"streamlit_version", "surface", b"surface", "timezone", b"timezone", "total_load_time", b"total_load_time", "uncaught_exception", b"uncaught_exception"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "active_theme", b"active_theme", "agent_api_usage", b"agent_api_usage", "anonymous_id", b"anonymous_id", "app_id", b"app_id", "arrow_bytes", b"arrow_bytes", "attributions", b"attributions", "branch", b"branch", "browser_info", b"browser_info", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "commands", b"commands", "config", b"config", "context_locale", b"context_locale", "context_page_path", b"context_page_path", "context_page_referrer", b"context_page_referrer", "context_page_search", b"context_page_search", "context_page_title", b"context_page_title", "context_page_url", b"context_page_url", "context_user_agent", b"context_user_agent", "creator_id", b"creator_id", "dev", b"dev", "event", b"event", "exec_time", b"exec_time", "has_display", b"has_display", "headless", b"headless", "hosted_at", b"hosted_at", "installed_agents", b"installed_agents", "installed_skills", b"installed_skills", "is_fragment_run", b"is_fragment_run", "is_hello", b"is_hello", "is_webdriver", b"is_webdriver", "label", b"label", "machine_id_v3", b"machine_id_v3", "machine_id_v4", b"machine_id_v4", "main_module", b"main_module", "num_pages", b"num_pages", "os", b"os", "owner", b"owner", "page_script_hash", b"page_script_hash", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "prep_time", b"prep_time", "process_cpu_time", b"process_cpu_time", "python_version", b"python_version", "query_usage", b"query_usage", "received_messages", b"received_messages", "repo", b"repo", "report_hash", b"report_hash", "script_cpu_time", b"script_cpu_time", "server_mode", b"server_mode", "server_os", b"server_os", "server_uptime_seconds", b"server_uptime_seconds", "session_id", b"session_id", "source", b"source", "streamlit_version", b"streamlit_version", "surface", b"surface", "timezone", b"timezone", "total_load_time", b"total_load_time", "uncaught_exception", b"uncaught_exception"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__arrow_bytes: _TypeAlias = _typing.Literal["arrow_bytes"]  # noqa: Y015
+    _WhichOneofArgType__arrow_bytes: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes"]  # noqa: Y015
+    _WhichOneofReturnType__command_cpu_time: _TypeAlias = _typing.Literal["command_cpu_time"]  # noqa: Y015
+    _WhichOneofArgType__command_cpu_time: _TypeAlias = _typing.Literal["_command_cpu_time", b"_command_cpu_time"]  # noqa: Y015
+    _WhichOneofReturnType__parallel_fragment_cpu_time: _TypeAlias = _typing.Literal["parallel_fragment_cpu_time"]  # noqa: Y015
+    _WhichOneofArgType__parallel_fragment_cpu_time: _TypeAlias = _typing.Literal["_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time"]  # noqa: Y015
+    _WhichOneofReturnType__process_cpu_time: _TypeAlias = _typing.Literal["process_cpu_time"]  # noqa: Y015
+    _WhichOneofArgType__process_cpu_time: _TypeAlias = _typing.Literal["_process_cpu_time", b"_process_cpu_time"]  # noqa: Y015
+    _WhichOneofReturnType__script_cpu_time: _TypeAlias = _typing.Literal["script_cpu_time"]  # noqa: Y015
+    _WhichOneofArgType__script_cpu_time: _TypeAlias = _typing.Literal["_script_cpu_time", b"_script_cpu_time"]  # noqa: Y015
+    _WhichOneofReturnType__server_uptime_seconds: _TypeAlias = _typing.Literal["server_uptime_seconds"]  # noqa: Y015
+    _WhichOneofArgType__server_uptime_seconds: _TypeAlias = _typing.Literal["_server_uptime_seconds", b"_server_uptime_seconds"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__arrow_bytes) -> _WhichOneofReturnType__arrow_bytes | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__command_cpu_time) -> _WhichOneofReturnType__command_cpu_time | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__parallel_fragment_cpu_time) -> _WhichOneofReturnType__parallel_fragment_cpu_time | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__process_cpu_time) -> _WhichOneofReturnType__process_cpu_time | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__script_cpu_time) -> _WhichOneofReturnType__script_cpu_time | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__server_uptime_seconds) -> _WhichOneofReturnType__server_uptime_seconds | None: ...
+
+Global___MetricsEvent: _TypeAlias = MetricsEvent  # noqa: Y015
+
+@_typing.final
+class ReceivedMessages(_message.Message):
+    """ForwardMsgs the browser received for one script run, from its NewSession
+    through its PageProfile. Sizes are encoded bytes.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BYTES_FIELD_NUMBER: _builtins.int
+    CACHED_BYTES_FIELD_NUMBER: _builtins.int
+    bytes: _builtins.int
+    """Total size of the messages received. A reference to a cached message
+    counts at the reference's size.
+    """
+    cached_bytes: _builtins.int
+    """Total size of the cached messages that references in bytes resolved to."""
+    def __init__(
+        self,
+        *,
+        bytes: _builtins.int = ...,
+        cached_bytes: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bytes", b"bytes", "cached_bytes", b"cached_bytes"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-Global___MetricsEvent: _TypeAlias = MetricsEvent  # noqa: Y015
+Global___ReceivedMessages: _TypeAlias = ReceivedMessages  # noqa: Y015
 
 @_typing.final
 class BrowserInfo(_message.Message):

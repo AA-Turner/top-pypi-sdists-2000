@@ -416,8 +416,12 @@ class ExpressionDescriptor:
             elif self._expression_parts[3] != "*" and not self._expression_parts[3].startswith("*"):
                 # When day-of-month is also restricted (e.g. "1,15"), cron fires on either
                 # match (OR), so prefer "or on"; locales lacking that translation keep
-                # their existing "only on" wording.
-                formatted = self.translate(", or on {0}") or self.translate(", only on {0}")
+                # their existing "only on" wording. The days after a leading */N item are only
+                # named, as "every 2 days of the week and or on Monday" would not read.
+                formatted = (
+                    ", {0}" if "," in s and s.startswith("*/")
+                    else self.translate(", or on {0}") or self.translate(", only on {0}")
+                )
             else:
                 # A day-of-month field that still starts with "*" (e.g. "*/2") hits cron's
                 # long-standing "asterisk bug" (see crontab.guru/cron-bug.html): real cron
@@ -464,7 +468,7 @@ class ExpressionDescriptor:
                     groups[0] += ","
                 return self.get_list_description(groups)
 
-        return self.get_segment_description(
+        description = self.get_segment_description(
             self._expression_parts[5],
             self.translate(", every day"),
             get_day_name,
@@ -472,6 +476,13 @@ class ExpressionDescriptor:
             lambda _: self.translate(", {0} through {1}"),
             get_format,
             lambda _: self.translate(", {0} through {1}"),
+        )
+        # A day-of-week field starting with "*" (e.g. "*/2,4") makes cron AND it with a
+        # restricted day-of-month, the same "asterisk bug" as above, so say "only on"
+        return (
+            self.translate(", only on {0}").format(description[len(self._leading_separator(description)):])
+            if description and dow_expression.startswith("*/") and not self._expression_parts[3].startswith("*")
+            else description
         )
 
     def get_month_description(self) -> str:
@@ -615,7 +626,11 @@ class ExpressionDescriptor:
             segments = expression.split(",")
 
             description_content = ""
+            item_starts = []
+            text_starts = []
             for i, segment in enumerate(segments):
+                item_starts.append(len(description_content))
+
                 if i > 0 and len(segments) > 2:
                     description_content += ","
 
@@ -624,6 +639,8 @@ class ExpressionDescriptor:
 
                 if i > 0 and len(segments) > 1 and (i == len(segments) - 1 or len(segments) == 2):
                     description_content += self.translate(" and ")
+
+                text_starts.append(len(description_content))
 
                 if "/" in segment:
                     description_content += self._describe_step_in_comma(
@@ -642,11 +659,20 @@ class ExpressionDescriptor:
                 else:
                     description_content += (get_list_item_description or get_single_item_description)(segment)
 
-            return get_description_format(expression).format(description_content)
+            item_starts.append(len(description_content))
+            return self._wrap_list_description(
+                expression, segments, description_content, item_starts, text_starts,
+                get_interval_description_format, get_description_format,
+            )
 
         if "/" in expression:
             segments = expression.split("/")
-            description = get_interval_description_format(segments[1]).format(segments[1])
+            # a step of 1 is the same as "*": "every minute", not "every 1 minutes"
+            description = (
+                all_description
+                if segments[1] == "1"
+                else get_interval_description_format(segments[1]).format(segments[1])
+            )
 
             # interval contains 'between' piece (i.e. 2-59/3 )
             if "-" in segments[0]:
@@ -700,6 +726,56 @@ class ExpressionDescriptor:
 
         return description
 
+    @staticmethod
+    def _wrap_list_description(
+        expression: str,
+        segments: list[str],
+        description_content: str,
+        item_starts: list[int],
+        text_starts: list[int],
+        get_interval_description_format: Callable[[str], str],
+        get_description_format: Callable[[str], str],
+    ) -> str:
+        """Wraps the described list items in the field format.
+
+        Items like */10 already name their unit ("every 10 minutes"), so they are left out of
+        the field format ("at {0} minutes past the hour") when they come first or last.
+        item_starts holds where each item starts with its separator, text_starts where its text starts.
+        """
+        if all(segment.startswith("*/") for segment in segments):
+            # Only steps: the field format is not used. Keep the separator that some fields'
+            # interval formats start with (", every 2 days") once, before the whole list
+            step = segments[0].split("/")[1]
+            return ExpressionDescriptor._leading_separator(
+                get_interval_description_format(step).format(step),
+            ) + description_content
+
+        description_format = get_description_format(expression)
+        first_other = next(i for i, segment in enumerate(segments) if not segment.startswith("*/"))
+        last_other = next((i for i in range(len(segments) - 1, 0, -1) if not segments[i].startswith("*/")), 0)
+        wrapped_length = item_starts[last_other + 1]
+        if first_other == 0 or any("/" in segment for segment in segments[first_other:last_other + 1]):
+            return description_format.format(
+                description_content[:wrapped_length],
+            ) + description_content[wrapped_length:]
+
+        # Leading steps: the field's separator (", on day {0} of the month") goes before the whole list
+        separator = ExpressionDescriptor._leading_separator(description_format.format("0"))
+        wrapped_start = text_starts[first_other]
+        return separator + description_content[:wrapped_start] + description_format[len(separator):].format(
+            description_content[wrapped_start:wrapped_length],
+        ) + description_content[wrapped_length:]
+
+    @staticmethod
+    def _leading_separator(description: str) -> str:
+        """Returns the separator a description starts with, if any.
+
+        Interval formats of some fields start with one, and it differs per locale:
+        ", " in en_US, "、" in ja_JP, "، " in fa_IR.
+        """
+        match = re.match(r"\W*", description)
+        return match.group() if match else ""
+
     def _describe_step_in_comma(
         self,
         segment: str,
@@ -714,9 +790,9 @@ class ExpressionDescriptor:
         """
         sub_segments = segment.split("/")
         step_description = get_interval_description_format(sub_segments[1]).format(sub_segments[1])
-        # Some fields' interval formats start with ", " (", every 2 days"), which would
+        # Some fields' interval formats start with a separator (", every 2 days"), which would
         # leave a dangling separator once the list is wrapped in the field's format
-        step_description = step_description.removeprefix(", ")
+        step_description = step_description.removeprefix(self._leading_separator(step_description))
         if "-" in sub_segments[0]:
             between_desc = self.generate_between_segment_description(
                 sub_segments[0], get_range_format, get_single_item_description,

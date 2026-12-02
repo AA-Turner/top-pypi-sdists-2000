@@ -26,6 +26,7 @@ from types_boto3_aiops.client import AIOpsClient
 from types_boto3_amp.client import PrometheusServiceClient
 from types_boto3_amplify.client import AmplifyClient
 from types_boto3_amplifybackend.client import AmplifyBackendClient
+from types_boto3_amplifygen3.client import AmplifyGen3Client
 from types_boto3_amplifyuibuilder.client import AmplifyUIBuilderClient
 from types_boto3_apigateway.client import APIGatewayClient
 from types_boto3_apigatewaymanagementapi.client import ApiGatewayManagementApiClient
@@ -49,6 +50,7 @@ from types_boto3_appsync.client import AppSyncClient
 from types_boto3_arc_region_switch.client import ARCRegionswitchClient
 from types_boto3_arc_zonal_shift.client import ARCZonalShiftClient
 from types_boto3_artifact.client import ArtifactClient
+from types_boto3_assurance.client import AssuranceClient
 from types_boto3_athena.client import AthenaClient
 from types_boto3_auditmanager.client import AuditManagerClient
 from types_boto3_autoscaling.client import AutoScalingClient
@@ -134,6 +136,7 @@ from types_boto3_connectcases.client import ConnectCasesClient
 from types_boto3_connecthealth.client import ConnectHealthClient
 from types_boto3_connectparticipant.client import ConnectParticipantClient
 from types_boto3_connectscheduling.client import ConnectSchedulingClient
+from types_boto3_context.client import ContextClient
 from types_boto3_continuum.client import ContinuumClient
 from types_boto3_controlcatalog.client import ControlCatalogClient
 from types_boto3_controltower.client import ControlTowerClient
@@ -768,6 +771,24 @@ def client(
 
 @overload
 def client(
+    service_name: Literal["amplifygen3"],
+    region_name: str | None = ...,
+    api_version: str | None = ...,
+    use_ssl: bool | None = ...,
+    verify: bool | str | None = ...,
+    endpoint_url: str | None = ...,
+    aws_access_key_id: str | None = ...,
+    aws_secret_access_key: str | None = ...,
+    aws_session_token: str | None = ...,
+    config: Config | None = ...,
+    aws_account_id: str | None = ...,
+) -> AmplifyGen3Client:
+    """
+    Create client for AmplifyGen3 service.
+    """
+
+@overload
+def client(
     service_name: Literal["amplifyuibuilder"],
     region_name: str | None = ...,
     api_version: str | None = ...,
@@ -1178,6 +1199,24 @@ def client(
 ) -> ArtifactClient:
     """
     Create client for Artifact service.
+    """
+
+@overload
+def client(
+    service_name: Literal["assurance"],
+    region_name: str | None = ...,
+    api_version: str | None = ...,
+    use_ssl: bool | None = ...,
+    verify: bool | str | None = ...,
+    endpoint_url: str | None = ...,
+    aws_access_key_id: str | None = ...,
+    aws_secret_access_key: str | None = ...,
+    aws_session_token: str | None = ...,
+    config: Config | None = ...,
+    aws_account_id: str | None = ...,
+) -> AssuranceClient:
+    """
+    Create client for Assurance service.
     """
 
 @overload
@@ -2600,6 +2639,24 @@ def client(
 ) -> ConnectSchedulingClient:
     """
     Create client for ConnectScheduling service.
+    """
+
+@overload
+def client(
+    service_name: Literal["context"],
+    region_name: str | None = ...,
+    api_version: str | None = ...,
+    use_ssl: bool | None = ...,
+    verify: bool | str | None = ...,
+    endpoint_url: str | None = ...,
+    aws_access_key_id: str | None = ...,
+    aws_secret_access_key: str | None = ...,
+    aws_session_token: str | None = ...,
+    config: Config | None = ...,
+    aws_account_id: str | None = ...,
+) -> ContextClient:
+    """
+    Create client for Context service.
     """
 
 @overload

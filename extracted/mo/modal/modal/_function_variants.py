@@ -13,6 +13,8 @@ from ._resources import convert_fn_config_to_resources_config
 from ._serialization import (
     apply_defaults,
     deserialize_proto_params,
+    input_formats_disallow_pickle,
+    pickle_allowed,
     serialize,
     serialize_proto_params,
     validate_parameter_values,
@@ -411,13 +413,38 @@ def _make_function_variant(
         base_function._check_not_observability_only()
         assert base_function._client and base_function._client._stub
 
+        if options is not None and options.batch_max_size is not None and base_function._metadata is not None:
+            # A class's input formats are set per method, so they are checked along with the Function's own.
+            metadata = base_function._metadata
+            input_formats = [metadata.supported_input_formats] + [
+                method_metadata.supported_input_formats for method_metadata in metadata.method_handle_metadata.values()
+            ]
+            if any(input_formats_disallow_pickle(formats) for formats in input_formats):
+                # A batch fails as a whole, so one pickled input would fail the batch's other inputs too.
+                raise InvalidError(
+                    "Functions and classes defined with `allow_pickle=False` don't support `with_batching`."
+                )
+
         if parameter_schema is None:
             # This branch is about backwards compatibility.
             # For Cls, we have `parameter_schema = None` for both old-style classes that
             # use a custom constructor (and hence use pickle serialization) and for
             # un-parameterized classes of any vintage, because such classes historically
             # sent serialized empty args/kwargs rather than a null `serialized_params` bytestring.
-            serialized_params = serialize((args, kwargs))
+            if pickle_allowed():
+                serialized_params = serialize((args, kwargs))
+            elif not args and not kwargs:
+                # Without arguments, the parameters are proto-encoded and empty, so no pickle is needed.
+                # The server binds empty parameters and pickled empty args/kwargs to the same variant,
+                # so these callers share containers with callers that allow pickle. Containers construct
+                # the class without arguments when `serialized_params` is empty.
+                serialized_params = serialize_proto_params({})
+            else:
+                raise InvalidError(
+                    "This class has no `modal.parameter()` fields, so constructor arguments are sent pickled,"
+                    " and pickle is disabled because the `allow_pickle` setting is off (e.g. MODAL_ALLOW_PICKLE=0)."
+                    " To pass arguments, define the class's parameters using `modal.parameter()` and redeploy it."
+                )
         else:
             # New-style modal.parameter() based parameterization with protobuf serialization,
             # including true Function variants with no parameters defined

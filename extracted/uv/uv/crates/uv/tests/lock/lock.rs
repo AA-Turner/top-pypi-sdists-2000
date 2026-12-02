@@ -4620,6 +4620,45 @@ fn lock_project_with_scoped_override_prerelease() -> Result<()> {
     Ok(())
 }
 
+/// An override for Python 3.13 and later must not enable pre-releases on Python 3.12.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_scoped_variant_override_prerelease() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let (filename, wheel) = WheelBuilder::new(&"parent".parse()?, &"1.0".parse()?).build();
+    context.temp_dir.child(filename).write_binary(&wheel)?;
+    let (filename, wheel) = WheelBuilder::new(&"dep".parse()?, &"2.0rc1".parse()?).build();
+    context.temp_dir.child(filename).write_binary(&wheel)?;
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["parent", "dep; python_version < '3.13'"]
+
+        [tool.uv]
+        environments = ["python_version >= '3.13'", "python_version < '3.13'"]
+
+        [[tool.uv.override-dependencies]]
+        package = { name = "parent" }
+        dependencies = ["dep==2.0rc1; python_version >= '3.13' or variant_label == 'gpu'"]
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.lock()
+        .args(["--no-index", "--find-links", ".", "--prerelease", "explicit"]), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: No solution found when resolving dependencies for split (markers: python_full_version < '3.13')
+      cause: Because there are no versions of dep{python_full_version < '3.13'} and your project depends on dep{python_full_version < '3.13'}, we can conclude that your project's requirements are unsatisfiable.
+
+    hint: Pre-releases are available for `dep` in the requested range (e.g., 2.0rc1), but pre-releases weren't enabled (try: `--prerelease=allow`)
+    ");
+    Ok(())
+}
+
 /// Do not allow an excluded scoped override to opt a direct dependency into pre-releases.
 #[cfg(feature = "test-universal")]
 #[test]
@@ -20701,11 +20740,21 @@ fn check_locked_version_valid_dynamic_scoped_override() -> Result<()> {
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 2 packages in [TIME]
+    warning: Scoping `override-dependencies` to `project==1.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `project`.
+
+    hint: This warning will become an error in a future release.
     ");
 
     uv_snapshot!(context.filters(), context.lock().arg("--check"), @"
     exit_code: 0 (success)
     ----- stderr -----
+    warning: Scoping `override-dependencies` to `project==1.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `project`.
+
+    hint: This warning will become an error in a future release.
     Resolved 2 packages in [TIME]
     ");
 
@@ -25429,6 +25478,16 @@ fn lock_regenerates_dynamic_version_scoped_override() -> Result<()> {
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 5 packages in [TIME]
+    warning: Scoping `override-dependencies` to `provider==1.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
+
+    hint: This warning will become an error in a future release.
+    warning: Scoping `exclude-dependencies` to `provider==2.0.0.post1` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
+
+    hint: This warning will become an error in a future release.
     ");
 
     uv_snapshot!(context.filters(), context.lock()
@@ -25441,6 +25500,16 @@ fn lock_regenerates_dynamic_version_scoped_override() -> Result<()> {
         .arg(server.index_url()), @"
     exit_code: 0 (success)
     ----- stderr -----
+    warning: Scoping `override-dependencies` to `provider==1.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
+
+    hint: This warning will become an error in a future release.
+    warning: Scoping `exclude-dependencies` to `provider==2.0.0.post1` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
+
+    hint: This warning will become an error in a future release.
     Resolved 5 packages in [TIME]
     ");
 
@@ -25455,6 +25524,16 @@ fn lock_regenerates_dynamic_version_scoped_override() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     Resolved 2 packages in [TIME]
+    warning: Scoping `override-dependencies` to `provider==1.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
+
+    hint: This warning will become an error in a future release.
+    warning: Scoping `exclude-dependencies` to `provider==2.0.0.post1` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
+
+    hint: This warning will become an error in a future release.
     error: The lockfile at `uv.lock` needs to be updated, but `--locked` was provided.
       cause: Resolved dependencies for `provider` differ; removed: anyio==4.4.0
 
@@ -26713,6 +26792,57 @@ fn lock_metadata_free_shared_dynamic_direct_source() -> Result<()> {
     Ok(())
 }
 
+/// A scope that does not match today can match a later build without changing the lock.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_dynamic_version_scoped_override_preview() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc! {r#"
+        [project]
+        name = "project"
+        dynamic = ["version"]
+        requires-python = ">=3.12"
+
+        [tool.uv]
+        override-dependencies = [
+            { package = { name = "project", version = "2.0.0" }, dependencies = ["leaf==1"] },
+        ]
+
+        [build-system]
+        requires = []
+        backend-path = ["."]
+        build-backend = "backend"
+        "#})?;
+    context.temp_dir.child("backend.py").write_str(indoc! {r#"
+        import pathlib
+
+        def prepare_metadata_for_build_editable(metadata_directory, config_settings=None):
+            dist_info = pathlib.Path(metadata_directory, "project-1.0.0.dist-info")
+            dist_info.mkdir()
+            dist_info.joinpath("METADATA").write_text(
+                "Metadata-Version: 2.1\nName: project\nVersion: 1.0.0\n"
+            )
+            return dist_info.name
+        "#})?;
+
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--preview-features")
+        .arg("reject-dynamic-version-exact")
+        .arg("--offline"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    error: Scoping `override-dependencies` to `project==2.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `project`.
+    ");
+
+    Ok(())
+}
+
 /// A version-scoped exclusion must not authorize a dynamic package's direct source.
 #[cfg(feature = "test-universal")]
 #[test]
@@ -26790,6 +26920,25 @@ fn lock_metadata_free_dynamic_version_excluded_source() -> Result<()> {
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 3 packages in [TIME]
+    warning: Scoping `exclude-dependencies` to `provider==1.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
+
+    hint: This warning will become an error in a future release.
+    ");
+
+    // Enabling the restriction must also reject an otherwise reusable lock.
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--preview-features")
+        .arg("lock-without-metadata,reject-dynamic-version-exact")
+        .arg("--check")
+        .arg("--offline")
+        .arg("--no-index"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: Scoping `exclude-dependencies` to `provider==1.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
     ");
 
     uv_snapshot!(context.filters(), context.lock()
@@ -26801,6 +26950,11 @@ fn lock_metadata_free_dynamic_version_excluded_source() -> Result<()> {
         .arg("--no-index"), @"
     exit_code: 0 (success)
     ----- stderr -----
+    warning: Scoping `exclude-dependencies` to `provider==1.0.0` may select stale dependencies because the local package's dynamic version is omitted from the lockfile
+
+    hint: Remove `version` from the scope or declare a static version for `provider`.
+
+    hint: This warning will become an error in a future release.
     Resolved 3 packages in [TIME]
     ");
 
@@ -34226,6 +34380,79 @@ fn lock_multiple_sources_no_marker() -> Result<()> {
       cause: When multiple sources are provided, each source must include a platform marker (e.g., `marker = "sys_platform == 'linux'"`)
     "#);
 
+    Ok(())
+}
+
+/// A variant predicate must not extend an explicit index pin to other platforms.
+#[cfg(feature = "test-universal")]
+#[test]
+fn inactive_variant_index_pin() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let (filename, wheel) = WheelBuilder::new(&"dep".parse()?, &"1.0".parse()?).build();
+    context
+        .temp_dir
+        .child("default")
+        .child(filename)
+        .write_binary(&wheel)?;
+    let (filename, wheel) = WheelBuilder::new(&"dep".parse()?, &"2.0".parse()?).build();
+    context
+        .temp_dir
+        .child("linux")
+        .child(filename)
+        .write_binary(&wheel)?;
+
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["dep; sys_platform == 'win32'"]
+
+        [tool.uv]
+        environments = ["sys_platform == 'linux'", "sys_platform == 'win32'"]
+
+        [tool.uv.workspace]
+        members = ["member"]
+
+        [[tool.uv.index]]
+        url = "default"
+        format = "flat"
+        default = true
+
+        [[tool.uv.index]]
+        name = "linux"
+        url = "linux"
+        format = "flat"
+        explicit = true
+    "#})?;
+    context
+        .temp_dir
+        .child("member/pyproject.toml")
+        .write_str(indoc! {r#"
+        [project]
+        name = "member"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["dep; sys_platform == 'linux' or variant_label == 'gpu'"]
+
+        [tool.uv.sources]
+        dep = { index = "linux" }
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.export().args([
+        "--all-packages", "--no-header", "--no-hashes", "--no-annotate"
+    ]), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    dep==1.0 ; sys_platform == 'win32'
+    dep==2.0 ; sys_platform == 'linux'
+
+    ----- stderr -----
+    Resolved 4 packages in [TIME]
+    ");
     Ok(())
 }
 
@@ -47285,6 +47512,139 @@ fn lock_supported_environment_wheel_only_package_requires_compatible_wheels() ->
 
     hint: Wheels are available for `pywin32` (v305) with the following Python ABI tags: `cp36m`, `cp37m`, `cp38`, `cp39`, `cp310`, `cp311`
     ");
+
+    Ok(())
+}
+
+/// Python reports `arm64` on Apple Silicon. Requirements that split on
+/// `platform_machine == 'aarch64'` should therefore fork only the Linux environment.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_prunes_macos_aarch64_fork() -> Result<()> {
+    let server = PackseServer::from_toml(indoc! {r#"
+        name = "prune-macos-aarch64-fork"
+
+        [root]
+
+        [expected]
+        satisfiable = true
+
+        [packages.a.versions."1.0.0"]
+        sdist = false
+        wheel_tags = ["py3-none-manylinux_2_17_aarch64"]
+
+        [packages.a.versions."2.0.0"]
+        sdist = false
+        wheel_tags = ["py3-none-macosx_11_0_arm64", "py3-none-manylinux_2_17_x86_64"]
+    "#})?;
+    let context = uv_test::test_context!("3.12").with_filters(
+        server
+            .files()
+            .map(|(filename, hash)| (hash.to_owned(), format!("[SHA256:{filename}]"))),
+    );
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc! {r#"
+            [project]
+            name = "project"
+            version = "0.1.0"
+            requires-python = ">=3.12"
+            dependencies = [
+                "a==1.0.0; platform_machine == 'aarch64'",
+                "a==2.0.0; platform_machine != 'aarch64'",
+            ]
+
+            [tool.uv]
+            environments = ["sys_platform == 'darwin'", "sys_platform == 'linux'"]
+        "#})?;
+
+    uv_snapshot!(context.filters(), context.lock().arg("--index-url").arg(server.index_url()), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 3 packages in [TIME]
+    ");
+
+    let lock = context.read("uv.lock");
+    insta::with_settings!({ filters => context.filters() }, {
+        assert_snapshot!(lock, @r#"
+        version = 1
+        revision = 5
+        requires-python = ">=3.12"
+        resolution-markers = [
+            "sys_platform == 'darwin'",
+            "platform_machine == 'aarch64' and sys_platform == 'linux'",
+            "platform_machine != 'aarch64' and sys_platform == 'linux'",
+        ]
+        supported-markers = [
+            "sys_platform == 'darwin'",
+            "sys_platform == 'linux'",
+        ]
+
+        [options]
+        exclude-newer = "2024-03-25T00:00:00Z"
+
+        [[package]]
+        name = "a"
+        version = "1.0.0"
+        source = { registry = "http://[LOCALHOST]/simple/" }
+        resolution-markers = [
+            "platform_machine == 'aarch64' and sys_platform == 'linux'",
+        ]
+        wheels = [
+            { url = "http://[LOCALHOST]/files/a-1.0.0-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:[SHA256:a-1.0.0-py3-none-manylinux_2_17_aarch64.whl]", upload-time = "2024-03-24T00:00:00Z" },
+        ]
+
+        [[package]]
+        name = "a"
+        version = "2.0.0"
+        source = { registry = "http://[LOCALHOST]/simple/" }
+        resolution-markers = [
+            "sys_platform == 'darwin'",
+            "platform_machine != 'aarch64' and sys_platform == 'linux'",
+        ]
+        wheels = [
+            { url = "http://[LOCALHOST]/files/a-2.0.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:[SHA256:a-2.0.0-py3-none-macosx_11_0_arm64.whl]", upload-time = "2024-03-24T00:00:00Z" },
+            { url = "http://[LOCALHOST]/files/a-2.0.0-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:[SHA256:a-2.0.0-py3-none-manylinux_2_17_x86_64.whl]", upload-time = "2024-03-24T00:00:00Z" },
+        ]
+
+        [[package]]
+        name = "project"
+        version = "0.1.0"
+        source = { virtual = "." }
+        dependencies = [
+            { name = "a", version = "1.0.0", source = { registry = "http://[LOCALHOST]/simple/" }, marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+            { name = "a", version = "2.0.0", source = { registry = "http://[LOCALHOST]/simple/" }, marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
+        ]
+
+        [package.metadata]
+        requires-dist = [
+            { name = "a", marker = "platform_machine != 'aarch64'", specifier = "==2.0.0" },
+            { name = "a", marker = "platform_machine == 'aarch64'", specifier = "==1.0.0" },
+        ]
+        "#);
+    });
+
+    // A targeted upgrade uses the resolution markers from the lockfile, which can include
+    // an impossible macOS fork if the lockfile was written by an older version of uv.
+    let legacy_lock = lock.replacen(
+        r#""sys_platform == 'darwin'""#,
+        r#""platform_machine == 'aarch64' and sys_platform == 'darwin'",
+    "platform_machine != 'aarch64' and sys_platform == 'darwin'""#,
+        1,
+    );
+    context.temp_dir.child("uv.lock").write_str(&legacy_lock)?;
+
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--index-url")
+        .arg(server.index_url())
+        .arg("--upgrade-package")
+        .arg("a"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 3 packages in [TIME]
+    ");
+    assert_eq!(context.read("uv.lock"), lock);
 
     Ok(())
 }

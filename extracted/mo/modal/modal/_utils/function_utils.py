@@ -19,6 +19,7 @@ from .._serialization import (
     deserialize,
     deserialize_data_format,
     get_preferred_payload_format,
+    pickle_allowed,
     serialize,
     serialize_data_format as _serialize_data_format,
     signature_to_parameter_specs,
@@ -28,6 +29,7 @@ from ..config import logger
 from ..exception import (
     DeserializationError,
     ExecutionError,
+    FunctionCallError,
     FunctionTimeoutError,
     InternalError,
     InternalFailure,
@@ -334,7 +336,7 @@ class FunctionSourceInfo:
         f_globals = {k: func.__globals__[k] for k in f_globals_ref if k in func.__globals__}
         return f_globals
 
-    def class_parameter_info(self) -> api_pb2.ClassParameterInfo:
+    def class_parameter_info(self, allow_pickle: bool = True) -> api_pb2.ClassParameterInfo:
         if not self.user_cls:
             return api_pb2.ClassParameterInfo()
 
@@ -342,6 +344,12 @@ class FunctionSourceInfo:
         from modal.cls import _get_class_constructor_signature, _use_annotation_parameters
 
         if not _use_annotation_parameters(self.user_cls):
+            if not allow_pickle:
+                # A class without parameters still uses the proto format (with an empty schema),
+                # so that constructor parameters are never pickled
+                return api_pb2.ClassParameterInfo(
+                    format=api_pb2.ClassParameterInfo.PARAM_SERIALIZATION_FORMAT_PROTO, schema=[]
+                )
             return api_pb2.ClassParameterInfo(format=api_pb2.ClassParameterInfo.PARAM_SERIALIZATION_FORMAT_PICKLE)
 
         # annotation parameters trigger strictly typed parametrization
@@ -476,6 +484,8 @@ async def _stream_function_call_data(
                     message_bytes = await blob_download(chunk.data_blob_id, client._stub)
                 else:
                     message_bytes = chunk.data
+                if variant == "data_out" and chunk.data_format == api_pb2.DATA_FORMAT_PICKLE and not pickle_allowed():
+                    raise DeserializationError(_PICKLED_RESULT_DISABLED_MESSAGE)
                 message = deserialize_data_format(message_bytes, chunk.data_format, client)
 
                 last_index = chunk.index
@@ -524,6 +534,12 @@ manually, for example:
     return exc
 
 
+_PICKLED_RESULT_DISABLED_MESSAGE = (
+    "Received a pickled result, but unpickling is disabled because the `allow_pickle` setting is off"
+    " (e.g. MODAL_ALLOW_PICKLE=0)."
+)
+
+
 async def _process_result(result: api_pb2.GenericResult, data_format: int, stub, client=None):
     if result.WhichOneof("data_oneof") == "data_blob_id":
         data = await blob_download(result.data_blob_id, stub)
@@ -535,7 +551,7 @@ async def _process_result(result: api_pb2.GenericResult, data_format: int, stub,
     elif result.status == api_pb2.GenericResult.GENERIC_STATUS_INTERNAL_FAILURE:
         raise InternalFailure(result.exception)
     elif result.status != api_pb2.GenericResult.GENERIC_STATUS_SUCCESS:
-        if data and data_format in (api_pb2.DATA_FORMAT_PICKLE, api_pb2.DATA_FORMAT_UNSPECIFIED):
+        if data and data_format in (api_pb2.DATA_FORMAT_PICKLE, api_pb2.DATA_FORMAT_UNSPECIFIED) and pickle_allowed():
             # *Unspecified data format here but data present usually means that the exception
             # was created by the server representing an exception that occurred during container
             # startup (crash looping) that eventually got escalated to input failures.
@@ -571,7 +587,17 @@ async def _process_result(result: api_pb2.GenericResult, data_format: int, stub,
 
             raise exc_with_hints(exc)
 
+        # User code raised, but the exception wasn't unpickled (CBOR, or the `allow_pickle` setting is off). Container
+        # failures (with a propagation reason) count only if they carry a traceback, e.g. from `@enter`.
+        if result.status == api_pb2.GenericResult.GENERIC_STATUS_FAILURE and (
+            not result.propagation_reason or result.traceback
+        ):
+            raise FunctionCallError(result.exception, remote_traceback=result.traceback)
+
         raise RemoteError(result.exception)
+
+    if data_format == api_pb2.DATA_FORMAT_PICKLE and not pickle_allowed():
+        raise DeserializationError(_PICKLED_RESULT_DISABLED_MESSAGE)
 
     try:
         return deserialize_data_format(data, data_format, client)
@@ -624,6 +650,12 @@ async def _create_input(
 
     supported_input_formats = function._metadata.supported_input_formats or [api_pb2.DATA_FORMAT_PICKLE]
     if data_format not in supported_input_formats:
+        if not pickle_allowed():
+            raise InvalidError(
+                f"Function `{function._function_name}` can't accept inputs without pickle, and pickle is disabled"
+                " because the `allow_pickle` setting is off (e.g. MODAL_ALLOW_PICKLE=0)."
+                " Redeploy the Function with a recent version of `modal` so it can accept inputs without pickle."
+            )
         data_format = supported_input_formats[0]
 
     args_serialized = _serialize_data_format((args, kwargs), data_format)

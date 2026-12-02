@@ -4,29 +4,37 @@ from enum import Enum
 from typing import Any, List, Optional, Tuple, Union, cast
 
 import numpy as np
-import onnxruntime as ort
-from cv2 import (
-    BORDER_DEFAULT,
-    MORPH_ELLIPSE,
-    MORPH_OPEN,
-    GaussianBlur,
-    getStructuringElement,
-    morphologyEx,
-)
+
+try:
+    import onnxruntime as ort  # type: ignore[import-untyped]
+except ImportError:
+    print("No onnxruntime backend found.")
+    print("Please install rembg with CPU or GPU support:")
+    print()
+    print('    pip install "rembg[cpu]"  # for CPU')
+    print('    pip install "rembg[gpu]"  # for NVIDIA/CUDA GPU')
+    print()
+    print(
+        "For more information, see: https://github.com/danielgatis/rembg#installation"
+    )
+    sys.exit(1)
+
 from PIL import Image, ImageOps
 from PIL.Image import Image as PILImage
 from pymatting.alpha.estimate_alpha_cf import estimate_alpha_cf
 from pymatting.foreground.estimate_foreground_ml import estimate_foreground_ml
 from pymatting.util.util import stack_images
-from scipy.ndimage import binary_erosion
+from scipy.ndimage import binary_erosion, gaussian_filter
+from skimage.morphology import disk, opening
 
+from .matting import vitmatte_alpha
 from .session_factory import new_session
-from .sessions import sessions, sessions_names
+from .sessions import sessions, sessions_names, sessions_names_downloadable
 from .sessions.base import BaseSession
 
 ort.set_default_logger_severity(3)
 
-kernel = getStructuringElement(MORPH_ELLIPSE, (3, 3))
+kernel = disk(1)
 
 
 class ReturnType(Enum):
@@ -104,6 +112,37 @@ def naive_cutout(img: PILImage, mask: PILImage) -> PILImage:
     return cutout
 
 
+def decontaminate_cutout(img: PILImage, mask: PILImage) -> PILImage:
+    """
+    Estimate the true foreground color and apply the mask as alpha.
+
+    Unlike naive_cutout, this recovers the unblended foreground color for
+    semi-transparent pixels. A pixel on a soft edge was captured as a mix of
+    the foreground and the background behind it, so simply making it
+    transparent leaves the background color behind as fringing, which is most
+    visible around fine details such as hair.
+
+    Args:
+        img (PILImage): The image to be modified.
+        mask (PILImage): The mask to be applied as alpha.
+
+    Returns:
+        PILImage: The cutout with the background color fringing removed.
+    """
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+
+    img_normalized = np.asarray(img) / 255.0
+    alpha = np.asarray(mask.convert("L")) / 255.0
+
+    foreground = estimate_foreground_ml(img_normalized, alpha)
+    cutout = stack_images(foreground, alpha)
+
+    cutout = np.clip(cutout * 255, 0, 255).astype(np.uint8)
+
+    return Image.fromarray(cutout)
+
+
 def putalpha_cutout(img: PILImage, mask: PILImage) -> PILImage:
     """
     Apply the specified mask to the image as an alpha cutout.
@@ -113,10 +152,13 @@ def putalpha_cutout(img: PILImage, mask: PILImage) -> PILImage:
         mask (PILImage): The mask to be applied.
 
     Returns:
-        PILImage: The modified image with the alpha cutout applied.
+        PILImage: A copy of the image with the alpha cutout applied.
     """
-    img.putalpha(mask)
-    return img
+    # Work on a copy: remove() calls this once per mask on the same image, and
+    # putalpha() modifies the image in place.
+    cutout = img.copy()
+    cutout.putalpha(mask)
+    return cutout
 
 
 def get_concat_v_multi(imgs: List[PILImage]) -> PILImage:
@@ -159,9 +201,9 @@ def post_process(mask: np.ndarray) -> np.ndarray:
     args:
         mask: Binary Numpy Mask
     """
-    mask = morphologyEx(mask, MORPH_OPEN, kernel)
-    mask = GaussianBlur(mask, (5, 5), sigmaX=2, sigmaY=2, borderType=BORDER_DEFAULT)
-    mask = np.where(mask < 127, 0, 255).astype(np.uint8)  # type: ignore
+    mask = opening(mask, kernel)
+    mask = gaussian_filter(mask.astype(np.float64), sigma=2)
+    mask = np.where(mask < 127, 0, 255).astype(np.uint8)
     return mask
 
 
@@ -201,16 +243,21 @@ def download_models(models: tuple[str, ...]) -> None:
     """
     if len(models) == 0:
         print("No models specified, downloading all models")
-        models = tuple(sessions_names)
+        models = tuple(sessions_names_downloadable)
 
     for model in models:
         session = sessions.get(model)
         if session is None:
             print(f"Error: no model found: {model}")
             sys.exit(1)
+        elif not session.is_local():
+            print(f"Skipping {model}: remote backend, nothing to download")
         else:
             print(f"Downloading model: {model}")
-            session.download_models()
+            try:
+                session.download_models()
+            except Exception as e:
+                print(f"Error downloading model: {e}")
 
 
 def remove(
@@ -222,6 +269,9 @@ def remove(
     session: Optional[BaseSession] = None,
     only_mask: bool = False,
     post_process_mask: bool = False,
+    decontaminate: bool = False,
+    vitmatte: bool = False,
+    vitmatte_model: Optional[str] = None,
     bgcolor: Optional[Tuple[int, int, int, int]] = None,
     force_return_bytes: bool = False,
     *args: Optional[Any],
@@ -230,7 +280,7 @@ def remove(
     """
     Remove the background from an input image.
 
-    This function takes in various parameters and returns a modified version of the input image with the background removed. The function can handle input data in the form of bytes, a PIL image, or a numpy array. The function first checks the type of the input data and converts it to a PIL image if necessary. It then fixes the orientation of the image and proceeds to perform background removal using the 'u2net' model. The result is a list of binary masks representing the foreground objects in the image. These masks are post-processed and combined to create a final cutout image. If a background color is provided, it is applied to the cutout image. The function returns the resulting cutout image in the format specified by the input 'return_type' parameter or as python bytes if force_return_bytes is true.
+    This function takes in various parameters and returns a modified version of the input image with the background removed. The function can handle input data in the form of bytes, a PIL image, or a numpy array. The function first checks the type of the input data and converts it to a PIL image if necessary. It then fixes the orientation of the image and proceeds to perform background removal using the 'bria-rmbg' model. The result is a list of binary masks representing the foreground objects in the image. These masks are post-processed and combined to create a final cutout image. If a background color is provided, it is applied to the cutout image. The function returns the resulting cutout image in the format specified by the input 'return_type' parameter or as python bytes if force_return_bytes is true.
 
     Parameters:
         data (Union[bytes, PILImage, np.ndarray]): The input image data.
@@ -238,9 +288,12 @@ def remove(
         alpha_matting_foreground_threshold (int, optional): Foreground threshold for alpha matting. Defaults to 240.
         alpha_matting_background_threshold (int, optional): Background threshold for alpha matting. Defaults to 10.
         alpha_matting_erode_size (int, optional): Erosion size for alpha matting. Defaults to 10.
-        session (Optional[BaseSession], optional): A session object for the 'u2net' model. Defaults to None.
+        session (Optional[BaseSession], optional): A session object for the 'bria-rmbg' model. Defaults to None.
         only_mask (bool, optional): Flag indicating whether to return only the binary masks. Defaults to False.
         post_process_mask (bool, optional): Flag indicating whether to post-process the masks. Defaults to False.
+        decontaminate (bool, optional): Flag indicating whether to remove the background color fringing left on soft edges. Ignored when alpha_matting is on. Defaults to False.
+        vitmatte (bool, optional): Flag indicating whether to refine the mask with ViTMatte, which recovers more soft edge detail than alpha matting. Takes precedence over alpha_matting. Defaults to False.
+        vitmatte_model (Optional[str], optional): Which ViTMatte checkpoint to use: small-distinctions-646 (default), small-composition-1k, base-distinctions-646, or base-composition-1k. Defaults to None.
         bgcolor (Optional[Tuple[int, int, int, int]], optional): Background color for the cutout image. Defaults to None.
         force_return_bytes (bool, optional): Flag indicating whether to return the cutout image as bytes. Defaults to False.
         *args (Optional[Any]): Additional positional arguments.
@@ -271,7 +324,7 @@ def remove(
     img = fix_image_orientation(img)
 
     if session is None:
-        session = new_session("u2net", *args, **kwargs)
+        session = new_session("bria-rmbg", *args, **kwargs)
 
     masks = session.predict(img, *args, **kwargs)
     cutouts = []
@@ -283,6 +336,24 @@ def remove(
         if only_mask:
             cutout = mask
 
+        elif vitmatte:
+            # ViTMatte predicts coverage but not colour, so the refined alpha
+            # still goes through the same foreground estimation `-dc` uses.
+            # Without it the recovered strands keep the old background colour.
+            refined = vitmatte_alpha(
+                img,
+                mask,
+                variant=vitmatte_model,
+                foreground_threshold=alpha_matting_foreground_threshold,
+                background_threshold=alpha_matting_background_threshold,
+                erode_size=alpha_matting_erode_size,
+            )
+
+            if putalpha:
+                cutout = putalpha_cutout(img, refined)
+            else:
+                cutout = decontaminate_cutout(img, refined)
+
         elif alpha_matting:
             try:
                 cutout = alpha_matting_cutout(
@@ -293,13 +364,17 @@ def remove(
                     alpha_matting_erode_size,
                 )
             except ValueError:
+                # Alpha matting already unmixes the foreground color, so fall
+                # back to the decontaminated cutout to keep the edges usable.
                 if putalpha:
                     cutout = putalpha_cutout(img, mask)
                 else:
-                    cutout = naive_cutout(img, mask)
+                    cutout = decontaminate_cutout(img, mask)
         else:
             if putalpha:
                 cutout = putalpha_cutout(img, mask)
+            elif decontaminate:
+                cutout = decontaminate_cutout(img, mask)
             else:
                 cutout = naive_cutout(img, mask)
 

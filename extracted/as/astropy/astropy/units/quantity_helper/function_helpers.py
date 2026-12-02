@@ -48,6 +48,7 @@ from astropy.utils.compat import (
     NUMPY_LT_2_2,
     NUMPY_LT_2_4,
     NUMPY_LT_2_4_1,
+    NUMPY_LT_2_6,
 )
 
 SUBCLASS_SAFE_FUNCTIONS = set()
@@ -1273,6 +1274,42 @@ if NUMPY_LT_2_4:
         return (ar1, ar2) + args, kwargs, None, None
 
 
+if not NUMPY_LT_2_6:
+    # np.minmax was added numpy 2.6
+    @function_helper
+    def minmax(
+        a,
+        axis=None,
+        out=None,
+        keepdims=np._NoValue,
+        initial=np._NoValue,
+        where=np._NoValue,
+    ):
+        a = _as_quantity(a)
+        match initial:
+            case tuple(imin, imax):
+                initial = (a._to_own_unit(imin), a._to_own_unit(imax))
+            case np._NoValue:
+                pass
+            case _:
+                initial = a._to_own_unit(initial)
+
+        match out:
+            case tuple(omin, omax):
+                out = (_quantity_out_as_array(omin), _quantity_out_as_array(omax))
+            case None:
+                pass
+            case _:
+                out = _quantity_out_as_array(out)
+
+        return (
+            (a.view(np.ndarray), axis),
+            {"keepdims": keepdims, "initial": initial, "where": where},
+            (a.unit, a.unit),
+            out,
+        )
+
+
 @dispatched_function
 def apply_over_axes(func, a, axes):
     # Copied straight from numpy/lib/shape_base, just to omit its
@@ -1519,7 +1556,11 @@ def structured_to_unstructured(arr, *args, **kwargs):
     """
     from astropy.units import StructuredUnit
 
-    target_unit = arr.unit.values()[0]
+    if isinstance(arr.unit, StructuredUnit) and len(arr.unit) > 0:
+        target_unit = next(iter(arr.unit.values()))
+    else:
+        # Fallback if the unit isn't structured or is empty
+        target_unit = arr.unit
 
     def replace_unit(x):
         if isinstance(x, StructuredUnit):
@@ -1527,7 +1568,8 @@ def structured_to_unstructured(arr, *args, **kwargs):
         else:
             return target_unit
 
-    to_unit = arr.unit._recursively_apply(replace_unit)
+    to_unit = replace_unit(arr.unit)
+
     return (arr.to_value(to_unit),) + args, kwargs, target_unit, None
 
 
@@ -1633,3 +1675,15 @@ def merge_arrays(
         unit,
         None,
     )
+
+
+if not NUMPY_LT_2_6:
+
+    @function_helper
+    def top_k(a, k, /, *, axis=-1, mode="largest", sorted=True):
+        return (
+            (a.view(np.ndarray), k),
+            {"axis": axis, "mode": mode, "sorted": sorted},
+            (a.unit, None),
+            None,
+        )

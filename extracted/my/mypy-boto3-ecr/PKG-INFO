@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: mypy-boto3-ecr
-Version: 1.43.0
-Summary: Type annotations for boto3 ECR 1.43.0 service generated with mypy-boto3-builder 8.12.0
+Version: 1.44.15
+Summary: Type annotations for boto3 ECR 1.44.15 service generated with mypy-boto3-builder 8.12.0
 Author-email: Vlad Emelianov <vlad.emelianov.nz@gmail.com>
 License-Expression: MIT
 Project-URL: Homepage, https://github.com/youtype/mypy_boto3_builder
@@ -42,7 +42,7 @@ Dynamic: license-file
 
 ![boto3.typed](https://github.com/youtype/mypy_boto3_builder/raw/main/logo.png)
 
-Type annotations for [boto3 ECR 1.43.0](https://pypi.org/project/boto3/)
+Type annotations for [boto3 ECR 1.44.15](https://pypi.org/project/boto3/)
 compatible with [VSCode](https://code.visualstudio.com/),
 [PyCharm](https://www.jetbrains.com/pycharm/),
 [Emacs](https://www.gnu.org/software/emacs/),
@@ -105,7 +105,7 @@ You can generate type annotations for `boto3` package locally with
 isolation.
 
 1. Run mypy-boto3-builder in your package root directory:
-   `uvx --with 'boto3==1.43.0' mypy-boto3-builder`
+   `uvx --with 'boto3==1.44.15' mypy-boto3-builder`
 2. Select `boto3-stubs` AWS SDK.
 3. Add `ECR` service.
 4. Use provided commands to install generated packages.
@@ -341,10 +341,12 @@ from mypy_boto3_ecr.paginator import (
     DescribeImageScanFindingsPaginator,
     DescribeImagesPaginator,
     DescribePullThroughCacheRulesPaginator,
+    DescribeReplicationBackfillResultsPaginator,
     DescribeRepositoriesPaginator,
     DescribeRepositoryCreationTemplatesPaginator,
     GetLifecyclePolicyPreviewPaginator,
     ListImagesPaginator,
+    ListReplicationBackfillsPaginator,
 )
 
 client: ECRClient = Session().client("ecr")
@@ -358,6 +360,9 @@ describe_images_paginator: DescribeImagesPaginator = client.get_paginator("descr
 describe_pull_through_cache_rules_paginator: DescribePullThroughCacheRulesPaginator = (
     client.get_paginator("describe_pull_through_cache_rules")
 )
+describe_replication_backfill_results_paginator: DescribeReplicationBackfillResultsPaginator = (
+    client.get_paginator("describe_replication_backfill_results")
+)
 describe_repositories_paginator: DescribeRepositoriesPaginator = client.get_paginator(
     "describe_repositories"
 )
@@ -368,6 +373,9 @@ get_lifecycle_policy_preview_paginator: GetLifecyclePolicyPreviewPaginator = cli
     "get_lifecycle_policy_preview"
 )
 list_images_paginator: ListImagesPaginator = client.get_paginator("list_images")
+list_replication_backfills_paginator: ListReplicationBackfillsPaginator = client.get_paginator(
+    "list_replication_backfills"
+)
 ```
 
 <a id="waiters-annotations"></a>

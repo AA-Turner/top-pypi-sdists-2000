@@ -1,12 +1,13 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: cmake
-Version: 4.4.5
+Version: 4.5.1
 Summary: CMake is an open-source, cross-platform family of tools designed to build, test and package software
 Keywords: CMake,build,c++,fortran,cross-platform,cross-compilation
 Author-Email: Jean-Christophe Fillion-Robin <jchris.fillionr@kitware.com>
-License: Apache 2.0
-Classifier: License :: OSI Approved :: Apache Software License
-Classifier: License :: OSI Approved :: BSD License
+License-Expression: Apache-2.0 AND BSD-3-Clause
+License-File: LICENSE_Apache_20
+License-File: cmake-licenses/CONTRIBUTORS.rst
+License-File: cmake-licenses/LICENSE.rst
 Classifier: Programming Language :: C
 Classifier: Programming Language :: C++
 Classifier: Programming Language :: Fortran
@@ -37,7 +38,7 @@ The suite of CMake tools were created by Kitware in response to the need
 for a powerful, cross-platform build environment for open-source projects
 such as ITK and VTK.
 
-The CMake python wheels provide `CMake 4.4.5 <https://cmake.org/cmake/help/v4.4/index.html>`_.
+The CMake python wheels provide `CMake 4.5.1 <https://cmake.org/cmake/help/v4.5/index.html>`_.
 
 Installation
 ------------

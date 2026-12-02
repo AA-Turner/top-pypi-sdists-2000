@@ -13,13 +13,13 @@ class Object:
     _prefix_to_type: typing.ClassVar[dict[str, type[Object]]]
     _load: typing.Optional[
         collections.abc.Callable[
-            [typing_extensions.Self, modal._resolver.Resolver, modal._load_context.LoadContext, typing.Optional[str]],
+            [typing.Self, modal._resolver.Resolver, modal._load_context.LoadContext, typing.Optional[str]],
             collections.abc.Awaitable[None],
         ]
     ]
     _preload: typing.Optional[
         collections.abc.Callable[
-            [typing_extensions.Self, modal._resolver.Resolver, modal._load_context.LoadContext, typing.Optional[str]],
+            [typing.Self, modal._resolver.Resolver, modal._load_context.LoadContext, typing.Optional[str]],
             collections.abc.Awaitable[None],
         ]
     ]
@@ -42,9 +42,21 @@ class Object:
         ...
 
     @property
-    def _is_hydrated(self) -> bool: ...
+    def _is_hydrated(self) -> bool:
+        """Whether the object has a client, identity, and any static metadata needed for interaction."""
+        ...
+
     @_is_hydrated.setter
     def _is_hydrated(self, value: bool): ...
+    def _is_serializable(self) -> bool:
+        """Whether the object can be serialized
+
+        Serializability can be more relaxed than hydration: clients are not serialized,
+        and many types need only an object_id, allowing handles created with from_id()
+        to be serialized before hydration.
+        """
+        ...
+
     @classmethod
     def _has_type_prefix(cls, object_id: str) -> bool: ...
     def _init(
@@ -52,24 +64,12 @@ class Object:
         rep: str,
         load: typing.Optional[
             collections.abc.Callable[
-                [
-                    typing_extensions.Self,
-                    modal._resolver.Resolver,
-                    modal._load_context.LoadContext,
-                    typing.Optional[str],
-                ],
-                None,
+                [typing.Self, modal._resolver.Resolver, modal._load_context.LoadContext, typing.Optional[str]], None
             ]
         ] = None,
         preload: typing.Optional[
             collections.abc.Callable[
-                [
-                    typing_extensions.Self,
-                    modal._resolver.Resolver,
-                    modal._load_context.LoadContext,
-                    typing.Optional[str],
-                ],
-                None,
+                [typing.Self, modal._resolver.Resolver, modal._load_context.LoadContext, typing.Optional[str]], None
             ]
         ] = None,
         hydrate_lazily: bool = False,
@@ -85,7 +85,12 @@ class Object:
     def _initialize_from_other(self, other): ...
     def _hydrate(
         self, object_id: str, client: modal.client.Client, metadata: typing.Optional[google.protobuf.message.Message]
-    ): ...
+    ):
+        """Hydration makes an object usable: it has a valid Client and object_id, and for some
+        types static metadata required or recommended for interaction.
+        """
+        ...
+
     def _hydrate_metadata(self, metadata: typing.Optional[google.protobuf.message.Message]): ...
     def _get_metadata(self) -> typing.Optional[google.protobuf.message.Message]: ...
     def _validate_is_hydrated(self): ...
@@ -152,8 +157,8 @@ class Object:
         handle_metadata: typing.Optional[google.protobuf.message.Message],
         skip_reload: bool = False,
         rep: typing.Optional[str] = None,
-    ) -> typing_extensions.Self: ...
-    def _hydrate_from_other(self, other: typing_extensions.Self): ...
+    ) -> typing.Self: ...
+    def _hydrate_from_other(self, other: typing.Self): ...
     def __repr__(self): ...
     @property
     def _class_name(self): ...

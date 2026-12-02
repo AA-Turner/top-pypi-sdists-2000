@@ -11,10 +11,18 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from tox.util.path import ensure_cachedir_tag, ensure_empty_dir, ensure_gitignore, ensure_private_dir
+from tox.util.path import (
+    ForeignLinkError,
+    check_work_dir_link,
+    ensure_cachedir_tag,
+    ensure_empty_dir,
+    ensure_gitignore,
+    ensure_private_dir,
+    ensure_private_work_dir,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from typing import Protocol
 
     from pytest_mock import MockerFixture
@@ -70,6 +78,105 @@ def test_ensure_cachedir_tag_does_not_overwrite(tmp_path: Path) -> None:
     assert tag.read_text(encoding="utf-8") == "Signature: 8a477f597d28d172789f06886806bc55\n# custom\n"
 
 
+@pytest.fixture
+def work_dir_link(tmp_path: Path) -> Path:
+    link: Final[Path] = tmp_path / "project" / ".tox"
+    link.parent.mkdir()
+    (tmp_path / "target").mkdir()
+    try:
+        link.symlink_to(tmp_path / "target", target_is_directory=True)
+    except OSError:  # pragma: win32 cover
+        pytest.skip("creating symlinks needs privileges on Windows")
+    return link
+
+
+def test_check_work_dir_link_without_link(tmp_path: Path) -> None:
+    work_dir: Final[Path] = tmp_path / ".tox"
+    (work_dir / "py").mkdir(parents=True)
+
+    assert check_work_dir_link(work_dir, tmp_path) is None
+    assert not (work_dir / "CACHEDIR.TAG").exists()
+
+
+def test_check_work_dir_link_tags_empty_target(work_dir_link: Path, tmp_path: Path) -> None:
+    root: Final[Path] = work_dir_link.parent
+    target: Final[Path] = tmp_path / "target"
+
+    assert check_work_dir_link(work_dir_link, root) is None
+    (target / "py").mkdir()
+    assert check_work_dir_link(work_dir_link, root) is None
+    assert sorted(entry.name for entry in target.iterdir()) == ["CACHEDIR.TAG", "py"]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"keep": b"keep"}, id="no-tag"),
+        pytest.param({".tox-info.json": b"{}"}, id="info-not-in-env"),
+        pytest.param(
+            {"CACHEDIR.TAG": b"Signature: 8a477f597d28d172789f06886806bc55\n# another tool\n"}, id="tag-of-another-tool"
+        ),
+        pytest.param({"CACHEDIR.TAG": b"\xff"}, id="tag-not-text"),
+    ],
+)
+def test_check_work_dir_link_rejects_used_target(work_dir_link: Path, tmp_path: Path, files: dict[str, bytes]) -> None:
+    root: Final[Path] = work_dir_link.parent
+    target: Final[Path] = tmp_path / "target"
+    for name, content in files.items():
+        (target / name).write_bytes(content)
+
+    assert check_work_dir_link(work_dir_link, root) == (
+        f"{work_dir_link} links the work directory to a directory tox did not create;"
+        " delete the link or point it at an empty directory"
+    )
+    assert {entry.name: entry.read_bytes() for entry in target.iterdir()} == files
+
+
+@pytest.mark.parametrize(
+    "work_dir_name", [pytest.param(".tox", id="link-dangles"), pytest.param(".tox/sub", id="parent-link-dangles")]
+)
+def test_check_work_dir_link_rejects_dangling_link(work_dir_link: Path, tmp_path: Path, work_dir_name: str) -> None:
+    root: Final[Path] = work_dir_link.parent
+    target: Final[Path] = tmp_path / "target"
+    target.rmdir()
+
+    assert check_work_dir_link(root / work_dir_name, root) is not None
+    assert not target.exists()
+    assert work_dir_link.is_symlink()
+
+
+@pytest.mark.parametrize("work_dir_name", [pytest.param("keep", id="file"), pytest.param("keep/sub", id="below-file")])
+def test_check_work_dir_link_rejects_file_below_link(work_dir_link: Path, tmp_path: Path, work_dir_name: str) -> None:
+    keep: Final[Path] = tmp_path / "target" / "keep"
+    keep.write_text("keep")
+
+    assert check_work_dir_link(work_dir_link / work_dir_name, work_dir_link.parent) is not None
+    assert keep.read_text() == "keep"
+
+
+def test_check_work_dir_link_tags_target_of_older_tox(work_dir_link: Path, tmp_path: Path) -> None:
+    env_dir: Final[Path] = tmp_path / "target" / "py"
+    env_dir.mkdir()
+    (env_dir / ".tox-info.json").write_text("{}")
+
+    assert check_work_dir_link(work_dir_link, work_dir_link.parent) is None
+    assert sorted(entry.name for entry in env_dir.parent.iterdir()) == ["CACHEDIR.TAG", "py"]
+
+
+def test_check_work_dir_link_tags_new_dir_below_link(work_dir_link: Path, tmp_path: Path) -> None:
+    assert check_work_dir_link(work_dir_link / "nested", work_dir_link.parent) is None
+    assert [entry.name for entry in (tmp_path / "target" / "nested").iterdir()] == ["CACHEDIR.TAG"]
+
+
+def test_check_work_dir_link_outside_root(work_dir_link: Path, tmp_path: Path) -> None:
+    root: Final[Path] = work_dir_link.parent
+    target: Final[Path] = tmp_path / "target"
+    (target / "keep").write_text("keep")
+
+    assert check_work_dir_link(work_dir_link, root / "sub") is None
+    assert [entry.name for entry in target.iterdir()] == ["keep"]
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 def test_ensure_private_dir_keeps_existing_permissions(tmp_path: Path) -> None:
     parent: Final[Path] = tmp_path / "existing"
@@ -90,6 +197,22 @@ def test_ensure_private_dir_rejects_file(tmp_path: Path) -> None:
 
     with pytest.raises(FileExistsError):
         ensure_private_dir(path)
+
+
+@pytest.mark.parametrize(
+    ("file", "created"),
+    [
+        pytest.param(Path("work") / "out" / "result.json", True, id="inside"),
+        pytest.param(Path("work") / ".." / "result.json", False, id="dot-dot-outside"),
+        pytest.param(Path("result.json"), False, id="outside"),
+    ],
+)
+def test_ensure_private_work_dir_only_for_files_within(tmp_path: Path, file: Path, created: bool) -> None:
+    work_dir: Final[Path] = tmp_path / "work"
+
+    ensure_private_work_dir(tmp_path / file, work_dir)
+
+    assert (work_dir.is_dir(), (work_dir / "out").exists()) == (created, False)
 
 
 def test_ensure_empty_dir_file(tmp_path: Path) -> None:
@@ -290,6 +413,80 @@ def test_ensure_empty_dir_unlinks_file_symlink(tmp_path: Path) -> None:
     (dest / "link").symlink_to(target)
     ensure_empty_dir(dest)
     assert (list(dest.iterdir()), target.read_text()) == ([], "keep")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX link ownership")
+@pytest.mark.parametrize(
+    ("mode", "entry", "euid_shift", "link_shift"),
+    [
+        pytest.param(0o1777, "shared/logs", 0, 1, id="foreign-link-in-shared-dir"),
+        pytest.param(0o755, "shared/logs", 1, 0, id="link-in-foreign-dir"),
+        pytest.param(0o1777, "mine", 0, 1, id="own-link-to-foreign-link"),
+    ],
+)
+def test_ensure_empty_dir_refuses_foreign_link_above(
+    tmp_path: Path, mocker: MockerFixture, mode: int, entry: str, euid_shift: int, link_shift: int
+) -> None:
+    docs: Final[Path] = _shared_link_layout(tmp_path, mocker, mode, euid_shift, link_shift)
+    me: Final[int] = docs.stat().st_uid
+
+    with pytest.raises(ForeignLinkError) as exc_info:
+        ensure_empty_dir(tmp_path / entry / "docs")
+
+    assert (str(exc_info.value), (docs / "thesis.txt").exists()) == (
+        (
+            f"{tmp_path / 'shared' / 'logs'} is a link another account can retarget "
+            f"(link owner uid {me + link_shift}, directory owner uid {me}, mode {mode:04o})"
+        ),
+        True,
+    )
+
+
+def _shared_link_layout(tmp_path: Path, mocker: MockerFixture, mode: int, euid_shift: int, link_shift: int) -> Path:
+    (shared := tmp_path / "shared").mkdir()
+    (docs := tmp_path / "home" / "docs").mkdir(parents=True)
+    (docs / "thesis.txt").write_text("keep")
+    (link := shared / "logs").symlink_to(Path("..") / "home", target_is_directory=True)
+    (tmp_path / "mine").symlink_to(link, target_is_directory=True)
+    shared.chmod(mode)
+    mocker.patch("os.geteuid", autospec=True, return_value=docs.stat().st_uid + euid_shift)
+    original_lstat: Final[Callable[[Path], os.stat_result]] = Path.lstat
+
+    def lstat_as_other_account(path: Path) -> os.stat_result:
+        values: Final[list[int | float]] = list(original_lstat(path))
+        values[4] += link_shift * (path == link)
+        return os.stat_result(values)
+
+    mocker.patch.object(Path, "lstat", autospec=True, side_effect=lstat_as_other_account)
+    return docs
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX link ownership")
+@pytest.mark.parametrize(
+    ("mode", "link_shift"),
+    [
+        pytest.param(0o1777, 0, id="own-link-in-shared-dir"),
+        pytest.param(0o755, 1, id="foreign-link-in-own-private-dir"),
+    ],
+)
+def test_ensure_empty_dir_follows_trusted_link_above(
+    tmp_path: Path, mocker: MockerFixture, mode: int, link_shift: int
+) -> None:
+    docs: Final[Path] = _shared_link_layout(tmp_path, mocker, mode, 0, link_shift)
+
+    ensure_empty_dir(tmp_path / "mine" / "docs")
+
+    assert list(docs.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX link resolution")
+def test_ensure_empty_dir_refuses_link_loop(tmp_path: Path) -> None:
+    (loop := tmp_path / "loop").symlink_to(loop)
+
+    with pytest.raises(OSError, match=os.strerror(errno.ELOOP)) as exc_info:
+        ensure_empty_dir(loop / "docs")
+
+    assert exc_info.value.errno == errno.ELOOP
 
 
 def test_ensure_gitignore_creates_file(tmp_path: Path) -> None:

@@ -80,6 +80,7 @@ from .literals import (
     SubnetStateType,
     TenancyType,
     TransferTypeType,
+    TrimOnAttachType,
     VirtualizationTypeType,
     VolumeStateType,
     VolumeTypeType,
@@ -110,7 +111,7 @@ from .type_defs import (
     AuthorizeSecurityGroupEgressResultTypeDef,
     AuthorizeSecurityGroupIngressRequestSecurityGroupAuthorizeIngressTypeDef,
     AuthorizeSecurityGroupIngressResultTypeDef,
-    BlockDeviceMappingTypeDef,
+    BlockDeviceMappingOutputTypeDef,
     BlockPublicAccessStatesTypeDef,
     CapacityReservationSpecificationResponseTypeDef,
     ConnectionTrackingConfigurationTypeDef,
@@ -236,6 +237,7 @@ from .type_defs import (
     MonitoringTypeDef,
     MonitorInstancesRequestInstanceMonitorTypeDef,
     MonitorInstancesResultTypeDef,
+    MultiAvailabilityZoneVolumeConfigurationOutputTypeDef,
     NetworkAclAssociationTypeDef,
     NetworkAclCreateTagsRequestTypeDef,
     NetworkAclEntryTypeDef,
@@ -2866,7 +2868,7 @@ class Image(ServiceResource):
     id: str
     platform_details: str
     usage_operation: str
-    block_device_mappings: list[BlockDeviceMappingTypeDef]
+    block_device_mappings: list[BlockDeviceMappingOutputTypeDef]
     description: str
     ena_support: bool
     hypervisor: HypervisorTypeType
@@ -4442,6 +4444,8 @@ class Volume(ServiceResource):
     volume_initialization_rate: int
     volume_arn: str
     owner_id: str
+    multi_availability_zone_configuration: MultiAvailabilityZoneVolumeConfigurationOutputTypeDef
+    trim_on_attach: TrimOnAttachType
     volume_id: str
     size: int
     snapshot_id: str

@@ -18,6 +18,7 @@ from modal._partial_function import (
     _find_callables_for_obj,
     _PartialFunctionFlags,
 )
+from modal._runtime.server_lifecycle_manager import ServerLifecycleManager
 from modal._runtime.user_code_event_loop import UserCodeEventLoop
 from modal._utils.async_utils import synchronizer
 from modal._utils.function_utils import (
@@ -29,7 +30,6 @@ from modal._utils.function_utils import (
 from modal.app import _App
 from modal.config import logger
 from modal.exception import ExecutionError, InvalidError
-from modal.experimental._flash_container_entry import _FlashContainerEntry
 from modal_proto import api_pb2
 
 if typing.TYPE_CHECKING:
@@ -48,6 +48,7 @@ class FinalizedFunction:
     is_generator: bool
     supported_output_formats: Sequence["api_pb2.DataFormat.ValueType"]
     lifespan_manager: "LifespanManager | None" = None
+    supported_input_formats: Sequence["api_pb2.DataFormat.ValueType"] = ()
 
 
 def call_lifecycle_functions(
@@ -318,6 +319,7 @@ class ImportedFunction(Service):
                     # FIXME (elias): the following `or [api_pb2.DATA_FORMAT_PICKLE, api_pb2.DATA_FORMAT_CBOR]` is only
                     # needed for tests
                     or [api_pb2.DATA_FORMAT_PICKLE, api_pb2.DATA_FORMAT_CBOR],
+                    supported_input_formats=fun_def.supported_input_formats,
                 )
             }
 
@@ -367,21 +369,20 @@ class _LifecycleManager:
         task_lifecycle_manager: "modal._runtime.task_lifecycle_manager.TaskLifecycleManager",
     ):
         # Identify the "enter" methods to run after resuming from a snapshot.
-        flash_entry = _FlashContainerEntry(self.function_def.http_config, is_server=self.function_def.is_server)
+        server_lifecycle_manager = ServerLifecycleManager(self.function_def.http_config)
         if not self.function_def.is_auto_snapshot:
             post_snapshot_methods = _find_callables_for_obj(
                 self.user_cls_instance, _PartialFunctionFlags.ENTER_POST_SNAPSHOT
             )
             call_lifecycle_functions(event_loop, task_lifecycle_manager, list(post_snapshot_methods.values()))
-            flash_entry.enter()
+            server_lifecycle_manager.enter()
         try:
             yield
         finally:
             if not self.function_def.is_auto_snapshot:
-                flash_entry.stop()
                 exit_methods = _find_callables_for_obj(self.user_cls_instance, _PartialFunctionFlags.EXIT)
                 call_lifecycle_functions(event_loop, task_lifecycle_manager, list(exit_methods.values()))
-                flash_entry.close()
+                server_lifecycle_manager.close()
 
 
 @dataclass
@@ -421,6 +422,7 @@ class ImportedClass(_LifecycleManager, Service):
                     # needed for tests
                     supported_output_formats=method_def.supported_output_formats
                     or [api_pb2.DATA_FORMAT_PICKLE, api_pb2.DATA_FORMAT_CBOR],
+                    supported_input_formats=method_def.supported_input_formats,
                 )
             else:
                 web_callable, lifespan_manager = construct_webhook_callable(

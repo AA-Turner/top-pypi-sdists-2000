@@ -7,6 +7,7 @@ use anyhow::Result;
 use crate::cli::reporter::HookInstallReporter;
 use crate::cli::run::HookRunReporter;
 use crate::hook::{Hook, InstallInfo, InstalledHook};
+use crate::hooks::HookOutput;
 use crate::languages::LanguageBackend;
 use crate::store::Store;
 
@@ -35,16 +36,16 @@ impl LanguageBackend for Fail {
         hook: &InstalledHook,
         filenames: &[&Path],
         _reporter: &HookRunReporter,
-    ) -> Result<(i32, Vec<u8>)> {
-        let entry = hook.entry.expect_argv_entry();
+    ) -> Result<HookOutput> {
+        let entry = hook.entry.literal()?;
         let mut out = Vec::new();
-        writeln!(out, "{}\n", entry.raw())?;
+        writeln!(out, "{entry}\n")?;
         for f in filenames {
             out.extend(f.to_string_lossy().as_bytes());
             out.push(b'\n');
         }
         out.push(b'\n');
 
-        Ok((1, out))
+        Ok(HookOutput::unchanged(1, out))
     }
 }

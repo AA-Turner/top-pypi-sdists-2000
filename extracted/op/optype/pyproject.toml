@@ -1,0 +1,442 @@
+[build-system]
+requires = ["uv_build>=0.12.22,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.mypy]
+packages = [
+    "optype",
+    "examples",
+    "tests",
+]
+local_partial_types = true
+allow_redefinition_new = true
+strict = true
+disallow_any_expr = false
+disallow_any_decorated = false
+disallow_any_explicit = false
+enable_error_code = [
+    "exhaustive-match",
+    "ignore-without-code",
+    "redundant-expr",
+    "truthy-bool",
+]
+warn_return_any = false
+warn_unreachable = false
+
+[tool.pyrefly]
+project-includes = [
+    "optype",
+    "examples",
+    "tests",
+]
+
+[tool.pyrefly.errors]
+implicit-abstract-class = "error"
+implicit-any = "error"
+implicitly-defined-attribute = "error"
+missing-override-decorator = "error"
+missing-source = "error"
+not-required-key-access = "error"
+open-unpacking = "error"
+unannotated-attribute = "error"
+unannotated-parameter = "error"
+unannotated-return = "error"
+untyped-import = "error"
+unused-ignore = "error"
+variance-mismatch = "error"
+
+[[tool.pyrefly.sub-config]]
+matches = "tests/**"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any = "ignore"
+
+[tool.pyright]
+pythonPlatform = "All"
+include = [
+    "optype",
+    "examples",
+    "tests",
+]
+ignore = [".venv"]
+stubPath = "."
+typeCheckingMode = "all"
+useLibraryCodeForTypes = false
+enableReachabilityAnalysis = true
+reportAny = false
+reportExplicitAny = false
+reportImplicitStringConcatenation = false
+reportPrivateUsage = false
+reportPrivateImportUsage = false
+reportUnreachable = false
+reportUnusedCallResult = false
+reportUnusedImport = false
+reportUnusedVariable = false
+
+[tool.ty.environment]
+python-platform = "all"
+
+[tool.ty.src]
+include = ["optype"]
+
+[tool.ty.analysis]
+respect-type-ignore-comments = false
+
+[tool.ty.rules]
+unused-ignore-comment = "warn"
+possibly-unresolved-reference = "error"
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = [
+    "optype",
+    "examples",
+    "tests",
+]
+addopts = [
+    "-ra",
+    "--doctest-modules",
+    "-n",
+    "auto",
+    "--maxprocesses",
+    "8",
+]
+doctest_optionflags = [
+    "NORMALIZE_WHITESPACE",
+    "IGNORE_EXCEPTION_DETAIL",
+    "ELLIPSIS",
+]
+filterwarnings = ["error"]
+log_level = "INFO"
+strict = true
+
+[tool.repo-review]
+ignore = [
+    "PY004",
+    "PY006",
+    "RTD100",
+]
+
+[tool.ruff]
+src = [
+    "optype",
+    "examples",
+    "tests",
+]
+extend-exclude = [
+    ".git",
+    ".mypy_cache",
+    ".tox",
+    ".venv",
+]
+force-exclude = true
+show-fixes = true
+preview = true
+
+[tool.ruff.format]
+line-ending = "lf"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "any-type",
+    "assert",
+    "FBT",
+    "CPY",
+    "FIX",
+    "D",
+    "docstring-missing-returns",
+    "raise-vanilla-args",
+    "non-empty-init-module",
+]
+
+[tool.ruff.lint.flake8-builtins]
+builtins-allowed-modules = [
+    "copy",
+    "dataclasses",
+    "inspect",
+    "io",
+    "json",
+    "pickle",
+    "string",
+    "types",
+    "typing",
+]
+
+[tool.ruff.lint.flake8-errmsg]
+max-string-length = 42
+
+[tool.ruff.lint.flake8-import-conventions.extend-aliases]
+ctypes = "ct"
+datetime = "dt"
+"numpy.typing" = "npt"
+"optype.numpy" = "onp"
+"optype.typing" = "opt"
+
+[tool.ruff.lint.flake8-type-checking]
+exempt-modules = [
+    "collections.abc",
+    "types",
+]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+extra-standard-library = [
+    "_typeshed",
+    "typing_extensions",
+]
+known-local-folder = ["optype"]
+known-third-party = ["numpy"]
+
+[tool.ruff.lint.pylint]
+allow-dunder-method-names = [
+    "__func__",
+    "__objclass__",
+    "__self__",
+    "__wrapped__",
+    "__dlpack__",
+    "__dlpack_device__",
+    "__array__",
+    "__array_finalize__",
+    "__array_function__",
+    "__array_priority__",
+    "__array_ufunc__",
+    "__array_wrap__",
+    "__array_interface__",
+    "__array_struct__",
+]
+allow-magic-value-types = [
+    "int",
+    "str",
+]
+
+[tool.tox]
+requires = ["tox-uv>=1"]
+env_list = [
+    "3.12",
+    "3.13",
+    "3.14",
+    "3.15",
+    "dprint",
+    "ruff",
+    "ty",
+    "pyrefly",
+    "mypy",
+    "pyright",
+    "pyrefly-coverage",
+    "repo-review",
+]
+
+[tool.tox.env_run_base]
+description = "test with {base_python}"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["test"]
+commands = [[
+    "pytest",
+    { replace = "posargs", default = [], extend = true },
+]]
+
+[tool.tox.env.dprint]
+description = "dprint check"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["lint"]
+commands = [[
+    "dprint",
+    "check",
+    "--incremental=false",
+    { replace = "posargs", default = [], extend = true },
+]]
+
+[tool.tox.env.ruff]
+description = "ruff check"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["lint"]
+commands = [
+    [
+    "ruff",
+    "check",
+    "--show-fixes",
+    { replace = "posargs", default = [], extend = true },
+],
+    [
+    "ruff",
+    "format",
+    "--check",
+    { replace = "posargs", default = [], extend = true },
+],
+]
+
+[tool.tox.env.ty]
+description = "ty"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["type"]
+commands = [[
+    "ty",
+    "check",
+    { replace = "posargs", default = [], extend = true },
+]]
+
+[tool.tox.env.pyrefly]
+description = "pyrefly"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["type"]
+commands = [[
+    "pyrefly",
+    "check",
+    { replace = "posargs", default = [], extend = true },
+]]
+
+[tool.tox.env.mypy]
+description = "mypy"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["type"]
+commands = [[
+    "mypy",
+    { replace = "posargs", default = ["."], extend = true },
+]]
+
+[tool.tox.env.pyright]
+description = "basedpyright"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["type"]
+commands = [[
+    "basedpyright",
+    { replace = "posargs", default = [], extend = true },
+]]
+
+[tool.tox.env.pyrefly-coverage]
+description = "pyrefly coverage check"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["type"]
+commands = [[
+    "pyrefly",
+    "coverage",
+    "check",
+    "--public-only",
+    "optype",
+]]
+
+[tool.tox.env.repo-review]
+description = "repo-review"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["lint"]
+commands = [[
+    "repo-review",
+    ".",
+]]
+
+[tool.typos.default]
+extend-ignore-identifiers-re = [
+    "ND|nd",
+    "(N|n)in",
+    "Mode(R|W|X|A|O|_)(B|T|_)(U|_)?",
+    "ba",
+]
+
+[project]
+name = "optype"
+description = "Building Blocks for Precise & Flexible Type Hints"
+version = "0.19.0"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+readme = "README.md"
+keywords = [
+    "annotations",
+    "basedpyright",
+    "checker",
+    "checking",
+    "hinting",
+    "hints",
+    "mypy",
+    "numpy",
+    "numpy-typing-compat",
+    "pyright",
+    "protocols",
+    "stubs",
+    "type",
+    "typechecking",
+    "typehinting",
+    "typehints",
+    "typing",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development",
+    "Typing :: Typed",
+]
+requires-python = ">=3.12"
+dependencies = ["typing-extensions>=4.10; python_version<'3.13'"]
+
+[[project.authors]]
+name = "Joren Hammudoglu"
+email = "jhammudoglu@gmail.com"
+
+[project.scripts]
+optype = "optype.__main__:main"
+
+[project.optional-dependencies]
+numpy = [
+    "numpy>=2.0,<2.8",
+    "numpy-typing-compat>=20260602.2.0,<20260603",
+]
+
+[project.urls]
+Repository = "https://github.com/jorenham/optype/"
+Documentation = "https://jorenham.github.io/optype/"
+Issues = "https://github.com/jorenham/optype/issues"
+Changelog = "https://github.com/jorenham/optype/releases"
+Funding = "https://github.com/sponsors/jorenham"
+
+[dependency-groups]
+extra = ["optype[numpy]"]
+doc = [
+    "zensical==0.0.67",
+    "pygments==2.21.0",
+]
+lint = [
+    "dprint-py==0.59.0.0",
+    "ruff==0.16.10",
+    "sp-repo-review[cli]==2026.8.14",
+]
+test = [
+    { include-group = "extra" },
+    "beartype>=0.23.0rc1",
+    "pytest>=9.1.1",
+    "pytest-xdist>=3.8.0",
+    "typing-extensions>=4.16.0",
+    "basedpyright==1.40.1",
+    "mypy[faster-cache]==2.4.0",
+]
+type = [
+    { include-group = "extra" },
+    { include-group = "test" },
+    "pyrefly==1.3.2",
+    "ty==0.0.84",
+]
+
+[[dependency-groups.dev]]
+include-group = "extra"
+
+[[dependency-groups.dev]]
+include-group = "doc"
+
+[[dependency-groups.dev]]
+include-group = "lint"
+
+[[dependency-groups.dev]]
+include-group = "test"
+
+[[dependency-groups.dev]]
+include-group = "type"

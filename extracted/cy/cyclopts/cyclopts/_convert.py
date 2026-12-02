@@ -4,10 +4,11 @@ import operator
 import re
 import sys
 import typing
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from enum import Enum, Flag
-from functools import partial, reduce
+from functools import lru_cache, partial, reduce
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -58,6 +59,7 @@ F = TypeVar("F", bound=Flag)
 _NULLABLE_TYPES: tuple[Any, ...] = (NoneType, Any)
 
 _implicit_iterable_type_mapping: dict[type, type] = {
+    deque: deque[str],
     frozenset: frozenset[str],
     list: list[str],
     set: set[str],
@@ -98,7 +100,7 @@ def create_empty_instance(hint: Any) -> Any:
     return type_()
 
 
-def _bool(s: str) -> bool:
+def _bool(type_: type[bool], s: str) -> bool:
     s = s.lower()
     if s in {"no", "n", "0", "false", "f"}:
         return False
@@ -109,53 +111,54 @@ def _bool(s: str) -> bool:
         raise CoercionError(target_type=bool)
 
 
-def _none(s: str) -> None:
+def _none(type_: Any, s: str) -> None:
     """Convert 'none' or 'null' strings (case-insensitive) to None."""
     if s.lower() in {"none", "null"}:
         return None
     raise CoercionError(target_type=NoneType)
 
 
-def _int(s: str) -> int:
+def _int(type_: type[int], s: str) -> int:
     s = s.lower()
     # Detect the base prefix past an optional leading sign; ``int(s, base)``
     # handles the sign itself, so negative/explicitly-positive values like
     # "-0xff" parse the same way "-255" already does.
     unsigned = s[1:] if s[:1] in ("+", "-") else s
     if unsigned.startswith("0x"):
-        return int(s, 16)
+        value = int(s, 16)
     elif unsigned.startswith("0o"):
-        return int(s, 8)
+        value = int(s, 8)
     elif unsigned.startswith("0b"):
-        return int(s, 2)
+        value = int(s, 2)
     elif "." in s:
         # Casting to a float first allows for things like "30.0"
         # We handle this conditionally because very large integers can lose
         # meaningful precision when cast to a float.
-        return int(round(float(s)))
+        value = int(round(float(s)))
     else:
-        return int(s)
+        value = int(s)
+    return type_(value)
 
 
-def _bytes(s: str) -> bytes:
-    return bytes(s, encoding="utf8")
+def _bytes(type_: type[bytes], s: str) -> bytes:
+    return type_(s.encode("utf8"))
 
 
-def _bytearray(s: str) -> bytearray:
-    return bytearray(_bytes(s))
+def _bytearray(type_: type[bytearray], s: str) -> bytearray:
+    return type_(s.encode("utf8"))
 
 
-def _date(s: str) -> date:
+def _date(type_: type[date], s: str) -> date:
     """Parse a date string.
 
     Returns
     -------
     datetime.date
     """
-    return date.fromisoformat(s)
+    return type_.fromisoformat(s)
 
 
-def _datetime(s: str) -> datetime:
+def _datetime(type_: type[datetime], s: str) -> datetime:
     """Parse a datetime string.
 
     Returns
@@ -163,19 +166,24 @@ def _datetime(s: str) -> datetime:
     datetime.datetime
     """
     try:
-        return datetime.fromisoformat(s)
+        return type_.fromisoformat(s)
     except ValueError:
         # fromisoformat() rejects surrounding whitespace; strip it and normalize the
         # date/time separator to 'T' before retrying.
-        return datetime.fromisoformat(s.strip().replace(" ", "T", 1))
+        return type_.fromisoformat(s.strip().replace(" ", "T", 1))
 
 
-def _timedelta(s: str) -> timedelta:
+def _timedelta(type_: type[timedelta], s: str) -> timedelta:
     """Parse a timedelta string."""
     s = s.strip()
     negative = False
     if s.startswith("-"):
         negative = True
+        s = s[1:]
+    elif s.startswith("+"):
+        # An explicit "+" is accepted for symmetry with "-", matching how
+        # _int() treats a leading sign. A second sign still fails below,
+        # because the remaining text no longer reassembles into s.
         s = s[1:]
 
     matches = re.findall(r"((\d+\.\d+|\d+)([smhdwMy]))", s)
@@ -208,10 +216,10 @@ def _timedelta(s: str) -> timedelta:
 
     if negative:
         seconds = -seconds
-    return timedelta(seconds=seconds)
+    return type_(seconds=seconds)
 
 
-def _slice(s: str) -> slice:
+def _slice(type_: type[slice], s: str) -> slice:
     """Parse a string in slice notation.
 
     Examples: ``0:3``, ``:10``, ``0:100:5``, ``-10:``. Empty fields map to :obj:`None`.
@@ -223,9 +231,20 @@ def _slice(s: str) -> slice:
     parts = s.split(":")
     if 2 <= len(parts) <= 3:
         try:
-            return slice(*(int(part) if part.strip() else None for part in parts))
+            result = slice(*(int(part) if part.strip() else None for part in parts))
         except ValueError:
             pass
+        else:
+            if result.step == 0:
+                # slice() accepts a zero step, but every use of the result
+                # raises "slice step cannot be zero". Reject it here so the
+                # failure surfaces as a coercion error at parse time rather
+                # than from inside the command.
+                raise CoercionError(
+                    target_type=slice,
+                    msg=f'Unable to interpret "{s}" as a slice; the step cannot be zero.',
+                )
+            return result
     raise CoercionError(
         target_type=slice,
         msg=f'Unable to interpret "{s}" as a slice; expected "start:stop" or "start:stop:step" with integer or empty fields (e.g. "0:3", ":10", "0:100:5").',
@@ -288,7 +307,25 @@ def convert_enum_flag(
     )
 
 
-# For types that need more logic than just invoking their type
+def _zoneinfo(type_: Any, s: str):
+    try:
+        return type_(s)
+    except LookupError as e:
+        # ``ZoneInfoNotFoundError`` subclasses ``KeyError``; bad input is reported via ``ValueError``.
+        raise ValueError(str(e)) from e
+
+
+def _any(type_: Any, s: str) -> Any:
+    return s if type_ is Any else type_(s)
+
+
+def _construct(type_: Any, s: str) -> Any:
+    """Fallback converter for types without a ``_converters`` entry: call the type with the string."""
+    return type_(s)
+
+
+# For types that need more logic than just invoking their type.
+# Each converter takes ``(type_, s)``; ``type_`` may be a subclass of the key, which the converter must build.
 _converters: dict[Any, Callable] = {
     bool: _bool,
     int: _int,
@@ -299,8 +336,19 @@ _converters: dict[Any, Callable] = {
     timedelta: _timedelta,
     NoneType: _none,
     slice: _slice,
-    Any: str,
+    Any: _any,
+    # Keyed by ``"module.qualname"`` to avoid importing the module at cyclopts import time.
+    "zoneinfo.ZoneInfo": _zoneinfo,
 }
+
+
+@lru_cache(maxsize=1024)
+def _get_converter(type_: Any) -> Callable[[Any, str], Any]:
+    for base in getattr(type_, "__mro__", (type_,)):
+        for key in (base, f"{getattr(base, '__module__', '')}.{getattr(base, '__qualname__', '')}"):
+            if (converter := _converters.get(key)) is not None:
+                return converter
+    return _construct
 
 
 def _convert_tuple(
@@ -836,7 +884,7 @@ def _convert(
                         # ``CoercionError`` appends the pydantic reason from ``__cause__``.
                         raise CoercionError(token=token, target_type=type_) from e
                 elif converter is None:
-                    out = _converters.get(type_, type_)(token.value)  # pyright: ignore[reportOptionalCall]
+                    out = _get_converter(type_)(type_, token.value)
                 elif converter_needs_token:
                     out = converter(type_, token)  # pyright: ignore[reportArgumentType]
                 else:
@@ -847,7 +895,7 @@ def _convert(
                 if e.token is None:
                     e.token = token
                 raise
-            except (ValueError, OverflowError):
+            except (ValueError, ArithmeticError):
                 raise CoercionError(token=token, target_type=type_) from None
         else:
             # Convert it into a user-supplied class.
@@ -1326,7 +1374,7 @@ def _unmatched_union_token_count(union_args: tuple[Any, ...], upcoming_tokens: "
         return 1, False
     token = upcoming_tokens[0]
     try:
-        _bool(token.value)
+        _bool(bool, token.value)
     except CoercionError:
         pass
     else:

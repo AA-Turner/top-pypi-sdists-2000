@@ -71,6 +71,7 @@ from .type_defs import (
     AttachUserPolicyRequestPolicyAttachUserTypeDef,
     AttachUserPolicyRequestUserAttachPolicyTypeDef,
     ChangePasswordRequestServiceResourceChangePasswordTypeDef,
+    ContextProviderOutputTypeDef,
     CreateAccountAliasRequestServiceResourceCreateAccountAliasTypeDef,
     CreateGroupRequestGroupCreateTypeDef,
     CreateGroupRequestServiceResourceCreateGroupTypeDef,
@@ -104,8 +105,10 @@ from .type_defs import (
     ResyncMFADeviceRequestMfaDeviceResyncTypeDef,
     RoleLastUsedTypeDef,
     RoleTypeDef,
+    SAMLKeyHashEntryTypeDef,
     SAMLPrivateKeyTypeDef,
     ServerCertificateMetadataTypeDef,
+    SourceRoleTemplateTypeDef,
     TagTypeDef,
     UpdateAccessKeyRequestAccessKeyActivateTypeDef,
     UpdateAccessKeyRequestAccessKeyDeactivateTypeDef,
@@ -2317,6 +2320,7 @@ class LoginProfile(ServiceResource):
     user_name: str
     create_date: datetime
     password_reset_required: bool
+    max_signin_session_duration: int
     meta: IAMResourceMeta  # type: ignore[override]
 
     def get_available_subresources(self) -> Sequence[str]:
@@ -2350,7 +2354,8 @@ class LoginProfile(ServiceResource):
 
     def update(self, **kwargs: Unpack[UpdateLoginProfileRequestLoginProfileUpdateTypeDef]) -> None:
         """
-        Changes the password for the specified IAM user.
+        Changes the password or the maximum sign-in session duration for the specified
+        IAM user.
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/loginprofile/update.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/service_resource/#loginprofileupdate-method)
@@ -2620,9 +2625,11 @@ class Role(ServiceResource):
     assume_role_policy_document: PolicyDocumentTypeDef
     description: str
     max_session_duration: int
+    max_signin_session_duration: int
     permissions_boundary: AttachedPermissionsBoundaryTypeDef
     tags: list[TagTypeDef]
     role_last_used: RoleLastUsedTypeDef
+    source_role_template: SourceRoleTemplateTypeDef
     meta: IAMResourceMeta  # type: ignore[override]
 
     def get_available_subresources(self) -> Sequence[str]:
@@ -2759,11 +2766,15 @@ class SamlProvider(ServiceResource):
     arn: str
     saml_provider_uuid: str
     saml_metadata_document: str
+    context_provider: ContextProviderOutputTypeDef
+    saml_key_hashes: list[SAMLKeyHashEntryTypeDef]
     create_date: datetime
     valid_until: datetime
     tags: list[TagTypeDef]
     assertion_encryption_mode: AssertionEncryptionModeTypeType
     private_key_list: list[SAMLPrivateKeyTypeDef]
+    identity_center_instance_arn: str
+    identity_store_arn: str
     meta: IAMResourceMeta  # type: ignore[override]
 
     def get_available_subresources(self) -> Sequence[str]:

@@ -1,6 +1,6 @@
 #! /usr/bin/env python3
 
-# $Id: test_html5_polyglot.py 10135 2025-05-20 15:07:28Z milde $
+# $Id: test_html5_polyglot.py 10414 2026-11-24 17:27:16Z milde $
 # Author: reggie dugard <reggie@users.sourceforge.net>
 # Maintainer: docutils-develop@lists.sourceforge.net
 # Copyright: This module has been placed in the public domain.
@@ -469,6 +469,27 @@ f' {WIDTH_ATTR}/>\n{NO_PIL_SYSTEM_MESSAGE}'
 ])
 
 
+totest['no file insertion'] = ({'file_insertion_enabled': False,
+                                'root_prefix': ROOT_PREFIX,
+                                'warning_stream': ''}, [
+["""\
+Don't embed image file if file insertion is disabled!
+
+.. image:: /data/blue%20square.png
+   :loading: embed
+""",
+"""\
+<p>Don't embed image file if file insertion is disabled!</p>
+<img alt="/data/blue%20square.png" src="/data/blue%20square.png" />
+<aside class="system-message">
+<p class="system-message-title">System Message: WARNING/2 (<span class="docutils literal">&lt;string&gt;</span>, line 3)</p>
+<p>Cannot embed image, file insertion disabled.</p>
+</aside>
+""",
+],
+])
+
+
 totest['no_backlinks'] = ({'footnote_backlinks': False}, [
 
 ["""\
@@ -610,10 +631,11 @@ f"""\
 ["""\
 .. image:: dummy.mp4
    :scale: 100%
+   :alt: <script>alert(1)</script>
 """,
 f"""\
-<video src="dummy.mp4" title="dummy.mp4">
-<a href="dummy.mp4">dummy.mp4</a>
+<video src="dummy.mp4" title="&lt;script&gt;alert(1)&lt;/script&gt;">
+<a href="dummy.mp4">&lt;script&gt;alert(1)&lt;/script&gt;</a>
 </video>
 <aside class="system-message">
 <p class="system-message-title">System Message: WARNING/2 \

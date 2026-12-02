@@ -67,7 +67,7 @@ class Pickler(cloudpickle.Pickler):
         else:
             return
 
-        if not obj._is_hydrated:
+        if not obj._is_serializable():
             raise InvalidError(f"Can't serialize object {obj} which hasn't been hydrated.")
 
         return (obj.object_id, flag, obj._get_metadata())
@@ -358,7 +358,35 @@ def _deserialize_asgi(asgi: api_pb2.Asgi) -> Any:
         return None
 
 
+def pickle_allowed() -> bool:
+    """Whether this process may use pickle when calling Functions (the `allow_pickle` setting)."""
+    return bool(config.get("allow_pickle"))
+
+
+def check_pickle_allowed(operation: str) -> None:
+    """Raise if `operation` would unpickle data while the `allow_pickle` setting is off."""
+    if not pickle_allowed():
+        raise InvalidError(
+            f"`{operation}` returns pickled data, and unpickling is disabled because the `allow_pickle` setting"
+            " is off (e.g. MODAL_ALLOW_PICKLE=0)."
+        )
+
+
+def input_formats_disallow_pickle(supported_input_formats: typing.Iterable["api_pb2.DataFormat.ValueType"]) -> bool:
+    """Whether these input formats come from a definition with `allow_pickle=False` (CBOR-only inputs)."""
+    formats = set(supported_input_formats)
+    return api_pb2.DATA_FORMAT_CBOR in formats and api_pb2.DATA_FORMAT_PICKLE not in formats
+
+
+def function_def_allows_pickle(function_def: api_pb2.Function) -> bool:
+    """Whether the Function's container may pickle or unpickle data. False when the Function or class was defined
+    with `allow_pickle=False`; definitions that don't set it allow pickle."""
+    return not function_def.HasField("allow_pickle") or function_def.allow_pickle
+
+
 def get_preferred_payload_format() -> "api_pb2.DataFormat.ValueType":
+    if not pickle_allowed():
+        return api_pb2.DATA_FORMAT_CBOR
     payload_format = (config.get("payload_format") or "pickle").lower()
     data_format = api_pb2.DATA_FORMAT_CBOR if payload_format == "cbor" else api_pb2.DATA_FORMAT_PICKLE
     return data_format
@@ -378,16 +406,12 @@ def serialize_data_format(obj: Any, data_format: int) -> bytes:
             raise InvalidError("CBOR support requires the 'cbor2' package to be installed.")
         try:
             return cbor2.dumps(obj)
-        except cbor2.CBOREncodeError:
-            try:
-                typename = f"{type(obj).__module__}.{type(obj).__name__}"
-            except Exception:
-                typename = str(type(obj))
+        except cbor2.CBOREncodeError as exc:
             raise SerializationError(
                 # TODO (elias): add documentation link for more information on this
-                f"Can not serialize type {typename} as cbor. If you need to use a custom data type, "
+                f"CBOR payload serialization failed: {exc}. If you need to use a custom data type, "
                 "try to serialize it yourself e.g. by using pickle.dumps(my_data)"
-            )
+            ) from exc
     else:
         raise InvalidError(f"Unknown data format {data_format!r}")
 
@@ -505,6 +529,15 @@ def validate_parameter_values(payload: dict[str, Any], schema: typing.Sequence[a
 
 
 def deserialize_params(serialized_params: bytes, function_def: api_pb2.Function, _client: "modal.client._Client"):
+    allows_pickle = function_def_allows_pickle(function_def)
+    if not allows_pickle and (
+        function_def.class_parameter_info.format != api_pb2.ClassParameterInfo.PARAM_SERIALIZATION_FORMAT_PROTO
+    ):
+        raise ExecutionError(
+            "This class was defined with `allow_pickle=False`, but its constructor parameters are set up to be"
+            " pickled. Redeploy the class with a recent version of `modal`."
+        )
+
     if function_def.class_parameter_info.format in (
         api_pb2.ClassParameterInfo.PARAM_SERIALIZATION_FORMAT_UNSPECIFIED,
         api_pb2.ClassParameterInfo.PARAM_SERIALIZATION_FORMAT_PICKLE,
@@ -527,6 +560,8 @@ def deserialize_params(serialized_params: bytes, function_def: api_pb2.Function,
         try:
             param_kwargs = deserialize_proto_params(serialized_params)
         except google.protobuf.message.DecodeError as original_exc:
+            if not allows_pickle:
+                raise
             # Fallback in case of pickle -> proto upgrades of a parameter serialization format
             # I.e. FunctionBindParams binding pickle serialized params to a function defintion
             # that now assumes proto data according to class_parameter_info

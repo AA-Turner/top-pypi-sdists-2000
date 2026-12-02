@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use _pipdeptree::Execution;
 use pyo3::ffi::c_str;
@@ -9,7 +10,8 @@ use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
 use super::common::{
-    execute, execute_with_python, execute_with_runner, install_resolver, stdout, with_python,
+    branching_chain, crossed_containment, execute, execute_with_python, execute_with_runner,
+    install_resolver, stdout, with_python,
 };
 
 #[test]
@@ -253,6 +255,48 @@ fn reports_resolver_logs_before_a_resolver_error(#[case] warn: &str, #[case] exp
 }
 
 #[rstest]
+#[case::containment_comparisons(crossed_containment(18))]
+#[case::branching_chain(branching_chain())]
+fn passes_requirement_markers_on_in_time_proportional_to_their_length(#[case] marker: String) {
+    let directory = tempdir().unwrap();
+    let capture = directory.path().join("capture.txt");
+
+    let (output, elapsed) = with_python(|python| {
+        install_resolver(python, &capture).unwrap();
+        let start = Instant::now();
+        let output = execute_with_python(python, &["from-index", &format!("parent>=1;{marker}")]);
+        (output, start.elapsed())
+    });
+    let pyproject = fs::read_to_string(capture).unwrap();
+
+    assert_eq!(
+        (
+            (
+                output.code,
+                pyproject.contains(&format!("dependencies = [\"parent>=1 ; {marker}\"]\n"))
+            ),
+            elapsed < Duration::from_secs(1),
+        ),
+        ((0, true), true),
+        "took {elapsed:?}"
+    );
+}
+
+#[test]
+fn rejects_an_inline_requirement_with_an_invalid_marker() {
+    let output = resolved_output(&["from-index", "parent; python_version >> '3'"]);
+
+    assert_eq!(
+        (
+            output.code,
+            output.stdout.is_empty(),
+            output.stderr.as_str()
+        ),
+        (1, true, "invalid marker: python_version >> '3'\n")
+    );
+}
+
+#[rstest]
 #[case::name("long-name", "package 'name' is longer than 255 bytes\n")]
 #[case::version("long-version", "package 'version' is longer than 255 bytes\n")]
 fn rejects_pins_longer_than_the_identity_limit(#[case] requirement: &str, #[case] expected: &str) {
@@ -265,6 +309,26 @@ fn rejects_pins_longer_than_the_identity_limit(#[case] requirement: &str, #[case
             output.stderr.as_str()
         ),
         (1, true, expected)
+    );
+}
+
+#[rstest]
+#[case::trailing_underscore("underscore")]
+#[case::empty("unnamed")]
+fn rejects_dependency_names_that_are_not_project_names(#[case] requirement: &str) {
+    let output = resolved_output(&["from-index", requirement]);
+
+    assert_eq!(
+        (
+            output.code,
+            output.stdout.is_empty(),
+            output.stderr.as_str()
+        ),
+        (
+            1,
+            true,
+            "package 'parent' has a dependency whose name is not a project name\n"
+        )
     );
 }
 
@@ -1064,9 +1128,33 @@ fn reports_missing_resolver_module() {
     &["from-index", "--pyproject", "missing.toml"],
     "source file does not exist"
 )]
+#[case::url_requirements(
+    &["from-index", "--requirements", "https://user:token@example.com/requirements.txt"],
+    "source file must be a local path, not a URL: https://example.com/requirements.txt"
+)]
+#[case::url_pyproject(
+    &["from-index", "--pyproject", "https://example.com/pyproject.toml"],
+    "source file must be a local path, not a URL: https://example.com/pyproject.toml"
+)]
 #[case::unsupported_url(
     &["from-index", "demo @ https://example.com/demo.whl"],
     "URL requirements are not supported"
+)]
+#[case::unsupported_bare_url(
+    &["from-index", "https://example.com/demo.whl"],
+    "URL requirements are not supported by the index resolver: https://example.com/demo.whl"
+)]
+#[case::unsupported_bare_url_credentials(
+    &["from-index", "https://user:secret@example.com/demo.whl"],
+    "URL requirements are not supported by the index resolver: https://example.com/demo.whl"
+)]
+#[case::unsupported_bare_vcs(
+    &["from-index", "hg+https://example.com/demo#egg=demo"],
+    "URL requirements are not supported by the index resolver: hg+https://example.com/demo#egg=demo"
+)]
+#[case::unsupported_uppercase_scheme(
+    &["from-index", "GIT+https://example.com/demo.git#egg=demo"],
+    "URL requirements are not supported by the index resolver: GIT+https://example.com/demo.git#egg=demo"
 )]
 #[case::unnamed_vcs(
     &["from-index", "git+https://example.com/demo.git"],
@@ -1129,6 +1217,22 @@ fn rejects_invalid_index_arguments(#[case] args: &[&str], #[case] expected: &str
     "source requirements cannot be constraints"
 )]
 #[case::constraint_extras(InvalidSource::ConstraintExtras, "cannot constrain extras")]
+#[case::url_include(
+    InvalidSource::UrlInclude,
+    "requirements.txt:1: a requirements include must be a local path, not a URL"
+)]
+#[case::url_constraint_include(
+    InvalidSource::UrlConstraintInclude,
+    "requirements.txt:1: a requirements include must be a local path, not a URL"
+)]
+#[case::url_line(
+    InvalidSource::UrlLine,
+    "URL requirements are not supported by the index resolver: https://example.com/demo.whl"
+)]
+#[case::url_editable(
+    InvalidSource::UrlEditable,
+    "URL requirements are not supported by the index resolver: https://example.com/demo"
+)]
 #[case::missing_local(InvalidSource::MissingLocal, "/./missing: No such file or directory")]
 #[case::local_without_pyproject(
     InvalidSource::LocalWithoutPyproject,
@@ -1173,6 +1277,10 @@ fn rejects_invalid_requirement_files(#[case] source: InvalidSource, #[case] expe
             fs::write(&constraints, "demo[extra]>=1").unwrap();
             "-c constraints.txt"
         }
+        InvalidSource::UrlInclude => "-r https://example.com/requirements.txt",
+        InvalidSource::UrlConstraintInclude => "-c https://example.com/constraints.txt",
+        InvalidSource::UrlLine => "https://example.com/demo.whl",
+        InvalidSource::UrlEditable => "-e https://example.com/demo",
         InvalidSource::MissingLocal => "./missing",
         InvalidSource::LocalWithoutPyproject => {
             fs::create_dir(&local).unwrap();
@@ -1400,6 +1508,7 @@ fn rejects_requirements_includes_nested_past_the_limit() {
 
 #[rstest]
 #[case::included("-r netrc\n", "netrc", 2)]
+#[case::marker("parent; python_version >> '3'\n", "requirements.txt", 1)]
 #[case::continued("parent>=1\nnot a valid \\\n  requirement\n", "requirements.txt", 2)]
 #[case::trailing("not a valid requirement !!! \\", "requirements.txt", 1)]
 fn locates_an_invalid_requirement_without_quoting_it(
@@ -1439,6 +1548,51 @@ fn locates_an_invalid_requirement_without_quoting_it(
     );
 }
 
+#[rstest]
+#[case::length("z", 4085, "")]
+#[case::whitespace_run(" ", 33, "y")]
+fn rejects_an_oversized_requirement_before_parsing(
+    #[case] filler: &str,
+    #[case] count: usize,
+    #[case] tail: &str,
+) {
+    let requirement = format!("demo @ file:{}{tail}", filler.repeat(count));
+    let directory = tempdir().unwrap();
+    let requirements = directory.path().join("requirements.txt");
+    fs::write(&requirements, format!("{requirement}\n")).unwrap();
+    let problem = "requirement is longer than 4096 bytes before its marker or has more than 32 \
+                   whitespace characters in a row after its '@'";
+
+    let from_file = resolved_output(&[
+        "from-index",
+        "--requirements",
+        requirements.to_str().unwrap(),
+    ]);
+    let inline = resolved_output(&["from-index", requirement.as_str()]);
+
+    assert_eq!(
+        (
+            (
+                from_file.code,
+                from_file.stdout.is_empty(),
+                from_file.stderr
+            ),
+            (inline.code, inline.stdout.is_empty(), inline.stderr),
+        ),
+        (
+            (
+                1,
+                true,
+                format!(
+                    "{}:1: {problem}\n",
+                    requirements.canonicalize().unwrap().display()
+                )
+            ),
+            (1, true, format!("{problem}\n")),
+        )
+    );
+}
+
 #[derive(Clone, Copy)]
 enum InvalidSource {
     Recursive,
@@ -1447,6 +1601,10 @@ enum InvalidSource {
     ConstraintEditable,
     ConstraintEditableVcs,
     ConstraintExtras,
+    UrlInclude,
+    UrlConstraintInclude,
+    UrlLine,
+    UrlEditable,
     MissingLocal,
     LocalWithoutPyproject,
     LocalWithoutName,
@@ -1543,7 +1701,7 @@ fn expected_requirement_sources(sources: &RequirementSources) -> String {
             "name = \"pipdeptree-from-index\"\n",
             "version = \"0\"\n",
             "dependencies = [\"pyproject-dependency\", \"nested>=1\", ",
-            "\"parent>=1 ; python_full_version >= '3.10'\", ",
+            "\"parent>=1 ; python_version >= '3.10'\", ",
             "\"local-package\", \"absolute-package\", \"file-package\", ",
             "\"vcs-package\"]\n",
             "\n",

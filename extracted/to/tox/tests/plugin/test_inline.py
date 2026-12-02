@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -37,6 +36,10 @@ def test_inline_tox_py(tox_project: ToxProjectCreator) -> None:
         pytest.param(("run", "-e", "--", "-c", "{operator}"), id="positionals"),
         pytest.param(("--colored", "always", "-c", "{operator}", "list"), id="invalid-core-option"),
         pytest.param(("--inline-option", "-c=.", "list"), id="unknown-option-value"),
+        pytest.param(("--inline-option", "-c.", "list"), id="unknown-option-value-joined"),
+        pytest.param(("--inline-option", "--con=.", "list"), id="unknown-option-value-abbreviated"),
+        pytest.param(("--inline-option", "-vc.", "list"), id="unknown-option-value-in-cluster"),
+        pytest.param(("--inline-option", "--roo=.", "list"), id="unknown-option-value-root-abbreviated"),
     ],
 )
 def test_inline_rejects_unselected_plugin(inline_project: ToxProject, tmp_path: Path, args: tuple[str, ...]) -> None:
@@ -126,22 +129,7 @@ def test_toxfile_unknown_hook_skipped(tox_project: ToxProjectCreator) -> None:
     assert "skipping inline plugin" in result.out
 
 
-@pytest.mark.parametrize(
-    "underlying_expected_oserror_msg",
-    [
-        pytest.param(
-            "[WinError 2] The system cannot find the file specified",
-            id="windows",
-            marks=pytest.mark.skipif(sys.platform != "win32", reason="windows missing executable message"),
-        ),
-        pytest.param(
-            "[Errno 2] No such file or directory: 'sentinel-cmd'",
-            id="posix",
-            marks=pytest.mark.skipif(sys.platform == "win32", reason="posix missing executable message"),
-        ),
-    ],
-)
-def test_toxfile_py_w_ephemeral_envs(tox_project: ToxProjectCreator, underlying_expected_oserror_msg: str) -> None:
+def test_toxfile_py_w_ephemeral_envs(tox_project: ToxProjectCreator) -> None:
     # Ensure additional ephemeral tox envs can be plugin-injected.
     def plugin() -> None:  # pragma: no cover # the code is copied to a python file
         from tox.config.loader.memory import MemoryLoader  # ruff:ignore[import-outside-top-level]  # deferred import
@@ -181,6 +169,6 @@ def test_toxfile_py_w_ephemeral_envs(tox_project: ToxProjectCreator, underlying_
     tox_run_result = project.run("run", "-e", "sentinel-env-name", "-q")
     tox_run_result.assert_failed()
     expected_cmd_lookup_error_txt = (
-        f"sentinel-env-name: Exception running subprocess {underlying_expected_oserror_msg!s}\n"
+        "sentinel-env-name: Exception running subprocess [Errno 2] No such file or directory: 'sentinel-cmd'\n"
     )
     assert expected_cmd_lookup_error_txt in tox_run_result.out

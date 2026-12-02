@@ -1,23 +1,8 @@
-"""Multicast DNS Service Discovery for Python, v0.14-wmcbrine
-Copyright 2003 Paul Scott-Murphy, 2014 William McBrine
+"""A pure python implementation of multicast DNS service discovery.
 
-This module provides a framework for the use of DNS Service Discovery
-using IP multicast.
-
-This library is free software; you can redistribute it and/or
-modify it under the terms of the GNU Lesser General Public
-License as published by the Free Software Foundation; either
-version 2.1 of the License, or (at your option) any later version.
-
-This library is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
-Lesser General Public License for more details.
-
-You should have received a copy of the GNU Lesser General Public
-License along with this library; if not, write to the Free Software
-Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301
-USA
+Licensed under LGPL-2.1-or-later; see COPYING for details. This file is
+part of a continuously modified work; modification dates are recorded
+in the project's git history.
 """
 
 from __future__ import annotations
@@ -30,7 +15,7 @@ import struct
 import sys
 import warnings
 from collections.abc import Iterable, Sequence
-from typing import Any, Union, cast
+from typing import Any, cast
 
 import ifaddr
 
@@ -44,7 +29,7 @@ class InterfaceChoice(enum.Enum):
     All = 2
 
 
-InterfacesType = Union[Sequence[Union[str, int, tuple[tuple[str, int, int], int]]], InterfaceChoice]
+InterfacesType = Sequence[str | int | tuple[tuple[str, int, int], int]] | InterfaceChoice
 
 
 @enum.unique
@@ -59,9 +44,6 @@ class IPVersion(enum.Enum):
     V4Only = 1
     V6Only = 2
     All = 3
-
-
-# utility functions
 
 
 def _is_v6_address(addr: bytes) -> bool:
@@ -144,13 +126,21 @@ def ip6_addresses_to_indexes(
     :param interfaces: List of IP addresses and indexes.
     :returns: List of indexes.
     """
-    result = []
+    result: list[tuple[tuple[str, int, int], int]] = []
+    needs_scan = [
+        iface
+        for iface in interfaces
+        if isinstance(iface, int) or (isinstance(iface, str) and ipaddress.ip_address(iface).version == 6)
+    ]
+    if not needs_scan:
+        return result
+
     adapters = ifaddr.get_adapters()
 
-    for iface in interfaces:
+    for iface in needs_scan:
         if isinstance(iface, int):
             result.append((interface_index_to_ip6_address(adapters, iface), iface))  # type: ignore[arg-type]
-        elif isinstance(iface, str) and ipaddress.ip_address(iface).version == 6:
+        else:
             result.append(ip6_to_address_and_index(adapters, iface))  # type: ignore[arg-type]
 
     return result
@@ -212,12 +202,6 @@ def disable_ipv6_only_or_raise(s: socket.socket) -> None:
 
 def set_so_reuseport_if_available(s: socket.socket) -> None:
     """Set SO_REUSEADDR on a socket if available."""
-    # SO_REUSEADDR should be equivalent to SO_REUSEPORT for
-    # multicast UDP sockets (p 731, "TCP/IP Illustrated,
-    # Volume 2"), but some BSD-derived systems require
-    # SO_REUSEPORT to be specified explicitly.  Also, not all
-    # versions of Python have SO_REUSEPORT available.
-    # Catch OSError and socket.error for kernel versions <3.9 because lacking
     # SO_REUSEPORT support.
     if not hasattr(socket, "SO_REUSEPORT"):
         return
@@ -401,6 +385,43 @@ def add_multicast_member(
     return True
 
 
+def drop_multicast_member(
+    listen_socket: socket.socket,
+    interface: str | tuple[tuple[str, int, int], int],
+) -> bool:
+    """Leave the mDNS multicast group on an interface; inverse of add_multicast_member."""
+    # This is based on assumptions in normalize_interface_choice
+    is_v6 = isinstance(interface, tuple)
+    log.debug("Dropping %r (socket %d) from multicast group", interface, listen_socket.fileno())
+    try:
+        if is_v6:
+            try:
+                mdns_addr6_bytes = socket.inet_pton(socket.AF_INET6, _MDNS_ADDR6)
+            except OSError:
+                log.info(
+                    "Unable to translate IPv6 address when dropping %s from multicast group, "
+                    "this can happen if IPv6 is disabled on the system",
+                    interface,
+                )
+                return False
+            iface_bin = struct.pack("@I", cast(int, interface[1]))
+            listen_socket.setsockopt(_IPPROTO_IPV6, socket.IPV6_LEAVE_GROUP, mdns_addr6_bytes + iface_bin)
+        else:
+            _value = socket.inet_aton(_MDNS_ADDR) + socket.inet_aton(cast(str, interface))
+            listen_socket.setsockopt(socket.IPPROTO_IP, socket.IP_DROP_MEMBERSHIP, _value)
+    except OSError as e:
+        # The kernel drops memberships automatically when an interface
+        # disappears, so a stale leave is expected to fail benignly.
+        benign = {errno.EADDRNOTAVAIL, errno.EINVAL, errno.ENODEV, errno.ENOPROTOOPT}
+        if sys.platform == "win32":
+            # No WSAEINVAL definition in typeshed
+            benign.add(cast(Any, errno).WSAEINVAL)  # pylint: disable=no-member
+        if get_errno(e) in benign:
+            return False
+        raise
+    return True
+
+
 def new_respond_socket(
     interface: str | tuple[tuple[str, int, int], int],
     apple_p2p: bool = False,
@@ -439,16 +460,41 @@ def new_respond_socket(
     return respond_socket
 
 
+def new_listen_socket(
+    ip_version: IPVersion = IPVersion.V4Only, apple_p2p: bool = False
+) -> socket.socket | None:
+    """Create the shared wildcard socket used to receive multicast queries."""
+    return new_socket(bind_addr=("",), ip_version=ip_version, apple_p2p=apple_p2p)
+
+
+def add_interface(
+    listen_socket: socket.socket | None,
+    interface: str | tuple[tuple[str, int, int], int],
+    apple_p2p: bool = False,
+    unicast: bool = False,
+) -> socket.socket | None:
+    """Join an interface's multicast group and create its responder socket.
+
+    Returns the responder socket, or None if the interface can't be brought
+    up. A group membership joined here is rolled back if the responder socket
+    cannot be created, so a failure leaves no dangling membership. Shared by
+    construction (``create_sockets``) and the runtime rescan.
+    """
+    if listen_socket is not None and not add_multicast_member(listen_socket, interface):
+        return None
+    respond_socket = new_respond_socket(interface, apple_p2p=apple_p2p, unicast=unicast)
+    if respond_socket is None and listen_socket is not None:
+        drop_multicast_member(listen_socket, interface)
+    return respond_socket
+
+
 def create_sockets(
     interfaces: InterfacesType = InterfaceChoice.All,
     unicast: bool = False,
     ip_version: IPVersion = IPVersion.V4Only,
     apple_p2p: bool = False,
 ) -> tuple[socket.socket | None, list[socket.socket]]:
-    if unicast:
-        listen_socket = None
-    else:
-        listen_socket = new_socket(bind_addr=("",), ip_version=ip_version, apple_p2p=apple_p2p)
+    listen_socket = None if unicast else new_listen_socket(ip_version, apple_p2p)
 
     normalized_interfaces = normalize_interface_choice(interfaces, ip_version)
 
@@ -462,14 +508,8 @@ def create_sockets(
         return listen_socket, [cast(socket.socket, listen_socket)]
 
     respond_sockets = []
-
     for interface in normalized_interfaces:
-        # Only create response socket if unicast or becoming multicast member was successful
-        if not unicast and not add_multicast_member(cast(socket.socket, listen_socket), interface):
-            continue
-
-        respond_socket = new_respond_socket(interface, apple_p2p=apple_p2p, unicast=unicast)
-
+        respond_socket = add_interface(listen_socket, interface, apple_p2p=apple_p2p, unicast=unicast)
         if respond_socket is not None:
             respond_sockets.append(respond_socket)
 

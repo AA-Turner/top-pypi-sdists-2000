@@ -3,12 +3,12 @@ shapefile.py
 Provides read and write support for ESRI Shapefiles.
 authors: jlawhead<at>geospatialpython.com
 maintainers: james<at>jamesparrott.dev and karim.bahgat.norway<at>gmail.com
-Compatible with Python versions >=3.9
+Compatible with Python versions >=3.10
 """
 
 from __future__ import annotations
 
-__version__ = "3.1.10"
+__version__ = "3.1.11"
 
 import array
 import functools
@@ -36,12 +36,10 @@ from typing import (
     Generic,
     Literal,
     NamedTuple,
-    Optional,
     Protocol,
     SupportsIndex,
     TypedDict,
     TypeVar,
-    Union,
     cast,
     overload,
     runtime_checkable,
@@ -118,13 +116,13 @@ PARTTYPE_LOOKUP = {
 T = TypeVar("T")
 Point2D = tuple[float, float]
 Point3D = tuple[float, float, float]
-PointMT = tuple[float, float, Optional[float]]
-PointZT = tuple[float, float, float, Optional[float]]
+PointMT = tuple[float, float, float | None]
+PointZT = tuple[float, float, float, float | None]
 
-Coord = Union[Point2D, Point3D]
+Coord = Point2D | Point3D
 Coords = list[Coord]
 
-PointT = Union[Point2D, PointMT, PointZT]
+PointT = Point2D | PointMT | PointZT
 PointsT = list[PointT]
 
 
@@ -179,6 +177,10 @@ class CorruptDbfRecord(Warning):
     """A Warning of possible corrupt data in the .dbf. record headers
     (e.g. incorrect record lengths and deletionFlags).
     """
+
+
+class CorruptShpRecord(Warning):
+    """.shp shape record content length reaches past EOF."""
 
 
 class CorruptShxRecord(Warning):
@@ -253,8 +255,8 @@ class ReadWriteSeekableBinStream(Protocol):
 
 
 # File name, file object or anything with a read() method that returns bytes.
-BinaryFileT = Union[str, PathLike[Any], IO[bytes]]
-BinaryFileStreamT = Union[IO[bytes], io.BytesIO, WriteSeekableBinStream]
+BinaryFileT = str | PathLike[Any] | IO[bytes]
+BinaryFileStreamT = IO[bytes] | io.BytesIO | WriteSeekableBinStream
 
 FieldTypeT = Literal["C", "D", "F", "L", "M", "N"]
 
@@ -370,7 +372,7 @@ def _BOM_and_dbf_decoded_pad_bytes(
 
     # Max code unit size under UTF-8, UTF-16, and UTF-32 is 4 bytes.
     if pad_byte == b"\x00":
-        # Just checking the field, in which asii spaces are technically valid
+        # Just checking the field, in which ascii spaces are technically valid
         # even though PyShp historically has converted them to underscores
         return BOM, {}, decoded_code_points_and_bytes([b"\x00" * N]), {}
     else:
@@ -677,7 +679,7 @@ class Field(NamedTuple):
         )
 
         # A doctest in README.md previously passed in a string ('40') for size,
-        # so explictly convert name to str, and size and decimal to ints.
+        # so explicitly convert name to str, and size and decimal to ints.
         inst = cls(
             name=trimmed_name, field_type=type_, size=int(size), decimal=int(decimal)
         )
@@ -738,10 +740,10 @@ class Field(NamedTuple):
         return f'Field(name="{self.name}", field_type=FieldType.{self.field_type}, size={self.size}, decimal={self.decimal})'
 
 
-RecordValueNotDate = Union[bool, int, float, str]
+RecordValueNotDate = bool | int | float | str
 
 # A Possible value in a Shapefile dbf record, i.e. L, N, M, F, C, or D types
-RecordValue = Union[RecordValueNotDate, date]
+RecordValue = RecordValueNotDate | date
 
 
 @runtime_checkable
@@ -789,14 +791,14 @@ class GeoJSONMultiPolygon(TypedDict):
     coordinates: list[list[PointsT]]
 
 
-GeoJSONHomogeneousGeometryObject = Union[
-    GeoJSONPoint,
-    GeoJSONMultiPoint,
-    GeoJSONLineString,
-    GeoJSONMultiLineString,
-    GeoJSONPolygon,
-    GeoJSONMultiPolygon,
-]
+GeoJSONHomogeneousGeometryObject = (
+    GeoJSONPoint
+    | GeoJSONMultiPoint
+    | GeoJSONLineString
+    | GeoJSONMultiLineString
+    | GeoJSONPolygon
+    | GeoJSONMultiPolygon
+)
 
 GEOJSON_TO_SHAPETYPE: dict[str, int] = {
     "Null": NULL,
@@ -815,7 +817,7 @@ class GeoJSONGeometryCollection(TypedDict):
 
 
 # RFC7946 3.1
-GeoJSONObject = Union[GeoJSONHomogeneousGeometryObject, GeoJSONGeometryCollection]
+GeoJSONObject = GeoJSONHomogeneousGeometryObject | GeoJSONGeometryCollection
 
 
 class GeoJSONFeature(TypedDict):
@@ -1017,7 +1019,7 @@ def ring_sample(coords: PointsT, ccw: bool = False) -> Point2D:
 
 
 def ring_contains_ring(coords1: PointsT, coords2: list[PointT]) -> bool:
-    """Returns True if all vertexes in coords2 are fully inside coords1."""
+    """Returns True if all vertices in coords2 are fully inside coords1."""
     # Ignore Z and M values in coords2
     return all(ring_contains_point(coords1, p2[:2]) for p2 in coords2)
 
@@ -1153,7 +1155,7 @@ def organize_polygon_rings(
 # Could be an Enum, but an isinstance check is still needed.
 class _NoShapeTypeSentinel:
     """An instance is the default value for Shape.__init__,
-    to preserve old behaviour for anyone who explictly
+    to preserve old behaviour for anyone who explicitly
     called Shape(shapeType=None).
     """
 
@@ -1295,7 +1297,7 @@ class Shape:
             if not points or len(points) >= 2:
                 raise ShapefileException(
                     f"Single point Shape: {self.__class__.__name__}, shape type: {self.shapeTypeName} "
-                    "requires one or  points (and possibly a z co-ordinate and m value), not "
+                    "requires one or  points (and possibly a z coordinate and m value), not "
                     f"lines. Got: {points=} and {lines=}"
                 )
             if lines:
@@ -2628,9 +2630,7 @@ class _Record(list[RecordValue]):
         :return: the value of the field
         """
         try:
-            # Using | on types in Python 3.9 also raises TypeError, so
-            # Union is needed, as we subsequently catch TypeError.
-            return list.__getitem__(self, cast(Union[SupportsIndex, slice], item))
+            return list.__getitem__(self, cast(SupportsIndex | slice, item))
         except TypeError:
             try:
                 index = self._field_positions[cast(str, item)]
@@ -2660,9 +2660,9 @@ class _Record(list[RecordValue]):
         :param key: Either the position of the value or the name of a field
         :param value: the new value of the field
         """
-        ValidKVTuple = Union[
-            tuple[SupportsIndex, RecordValue], tuple[slice, Iterable[RecordValue]]
-        ]
+        ValidKVTuple = (
+            tuple[SupportsIndex, RecordValue] | tuple[slice, Iterable[RecordValue]]
+        )
         try:
             list.__setitem__(self, *cast(ValidKVTuple, (key, value)))
             return
@@ -2704,9 +2704,7 @@ class _Record(list[RecordValue]):
         default = list(
             dir(type(self))
         )  # default list methods and attributes of this class
-        fnames = list(
-            self._field_positions.keys()
-        )  # plus field names (random order if Python version < 3.6)
+        fnames = list(self._field_positions.keys())  # plus field names
         return default + fnames
 
     def __eq__(self, other: Any) -> bool:
@@ -2737,7 +2735,7 @@ class ShapeRecord:
         }
 
 
-class Shapes(list[Optional[Shape]]):
+class Shapes(list[Shape | None]):
     """A class to hold a list of Shape objects. Subclasses list to ensure compatibility with
     former work and to reuse all the optimizations of the builtin list.
     In addition to the list interface, this also provides the GeoJSON __geo_interface__
@@ -2932,9 +2930,7 @@ class _HasExitStack:
         self.exit_stack.close()
 
 
-FileObjT = TypeVar(
-    "FileObjT", bound=Union[ReadSeekableBinStream, WriteSeekableBinStream]
-)
+FileObjT = TypeVar("FileObjT", bound=ReadSeekableBinStream | WriteSeekableBinStream)
 
 
 @dataclass(frozen=True)
@@ -3186,7 +3182,7 @@ class DbfReader(_HasExitStack):
 
     @property
     def fields(self) -> list[Field]:
-        """To preserve legacy behaviour, preppend data fields with the DeletionFlag."""
+        """To preserve legacy behaviour, prepend data fields with the DeletionFlag."""
         return [Field("DeletionFlag", FieldType.C, 1, 0), *self.data_fields]
 
     def _record_fmt(self, fields: Container[str] | None = None) -> str:
@@ -3560,7 +3556,7 @@ class ShxReader(_HasExitStack):
                 self._continuous_undeleted_runs.append(undeleted_run_without_gaps)
                 undeleted_run_without_gaps = []
 
-            next_available_offset_B = offset_B + shape_length_B
+            next_available_offset_B = offset_B + shape_length_B + 8
             self._offsets.append(offset_B)
             self._shape_lengths_B.append(shape_length_B)
             undeleted_run_without_gaps.append(data)
@@ -3579,10 +3575,14 @@ class ShxReader(_HasExitStack):
         return self._shape_lengths_B
 
 
-class ShapeHeaderInfoT(NamedTuple):
+class ShapeHeaderInfo(NamedTuple):
     offset: int
     length_B: int
     record_number: int
+
+    @functools.cache
+    def _next_offset(self) -> int:
+        return self.offset + 8 + self.length_B
 
 
 class ShpReader(_HasExitStack):
@@ -3593,14 +3593,16 @@ class ShpReader(_HasExitStack):
     def __init__(
         self,
         shp: str | PathLike[Any] | ReadSeekableBinStream,
+        strict: bool = False,
     ):
         super().__init__()
         self.file, self.file_size_B = _ensure_readable_file_obj(
             shp, self.exit_stack, self._ctx
         )
+        self.strict = strict
         self.shapeType: int
         self._shpHeader()
-        self.headers_cache: list[ShapeHeaderInfoT] = []
+        self.headers_cache: list[ShapeHeaderInfo] = []
 
     @property
     def shapeTypeName(self) -> str:
@@ -3629,29 +3631,55 @@ class ShpReader(_HasExitStack):
         )
         _check_file_length(self.shp_file_size_B, self.file_size_B, self.file, self._ctx)
 
+    def _unpack_shape_header(
+        self, header: bytes, offset: int, shape_len_B_from_shx: int | None = None
+    ) -> ShapeHeaderInfo:
+        recNum, recLength_16bw = unpack(">2i", header)
+        if recLength_16bw <= 1:
+            raise CorruptShpShapeRecord(
+                f"At offset: {offset} in .shp file got claimed record num: {recNum}"
+                f" and shape record length: {recLength_16bw} (16 bit words) "
+                "(a minimum of 2 16bw (4B) are required for a Null Shape)"
+            )
+        shp_length_B = 2 * recLength_16bw
+
+        if shape_len_B_from_shx not in (None, shp_length_B):
+            msg = (
+                f"Specified {shape_len_B_from_shx=} (from .shx file?) did not match "
+                f"content length {shp_length_B} from .shp shape-record header"
+            )
+            if self.strict:
+                raise ValueError(msg)
+            warnings.warn(msg)
+
+        header_info = ShapeHeaderInfo(offset, shp_length_B, recNum)
+
+        if header_info._next_offset() > self.file_size_B:
+            msg = (
+                f"At offset: {offset} in .shp file, got claimed record num: {recNum} "
+                f"and shape record length: {recLength_16bw} (16 bit words) "
+                f"that ends past the end of the .shp file ({self.file_size_B} bytes). "
+            )
+            if self.strict:
+                raise CorruptShpShapeRecord(msg)
+            warnings.warn(msg, category=CorruptShpRecord)
+
+        return header_info
+
     @functools.cache  # Only read through the shape headers (e.g. on disk), at most once.
-    def _headers_cached_gen(self) -> Iterator[ShapeHeaderInfoT]:
+    def _headers_cached_gen(self) -> Iterator[ShapeHeaderInfo]:
 
-        header_pos = 100  # after .shp file header, before start of first shape's header
+        offset = 100  # after .shp file header, before start of first shape's header
 
-        while header_pos < self.file_size_B:
-            self.file.seek(header_pos)
-            # Unpack the shape header only
-            recNum, recLength_16bw = unpack(">2i", self.file.read(8))
-            if recLength_16bw <= 0:
-                raise CorruptShpShapeRecord(
-                    f"At offset: {header_pos} in .shp file got claimed record num: {recNum}"
-                    f" and non-positive shape record length: {recLength_16bw} (16 bit words)"
-                )
-            shp_length_B = 2 * recLength_16bw
-            header_info = ShapeHeaderInfoT(header_pos, shp_length_B, recNum)
+        while offset < self.file_size_B:
+            self.file.seek(offset)
+            header_bytes = self.file.read(8)
+            header_info = self._unpack_shape_header(header_bytes, offset)
             self.headers_cache.append(header_info)
             yield header_info
+            offset = header_info._next_offset()
 
-            # Calculate next shape header position
-            header_pos += 8 + shp_length_B
-
-    def shape_header(self, index: int) -> ShapeHeaderInfoT:
+    def shape_header(self, index: int) -> ShapeHeaderInfo:
         while index < 0 or index >= len(self.headers_cache):
             try:
                 next(self._headers_cached_gen())
@@ -3659,7 +3687,7 @@ class ShpReader(_HasExitStack):
                 break
         return self.headers_cache[index]
 
-    def headers_gen(self) -> Iterator[ShapeHeaderInfoT]:
+    def headers_gen(self) -> Iterator[ShapeHeaderInfo]:
         yield from self.headers_cache
         yield from self._headers_cached_gen()
 
@@ -3678,8 +3706,10 @@ class ShpReader(_HasExitStack):
         bbox: BBox | None = None,
         record_number: int | None = None,
     ) -> Shape | None:
-        """Returns the Shape at a given index, or None if it is outside the
-        specified bbox.  If a corresponding .shx file is available, it
+        """Finds the shape af a given offset of a given content length
+        (or otherwise at the given index via the previous shapes' headers).
+        Returns the shape, of None if it is outside the specified bbox.
+        If a corresponding .shx file is available, it
         is faster to provide offset and shape_len_B from it, e.g. via the main
         Shapefile Reader class.  Otherwise offsets (and record numbers
         and shape lengths) will be read on the fly as needed, and
@@ -3687,16 +3717,30 @@ class ShpReader(_HasExitStack):
         """
         if offset is None or shape_len_B is None:
             offset, shape_len_B, record_number = self.shape_header(index)
-        # Seek to 8B after the offset (past the shape's 8 byte header).
-        self.file.seek(offset + 8)
+
+        if self.strict:
+            self.file.seek(offset)
+            # offset and shape_len_B from .shx file but .shp shape reader not yet read
+            header_info = self._unpack_shape_header(
+                self.file.read(8), offset, shape_len_B
+            )
+
+            if record_number is None:
+                record_number = header_info.record_number
+        else:
+            self.file.seek(offset + 8)
+
         shape = self._shape(
-            shape_len_B=shape_len_B, oid=index, bbox=bbox, record_number=record_number
+            shape_len_B=shape_len_B,
+            oid=index,
+            bbox=bbox,
+            record_number=record_number,
         )
         return shape
 
     def _shape(
         self,
-        shape_len_B: int,  # Excluding header
+        shape_len_B: int,  # Excluding the 8 byte header
         oid: int | None = None,
         bbox: BBox | None = None,
         record_number: int | None = None,
@@ -3709,10 +3753,9 @@ class ShpReader(_HasExitStack):
         the shape data (immediately after the shape's header).
         """
 
-        # Read entire record into memory to avoid having to call
-        # seek on the file afterwards
-        b_io: ReadSeekableBinStream = io.BytesIO(self.file.read(shape_len_B))
-        b_io.seek(0)
+        # Read entire shape-record into memory (inc header)
+        # to avoid having to call seek on the file afterwards
+        b_io = io.BytesIO(self.file.read(shape_len_B))
 
         try:
             shapeType = unpack("<i", b_io.read(4))[0]
@@ -3767,48 +3810,64 @@ class ShpReader(_HasExitStack):
         bbox = BBox(*bbox) if bbox is not None else None
 
         if shape_lengths_B is not None:
-            pos = 108  # Skip first shape's header
+            offset = 100
             # Iterate exactly the number of shapes as shape
             # lengths were provided for, e.g. from shx header
             for i, shape_len_B in enumerate(shape_lengths_B):
-                self.file.seek(pos)
-                shape = self._shape(shape_len_B=shape_len_B, oid=i, bbox=bbox)
+                if self.strict:
+                    self.file.seek(offset)
+                    header_bytes = self.file.read(8)
+                    header_info = self._unpack_shape_header(
+                        header=header_bytes,
+                        offset=offset,
+                        shape_len_B_from_shx=shape_len_B,
+                    )
+                    record_number = header_info.record_number
+                else:
+                    self.file.seek(offset + 8)
+                    record_number = None
+                shape = self._shape(
+                    shape_len_B=shape_len_B,
+                    oid=i,
+                    bbox=bbox,
+                    record_number=record_number,
+                )
                 if shape is not None or outside_bbox_as_None:
                     yield shape
-                pos += (
+                offset += (
                     shape_len_B + 8
                 )  # TODO:  Use .shx offsets instead, for lazy deletion?
 
             # MAYBE: check if more left of file or exit early?
             return
 
-        n = 0  # counter for num of actual shapes found
+        num_shapes_found = 0  # Even if outside bbox
 
-        # No shx file, unknown nr of shapes
+        # No shx file, unknown number of shapes
         # Instead iterate until reach end of file
         # Calculate the offset indices during iteration
-        for i, (pos, shape_len_B, recNum) in enumerate(self.headers_gen()):
-            self.file.seek(pos + 8)  # Skip the shape's 8 byte header
+        for i, (offset, shape_len_B, recNum) in enumerate(self.headers_gen()):
+            self.file.seek(
+                offset + 8
+            )  # On first iteration through _headers_cached_gen, file is already here
             shape = self._shape(
                 shape_len_B=shape_len_B, oid=i, bbox=bbox, record_number=recNum
             )
-            # # pos = self.file.tell()
-            # pos += num_bytes
-            n += 1
+            num_shapes_found += 1
             if shape is not None or outside_bbox_as_None:
                 yield shape
 
-        if n < len(self.headers_cache):
+        if num_shapes_found < len(self.headers_cache):
             warnings.warn(
-                f"Total shapes found: {n} was less than {len(self.headers_cache)=}. "
+                f"Total shapes found: {num_shapes_found} was less than {len(self.headers_cache)=}. "
                 "Calling iterShapes again may error - "
                 "consider creating a new ShpReader instance. "
                 "Was self.headers_cache mutated, by inserting or adding an extra item?"
             )
-        if n > len(self.headers_cache):
+        if num_shapes_found > len(self.headers_cache):
             warnings.warn(
                 (
-                    f"Total shapes found: {n} was more than {len(self.headers_cache)=}. "
+                    f"Total shapes found: {num_shapes_found} was more than {len(self.headers_cache)=}. "
                     "Calling iterShapes again may skip a shape - "
                     "consider creating a new ShpReader instance. "
                     "Was self.headers_cache mutated, by popping or deleting an item?"
@@ -3821,7 +3880,7 @@ class ShpReader(_HasExitStack):
 class _NoShpSentinel:
     """An instance is the default value for shp to preserve the
     old behaviour (from when all keyword args were gathered
-    in the **kwargs dict) in case someone explictly
+    in the **kwargs dict) in case someone explicitly
     called Reader(shp=None) to load self.shx.
     """
 
@@ -4747,7 +4806,7 @@ class DbfWriter(_WriterBase):
                     value = date(*value)
                 if isinstance(value, date):
                     # In Pythons using certain glibc versions.
-                    # date.strftime does not preppend zeros.
+                    # date.strftime does not prepend zeros.
                     str_val = value.strftime("%Y%m%d").zfill(8)
                     # b"".join(ord(c).to_bytes() for c in s)
                 elif value in MISSING:
@@ -5070,10 +5129,10 @@ class ShpWriter(_WriterBase):
             self._update_file_bbox(s)
 
         if s.shapeType in PointM_shapeTypes | _HasM_shapeTypes:
-            self._update_file_mbox(cast(Union[_HasM, PointM], s))
+            self._update_file_mbox(cast(_HasM | PointM, s))
 
         if s.shapeType in PointZ_shapeTypes | _HasZ_shapeTypes:
-            self._update_file_zbox(cast(Union[_HasZ, PointZ], s))
+            self._update_file_zbox(cast(_HasZ | PointZ, s))
 
         # Create an in-memory binary buffer to avoid
         # unnecessary seeks to files on disk

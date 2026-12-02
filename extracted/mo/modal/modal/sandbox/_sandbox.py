@@ -4,22 +4,23 @@ import os
 import uuid
 from collections.abc import AsyncGenerator, Collection, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, Self, cast, overload
 
 from google.protobuf.message import Message
 
 from modal._logs_manager import _SandboxLogsManager
 from modal._supports_logs import LogsFilters, _LogQueryData
 from modal._tunnel import Tunnel
-from modal.mount import _Mount
 from modal_proto import api_pb2, task_command_router_pb2 as sr_pb2
 
+from .._experimental_outbound_policy import _OutboundPolicy as _ExperimentalOutboundPolicy
 from .._image import _Image
 from .._object import _get_environment_name, _Object
 from .._outbound_policy import _OutboundPolicy
 from .._output.pty import get_pty_info
+from .._utils.async_utils import deprecate_aio_usage, synchronizer
 from .._utils.deprecation import deprecation_warning
 from .._utils.name_utils import check_object_name
 from ..client import _Client
@@ -28,7 +29,6 @@ from ..config import config, logger as logger
 from ..container_process import _ContainerProcess
 from ..exception import ClientClosed, ExecutionError, InvalidError, NotFoundError
 from ..io_streams import _StreamReader, _StreamWriter
-from ..network_file_system import _NetworkFileSystem
 from ..proxy import _Proxy
 from ..secret import _Secret
 from ..stream_type import StreamType
@@ -42,8 +42,11 @@ from ._common import (
     _format_sandbox_create_timing_log as _format_sandbox_create_timing_log,
     _get_sandbox_version as _get_sandbox_version,
     _image_id_for_mount,
+    _is_persistent_sandbox_id,
     _is_v1_sandbox_id as _is_v1_sandbox_id,
     _result_returncode,
+    check_experimental_outbound_policy_type,
+    check_outbound_policy_type,
     default_pty_info,
 )
 from ._filesystem import _SandboxFilesystem
@@ -64,18 +67,24 @@ _SANDBOX_SCHEDULING_TIMEOUT: float = 21 * 60
 
 def impl_class_for_sandbox_id(sandbox_id: str) -> type[SandboxImpl]:
     """Select the implementation backing the Sandbox with the given ID."""
+    if _is_persistent_sandbox_id(sandbox_id):
+        return SandboxImplPersistent
     if _get_sandbox_version(sandbox_id) == SandboxVersion.V1:
         return SandboxImplV1
     return SandboxImplV2
+
+
+def impl_class_for_snapshot(snapshot: _SandboxSnapshot) -> type[SandboxImpl]:
+    """Select the implementation that restores the given Sandbox snapshot."""
+    return SandboxImplV2 if snapshot._is_v2 else SandboxImplV1
 
 
 def impl_class_for_create_args(create_args: SandboxCreateArgs) -> type[SandboxImpl]:
     """Select the implementation that creates the Sandbox described by `create_args`."""
     if create_args.persistent:
         return SandboxImplPersistent
-    if create_args.gpu is not None or create_args.network_file_systems or create_args.pty_info is not None:
-        # GPUs, network file systems, and PTYs are not supported on V2, so those calls use the V1
-        # backend regardless of the setting.
+    if create_args.gpu is not None or create_args.pty_info is not None:
+        # GPUs and PTYs are not supported on V2, so those calls use the V1 backend regardless of the setting.
         return SandboxImplV1
     return SandboxImplV2 if config.get("sandbox_v2") else SandboxImplV1
 
@@ -161,7 +170,7 @@ class Probe:
         raise InvalidError("Probe must be created with Probe.with_tcp(...) or Probe.with_exec(...)")
 
 
-class _Sandbox(_Object, type_prefixes=("sb",)):
+class _Sandbox(_Object, type_prefixes=("sb", "sx")):
     """A `Sandbox` object lets you interact with a running sandbox. This API is similar to Python's
     [asyncio.subprocess.Process](https://docs.python.org/3/library/asyncio-subprocess.html#asyncio.subprocess.Process).
 
@@ -175,7 +184,6 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
     _stdin: _StreamWriter
     _attached: bool
     _filesystem: _SandboxFilesystem | None
-    _app_id: str | None
 
     @staticmethod
     async def create(
@@ -186,11 +194,10 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         image: _Image | None = None,
         env: dict[str, str | None] | None = None,
         secrets: Collection[_Secret] | None = None,
-        network_file_systems: dict[str | os.PathLike, _NetworkFileSystem] = {},
         timeout: int | None = 300,
         idle_timeout: int | None = None,
         workdir: str | None = None,
-        gpu: str | None = None,
+        gpu: str | list[str] | None = None,
         cloud: str | None = None,
         region: str | Sequence[str] | None = None,
         cpu: float | tuple[float, float] | None = None,
@@ -199,7 +206,8 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         block_network: bool = False,
         outbound_cidr_allowlist: Sequence[str] | None = None,
         outbound_domain_allowlist: Sequence[str] | None = None,
-        _experimental_outbound_policy: _OutboundPolicy | None = None,
+        outbound_policy: _OutboundPolicy | None = None,
+        _experimental_outbound_policy: _ExperimentalOutboundPolicy | None = None,
         inbound_cidr_allowlist: Sequence[str] | None = None,
         volumes: dict[str | os.PathLike, _Volume | _CloudBucketMount] = {},
         pty: bool = False,
@@ -232,34 +240,41 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             image: The image to run as the container for the sandbox.
             env: Environment variables to set in the Sandbox.
             secrets: Secrets to inject into the Sandbox as environment variables.
-            network_file_systems: Network file systems to mount into the sandbox.
             timeout: Maximum lifetime of the sandbox in seconds.
             idle_timeout: The amount of time in seconds that a sandbox can be idle before being terminated.
             workdir: Working directory of the sandbox.
-            gpu: GPU reservation for the sandbox.
+            gpu: GPU reservation for the sandbox, either a single GPU type or a list of types.
             cloud: Cloud provider for the sandbox.
             region: Region or regions to run the sandbox on.
             cpu:
                 Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
                 additionally specify a hard limit in fractional CPU cores. CPU throttling will prevent a container
-                from exceeding its specified limit.
+                from exceeding its specified limit. Modal Sandboxes support bursting above the CPU request, so most
+                users don't need to specify a request.
             memory:
                 Specify, in MiB, a memory request which is the minimum memory required. Or, pass (request, limit) to
-                additionally specify a hard limit in MiB.
+                additionally specify a hard limit in MiB. Modal Sandboxes support bursting above the memory request,
+                so most users don't need to specify a request.
             runtime:
                 Runtime under which the Sandbox executes, or None to let Modal pick.
             block_network: Whether to block network access.
-            outbound_cidr_allowlist: List of CIDRs the sandbox is allowed to access. If None, all CIDRs are allowed.
-            outbound_domain_allowlist: List of domain names the sandbox is allowed to access. Supports
-                wildcard prefixes (``*.``); a bare ``"*"`` allows all domains. The outbound policy
-                can be replaced later via `Sandbox._experimental_set_outbound_network_policy`.
+            outbound_cidr_allowlist: Deprecated: use `outbound_policy` with a `modal.OutboundRoute.ip` route.
+                List of CIDRs the sandbox is allowed to access. If None, all CIDRs are allowed.
+            outbound_domain_allowlist: Deprecated: use `outbound_policy` with a `modal.OutboundRoute.tls` route, or a
+                `modal.OutboundRoute.https` route for HTTPS-specific features.
+                List of domain names the sandbox is allowed to access. Supports wildcard prefixes (``*.``); a
+                bare ``"*"`` allows all domains.
+            outbound_policy: Routes that control which outbound network traffic from the Sandbox is allowed.
+                HTTPS routes can also set headers on matching requests, with values from named Secrets that are
+                never visible inside the Sandbox. See `modal.OutboundPolicy`. Cannot be combined with `block_network`,
+                `outbound_cidr_allowlist`, `outbound_domain_allowlist` or `_experimental_outbound_policy`.
+                Can be replaced later with `Sandbox.set_outbound_policy`.
             inbound_cidr_allowlist:
                 List of CIDRs allowed to connect inbound to the sandbox (encrypted tunnels and connection tokens).
                 If None, all CIDRs are allowed.
-            _experimental_outbound_policy: Configuration for replacing headers in outbound HTTPS requests from
-                the Sandbox. Secrets referenced by the policy are resolved outside the Sandbox and are never
-                visible to the workload. See `modal.experimental.OutboundPolicy`. This API is experimental and
-                may change in the future.
+            _experimental_outbound_policy: Deprecated, and removed in modal 1.8.0: use `outbound_policy` with
+                `modal.OutboundRoute.https(..., header_replacements=...)` routes. Configuration for replacing
+                headers in outbound HTTPS requests from the Sandbox. See `modal.experimental.OutboundPolicy`.
             volumes: Mount points for Modal Volumes and CloudBucketMounts.
             pty:
                 Enable a PTY for the Sandbox entrypoint command. When enabled, all output (stdout and stderr from the
@@ -272,9 +287,13 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             proxy: Reference to a Modal Proxy to use in front of this Sandbox.
             include_oidc_identity_token:
                 If True, the sandbox will receive a MODAL_IDENTITY_TOKEN env var for OIDC-based auth.
-            readiness_probe: Probe used to determine when the sandbox has become ready.
+            readiness_probe:
+                Probe used to determine when the Sandbox is ready.
+                If not configured, the Sandbox is ready when it starts.
             verbose: Enable verbose logging for sandbox operations.
-            experimental_options: Experimental options to pass to the sandbox.
+            experimental_options: Experimental options to pass to the sandbox. For persistent Sandboxes,
+                `drain_timeout_secs` sets how long, in seconds, running exec commands may finish when the Sandbox
+                pauses at its session or idle timeout. New exec commands are refused meanwhile. Defaults to 60.
             _experimental_enable_snapshot: Enable memory snapshots.
             client: Modal Client to use for the sandbox.
             environment_name: *DEPRECATED* Optionally override the default environment
@@ -319,6 +338,13 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             )
             outbound_cidr_allowlist = cidr_allowlist
 
+        experimental_options = dict(experimental_options or {})
+        drain_timeout = experimental_options.pop("drain_timeout_secs", None)
+        if drain_timeout is not None and (isinstance(drain_timeout, bool) or not isinstance(drain_timeout, int)):
+            raise InvalidError(
+                f'`experimental_options["drain_timeout_secs"]` must be an int, got {type(drain_timeout).__name__}.'
+            )
+
         create_args = SandboxCreateArgs(
             args=args,
             image=image,
@@ -333,11 +359,11 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             region=region,
             cpu=cpu,
             memory=memory,
-            network_file_systems=network_file_systems,
             block_network=block_network,
             outbound_cidr_allowlist=outbound_cidr_allowlist,
             outbound_domain_allowlist=outbound_domain_allowlist,
-            outbound_policy=_experimental_outbound_policy,
+            experimental_outbound_policy=_experimental_outbound_policy,
+            outbound_policy=outbound_policy,
             inbound_cidr_allowlist=inbound_cidr_allowlist,
             volumes=volumes,
             pty=pty,
@@ -355,135 +381,53 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             include_oidc_identity_token=include_oidc_identity_token,
             runtime=runtime,
             persistent=_experimental_persistent,
+            drain_timeout=drain_timeout,
         )
-        impl, metadata = await impl_class_for_create_args(create_args).create(create_args, app=app, client=client)
-        return _Sandbox._from_impl(impl, metadata)
+        impl = await impl_class_for_create_args(create_args).create(create_args, app=app, client=client)
+        return _Sandbox._from_impl(impl)
 
-    @staticmethod
-    async def _experimental_create(
-        *args: str,
-        app: "modal.app._App | None" = None,
-        name: str | None = None,
-        tags: dict[str, str] | None = None,
-        image: _Image | None = None,
-        env: dict[str, str | None] | None = None,
-        secrets: Collection[_Secret] | None = None,
-        mounts: Sequence[_Mount] = (),
-        timeout: int = 300,
-        idle_timeout: int | None = None,
-        workdir: str | None = None,
-        cpu: float | tuple[float, float] | None = None,
-        memory: int | tuple[int, int] | None = None,
-        runtime: SandboxRuntime | None = None,
-        cloud: str | None = None,
-        region: str | Sequence[str] | None = None,
-        block_network: bool = False,
-        outbound_cidr_allowlist: Sequence[str] | None = None,
-        outbound_domain_allowlist: Sequence[str] | None = None,
-        _experimental_outbound_policy: _OutboundPolicy | None = None,
-        inbound_cidr_allowlist: Sequence[str] | None = None,
-        i6pn: bool = False,
-        volumes: dict[str | os.PathLike, _Volume | _CloudBucketMount] = {},
-        pty: bool = False,
-        encrypted_ports: Sequence[int] = [],
-        h2_ports: Sequence[int] = [],
-        unencrypted_ports: Sequence[int] = [],
-        proxy: _Proxy | None = None,
-        readiness_probe: Probe | None = None,
-        experimental_options: dict[str, Any] | None = None,
-        include_oidc_identity_token: bool = False,
-        verbose: bool = False,
-        custom_domain: str | None = None,
-        client: _Client | None = None,
-        _experimental_enable_snapshot: bool = False,
-    ) -> "_Sandbox":
-        """Create a sandbox using the V2 backend.
+    def _get_metadata(self) -> Message | None:
+        return self._impl._get_object_metadata()
 
-        Supported features include exec, encrypted tunnels, wait/poll/terminate,
-        CPU and memory configuration, region placement, private IPv6 networking
-        (i6pn), volumes, cloud bucket mounts (with static credentials via
-        `secret=...` or `oidc_auth_role_arn`), OIDC identity tokens, proxies,
-        filesystem snapshots, and custom domains (`custom_domain=...` allows
-        connections to the sandbox via a subdomain of that parent domain rather
-        than a default Modal domain; requires prior setup by Modal).
+    @property
+    def _object_id(self) -> str | None:
+        return self._impl.sandbox_id if hasattr(self, "_impl") else None
 
-        `cpu` and `memory` accept either a scalar request or a `(request, limit)`
-        tuple that additionally sets a hard limit (fractional CPU cores; memory
-        in MiB), matching `Sandbox.create()`.
+    @_object_id.setter
+    def _object_id(self, value: str | None) -> None:
+        # _Object initializes and unhydrates with defaults; the impl owns the identity.
+        assert value is None
 
-        Pass `_experimental_enable_snapshot=True` to create a sandbox that can be
-        snapshotted with `._experimental_snapshot()`. Features like network
-        file systems and GPUs are not supported.
+    @property
+    def _client(self) -> _Client | None:
+        return self._impl.client if hasattr(self, "_impl") else None
 
-        Set `i6pn=True` to enable private IPv6 networking so sandboxes in the same
-        workspace can address each other directly at their `i6pn.modal.local`
-        address. i6pn only connects sandboxes co-located on the same routable
-        network, so pin every sandbox in the group to the same specific region
-        (e.g. `region="us-east-1"`).
+    @_client.setter
+    def _client(self, value: _Client | None) -> None:
+        if hasattr(self, "_impl"):
+            self._impl.client = value
+        else:
+            assert value is None
 
-        V2 sandboxes created with this method are not currently returned by
-        `Sandbox.list()`. A named sandbox can be looked up with
-        `Sandbox._experimental_from_name(app_name, name)`; otherwise store
-        `sandbox.object_id` and use `Sandbox.from_id(sandbox.object_id)` to
-        reattach.
-        """
-        create_args = SandboxCreateArgs(
-            args=args,
-            image=image,
-            secrets=secrets,
-            env=env,
-            name=name,
-            timeout=timeout,
-            idle_timeout=idle_timeout,
-            workdir=workdir,
-            cloud=cloud,
-            region=region,
-            cpu=cpu,
-            memory=memory,
-            mounts=mounts,
-            block_network=block_network,
-            outbound_cidr_allowlist=outbound_cidr_allowlist,
-            outbound_domain_allowlist=outbound_domain_allowlist,
-            outbound_policy=_experimental_outbound_policy,
-            inbound_cidr_allowlist=inbound_cidr_allowlist,
-            i6pn=i6pn,
-            volumes=volumes,
-            pty=pty,
-            encrypted_ports=encrypted_ports,
-            h2_ports=h2_ports,
-            unencrypted_ports=unencrypted_ports,
-            proxy=proxy,
-            readiness_probe=readiness_probe,
-            experimental_options=experimental_options,
-            tags=tags,
-            enable_snapshot=_experimental_enable_snapshot,
-            verbose=verbose,
-            custom_domain=custom_domain,
-            include_oidc_identity_token=include_oidc_identity_token,
-            runtime=runtime,
-        )
-        impl, metadata = await SandboxImplV2.create(create_args, app=app, client=client)
-        return _Sandbox._from_impl(impl, metadata)
+    @property
+    def _is_hydrated(self) -> bool:
+        return hasattr(self, "_impl") and self._impl.is_hydrated
 
-    def _get_metadata(self) -> api_pb2.SandboxHandleMetadata:
-        metadata = api_pb2.SandboxHandleMetadata(app_id=self._app_id or "")
-        if self._impl.result is not None:
-            metadata.result.CopyFrom(self._impl.result)
-        return metadata
+    @_is_hydrated.setter
+    def _is_hydrated(self, value: bool) -> None:
+        assert not value
 
-    def _hydrate_metadata(self, handle_metadata: Message | None) -> None:
-        self._app_id = None
-        result = None
-        if handle_metadata is not None:
-            assert isinstance(handle_metadata, api_pb2.SandboxHandleMetadata), (
-                f"{type(handle_metadata)} is not SandboxHandleMetadata"
-            )
-            self._app_id = handle_metadata.app_id
-            if handle_metadata.HasField("result"):
-                result = handle_metadata.result
-        self._filesystem = None
-        impl_cls = impl_class_for_sandbox_id(self.object_id)
-        self._adopt_impl(impl_cls(self.client, self.object_id, result=result))
+    def _is_serializable(self) -> bool:
+        return self._object_id is not None
+
+    async def hydrate(self, client: _Client | None = None) -> Self:
+        await self._impl.hydrate(client)
+        return self
+
+    def _hydrate(self, object_id: str, client: _Client, metadata: Message | None) -> None:
+        if not self._has_type_prefix(object_id):
+            raise InvalidError(f"Object {object_id} does not start with any of {self._type_prefixes}")
+        self._adopt_impl(impl_class_for_sandbox_id(object_id)._from_object_metadata(client, object_id, metadata))
 
     def _adopt_impl(self, impl: SandboxImpl) -> None:
         """Back this Sandbox with `impl`, which owns all of its backend state."""
@@ -491,22 +435,23 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         self._stdout, self._stderr, self._stdin = impl.make_stdio(self._ensure_attached)
 
     @staticmethod
-    def _from_impl(impl: SandboxImpl, metadata: api_pb2.SandboxHandleMetadata | None) -> "_Sandbox":
-        """Create a hydrated handle for the Sandbox that `impl` was constructed for."""
-        obj = _Sandbox._new_hydrated(impl.sandbox_id, impl.client, metadata)
+    def _from_impl(impl: SandboxImpl) -> "_Sandbox":
+        """Create a handle for the Sandbox that `impl` was constructed for."""
+        if not _Sandbox._has_type_prefix(impl.sandbox_id):
+            raise InvalidError(f"Object {impl.sandbox_id} does not start with any of {_Sandbox._type_prefixes}")
+        obj = _Object.__new__(_Sandbox)
+        obj._init(f"modal.Sandbox.from_id({impl.sandbox_id!r})")
         obj._adopt_impl(impl)
         return obj
 
     def _initialize_from_other(self, other):
-        super()._initialize_from_other(other)
         self._attached = other._attached
-        self._app_id = other._app_id
-        self._impl = other._impl.clone()
+        self._adopt_impl(other._impl.clone())
 
     def _initialize_from_empty(self):
         super()._initialize_from_empty()
         self._attached = True
-        self._app_id = None
+        self._filesystem = None
 
     async def detach(self):
         """Disconnects your client from the sandbox and cleans up resources associated with the connection.
@@ -529,7 +474,7 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         """Raise `ClientClosed` if the Sandbox is detached.
 
         Every public operation calls this on entry, except those that remain available after
-        `detach`: `wait`, `returncode`, `logs`, `_experimental_stats` and `_experimental_get_exit_snapshot`.
+        `detach`: `hydrate`, `wait`, `returncode`, `logs`, `_experimental_stats` and `_experimental_get_exit_snapshot`.
         """
         if not self._attached:
             raise ClientClosed("Unable to perform operation on a detached sandbox")
@@ -567,52 +512,14 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
 
         if include_terminated or config.get("sandbox_v2") is True:
             try:
-                return await _Sandbox._experimental_from_name(
-                    app_name,
-                    name,
-                    environment_name=environment_name,
-                    include_terminated=include_terminated,
-                    client=client,
+                return await _Sandbox._from_name(
+                    SandboxImplV2, app_name, name, environment_name, client, include_terminated=include_terminated
                 )
             except NotFoundError:
                 if include_terminated:
                     raise
 
         return await _Sandbox._from_name(SandboxImplV1, app_name, name, environment_name, client)
-
-    @staticmethod
-    async def _experimental_from_name(
-        app_name: str,
-        name: str,
-        *,
-        environment_name: str | None = None,
-        include_terminated: bool = False,
-        client: _Client | None = None,
-    ) -> "_Sandbox":
-        """Get a running V2 Sandbox by name from a deployed App.
-
-        This looks up V2 sandboxes, ie sandboxes created via `modal.Sandbox._experimental_create`.
-
-        Args:
-            app_name: Name of the deployed app to look up the sandbox under.
-            name: Sandbox name to resolve.
-            environment_name: Optional environment name for the lookup; defaults to the configured environment.
-            include_terminated: If set to `True` and no Sandbox with the name is currently running, the most
-                recent terminated Sandbox will be returned instead.
-            client: Modal client to use for the RPC; defaults to `Client.from_env()` when omitted.
-
-        Returns:
-            A `Sandbox` handle for the running Sandbox, or the most recent terminated one when
-            `include_terminated=True`.
-
-        Raises:
-            NotFoundError: If no matching sandbox exists with the given name.
-        """
-        if client is None:
-            client = await _Client.from_env()
-        return await _Sandbox._from_name(
-            SandboxImplV2, app_name, name, environment_name, client, include_terminated=include_terminated
-        )
 
     @staticmethod
     async def _from_name(
@@ -632,30 +539,36 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             include_terminated=include_terminated,
         )
         resp = await impl_cls.lookup_by_name(client, req)
-        return _Sandbox._new_hydrated(resp.sandbox_id, client, resp.metadata)
+        impl = impl_class_for_sandbox_id(resp.sandbox_id)(
+            client,
+            resp.sandbox_id,
+            app_id=resp.metadata.app_id,
+            result=resp.metadata.result if resp.metadata.HasField("result") else None,
+        )
+        return _Sandbox._from_impl(impl)
 
     @staticmethod
-    async def from_id(sandbox_id: str, client: _Client | None = None) -> "_Sandbox":
-        """Construct a Sandbox from an id and look up the Sandbox result.
+    def _from_id(sandbox_id: str, client: _Client | None) -> "_Sandbox":
+        return _Sandbox._from_impl(impl_class_for_sandbox_id(sandbox_id)(client, sandbox_id))
 
+    @deprecate_aio_usage((2026, 11, 24), "Sandbox.from_id")
+    @classmethod
+    def from_id(cls, sandbox_id: str, client: "modal.client.Client | None" = None) -> "modal.Sandbox":
+        """Construct a Sandbox handle from an id of a previously created Sandbox.
+
+        This operation does not run any server side validation or status inspection of the Sandbox.
         The ID of a Sandbox object can be accessed using `.object_id`.
 
         Args:
             sandbox_id: Sandbox object ID to attach to.
-            client: Modal client to use for the lookup; defaults to the environment client when omitted.
+            client: Modal client to use for operations; defaults to the environment client when omitted.
 
         Returns:
-            A `Sandbox` handle with any available result metadata populated from the server.
+            A `Sandbox` handle.
         """
-        if client is None:
-            client = await _Client.from_env()
-
-        resp = await impl_class_for_sandbox_id(sandbox_id).lookup_by_id(client, sandbox_id)
-        obj = _Sandbox._new_hydrated(sandbox_id, client, resp.metadata)
-        if resp.result.status:
-            obj._impl.result = resp.result
-
-        return obj
+        _client = cast(_Client | None, synchronizer._translate_in(client))
+        obj = _Sandbox._from_id(sandbox_id, _client)
+        return cast("modal.Sandbox", synchronizer._translate_out(obj))
 
     async def _experimental_stats(
         self, *, since: datetime | None = None, until: datetime | None = None
@@ -708,14 +621,14 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         if since is not None:
             if since.tzinfo is None:
                 since = since.astimezone()
-            request.since.FromDatetime(since.astimezone(timezone.utc))
+            request.since.FromDatetime(since.astimezone(UTC))
         if until is not None:
             if until.tzinfo is None:
                 until = until.astimezone()
-            request.until.FromDatetime(until.astimezone(timezone.utc))
+            request.until.FromDatetime(until.astimezone(UTC))
         if since is not None and until is not None and since >= until:
             raise InvalidError("`since` must be before `until`.")
-        response = await self.client._stub.SandboxGetStats(request)
+        response = await (await self._impl._get_client())._stub.SandboxGetStats(request)
         return SandboxStats._from_proto(response)
 
     async def get_tags(self) -> dict[str, str]:
@@ -750,10 +663,9 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
     async def _experimental_set_name(self, name: str) -> None:
         """Assign a name to a running V2 Sandbox that was created without one.
 
-        This is only supported for V2 sandboxes, ie sandboxes created via
-        `modal.Sandbox._experimental_create`. A name may only be set once and
+        This is only supported for V2 Sandboxes. A name may only be set once and
         only on a Sandbox that has never had one; afterwards the Sandbox can
-        be looked up with `Sandbox._experimental_from_name(app_name, name)`.
+        be looked up with `Sandbox.from_name(app_name, name)`.
         Repeating the Sandbox's current name is idempotent and succeeds, so
         the call is safe to retry.
 
@@ -767,6 +679,33 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         self._ensure_attached()
         await self._impl.set_name(name)
 
+    async def set_outbound_policy(self, outbound_policy: _OutboundPolicy) -> None:
+        """Replace the outbound policy of a running Sandbox.
+
+        The new policy replaces the Sandbox's whole outbound network configuration: the `outbound_policy`
+        it was created or last set with, its `outbound_cidr_allowlist` and `outbound_domain_allowlist`, and
+        its `_experimental_outbound_policy`. The `inbound_cidr_allowlist` is unchanged. Established
+        connections that the new policy doesn't allow are terminated.
+
+        `allow_tls_decryption` is fixed when the Sandbox is created, so the new policy must keep it:
+        `True` if the Sandbox was created with an `outbound_policy` that allows TLS decryption or with an
+        `_experimental_outbound_policy`, `False` otherwise.
+
+        Fails for Sandboxes created with `block_network=True`. Once a Sandbox's outbound policy is set this
+        way, its outbound allowlists and experimental outbound policy can no longer be updated, and it can no
+        longer be memory-snapshotted.
+
+        If the Sandbox is still starting, this waits up to about a minute for it. A Sandbox that has finished
+        can't be updated. Updates are rate limited per Sandbox.
+
+        Args:
+            outbound_policy: The new policy to apply.
+        """
+        self._ensure_attached()
+        check_outbound_policy_type(outbound_policy)
+        outbound_policy._validate()
+        await self._impl.set_outbound_policy(outbound_policy)
+
     async def _experimental_set_outbound_network_policy(
         self,
         *,
@@ -775,6 +714,9 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
     ) -> None:
         """Replace the outbound network policy of a running Sandbox.
 
+        Deprecated: use `Sandbox.set_outbound_policy` instead. This method will be
+        removed in a future release.
+
         Established connections that the new policy no longer permits are
         terminated.
 
@@ -782,8 +724,15 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             outbound_cidr_allowlist: List of CIDRs the Sandbox is allowed to access. If None, all CIDRs are allowed.
             outbound_domain_allowlist: List of domain names the Sandbox is allowed to access. Supports
                 wildcard prefixes (``*.``); a bare ``"*"`` allows all domains.
+
+        Fails once the Sandbox's outbound policy has been set with `Sandbox.set_outbound_policy`.
         """
         self._ensure_attached()
+        deprecation_warning(
+            (2026, 11, 16),
+            "`Sandbox._experimental_set_outbound_network_policy` is deprecated and will be removed in a future "
+            "release. Use `Sandbox.set_outbound_policy` instead.",
+        )
         if outbound_cidr_allowlist is not None or outbound_domain_allowlist is not None:
             network_access = api_pb2.NetworkAccess(
                 network_access_type=api_pb2.NetworkAccess.NetworkAccessType.ALLOWLIST,
@@ -796,10 +745,11 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             )
         await self._impl.set_network_access(network_access)
 
-    async def _experimental_update_outbound_policy(self, outbound_policy: _OutboundPolicy) -> None:
+    async def _experimental_update_outbound_policy(self, outbound_policy: _ExperimentalOutboundPolicy) -> None:
         """Replace the outbound policy of a running Sandbox.
 
-        This API is experimental and may change in the future.
+        Deprecated: use `Sandbox.set_outbound_policy` instead. This method will be
+        removed in modal 1.8.0.
 
         The new policy replaces all existing policy configuration on the
         Sandbox; build a policy including any existing rules you want to keep.
@@ -807,13 +757,23 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         Only Sandboxes created with an `_experimental_outbound_policy` can be
         updated this way; for Sandboxes created without one this fails, since
         header replacement is only set up at creation time.
+        It also fails once the Sandbox's outbound policy has been set with
+        `Sandbox.set_outbound_policy`.
 
         Args:
             outbound_policy: The new policy to apply.
         """
         self._ensure_attached()
+        deprecation_warning(
+            (2026, 11, 16),
+            "`Sandbox._experimental_update_outbound_policy` is deprecated and will be removed in modal 1.8.0. "
+            "Use `Sandbox.set_outbound_policy` instead.",
+        )
+        check_experimental_outbound_policy_type(
+            outbound_policy, "outbound_policy", use_instead="use `Sandbox.set_outbound_policy` instead"
+        )
         outbound_policy._validate()
-        await self._impl.update_outbound_policy(outbound_policy)
+        await self._impl.update_experimental_outbound_policy(outbound_policy)
 
     async def _experimental_get_exit_snapshot(self, timeout: float | None = None) -> _Image:
         """Get the exit filesystem snapshot image.
@@ -971,9 +931,10 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         await self._impl.wait(raise_on_termination)
 
     async def wait_until_ready(self, *, timeout: int = 300) -> None:
-        """Wait for the Sandbox readiness probe to report that the Sandbox is ready.
+        """Wait until the Sandbox is ready.
 
-        The Sandbox must be configured with a `readiness_probe` in order to use this method.
+        A Sandbox with a readiness probe is ready once the probe passes;
+        a Sandbox without one is ready once it starts.
 
         Args:
             timeout: Maximum time in seconds to wait for readiness.
@@ -1095,12 +1056,16 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             return self.returncode
         return None
 
-    async def _experimental_pause(self) -> None:
+    async def _experimental_pause(self, drain_timeout: int | None = None) -> None:
         """Stop the Sandbox's current container, keeping its state so it can be resumed.
+
+        Running exec commands may finish first, for up to `drain_timeout` seconds, or by default
+        for the Sandbox's own drain timeout, the `drain_timeout_secs` experimental option it was
+        created with (60 seconds unless set). New exec commands are refused meanwhile.
 
         Only supported for experimental persistent Sandboxes.
         """
-        await self._impl.pause()
+        await self._impl.pause(drain_timeout)
 
     async def _experimental_resume(self) -> None:
         """Resume a paused Sandbox from its saved state.
@@ -1116,8 +1081,12 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             `None` if the Sandbox is still running, otherwise the exit code.
         """
         self._ensure_attached()
-        await self._impl.poll()
+        if self.returncode is None:
+            await self._impl.poll()
         return self.returncode
+
+    async def _get_app_id(self) -> str:
+        return await self._impl.get_app_id()
 
     async def _get_task_id(
         self, raise_if_task_complete=False, timeout: float | None = None, retry_transient: bool = False
@@ -1312,11 +1281,11 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
             override_type = api_pb2.SandboxRestoreRequest.SANDBOX_NAME_OVERRIDE_TYPE_STRING
             name_override = name
 
-        impl_cls = SandboxImplV2 if snapshot._is_v2 else SandboxImplV1
-        impl, metadata = await impl_cls.restore_from_memory_snapshot(
+        impl_cls = impl_class_for_snapshot(snapshot)
+        impl = await impl_cls.restore_from_memory_snapshot(
             snapshot, client, override_type=override_type, name_override=name_override
         )
-        return _Sandbox._from_impl(impl, metadata)
+        return _Sandbox._from_impl(impl)
 
     @property
     def filesystem(self) -> _SandboxFilesystem:
@@ -1386,44 +1355,20 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
         Returns:
             An async generator yielding `Sandbox` objects.
         """
-        if config.get("sandbox_v2") is True:
-            async for sandbox in _Sandbox._experimental_list(app_id=app_id, tags=tags, client=client):
-                yield sandbox
-            return
+        impl_cls = SandboxImplV2 if config.get("sandbox_v2") is True else SandboxImplV1
+        environment_name = _get_environment_name() if impl_cls is SandboxImplV1 or not app_id else ""
+        if impl_cls is SandboxImplV2:
+            if not app_id:
+                deprecation_warning(
+                    (2026, 8, 10),
+                    "Listing Sandboxes without an `app_id` scans the entire Environment, which is deprecated. "
+                    "Pass an `app_id` to scope the query:\n\n"
+                    'app = modal.App.lookup("my-app")\n'
+                    "modal.Sandbox.list(app_id=app.app_id)",
+                )
+            app_id = app_id or ""
 
-        environment_name = _get_environment_name()
-        async for sandbox in _Sandbox._list(SandboxImplV1, app_id, environment_name, tags, client):
-            yield sandbox
-
-    @staticmethod
-    async def _experimental_list(
-        *, app_id: str | None = None, tags: dict[str, str] | None = None, client: _Client | None = None
-    ) -> AsyncGenerator["_Sandbox", None]:
-        """List all sandboxes (both v1 and v2).
-
-        Pass `app_id` to scope to an App; without it, Sandboxes across the current
-        Environment are listed (deprecated — prefer scoping by `app_id`).
-
-        Args:
-            app_id: If set, restrict results to Sandboxes under this App.
-            tags: If set, only sandboxes containing at least these tags are returned.
-            client: Optional client to use for the session.
-
-        Yields:
-            `Sandbox` objects that are currently running.
-        """
-        environment_name = ""
-        if not app_id:
-            deprecation_warning(
-                (2026, 8, 10),
-                "Listing Sandboxes without an `app_id` scans the entire Environment, which is deprecated. "
-                "Pass an `app_id` to scope the query:\n\n"
-                'app = modal.App.lookup("my-app")\n'
-                "modal.Sandbox.list(app_id=app.app_id)",
-            )
-            environment_name = _get_environment_name()
-
-        async for sandbox in _Sandbox._list(SandboxImplV2, app_id or "", environment_name, tags, client):
+        async for sandbox in _Sandbox._list(impl_cls, app_id, environment_name, tags, client):
             yield sandbox
 
     @staticmethod
@@ -1456,24 +1401,24 @@ class _Sandbox(_Object, type_prefixes=("sb",)):
                 return
 
             for sandbox_info in resp.sandboxes:
-                obj = _Sandbox._new_hydrated(sandbox_info.id, client, sandbox_info.metadata)
-                obj._impl.result = sandbox_info.task_info.result
-                yield obj
+                impl = impl_class_for_sandbox_id(sandbox_info.id)(
+                    client,
+                    sandbox_info.id,
+                    app_id=sandbox_info.metadata.app_id,
+                    result=sandbox_info.task_info.result,
+                )
+                yield _Sandbox._from_impl(impl)
 
             # Fetch the next batch starting from the end of the current one.
             before_timestamp = resp.sandboxes[-1].created_at
 
     async def _get_log_query_data(self) -> _LogQueryData:
-        if not self._app_id:
-            if not self._attached:
-                raise ExecutionError("Cannot fetch logs for a detached Sandbox without hydrated app_id")
-            await self.hydrate()
-
-        if not self._app_id:
+        app_id = await self._get_app_id()
+        if not app_id:
             raise ExecutionError("app_id should have been set during sandbox hydration")
 
         task_id = await self._resolve_task_id_for_logs()
-        return _LogQueryData(self._client, self._app_id, LogsFilters(task_id=task_id), self.object_id)
+        return _LogQueryData(await self._impl._get_client(), app_id, LogsFilters(task_id=task_id), self.object_id)
 
     @property
     def logs(self) -> _SandboxLogsManager:

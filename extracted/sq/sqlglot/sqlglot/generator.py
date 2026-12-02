@@ -534,6 +534,9 @@ class Generator:
     # Whether the JSON extraction operators expect a value of type JSON
     JSON_TYPE_REQUIRED_FOR_EXTRACTION = False
 
+    # Whether the .^ operator can select nested JSON objects
+    SUPPORTS_NESTED_JSON_SELECT = False
+
     # Whether bracketed keys like ["foo"] are supported in JSON paths
     JSON_PATH_BRACKETED_KEY_SUPPORTED = True
 
@@ -634,6 +637,9 @@ class Generator:
 
     # The function name of the exp.ArraySize expression
     ARRAY_SIZE_NAME: str = "ARRAY_LENGTH"
+
+    DAYOFWEEK_NAME = ""
+    DAYOFWEEK_ZERO_BASED = False
 
     # Override for sample variance; otherwise use the expression's function name.
     VARIANCE_NAME: str = ""
@@ -912,6 +918,9 @@ class Generator:
     RESPECT_IGNORE_NULLS_UNSUPPORTED_EXPRESSIONS: t.ClassVar[tuple[type[exp.Expr], ...]] = ()
 
     MOD_OPERATOR = "%"
+
+    # Unqualified operators that can be written without OPERATOR(...).
+    BARE_OPERATORS: t.ClassVar[set[str]] = set()
 
     # Infix operators that bind at least as tightly as %, so a Mod on their right side needs parentheses
     MOD_PAREN_PARENT_TYPES: t.ClassVar[tuple[type[exp.Expr], ...]] = (
@@ -2919,7 +2928,10 @@ class Generator:
             values = (
                 f"({values})"
                 if self.WRAP_DERIVED_VALUES
-                and (alias or isinstance(expression.parent, (exp.From, exp.Table)))
+                and (
+                    alias
+                    or isinstance(expression.parent, (exp.From, exp.Table, exp.MatchRecognize))
+                )
                 else values
             )
             values = self.query_modifiers(expression, values)
@@ -3523,9 +3535,11 @@ class Generator:
         after = self.seg(after) if after else ""
         pattern = self.sql(expression, "pattern")
         pattern = self.seg(f"PATTERN ({pattern})") if pattern else ""
+        subset = self.expressions(expression, key="subset")
+        subset = self.seg(f"SUBSET{self.seg(subset)}") if subset else ""
         definition_sqls = [
             f"{self.sql(definition, 'alias')} AS {self.sql(definition, 'this')}"
-            for definition in expression.args.get("define", [])
+            for definition in expression.args.get("define") or []
         ]
         definitions = self.expressions(sqls=definition_sqls)
         define = self.seg(f"DEFINE{self.seg(definitions)}") if definitions else ""
@@ -3537,12 +3551,18 @@ class Generator:
                 rows,
                 after,
                 pattern,
+                subset,
                 define,
             )
-        )
+        ).lstrip()
         alias = self.sql(expression, "alias")
         alias = f" {alias}" if alias else ""
-        return f"{self.seg('MATCH_RECOGNIZE')} {self.wrap(body)}{alias}"
+        sample = self.sql(expression, "sample")
+        joins = self.indent(
+            self.expressions(expression, key="joins", sep="", flat=True), skip_first=True
+        )
+        source = self.sql(expression, "this")
+        return f"{source}{self.seg('MATCH_RECOGNIZE')} {self.wrap(body)}{alias}{sample}{joins}"
 
     def query_modifiers(self, expression: exp.Expr, *sqls: str) -> str:
         limit = expression.args.get("limit")
@@ -3562,7 +3582,6 @@ class Generator:
         return csv(
             *sqls,
             *[self.sql(join) for join in expression.args.get("joins") or []],
-            self.sql(expression, "match"),
             *[self.sql(lateral) for lateral in expression.args.get("laterals") or []],
             self.sql(expression, "prewhere"),
             self.sql(expression, "where"),
@@ -3954,6 +3973,19 @@ class Generator:
         order = expression.args.get("order")
         order = f" OVER ({self.order_sql(order, flat=True)})" if order else ""
         return f"NEXT VALUE FOR {self.sql(expression, 'this')}{order}"
+
+    def dayofweek_sql(self, expression: exp.DayOfWeek) -> str:
+        if bool(expression.args.get("zero_based")) == self.DAYOFWEEK_ZERO_BASED:
+            return self._native_dayofweek_sql(expression)
+
+        adjusted = expression + 1 if self.DAYOFWEEK_ZERO_BASED else expression - 1
+        adjusted.this.set("zero_based", self.DAYOFWEEK_ZERO_BASED)
+        # The outer DayOfWeek already emits the function's comments.
+        adjusted.this.pop_comments()
+        return self.sql(exp.paren(adjusted, copy=False))
+
+    def _native_dayofweek_sql(self, expression: exp.DayOfWeek) -> str:
+        return self.func(self.DAYOFWEEK_NAME or self.function_name(expression), expression.this)
 
     def extract_date_part(self, part: exp.Expr) -> exp.Expr:
         mapping = self.dialect.EXTRACT_DATE_PART_MAPPING
@@ -4866,6 +4898,11 @@ class Generator:
     def dot_sql(self, expression: exp.Dot) -> str:
         return f"{self.sql(expression, 'this')}.{self.sql(expression, 'expression')}"
 
+    def nestedjsonselect_sql(self, expression: exp.NestedJSONSelect) -> str:
+        if not self.SUPPORTS_NESTED_JSON_SELECT and self.dialect != "":
+            self.unsupported("Selecting nested JSON objects with .^ is not supported")
+        return f"{self.sql(expression, 'this')}.^{self.sql(expression, 'expression')}"
+
     def eq_sql(self, expression: exp.EQ) -> str:
         return self.binary(expression, "=")
 
@@ -5046,7 +5083,9 @@ class Generator:
             ):
                 op_func = node.args.get("operator")
                 if op_func:
-                    op = f"OPERATOR({self.sql(op_func)})"
+                    op = self.sql(op_func)
+                    if op not in self.BARE_OPERATORS:
+                        op = f"OPERATOR({op})"
                 elif is_is:
                     op = "IS NOT" if node.args.get("negate") else "IS"
 

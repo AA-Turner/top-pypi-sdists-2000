@@ -51,16 +51,19 @@ class _MarkdownTestCase(unittest.TestCase):
 
     def _assertMarkdownPath(self, text_path, encoding="utf-8", opts=None,
             toc_html_path=None, metadata_path=None):
-        text = codecs.open(text_path, 'r', encoding=encoding).read()
+        with open(text_path, 'r', encoding=encoding) as f:
+            text = f.read()
         html_path = splitext(text_path)[0] + ".html"
-        html = codecs.open(html_path, 'r', encoding=encoding).read()
+        with open(html_path, 'r', encoding=encoding) as f:
+            html = f.read()
         extra = {}
         if toc_html_path:
-            extra["toc_html"] = codecs.open(toc_html_path, 'r', encoding=encoding).read()
+            with open(toc_html_path, 'r', encoding=encoding) as f:
+                extra["toc_html"] = f.read()
             extra["toc_html_path"] = toc_html_path
         if metadata_path:
-            extra["metadata"] = json_loads(
-                codecs.open(metadata_path, 'r', encoding=encoding).read())
+            with open(metadata_path, 'r', encoding=encoding) as f:
+                extra["metadata"] = json_loads(f.read())
             extra["metadata_path"] = metadata_path
         self._assertMarkdown(text, html, text_path, html_path, opts=opts, **extra)
 
@@ -152,7 +155,8 @@ class _MarkdownTestCase(unittest.TestCase):
             if exists(opts_path):
                 try:
                     with warnings.catch_warnings(record=True) as caught_warnings:
-                        opts = eval(open(opts_path).read())
+                        with open(opts_path) as f:
+                            opts = eval(f.read())
                     for warning in caught_warnings:
                         print("WARNING: loading %s generated warning: %s - lineno %d" % (opts_path, warning.message, warning.lineno), file=sys.stderr)
                 except Exception:
@@ -175,10 +179,11 @@ class _MarkdownTestCase(unittest.TestCase):
             tags_path = splitext(text_path)[0] + ".tags"
             if exists(tags_path):
                 tags = []
-                for line in open(tags_path):
-                    if '#' in line: # allow comments in .tags files
-                        line = line[:line.index('#')]
-                    tags += line.split()
+                with open(tags_path) as f:
+                    for line in f:
+                        if '#' in line: # allow comments in .tags files
+                            line = line[:line.index('#')]
+                        tags += line.split()
                 test_func.tags = tags
 
             name = splitext(basename(text_path))[0]
@@ -214,6 +219,96 @@ class DirectTestCase(_MarkdownTestCase):
     """These are specific test that I found were broken in
     Python-markdown (markdown.py).
     """
+
+    def test_header_ids_from_file_vars(self):
+        md = markdown2.Markdown(use_file_vars=True)
+        modeline = "<!-- -*- markdown-extras: header-ids{} -*- -->\n"
+        for option, heading_id in (
+            ("", "heading"), ("=chapter", "chapter-heading")
+        ):
+            html = md.convert(modeline.format(option) + "# Heading\n")
+            self.assertIn('<h1 id="{}">Heading</h1>'.format(heading_id), html)
+            self.assertEqual(md.convert("# Heading\n"), "<h1>Heading</h1>\n")
+
+    def test_toc_from_file_vars(self):
+        md = markdown2.Markdown(use_file_vars=True)
+        for option in ("toc", "header-ids, toc"):
+            with self.subTest(option=option):
+                modeline = "<!-- -*- markdown-extras: %s -*- -->\n" % option
+                html = md.convert(modeline + "# Heading\n")
+                self.assertIn('<h1 id="heading">Heading</h1>', html)
+                self.assertIn('<a href="#heading">Heading</a>', html.toc_html)
+                plain_html = md.convert("# Heading\n")
+                self.assertEqual(plain_html, "<h1>Heading</h1>\n")
+
+    def test_footnote_numbers_reset_between_conversions(self):
+        md = markdown2.Markdown(extras=["footnotes"])
+        md.convert("First[^first], second[^second].\n\n"
+                   "[^first]: First note.\n[^second]: Second note.")
+        html = md.convert("Second[^second].\n\n[^second]: Second note.")
+        self.assertIn('<a href="#fn-second">1</a>', html)
+        self.assertIn('<li id="fn-second">', html)
+
+    def test_many_distinct_code_spans(self):
+        source = '\n\n'.join('`value_%s`' % i for i in range(1000))
+        expected = '\n\n'.join('<p><code>value_%s</code></p>' % i for i in range(1000)) + '\n'
+        self.assertEqual(markdown2.markdown(source), expected)
+
+    def test_many_links_with_backslash_escapes(self):
+        link = 'Paragraph %s has [a link](https://example.com/%s).'
+        html = ('<p>Paragraph %s has '
+                '<a href="https://example.com/%s">a link</a>.</p>')
+        escaped = r'An \*escaped\* star and a C:\dir path.'
+        source = '\n\n'.join([link % (i, i) for i in range(1000)] + [escaped])
+        expected = '\n\n'.join(
+            [html % (i, i) for i in range(1000)]
+            + [r'<p>An *escaped* star and a C:\dir path.</p>']) + '\n'
+        self.assertEqual(markdown2.markdown(source), expected)
+
+    def test_unescape_nested_tokens(self):
+        md = markdown2.Markdown()
+        md.reset()
+        inner = r'\1\g<0>\\ *'
+        middle = '<code>%s</code>' % markdown2._hash_text(inner)
+        outer = '<div>%s</div>' % markdown2._hash_text(middle)
+        for entries in ([(inner, markdown2._hash_text(inner)),
+                         (middle, markdown2._hash_text(middle))],
+                        [(middle, markdown2._hash_text(middle)),
+                         (inner, markdown2._hash_text(inner))]):
+            md._code_table = dict(entries)
+            md.html_blocks = {markdown2._hash_text(outer): outer}
+            self.assertEqual(md._unescape_special_chars(markdown2._hash_text(outer)),
+                             '<div><code>%s</code></div>' % inner)
+
+    def test_unescape_special_chars_inside_html(self):
+        md = markdown2.Markdown()
+        md.reset()
+        html = '<div>%s %s</div>' % (md._escape_table['*'], md._escape_table['\\'])
+        token = markdown2._hash_text(html)
+        md.html_blocks[token] = html
+        self.assertEqual(md._unescape_special_chars(token), '<div>* \\</div>')
+
+    def test_unescape_leaves_unknown_tokens_and_plain_text(self):
+        md = markdown2.Markdown()
+        md.reset()
+        text = 'plain \\ text <div>md5-%s</div>' % ('0' * 32)
+        self.assertEqual(md._unescape_special_chars(text), text)
+
+    def test_unescape_repeated_tokens(self):
+        md = markdown2.Markdown()
+        md.reset()
+        value = r'\g<0> * literal'
+        token = markdown2._hash_text(value)
+        md._code_table[value] = token
+        self.assertEqual(md._unescape_special_chars('%s %s' % (token, token)), '%s %s' % (value, value))
+
+    def test_unescape_duplicate_token_priority(self):
+        md = markdown2.Markdown()
+        md.reset()
+        token = md._escape_table['*']
+        md._code_table['code value'] = token
+        md.html_blocks[token] = '<div>HTML value</div>'
+        self.assertEqual(md._unescape_special_chars(token), '*')
 
     def test_slow_hr(self):
         import time
@@ -267,6 +362,77 @@ versions of markdown2.py this was pathologically slow:</p>
             '<h2>%s</h2>\n' % ko)
     test_russian.tags = ["unicode", "issue3"]
 
+    def test_head_and_style_block_tags(self):
+        # `head` and `style` are block-level, but were missing from the
+        # liberal block-tag list, so a single-line `<style>...</style>` (or
+        # `<head>`) got wrapped in a spurious `<p>`.
+        self._assertMarkdown(
+            '<style>body { margin-left: 1.25cm; }</style>',
+            '<style>body { margin-left: 1.25cm; }</style>\n')
+        self._assertMarkdown(
+            '<head><meta charset="UTF-8"></head>',
+            '<head><meta charset="UTF-8"></head>\n')
+    test_head_and_style_block_tags.tags = ["html", "issue331"]
+
+    def test_breaks_and_break_on_newline_together(self):
+        # `break-on-newline` is an alias for the breaks extra; supplying both
+        # in the common list form used to raise TypeError during setup.
+        expected = '<p>a<br />\nb</p>\n'
+        self.assertEqual(
+            markdown2.markdown('a\nb', extras=['breaks', 'break-on-newline']),
+            expected)
+        self.assertEqual(
+            markdown2.markdown('a\nb', extras=['break-on-newline', 'breaks']),
+            expected)
+        # Each alone keeps its documented behaviour.
+        self.assertEqual(
+            markdown2.markdown('a\nb', extras=['break-on-newline']), expected)
+        self.assertEqual(
+            markdown2.markdown('a\nb', extras=['breaks']), '<p>a\nb</p>\n')
+        # A breaks dict with other options is preserved, not overwritten.
+        self.assertEqual(
+            markdown2.markdown(
+                'a\\\nb',
+                extras={'breaks': {'on_backslash': True},
+                        'break-on-newline': None}),
+            '<p>a<br />\nb</p>\n')
+    test_breaks_and_break_on_newline_together.tags = ["breaks", "extras"]
+    
+    def test_metadata_no_blank_line(self):
+        # A single-block document with no blank line (e.g. a tab-indented code
+        # block) gives the metadata extra nothing to split on, so re.split
+        # returns a single element. This used to raise IndexError; it should
+        # render normally with no metadata extracted.
+        result = markdown2.markdown('\tsome indented code', extras=['metadata'])
+        self.assertEqual(result, '<pre><code>some indented code\n</code></pre>\n')
+        self.assertEqual(result.metadata, {})
+    test_metadata_no_blank_line.tags = ["metadata", "issue"]
+
+    def test_metadata_leading_hr_no_closing_fence(self):
+        # A document that opens with '---' (a horizontal rule) but has no
+        # closing '---' fence is not front matter. This used to raise
+        # IndexError; it should render the '---' as an <hr>.
+        result = markdown2.markdown('---\n# My Document\n', extras=['metadata'])
+        self.assertEqual(result, '<hr />\n\n<h1>My Document</h1>\n')
+        self.assertEqual(result.metadata, {})
+    test_metadata_leading_hr_no_closing_fence.tags = ["metadata", "issue"]
+
+    def test_metadata_fenced_front_matter_still_parsed(self):
+        # A complete '---' fenced front-matter block is still extracted.
+        result = markdown2.markdown('---\ntitle: Hi\n---\n# Body\n',
+                                    extras=['metadata'])
+        self.assertEqual(result.metadata, {'title': 'Hi'})
+        self.assertEqual(result, '<h1>Body</h1>\n')
+    test_metadata_fenced_front_matter_still_parsed.tags = ["metadata"]
+
+    def test_metadata_still_parsed_without_fence(self):
+        # The fix must not change how leading key: value metadata is parsed.
+        result = markdown2.markdown('title: Hello\nauthor: Me\n\n# Body\n',
+                                    extras=['metadata'])
+        self.assertEqual(result.metadata, {'title': 'Hello', 'author': 'Me'})
+        self.assertEqual(result, '<h1>Body</h1>\n')
+    test_metadata_still_parsed_without_fence.tags = ["metadata"]
+
     def test_toc_with_persistent_object(self):
         """
         Tests that the toc is the same every time it's run on HTML, even if the Markdown object isn't disposed of.
@@ -312,6 +478,32 @@ versions of markdown2.py this was pathologically slow:</p>
 """
         self.assertEqual(expected_toc_html, md.convert(html).toc_html)
     test_toc_with_persistent_object.tags = ["toc", "issue208"]
+
+    def test_reused_instance_escapes_like_fresh_one(self):
+        md = markdown2.Markdown()
+        md.convert("[a link](https://example.com/page)")
+        text = r"Type \https://example.com/page to see it."
+        self.assertEqual(md.convert(text), markdown2.Markdown().convert(text))
+    test_reused_instance_escapes_like_fresh_one.tags = ["issue763"]
+
+    def test_reused_instance_code_spans_like_fresh_one(self):
+        md = markdown2.Markdown()
+        md.convert("`first_code_span`")
+        text = "plain `second_code_span` text"
+        self.assertEqual(md.convert(text), markdown2.Markdown().convert(text))
+    test_reused_instance_code_spans_like_fresh_one.tags = ["issue763"]
+
+    def test_reused_instance_tables_do_not_grow(self):
+        # Stale entries made each convert() slower than the last on a
+        # long-lived instance. Compare table sizes rather than timings.
+        doc = "[link{0}](https://example.com/{0}) `code{0}`\n"
+        md = markdown2.Markdown()
+        md.convert(doc.format(0))
+        sizes = (len(md._escape_table), len(md._code_table))
+        for i in range(1, 50):
+            md.convert(doc.format(i))
+        self.assertEqual((len(md._escape_table), len(md._code_table)), sizes)
+    test_reused_instance_tables_do_not_grow.tags = ["issue763"]
 
 
 class DocTestsTestCase(unittest.TestCase):

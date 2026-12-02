@@ -195,13 +195,32 @@ def apply_resumed_conversation_settings(
     auto_previous_response_id: bool,
 ) -> tuple[str | None, str | None, bool]:
     """Apply RunState conversation identifiers and return the resolved values."""
+    conversation_id, previous_response_id, auto_previous_response_id = (
+        resolve_resumed_conversation_settings(
+            run_state=run_state,
+            conversation_id=conversation_id,
+            previous_response_id=previous_response_id,
+            auto_previous_response_id=auto_previous_response_id,
+        )
+    )
+    run_state._conversation_id = conversation_id
+    run_state._previous_response_id = previous_response_id
+    run_state._auto_previous_response_id = auto_previous_response_id
+    return conversation_id, previous_response_id, auto_previous_response_id
+
+
+def resolve_resumed_conversation_settings(
+    *,
+    run_state: RunState[TContext],
+    conversation_id: str | None,
+    previous_response_id: str | None,
+    auto_previous_response_id: bool,
+) -> tuple[str | None, str | None, bool]:
+    """Resolve resume overrides without changing the caller's checkpoint."""
     conversation_id = conversation_id or run_state._conversation_id
     previous_response_id = previous_response_id or run_state._previous_response_id
     if auto_previous_response_id is False and run_state._auto_previous_response_id:
         auto_previous_response_id = True
-    run_state._conversation_id = conversation_id
-    run_state._previous_response_id = previous_response_id
-    run_state._auto_previous_response_id = auto_previous_response_id
     return conversation_id, previous_response_id, auto_previous_response_id
 
 
@@ -267,13 +286,20 @@ def get_unsent_tool_call_ids_for_interrupted_state(run_state: RunState[Any] | No
 def validate_session_conversation_settings(
     session: Session | None,
     *,
+    run_config: RunConfig,
     conversation_id: str | None,
     previous_response_id: str | None,
     auto_previous_response_id: bool,
 ) -> None:
-    if session is None:
-        return
     if conversation_id is None and previous_response_id is None and not auto_previous_response_id:
+        return
+    if run_config.run_handoff_input_guardrails and run_config.call_model_input_filter is not None:
+        raise UserError(
+            "run_handoff_input_guardrails cannot be combined with call_model_input_filter "
+            "and server-managed conversations. Earlier filtered inputs cannot be reconstructed. "
+            "Use client-managed history or omit call_model_input_filter."
+        )
+    if session is None:
         return
     raise UserError(
         "Session persistence cannot be combined with conversation_id, "
@@ -525,7 +551,9 @@ def reject_unrecoverable_terminal_state(run_state: RunState | None) -> None:
     guardrail. Resuming would repeat completed work or bypass the failed input check. Reject
     before any Session, sandbox, model, tool, guardrail, or hook work.
     """
-    if run_state is not None and run_state._terminal_unrecoverable:
+    if run_state is not None and (
+        run_state._terminal_unrecoverable or run_state._handoff_guardrails_pending
+    ):
         raise UserError(
             "This RunState ended at an unrecoverable boundary and cannot be resumed. "
             "Start a new run instead."

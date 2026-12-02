@@ -3,7 +3,7 @@ import inspect
 import typing
 from collections.abc import AsyncGenerator, Callable, Collection, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 from textwrap import dedent
 from typing import (
@@ -50,7 +50,6 @@ from .cls import _Cls, parameter
 from .config import logger
 from .exception import ExecutionError, InvalidError
 from .functions import Function
-from .network_file_system import _NetworkFileSystem
 from .partial_function import PartialFunction
 from .proxy import _Proxy
 from .retries import Retries
@@ -188,11 +187,11 @@ class _AppSandboxesManager:
         if until is not None:
             if until.tzinfo is None:
                 until = until.astimezone()
-            until = until.astimezone(timezone.utc)
+            until = until.astimezone(UTC)
         if since.tzinfo is None:
             since = since.astimezone()
-        since = since.astimezone(timezone.utc)
-        if since >= datetime.now(timezone.utc):
+        since = since.astimezone(UTC)
+        if since >= datetime.now(UTC):
             raise InvalidError("`since` must be in the past.")
         if until is not None and since >= until:
             raise InvalidError("`since` must be before `until`.")
@@ -767,7 +766,7 @@ class _App:
     @property
     @with_deprecation_warning(
         (2026, 8, 26),
-        "`App.registered_functions` is deprecated and will be removed in `modal` version 1.7.0",
+        "`App.registered_functions` is deprecated and will be removed in `modal` version 1.8.0",
     )
     def registered_functions(self) -> dict[str, _Function]:
         """mdmd:hidden
@@ -783,7 +782,7 @@ class _App:
     @property
     @with_deprecation_warning(
         (2026, 8, 26),
-        "`App.registered_classes` is deprecated and will be removed in `modal` version 1.7.0",
+        "`App.registered_classes` is deprecated and will be removed in `modal` version 1.8.0",
     )
     def registered_classes(self) -> dict[str, _Cls]:
         """mdmd:hidden
@@ -799,7 +798,7 @@ class _App:
     @property
     @with_deprecation_warning(
         (2026, 8, 26),
-        "`App.registered_entrypoints` is deprecated and will be removed in `modal` version 1.7.0",
+        "`App.registered_entrypoints` is deprecated and will be removed in `modal` version 1.8.0",
     )
     def registered_entrypoints(self) -> dict[str, _LocalEntrypoint]:
         """mdmd:hidden
@@ -814,7 +813,7 @@ class _App:
     @property
     @with_deprecation_warning(
         (2026, 8, 26),
-        "`App.registered_web_endpoints` is deprecated and will be removed in `modal` version 1.7.0",
+        "`App.registered_web_endpoints` is deprecated and will be removed in `modal` version 1.8.0",
     )
     def registered_web_endpoints(self) -> list[str]:
         """mdmd:hidden
@@ -907,7 +906,6 @@ class _App:
         secrets: Collection[_Secret] | None = None,
         gpu: str | list[str] | None = None,
         serialized: bool = False,
-        network_file_systems: dict[str | PurePosixPath, _NetworkFileSystem] = {},
         volumes: dict[str | PurePosixPath, _Volume | _CloudBucketMount] = {},
         cpu: float | tuple[float, float] | None = None,
         memory: int | tuple[int, int] | None = None,
@@ -929,6 +927,7 @@ class _App:
         enable_memory_snapshot: bool = False,
         block_network: bool = False,
         restrict_modal_access: bool = False,
+        allow_pickle: bool = True,
         single_use_containers: bool = False,
         i6pn: bool | None = None,
         include_source: bool | None = None,
@@ -945,7 +944,6 @@ class _App:
             secrets: Secrets to inject into the container as environment variables.
             gpu: GPU request; either a single GPU type or a list of types.
             serialized: Whether to send the function over using cloudpickle.
-            network_file_systems: Mountpoints for Modal NetworkFileSystems.
             volumes: Mount points for Modal Volumes & CloudBucketMounts.
             cpu:
                 Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
@@ -973,13 +971,21 @@ class _App:
             enable_memory_snapshot: Enable memory checkpointing for faster cold starts.
             block_network: Whether to block network access.
             restrict_modal_access: Whether to allow this function access to other Modal resources.
+            allow_pickle:
+                When False, the Function never accepts or returns pickled payloads. Inputs sent as pickle are
+                rejected, return values are never pickled, and exceptions are returned as their string
+                representation and traceback. Arguments and return values must be basic types such as `None`,
+                `bool`, `int`, `float`, `str`, `bytes`, lists and dicts. The Function's containers also turn off the
+                `allow_pickle` setting, so Function calls its code makes don't serialize their inputs with pickle. Not
+                supported for web functions, generators or batched functions. The Function's own code is still pickled
+                when `serialized=True` or when it's defined in a Jupyter notebook.
             single_use_containers: When True, containers will shut down after handling a single input.
             i6pn: Whether to enable IPv6 container networking within the region.
             include_source:
                 Whether the file or directory containing the Function's source should automatically be included in the
                 container. When unset, falls back to the App-level configuration, or is otherwise True by default.
             experimental_options: Experimental options for the function.
-            _experimental_restrict_output: Experimental; do not use pickle for return values.
+            _experimental_restrict_output: Deprecated; replaced with `allow_pickle=False`.
             max_inputs: Deprecated; replaced with `single_use_containers`.
 
         Returns:
@@ -988,6 +994,13 @@ class _App:
 
         if image is None:
             image = self._get_default_image()
+
+        if _experimental_restrict_output:
+            deprecation_warning(
+                (2026, 11, 24),
+                "The `_experimental_restrict_output` parameter is deprecated. Please set `allow_pickle=False` instead,"
+                " which also rejects pickled inputs.",
+            )
 
         if max_inputs is not None:
             if not isinstance(max_inputs, int):
@@ -1040,6 +1053,7 @@ class _App:
                 cluster_size = f.params.cluster_size  # Experimental: Clustered functions
                 rdma = f.params.rdma
                 fabric_size = f.params.fabric_size
+                localized = f.params.localized
 
                 info = FunctionSourceInfo(f.raw_f, serialized=serialized, name_override=name)
                 raw_f = f.raw_f
@@ -1095,6 +1109,7 @@ class _App:
                 cluster_size = None  # Experimental: Clustered functions
                 rdma = None
                 fabric_size = None
+                localized = None
                 i6pn_enabled = i6pn
 
             if is_generator is None:
@@ -1108,7 +1123,6 @@ class _App:
                 schedule=schedule,
                 is_generator=is_generator,
                 gpu=gpu,
-                network_file_systems=network_file_systems,
                 volumes={**local_state.volumes_default, **volumes},
                 cpu=cpu,
                 memory=memory,
@@ -1133,6 +1147,7 @@ class _App:
                 enable_memory_snapshot=enable_memory_snapshot,
                 block_network=block_network,
                 restrict_modal_access=restrict_modal_access,
+                allow_pickle=allow_pickle,
                 single_use_containers=single_use_containers,
                 i6pn_enabled=i6pn_enabled,
                 cluster_size=cluster_size,  # Experimental: Clustered functions
@@ -1140,6 +1155,7 @@ class _App:
                 fabric_size=fabric_size,  # Experimental: Clustered functions
                 include_source=include_source if include_source is not None else local_state.include_source_default,
                 experimental_options={k: str(v) for k, v in (experimental_options or {}).items()},
+                localized=localized,
                 restrict_output=_experimental_restrict_output,
             )
 
@@ -1159,7 +1175,6 @@ class _App:
         secrets: Collection[_Secret] | None = None,
         gpu: str | list[str] | None = None,
         serialized: bool = False,
-        network_file_systems: dict[str | PurePosixPath, _NetworkFileSystem] = {},
         volumes: dict[str | PurePosixPath, _Volume | _CloudBucketMount] = {},
         cpu: float | tuple[float, float] | None = None,
         memory: int | tuple[int, int] | None = None,
@@ -1184,6 +1199,7 @@ class _App:
         include_source: bool | None = None,
         experimental_options: dict[str, Any] | None = None,
         _experimental_restrict_output: bool = False,
+        allow_pickle: bool = True,
         max_inputs: int | None = None,
     ) -> Callable[[CLS_T | _PartialFunction[..., Any, Any]], CLS_T]:
         """
@@ -1195,7 +1211,6 @@ class _App:
             secrets: Secrets to inject into the container as environment variables.
             gpu: GPU request; either a single GPU type or a list of types.
             serialized: Whether to send the class over using cloudpickle.
-            network_file_systems: Mountpoints for Modal NetworkFileSystems.
             volumes: Mount points for Modal Volumes & CloudBucketMounts.
             cpu:
                 Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
@@ -1224,12 +1239,27 @@ class _App:
             i6pn: Whether to enable IPv6 container networking within the region.
             include_source: When ``False``, don't automatically add the App source to the container.
             experimental_options: Experimental options for the class service.
-            _experimental_restrict_output: Experimental; do not use pickle for return values.
+            _experimental_restrict_output: Deprecated; replaced with `allow_pickle=False`.
+            allow_pickle:
+                When False, no method accepts or returns pickled payloads, and constructor parameters are never
+                pickled. Inputs sent as pickle are rejected, return values are never pickled, and exceptions are
+                returned as their string representation and traceback. Arguments and return values must be basic
+                types such as `None`, `bool`, `int`, `float`, `str`, `bytes`, lists and dicts. The class's containers
+                also turn off the `allow_pickle` setting, so Function calls its code makes don't serialize their inputs
+                with pickle. Not supported for classes with web, generator or batched methods. The class's own code
+                is still pickled when `serialized=True` or when it's defined in a Jupyter notebook.
             max_inputs: Deprecated; replaced with `single_use_containers`.
 
         Returns:
             A decorator that registers the wrapped class or partial as a Modal `Cls`.
         """
+
+        if _experimental_restrict_output:
+            deprecation_warning(
+                (2026, 11, 24),
+                "The `_experimental_restrict_output` parameter is deprecated. Please set `allow_pickle=False` instead,"
+                " which also rejects pickled inputs.",
+            )
 
         if max_inputs is not None:
             if not isinstance(max_inputs, int):
@@ -1256,6 +1286,7 @@ class _App:
                 if wrapped_cls.flags & _PartialFunctionFlags.SESSIONED:
                     raise InvalidError("`@modal.sessioned()` can only be used with `@app.server()`.")
                 user_cls = wrapped_cls.user_cls
+                localized = wrapped_cls.params.localized
                 if wrapped_cls.flags & _PartialFunctionFlags.HTTP_WEB_INTERFACE:
                     http_config = wrapped_cls.params.http_config
                 if wrapped_cls.flags & _PartialFunctionFlags.CONCURRENT:
@@ -1280,6 +1311,7 @@ class _App:
                     fabric_size = None
             else:
                 user_cls = wrapped_cls
+                localized = None
                 max_concurrent_inputs = None
                 target_concurrent_inputs = None
                 cluster_size = None
@@ -1341,7 +1373,6 @@ class _App:
                 image=image or self._get_default_image(),
                 secrets=[*local_state.secrets_default, *secrets],
                 gpu=gpu,
-                network_file_systems=network_file_systems,
                 volumes={**local_state.volumes_default, **volumes},
                 cpu=cpu,
                 memory=memory,
@@ -1373,7 +1404,9 @@ class _App:
                 fabric_size=fabric_size,
                 include_source=include_source if include_source is not None else local_state.include_source_default,
                 experimental_options={k: str(v) for k, v in (experimental_options or {}).items()},
+                localized=localized,
                 restrict_output=_experimental_restrict_output,
+                allow_pickle=allow_pickle,
             )
 
             self._add_function(cls_func, is_web_endpoint=False)
@@ -1551,11 +1584,13 @@ class _App:
             cluster_size = None
             rdma = None
             fabric_size = None
+            localized = None
             is_sessioned = False
             user_cls = wrapped_user_cls
 
             if isinstance(wrapped_user_cls, _PartialFunction):
                 user_cls = wrapped_user_cls.user_cls
+                localized = wrapped_user_cls.params.localized
                 is_sessioned = bool(wrapped_user_cls.flags & _PartialFunctionFlags.SESSIONED)
                 if wrapped_user_cls.flags & _PartialFunctionFlags.CLUSTERED:
                     cluster_size = wrapped_user_cls.params.cluster_size
@@ -1575,7 +1610,6 @@ class _App:
                 image=image or self._get_default_image(),
                 secrets=[*local_state.secrets_default, *secrets_list],
                 gpu=gpu,
-                network_file_systems={},  # Deprecated: No support for Server level network file systems
                 volumes={**local_state.volumes_default, **volumes},
                 cpu=cpu,
                 memory=memory,
@@ -1606,6 +1640,7 @@ class _App:
                 fabric_size=fabric_size,
                 include_source=include_source if include_source is not None else local_state.include_source_default,
                 experimental_options={k: str(v) for k, v in (experimental_options or {}).items()},
+                localized=localized,
                 restrict_output=False,
                 include_client_mounts=not direct,
             )
@@ -1811,8 +1846,8 @@ class _App:
         """
         if not self._app_id:
             raise InvalidError("`app.stats` requires a running or stopped app.")
-        until = (until or datetime.now(timezone.utc)).astimezone(timezone.utc)
-        since = (since or until - timedelta(hours=1)).astimezone(timezone.utc)
+        until = (until or datetime.now(UTC)).astimezone(UTC)
+        since = (since or until - timedelta(hours=1)).astimezone(UTC)
         if since >= until:
             raise InvalidError("`since` must be before `until`.")
         request = api_pb2.AppGetTimeRangeStatsRequest(app_id=self._app_id)

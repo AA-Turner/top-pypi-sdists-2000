@@ -2,9 +2,11 @@ import sys
 import unittest
 import os
 import tempfile
+from packaging.version import Version
 from netCDF4 import Dataset
 import numpy as np
 from numpy.testing import assert_array_equal
+from parse_clean_version import parse_clean_version
 
 FILE_NAME = tempfile.NamedTemporaryFile(suffix='.nc', delete=False).name
 VL_NAME = 'vlen_type'
@@ -76,6 +78,15 @@ class VariablesTestCase(unittest.TestCase):
                 assert_array_equal(data2[j,i], data[j,i])
                 assert datas[j,i] == data2s[j,i]
         assert_array_equal(datas, vs_alt[:])
+        # issue #1408
+        data2a = data2[::2,::2]
+        data2b = v[::2,::2]
+        data2sa = data2s[::2,::2]
+        data2sb = vs[::2,::2]
+        for i in range(nlons//2):
+            for j in range(nlats//2):
+                assert_array_equal(data2a[j,i], data2b[j,i])
+                assert_array_equal(data2sa[j,i], data2sb[j,i])
         f.close()
 
 
@@ -154,7 +165,7 @@ class VlenAppendTestCase(unittest.TestCase):
     def setUp(self):
 
         import netCDF4
-        if netCDF4.__netcdf4libversion__ < "4.4.1":
+        if parse_clean_version(netCDF4.__netcdf4libversion__) < Version("4.4.1"):
             self.skip = True
             try:
                 self.skipTest("This test requires NetCDF 4.4.1 or later.")

@@ -2,7 +2,7 @@
 # :Author: David Goodger, Günter Milde
 #          Based on the html4css1 writer by David Goodger.
 # :Maintainer: docutils-develop@lists.sourceforge.net
-# :Revision: $Revision: 10272 $
+# :Revision: $Revision: 10414 $
 # :Date: $Date: 2005-06-28$
 # :Copyright: © 2016 David Goodger, Günter Milde
 # :License: Released under the terms of the `2-Clause BSD license`_, in short:
@@ -1167,6 +1167,10 @@ class HTMLTranslator(writers.DoctreeTranslator):
         loading = node.get('loading', loading)
         if loading == 'lazy':
             atts['loading'] = 'lazy'
+        elif loading == 'embed' and not self.settings.file_insertion_enabled:
+            self.messages.append(self.document.reporter.warning(
+                'Cannot embed image, file insertion disabled.',
+                base_node=node))
         elif loading == 'embed':
             try:
                 imagepath = self.uri2path(uri)
@@ -1201,12 +1205,12 @@ class HTMLTranslator(writers.DoctreeTranslator):
                 node['classes'].remove('controls')
                 atts['controls'] = 'controls'
             element = (self.starttag(node, "video", suffix, src=uri, **atts)
-                       + f'<a href="{node["uri"]}">{alt}</a>{suffix}'
-                       + f'</video>{suffix}')
+                       + f'<a href="{node["uri"]}">{self.encode(alt)}'
+                       + f'</a>{suffix}</video>{suffix}')
         elif mimetype == 'application/x-shockwave-flash':
             atts['type'] = mimetype
             element = (self.starttag(node, 'object', '', data=uri, **atts)
-                       + f'{alt}</object>{suffix}')
+                       + f'{self.encode(alt)}</object>{suffix}')
         elif element:  # embedded SVG, see above
             element += suffix
         else:

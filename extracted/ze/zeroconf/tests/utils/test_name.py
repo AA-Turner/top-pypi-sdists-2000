@@ -28,18 +28,18 @@ def test_service_type_name_overlong_full_name():
 
 
 @pytest.mark.parametrize(
-    "instance_name, service_type",
-    (
+    ("instance_name", "service_type"),
+    [
         ("CustomerInformationService-F4D4885E9EEB", "_ibisip_http._tcp.local."),
         ("DeviceManagementService_F4D4885E9EEB", "_ibisip_http._tcp.local."),
-    ),
+    ],
 )
 def test_service_type_name_non_strict_compliant_names(instance_name, service_type):
     """Test service_type_name for valid names, but not strict-compliant."""
-    desc = {"path": "/~paulsm/"}
+    desc = {"path": "/healthz/"}
     service_name = f"{instance_name}.{service_type}"
     service_server = "ash-1.local."
-    service_address = socket.inet_aton("10.0.1.2")
+    service_address = socket.inet_aton("10.7.4.2")
     info = ServiceInfo(
         service_type,
         service_name,
@@ -59,6 +59,28 @@ def test_service_type_name_non_strict_compliant_names(instance_name, service_typ
 
     nameutils.service_type_name(service_name, strict=False)
     assert instance_name_from_service_info(info, strict=False) == instance_name
+
+
+@pytest.mark.parametrize(
+    ("type_", "expected"),
+    [
+        ("_http._tcp.LOCAL.", "_http._tcp.LOCAL."),
+        ("_http._TCP.local.", "_http._TCP.local."),
+        ("_HTTP._tcp.local.", "_HTTP._tcp.local."),
+        ("Instance._http._tcp.LOCAL.", "_http._tcp.LOCAL."),
+        ("_ntp._udp.LOCAL.", "_ntp._udp.LOCAL."),
+        ("_ntp._UDP.local.", "_ntp._UDP.local."),
+        ("Instance._ntp._udp.LOCAL.", "_ntp._udp.LOCAL."),
+    ],
+)
+def test_service_type_name_uppercase_trailer(type_, expected):
+    """RFC 1035 §2.3.3 / RFC 6762 §16 — DNS names are case-insensitive."""
+    assert nameutils.service_type_name(type_) == expected
+
+
+def test_service_type_name_uppercase_local_non_strict():
+    """Non-strict mode accepts uppercase .LOCAL. trailer without a protocol label."""
+    assert nameutils.service_type_name("Localhost.LOCAL.", strict=False) == "LOCAL."
 
 
 def test_possible_types():

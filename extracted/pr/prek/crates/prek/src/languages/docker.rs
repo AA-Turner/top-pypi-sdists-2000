@@ -14,6 +14,7 @@ use crate::cli::reporter::HookInstallReporter;
 use crate::cli::run::HookRunReporter;
 use crate::concurrency::run_by_batch;
 use crate::hook::{Hook, InstallInfo, InstalledHook};
+use crate::hooks::HookOutput;
 use crate::languages::LanguageBackend;
 use crate::process::Cmd;
 use crate::store::Store;
@@ -27,15 +28,6 @@ static CGROUP_V2_CONTAINER_ID_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 #[derive(Debug, Copy, Clone)]
 pub(crate) struct Docker;
-
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("Failed to parse docker inspect output: {0}")]
-    Serde(#[from] serde_json::Error),
-
-    #[error("Failed to run `docker inspect`: {0}")]
-    Process(#[from] std::io::Error),
-}
 
 /// Check if the current process is running inside a Docker container.
 /// see <https://stackoverflow.com/questions/23513045/how-to-check-if-a-process-is-running-inside-docker-container>
@@ -171,6 +163,7 @@ impl RuntimeKind {
     }
 
     /// Detect if the current runtime is rootless.
+    #[cfg(unix)]
     fn detect_rootless(self) -> Result<bool> {
         match self {
             Self::AppleContainer => Ok(false),
@@ -224,6 +217,7 @@ impl RuntimeKind {
 
 struct ContainerRuntimeInfo {
     runtime: RuntimeKind,
+    #[cfg(unix)]
     rootless: bool,
     mounts: Vec<Mount>,
 }
@@ -231,33 +225,25 @@ struct ContainerRuntimeInfo {
 impl ContainerRuntimeInfo {
     fn detect_runtime() -> Self {
         let runtime = RuntimeKind::resolve(&EnvVars, |name| which::which(name).is_ok());
-        let rootless = runtime.detect_rootless().unwrap_or_else(|e| {
-            warn!("Failed to detect if container runtime is rootless: {e}, defaulting to rootful");
-            false
-        });
-        let mounts = runtime.list_mounts().unwrap_or_else(|e| {
-            warn!("Failed to get container mounts: {e}, assuming no mounts");
-            vec![]
-        });
-
         Self {
             runtime,
-            rootless,
-            mounts,
+            #[cfg(unix)]
+            rootless: runtime.detect_rootless().unwrap_or_else(|e| {
+                warn!(
+                    "Failed to detect if container runtime is rootless: {e}, defaulting to rootful"
+                );
+                false
+            }),
+            mounts: runtime.list_mounts().unwrap_or_else(|e| {
+                warn!("Failed to get container mounts: {e}, assuming no mounts");
+                vec![]
+            }),
         }
     }
 
     /// Get the command name of the container runtime.
     fn cmd(&self) -> &str {
         self.runtime.as_ref()
-    }
-
-    fn is_rootless(&self) -> bool {
-        self.rootless
-    }
-
-    fn is_podman(&self) -> bool {
-        self.runtime == RuntimeKind::Podman
     }
 
     /// Get the path of the current directory in the host.
@@ -353,9 +339,9 @@ impl Docker {
             };
 
             // If runtime is rootful, set user to non-root user id matching current user id.
-            if !CONTAINER_RUNTIME.is_rootless() {
+            if !CONTAINER_RUNTIME.rootless {
                 add_user_args(&mut command);
-            } else if CONTAINER_RUNTIME.is_podman() {
+            } else if CONTAINER_RUNTIME.runtime == RuntimeKind::Podman {
                 // For rootless podman, set user to non-root use id matching
                 // current user id and add additional `--userns` param to map the user id correctly.
                 add_user_args(&mut command);
@@ -440,7 +426,7 @@ impl LanguageBackend for Docker {
         hook: &InstalledHook,
         filenames: &[&Path],
         reporter: &HookRunReporter,
-    ) -> Result<(i32, Vec<u8>)> {
+    ) -> Result<HookOutput> {
         let progress = reporter.on_run_start(hook, filenames.len());
 
         // Pass environment variables on the command line (they will appear in ps output).
@@ -457,7 +443,7 @@ impl LanguageBackend for Docker {
         )
         .await
         .context("Failed to build docker image")?;
-        let entry = hook.entry.expect_argv_entry().split()?;
+        let entry = hook.entry.argv()?;
 
         let run = async |batch: &[&Path]| {
             // docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
@@ -481,7 +467,7 @@ impl LanguageBackend for Docker {
             anyhow::Ok(output)
         };
 
-        let output = run_by_batch(hook, filenames, &entry, run).await?;
+        let output = run_by_batch(hook, filenames, entry, run).await?;
 
         reporter.on_run_complete(progress);
 

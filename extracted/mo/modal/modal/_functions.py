@@ -9,7 +9,7 @@ import warnings
 from collections import OrderedDict
 from collections.abc import AsyncGenerator, Callable, Collection, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -68,7 +68,7 @@ from ._utils.function_utils import (
     validate_target_concurrency,
 )
 from ._utils.grpc_utils import Retry, RetryWarningMessage, is_class_function_lookup_error
-from ._utils.mount_utils import validate_network_file_systems, validate_volumes, validate_volumes_by_object_id
+from ._utils.mount_utils import validate_volumes, validate_volumes_by_object_id
 from .call_graph import InputInfo, _reconstruct_call_graph
 from .client import _Client
 from .cloud_bucket_mount import _CloudBucketMount, cloud_bucket_mounts_to_proto
@@ -80,7 +80,6 @@ from .exception import (
     OutputExpiredError,
 )
 from .mount import _get_client_mount, _Mount
-from .network_file_system import _NetworkFileSystem, network_file_system_mount_protos
 from .output import OutputManager
 from .parallel_map import (
     _experimental_spawn_map_async,
@@ -99,7 +98,7 @@ from .parallel_map import (
     _SynchronizedQueue,
 )
 from .proxy import _Proxy
-from .retries import Retries, RetryManager
+from .retries import MAX_INTERNAL_FAILURE_COUNT, Retries, RetryManager
 from .schedule import Schedule
 from .secret import _Secret
 from .types import (
@@ -118,8 +117,8 @@ if TYPE_CHECKING:
     import modal.cls
     import modal.functions
 
-MAX_INTERNAL_FAILURE_COUNT = 8
 _OBSERVABILITY_ONLY_APIS = (
+    ".name",
     ".logs",
     ".metrics",
     ".info()",
@@ -135,17 +134,6 @@ TERMINAL_STATUSES = (
 )
 
 
-@dataclasses.dataclass
-class _RetryContext:
-    function_call_invocation_type: "api_pb2.FunctionCallInvocationType.ValueType"
-    retry_policy: api_pb2.FunctionRetryPolicy
-    function_call_jwt: str
-    input_jwt: str
-    input_id: str
-    item: api_pb2.FunctionPutInputsItem
-    sync_client_retries_enabled: bool
-
-
 class _Invocation:
     """Internal client representation of a single-input call to a Modal Function or Generator"""
 
@@ -156,12 +144,10 @@ class _Invocation:
         stub: ModalClientModal,
         function_call_id: str,
         client: _Client,
-        retry_context: _RetryContext | None = None,
     ):
         self.stub = stub
         self.client = client  # Used by the deserializer.
         self.function_call_id = function_call_id  # TODO: remove and use only input_id
-        self._retry_context = retry_context
 
     @staticmethod
     async def create(
@@ -215,17 +201,7 @@ class _Invocation:
         function_call_id = response.function_call_id
         if response.pipelined_inputs:
             assert len(response.pipelined_inputs) == 1
-            input = response.pipelined_inputs[0]
-            retry_context = _RetryContext(
-                function_call_invocation_type=function_call_invocation_type,
-                retry_policy=response.retry_policy,
-                function_call_jwt=response.function_call_jwt,
-                input_jwt=input.input_jwt,
-                input_id=input.input_id,
-                item=item,
-                sync_client_retries_enabled=response.sync_client_retries_enabled,
-            )
-            return _Invocation(stub, function_call_id, client, retry_context)
+            return _Invocation(stub, function_call_id, client)
 
         request_put = api_pb2.FunctionPutInputsRequest(
             function_id=function_id, inputs=[item], function_call_id=function_call_id
@@ -234,24 +210,13 @@ class _Invocation:
         processed_inputs = inputs_response.inputs
         if not processed_inputs:
             raise Exception("Could not create function call - the input queue seems to be full")
-        input = inputs_response.inputs[0]
-        retry_context = _RetryContext(
-            function_call_invocation_type=function_call_invocation_type,
-            retry_policy=response.retry_policy,
-            function_call_jwt=response.function_call_jwt,
-            input_jwt=input.input_jwt,
-            input_id=input.input_id,
-            item=item,
-            sync_client_retries_enabled=response.sync_client_retries_enabled,
-        )
-        return _Invocation(stub, function_call_id, client, retry_context)
+        return _Invocation(stub, function_call_id, client)
 
     async def pop_function_call_outputs(
         self,
         index: int = 0,
         timeout: float | None = None,
         clear_on_success: bool = False,
-        input_jwts: list[str] | None = None,
     ) -> api_pb2.FunctionGetOutputsResponse:
         t0 = time.time()
         if timeout is None:
@@ -268,7 +233,6 @@ class _Invocation:
                 last_entry_id="0-0",
                 clear_on_success=clear_on_success,
                 requested_at=time.time(),
-                input_jwts=input_jwts,
                 start_idx=index,
                 end_idx=index,
             )
@@ -287,58 +251,20 @@ class _Invocation:
                     # return the last response to check for state of num_unfinished_inputs
                     return response
 
-    async def _retry_input(self) -> None:
-        ctx = self._retry_context
-        if not ctx:
-            raise ValueError("Cannot retry input when _retry_context is empty.")
-
-        item = api_pb2.FunctionRetryInputsItem(input_jwt=ctx.input_jwt, input=ctx.item.input)
-        request = api_pb2.FunctionRetryInputsRequest(function_call_jwt=ctx.function_call_jwt, inputs=[item])
-        await self.stub.FunctionRetryInputs(request)
-
-    async def _get_single_output(self, expected_jwt: str | None = None) -> api_pb2.FunctionGetOutputsItem:
+    async def _get_single_output(self) -> api_pb2.FunctionGetOutputsItem:
         # waits indefinitely for a single result for the function, and clear the outputs buffer after
         item: api_pb2.FunctionGetOutputsItem = (
             await self.pop_function_call_outputs(
                 index=0,
                 timeout=None,
                 clear_on_success=True,
-                input_jwts=[expected_jwt] if expected_jwt else None,
             )
         ).outputs[0]
         return item
 
     async def run_function(self) -> Any:
-        # Use retry logic only if retry policy is specified and
-        ctx = self._retry_context
-        if (
-            not ctx
-            or not ctx.retry_policy
-            or ctx.retry_policy.retries == 0
-            or ctx.function_call_invocation_type != api_pb2.FUNCTION_CALL_INVOCATION_TYPE_SYNC
-            or not ctx.sync_client_retries_enabled
-        ):
-            item = await self._get_single_output()
-            return await _process_result(item.result, item.data_format, self.stub, self.client)
-
-        # User errors including timeouts are managed by the user specified retry policy.
-        user_retry_manager = RetryManager(ctx.retry_policy)
-
-        while True:
-            item = await self._get_single_output(ctx.input_jwt)
-            if item.result.status in TERMINAL_STATUSES:
-                return await _process_result(item.result, item.data_format, self.stub, self.client)
-
-            if item.result.status != api_pb2.GenericResult.GENERIC_STATUS_INTERNAL_FAILURE:
-                # non-internal failures get a delay before retrying
-                delay_ms = user_retry_manager.get_delay_ms()
-                if delay_ms is None:
-                    # no more retries, this should raise an error when the non-success status is converted
-                    # to an exception:
-                    return await _process_result(item.result, item.data_format, self.stub, self.client)
-                await asyncio.sleep(delay_ms / 1000)
-
-            await self._retry_input()
+        item = await self._get_single_output()
+        return await _process_result(item.result, item.data_format, self.stub, self.client)
 
     async def poll_function(self, timeout: float | None = None, *, index: int = 0):
         """Waits up to timeout for a result from a function.
@@ -517,6 +443,9 @@ class _InputPlaneInvocation:
                     # We immediately retry internal failures and the failure doesn't count towards the retry policy.
                     self.attempt_token = await self._retry_input(metadata)
                     continue
+                result = await_response.output.result
+                attempts = internal_failure_count + user_retry_manager.retry_count
+                result.exception = f"Input failed after {attempts} attempts. {result.exception}".rstrip()
             elif (delay_ms := user_retry_manager.get_delay_ms()) is not None:
                 # We still have user retries left, so sleep and retry.
                 await asyncio.sleep(delay_ms / 1000)
@@ -585,9 +514,7 @@ class _FunctionSpec:
     image: _Image | None
     mounts: Sequence[_Mount]
     secrets: Collection[_Secret]
-    network_file_systems: dict[str | PurePosixPath, _NetworkFileSystem]
     volumes: dict[str | PurePosixPath, _Volume | _CloudBucketMount]
-    # TODO(irfansharif): Somehow assert that it's the first kind, in sandboxes
     gpus: str | list[str] | None
     cloud: str | None
     cpu: float | tuple[float, float] | None
@@ -597,10 +524,16 @@ class _FunctionSpec:
     proxy: _Proxy | None
 
 
-def _get_supported_input_output_formats(is_web_endpoint: bool, is_generator: bool, restrict_output: bool):
+def _get_supported_input_output_formats(
+    is_web_endpoint: bool, is_generator: bool, restrict_output: bool, allow_pickle: bool = True
+):
     if is_web_endpoint:
         supported_input_formats = [api_pb2.DATA_FORMAT_ASGI]
         supported_output_formats = [api_pb2.DATA_FORMAT_ASGI, api_pb2.DATA_FORMAT_GENERATOR_DONE]
+    elif not allow_pickle:
+        # Generators don't support `allow_pickle=False`, so these Functions never emit GENERATOR_DONE
+        supported_input_formats = [api_pb2.DATA_FORMAT_CBOR]
+        supported_output_formats = [api_pb2.DATA_FORMAT_CBOR]
     else:
         supported_input_formats = [api_pb2.DATA_FORMAT_PICKLE, api_pb2.DATA_FORMAT_CBOR]
         if restrict_output:
@@ -704,8 +637,6 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         schedule: Schedule | None = None,
         is_generator: bool = False,
         gpu: str | list[str] | None = None,
-        # TODO: maybe break this out into a separate decorator for notebooks.
-        network_file_systems: dict[str | PurePosixPath, _NetworkFileSystem] = {},
         volumes: dict[str | PurePosixPath, _Volume | _CloudBucketMount] = {},
         webhook_config: api_pb2.WebhookConfig | None = None,
         cpu: float | tuple[float, float] | None = None,
@@ -743,7 +674,9 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         ephemeral_disk: int | None = None,
         include_source: bool = True,
         experimental_options: dict[str, str] | None = None,
+        localized: api_pb2.LocalizedConfig | None = None,
         restrict_output: bool = False,
+        allow_pickle: bool = True,
         http_config: api_pb2.HTTPConfig | None = None,
         include_client_mounts: bool = True,
     ) -> "_Function":
@@ -755,6 +688,12 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         from ._partial_function import _find_partial_methods_for_user_cls, _PartialFunctionFlags
 
         experimental_options = dict(experimental_options or {})
+        if localized is not None and experimental_options.get("target_location"):
+            raise InvalidError(
+                "`@modal.experimental.localized()` cannot be combined with the `target_location` experimental option."
+            )
+        if info.user_cls and _find_partial_methods_for_user_cls(info.user_cls, _PartialFunctionFlags.LOCALIZED):
+            raise InvalidError("Apply `@modal.experimental.localized()` to the class, not an individual method.")
         if "fabric_size" in experimental_options:
             if fabric_size is not None:
                 raise InvalidError(
@@ -820,7 +759,6 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
             mounts=all_mounts,
             secrets=secrets,
             gpus=gpu,
-            network_file_systems=network_file_systems,
             volumes=volumes,
             image=image,
             cloud=cloud,
@@ -898,9 +836,6 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         cloud_bucket_mounts = [(k, v) for k, v in validated_volumes if isinstance(v, _CloudBucketMount)]
         validated_volumes_no_cloud_buckets = [(k, v) for k, v in validated_volumes if isinstance(v, _Volume)]
 
-        # Validate NFS
-        validated_network_file_systems = validate_network_file_systems(network_file_systems)
-
         # Validate image
         if image is not None and not isinstance(image, _Image):  # type: ignore[unreachable]
             raise InvalidError(f"Expected modal.Image object. Got {type(image)}.")
@@ -912,6 +847,24 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
             interface_methods = _find_partial_methods_for_user_cls(
                 info.user_cls, _PartialFunctionFlags.interface_flags()
             )
+            if not allow_pickle:
+                web_methods = [name for name, pf in interface_methods.items() if pf._is_web_endpoint()]
+                if web_methods:
+                    raise InvalidError(
+                        f"Class '{info.user_cls.__name__}' has web methods ({', '.join(web_methods)}),"
+                        " which don't support `allow_pickle=False`."
+                    )
+                generator_methods = [name for name, pf in interface_methods.items() if pf.params.is_generator]
+                if generator_methods:
+                    raise InvalidError(
+                        f"Class '{info.user_cls.__name__}' has generator methods ({', '.join(generator_methods)}),"
+                        " which don't support `allow_pickle=False`."
+                    )
+                if batch_max_size:
+                    raise InvalidError(
+                        f"Class '{info.user_cls.__name__}' has a batched method,"
+                        " which doesn't support `allow_pickle=False`."
+                    )
             for method_name, partial_function in interface_methods.items():
                 function_type = get_function_type(partial_function.params.is_generator)
                 function_name = f"{info.user_cls.__name__}.{method_name}"
@@ -922,7 +875,7 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
                     ignore_first_argument=True,
                 )
                 method_input_formats, method_output_formats = _get_supported_input_output_formats(
-                    is_web_endpoint, partial_function.params.is_generator or False, restrict_output
+                    is_web_endpoint, partial_function.params.is_generator or False, restrict_output, allow_pickle
                 )
 
                 method_definition = api_pb2.MethodDefinition(
@@ -945,8 +898,6 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
                 deps.append(proxy)
             if image:
                 deps.append(image)
-            for _, nfs in validated_network_file_systems:
-                deps.append(nfs)
             for _, vol in validated_volumes_no_cloud_buckets:
                 deps.append(vol)
             for _, cloud_bucket_mount in cloud_bucket_mounts:
@@ -961,9 +912,17 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
             supported_output_formats = []
         else:
             is_web_endpoint = webhook_config is not None and webhook_config.type != api_pb2.WEBHOOK_TYPE_UNSPECIFIED
+            if not allow_pickle and is_web_endpoint:
+                raise InvalidError(f"Web function '{info.get_tag()}' doesn't support `allow_pickle=False`.")
+            if not allow_pickle and is_generator:
+                raise InvalidError(f"Generator function '{info.get_tag()}' doesn't support `allow_pickle=False`.")
+            if not allow_pickle and batch_max_size:
+                raise InvalidError(f"Batched function '{info.get_tag()}' doesn't support `allow_pickle=False`.")
             supported_input_formats, supported_output_formats = _get_supported_input_output_formats(
-                is_web_endpoint, is_generator, restrict_output
+                is_web_endpoint, is_generator, restrict_output, allow_pickle
             )
+
+        class_parameter_info = info.class_parameter_info(allow_pickle=allow_pickle)
 
         async def _preload(
             self: _Function, resolver: Resolver, load_context: LoadContext, existing_object_id: str | None
@@ -1074,7 +1033,6 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
                     autoscaler_settings=autoscaler_settings,
                     method_definitions=method_definitions,
                     method_definitions_set=True,
-                    shared_volume_mounts=network_file_system_mount_protos(validated_network_file_systems),
                     volume_mounts=volume_mounts,
                     proxy_id=(proxy.object_id if proxy else None),
                     retry_policy=retry_policy,
@@ -1103,7 +1061,7 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
                     cloud_bucket_mounts=cloud_bucket_mounts_to_proto(cloud_bucket_mounts)[0],
                     scheduler_placement=scheduler_placement,
                     is_class=info.is_service_class(),
-                    class_parameter_info=info.class_parameter_info(),
+                    class_parameter_info=class_parameter_info,
                     i6pn_enabled=i6pn_enabled,
                     schedule=schedule.proto_message if schedule is not None else None,
                     snapshot_debug=config.get("snapshot_debug"),
@@ -1123,10 +1081,14 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
                     supported_input_formats=supported_input_formats,
                     supported_output_formats=supported_output_formats,
                     http_config=http_config,
+                    localized_config=localized,
                     is_server=is_server,
                     is_sessioned=is_sessioned,
                     routing_region=routing_region or "",
                 )
+                if not allow_pickle:
+                    # Left unset otherwise, so the definitions of Functions that allow pickle don't change
+                    function_definition.allow_pickle = False
 
                 if isinstance(gpu, list):
                     function_data = api_pb2.FunctionData(
@@ -1163,6 +1125,7 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
                         supported_input_formats=supported_input_formats,
                         supported_output_formats=supported_output_formats,
                         http_config=http_config,
+                        localized_config=localized,
                         is_server=function_definition.is_server,
                         routing_region=function_definition.routing_region,
                         is_sessioned=function_definition.is_sessioned,
@@ -1228,19 +1191,25 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         obj._raw_f = info.raw_f
         obj._source_info = info
         obj._tag = tag
+        obj._name = tag
         obj._app = app  # needed for CLI right now
         obj._obj = None
         obj._is_generator = is_generator
         obj._is_method = False
         obj._spec = function_spec  # needed for modal shell
         obj._webhook_config = webhook_config  # only set locally
+        # Set locally so Cls instances created before the App is running bind their
+        # parameters the same way as instances created afterwards
+        obj._class_parameter_info = class_parameter_info
 
         # Used to check whether we should rebuild a modal.Image which uses `run_function`.
         gpus: list[str] = gpu if isinstance(gpu, list) else [gpu] if gpu else []
         obj._build_args = dict(
             secrets=repr(secrets),
             gpu_config=repr([parse_gpu_config(_gpu) for _gpu in gpus]),
-            network_file_systems=repr(network_file_systems),
+            # network_file_systems is part of the Image hash of `Image.run_function` layers. If we remove it,
+            # every `run_function` Image would be rebuilt after upgrading.
+            network_file_systems="{}",
         )
         # these key are excluded if empty to avoid rebuilds on client upgrade
         if volumes:
@@ -1474,7 +1443,12 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         )
         rep = f"modal.Function.from_name('{app_name}', '{name}'{environment_rep})"
         return cls._from_loader(
-            _load_remote, rep, skip_reload=True, hydrate_lazily=True, load_context_overrides=load_context_overrides
+            _load_remote,
+            rep,
+            skip_reload=True,
+            hydrate_lazily=True,
+            name=name,
+            load_context_overrides=load_context_overrides,
         )
 
     @classmethod
@@ -1526,7 +1500,7 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         time it is actually used.
 
         If the ID belongs to a Cls, the Function only supports the following APIs:
-        `.logs`, `.metrics`, `.info()`, `.stats()`, `.get_current_stats()`,
+        `.name`, `.logs`, `.metrics`, `.info()`, `.stats()`, `.get_current_stats()`,
         `.get_web_url()`, `.autoscaler` and `.update_autoscaler()`. Use `modal.Cls.from_name(...)`
         to invoke all other methods.
 
@@ -1690,12 +1664,28 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         # Synchronicity doesn't understand OrderedDict as a type hint.
         self._bind_params_cache = OrderedDict()
 
+    @property
+    def name(self) -> str | None:
+        """Name of the Function object.
+
+        For Functions referenced with `Function.from_id()`, this is None until the Function is hydrated.
+
+        Examples:
+            ```python
+            f = modal.Function.from_name("my-app", "my-function")
+            print(f.name)
+            ```
+        """
+        return self._name
+
     def _hydrate_metadata(self, metadata: Message | None):
         # Overridden concrete implementation of base class method
         assert metadata and isinstance(metadata, api_pb2.FunctionHandleMetadata), (
             f"{type(metadata)} is not FunctionHandleMetadata"
         )
         self._metadata = metadata
+        if self._name is None:
+            self._name = metadata.function_name
         self._flash_token_manager = None
         # TODO: replace usage of all below with direct ._metadata access
         self._is_generator = metadata.function_type == api_pb2.Function.FUNCTION_TYPE_GENERATOR
@@ -1830,6 +1820,7 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
 
         new_function._app = self._app
         new_function._obj = self._obj
+        new_function._name = self._name
 
         new_function._is_generator = self._is_generator
         new_function._webhook_config = self._webhook_config
@@ -2184,10 +2175,10 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
             # TODO: check if we end up here in a container for a serialized function?
             raise ExecutionError("Can't call .local on service function")
 
-        if is_local() and self._spec_.volumes or self._spec_.network_file_systems:
+        if is_local() and self._spec_.volumes:
             warnings.warn(
                 f"The {info.function_name} function is executing locally "
-                + "and will not have access to the mounted Volume or NetworkFileSystem data"
+                + "and will not have access to the mounted Volume data"
             )
 
         obj: "modal.cls._Obj | None" = self._get_obj()
@@ -2329,15 +2320,15 @@ class _Function(typing.Generic[P, ReturnType, OriginalReturnType], _Object, type
         Returns:
             A `FunctionStats` object
         """
-        until = until or datetime.now(timezone.utc)
+        until = until or datetime.now(UTC)
         if until.tzinfo is None:
             until = until.astimezone()
-        until = until.astimezone(timezone.utc)
+        until = until.astimezone(UTC)
 
         since = since or until - timedelta(hours=1)
         if since.tzinfo is None:
             since = since.astimezone()
-        since = since.astimezone(timezone.utc)
+        since = since.astimezone(UTC)
         if since >= until:
             raise InvalidError("`since` must be before `until`.")
 

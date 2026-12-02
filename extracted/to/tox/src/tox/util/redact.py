@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = [
+    "configparser",
+    "itertools",
+]
+
 import re
+from configparser import MissingSectionHeaderError, ParsingError
+from itertools import chain
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -33,10 +40,17 @@ _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
     """.format(keywords="|".join(_SECRET_KEYWORDS)),
     re.VERBOSE | re.IGNORECASE | re.DOTALL,  # a newline before a keyword must not expose its value
 )
-# Compile once for command logging; broken quotes, semicolons, and line breaks can fuse flags into one token.
+# Compile once for command logging; broken quotes, list separators, and line breaks can fuse flags into one token.
 _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
     r"""
-    (?<! [^\s'"=;] )          # not after a word character, quote, equals sign, or semicolon
+    (?:
+        (?<! [\w\-/] )        # not inside a word, after a dash, or in a URL path segment
+        (?<! \w\[ )           # not in a bracketed test id such as test[--token=1]
+        # or after whitespace that repr escaped, since argparse errors quote rejected values with repr
+        | (?<= \\[tnr] )
+        | (?<= \\x (?: 0[bc] | 1[c-f] | 85 | a0 ) )
+        | (?<= \\u (?: 1680 | 200[0-9a] | 202[89f] | 205f | 3000 ) )
+    )
     -                         # the dash that starts the flag
     (?: [^\s'"=] | [\r\n] )*  # the flag name, which may span line breaks in a fused token
     =                         # the equals sign that ends the flag
@@ -59,6 +73,17 @@ def redact_value(name: str, value: str) -> str:
     return value
 
 
+def redact_text(text: str) -> str:
+    """Redact the secrets in free text, such as an error message that quotes a configuration value.
+
+    :param text: the text to redact
+
+    :returns: the text with each space-separated word redacted as :func:`redact_argv` redacts an argument
+
+    """
+    return " ".join(redact_argv(text.split(" ")))
+
+
 def redact_argv(argv: Sequence[str]) -> list[str]:
     """Redact the secrets in the command line arguments, such as the passwords in URLs.
 
@@ -70,31 +95,79 @@ def redact_argv(argv: Sequence[str]) -> list[str]:
     result: list[str] = []
     for token in argv:
         redacted_token: str = _redact_url_userinfo(token)
-        for match in _INLINE_FLAG_REGEX.finditer(redacted_token):
-            if _SECRET_ENV_VAR_REGEX.match(match.group()):
-                # A fused token has no reliable flag-value boundary.
-                result.append(f"{redacted_token[: match.end()]}{'*' * (len(redacted_token) - match.end())}")
-                break
-        else:
-            result.append(redacted_token)
+        # The URL mask keeps the length but can cover a flag name, so look for the flag before and after masking.
+        # A fused token has no reliable flag-value boundary, so the mask runs from the first secret flag to the end.
+        mask_from: int = min(
+            (
+                match.end()
+                for match in chain(_INLINE_FLAG_REGEX.finditer(token), _INLINE_FLAG_REGEX.finditer(redacted_token))
+                if _SECRET_ENV_VAR_REGEX.match(match.group())
+            ),
+            default=len(redacted_token),
+        )
+        result.append(f"{redacted_token[:mask_from]}{'*' * (len(redacted_token) - mask_from)}")
     return result
 
 
 def _redact_url_userinfo(token: str) -> str:
-    return _REDACT_URL_USERINFO_PATTERN.sub(lambda match: f"{match['scheme']}{'*' * len(match['userinfo'])}@", token)
+    # Userinfo ends at an @, and cutting there keeps a long token without one from being rescanned at every scheme.
+    end: int = token.rfind("@") + 1
+    return (
+        _REDACT_URL_USERINFO_PATTERN.sub(
+            lambda match: f"{match['scheme']}{'*' * len(match['userinfo'])}@",
+            token[:end],
+        )
+        + token[end:]
+    )
 
 
+# Lenient clients such as the urllib proxy handler accept a raw / ? # or whitespace in userinfo; a colon before the @
+# tells such credentials from an @ in a path or query. Whitespace on both sides of the colon, or with a /, more likely
+# joins a URL to the next words of a script or message.
 _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
         (?P<scheme> [a-zA-Z] [a-zA-Z0-9+.-]* :// )  # the URL scheme
-        (?P<userinfo> [^/?#\s]+ )                    # the user and password before the host
+        (?P<userinfo>
+            (?! / [a-zA-Z] : / )                     # not a drive path, such as file:///C:/repo@main
+            (?:
+                [^:\s]* : [^@\s]*                    # the user and password, either may hold / ? #
+                | [^:/]* : [^@/\s]*                  # whitespace in the user, with no /
+                | [^:/\s]* : [^@/]*                  # whitespace in the password, with no /
+            )
+            (?: @ [^/\s]* )?                         # the rest of a password holding @, to the last @ before a /
+            |
+            [^/?#\s]+                                # a user without a password
+        )
         @                                            # the separator before the host
         """,
     flags=re.VERBOSE,
 )
 
 
+def redact_exception(exception: Exception) -> str:
+    """Describe an exception without the input text it quotes, which may hold secrets.
+
+    :param exception: the exception to describe
+
+    :returns: the representation of the exception, keeping only the position of the failure for decoding, encoding and
+        INI parsing errors
+
+    """
+    match exception:
+        case UnicodeError():
+            detail = str(exception)
+        case MissingSectionHeaderError():
+            detail = f"no section header at line {exception.lineno}"
+        case ParsingError():
+            detail = f"cannot parse line {', '.join(str(line_number) for line_number, _ in exception.errors)}"
+        case _:
+            return repr(exception)
+    return f"{type(exception).__name__}({detail!r})"
+
+
 __all__ = [
     "redact_argv",
+    "redact_exception",
+    "redact_text",
     "redact_value",
 ]

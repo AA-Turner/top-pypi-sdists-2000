@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import unittest
 import unittest.mock
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import zeroconf as r
@@ -19,7 +20,7 @@ from zeroconf import (
 from zeroconf._protocol import outgoing
 from zeroconf._protocol.incoming import DNSIncoming
 
-from . import QuestionHistoryWithoutSuppression
+from . import QuestionHistoryWithoutSuppression, aaaa_response_packet
 
 log = logging.getLogger("zeroconf")
 original_logging_level = logging.NOTSET
@@ -52,7 +53,7 @@ def test_guard_against_oversized_packets():
                 const._TYPE_TXT,
                 const._CLASS_IN | const._CLASS_UNIQUE,
                 500,
-                b"path=/~paulsm/",
+                b"path=/healthz/",
             ),
             0,
         )
@@ -76,7 +77,7 @@ def test_guard_against_oversized_packets():
         const._TYPE_TXT,
         const._CLASS_IN | const._CLASS_UNIQUE,
         500,
-        b"path=/~paulsm/",
+        b"path=/healthz/",
     )
 
     generated.add_answer_at_time(
@@ -101,7 +102,7 @@ def test_guard_against_oversized_packets():
                 const._TYPE_TXT,
                 const._CLASS_IN | const._CLASS_UNIQUE,
                 500,
-                b"path=/~paulsm/",
+                b"path=/healthz/",
             )
         )
         is None
@@ -117,7 +118,7 @@ def test_guard_against_oversized_packets():
                 const._TYPE_TXT,
                 const._CLASS_IN | const._CLASS_UNIQUE,
                 500,
-                b"path=/~paulsm/",
+                b"path=/healthz/",
             )
         )
         is None
@@ -126,11 +127,10 @@ def test_guard_against_oversized_packets():
     zc.close()
 
 
-def test_guard_against_duplicate_packets():
+def test_guard_against_duplicate_packets(zc: Zeroconf) -> None:
     """Ensure we do not process duplicate packets.
     These packets can quickly overwhelm the system.
     """
-    zc = Zeroconf(interfaces=["127.0.0.1"])
     zc.registry.async_add(
         ServiceInfo(
             "_http._tcp.local.",
@@ -222,7 +222,8 @@ def test_guard_against_duplicate_packets():
         _handle_query_or_defer.assert_called_once()
         _handle_query_or_defer.reset_mock()
 
-        # Now call with the different packet and handle_query_or_defer should fire
+        # Replay the first packet — the recency window remembers more than
+        # just the most recent payload, so this is a duplicate.
         listener._process_datagram_at_time(
             False,
             len(packet_with_qm_question),
@@ -230,7 +231,7 @@ def test_guard_against_duplicate_packets():
             packet_with_qm_question,
             addrs,
         )
-        _handle_query_or_defer.assert_called_once()
+        _handle_query_or_defer.assert_not_called()
         _handle_query_or_defer.reset_mock()
 
         # Now call with the different packet with qu question and handle_query_or_defer should fire
@@ -257,18 +258,8 @@ def test_guard_against_duplicate_packets():
 
         log.setLevel(logging.WARNING)
 
-        # Call with the QM packet again
-        listener._process_datagram_at_time(
-            False,
-            len(packet_with_qm_question),
-            new_time,
-            packet_with_qm_question,
-            addrs,
-        )
-        _handle_query_or_defer.assert_called_once()
-        _handle_query_or_defer.reset_mock()
-
-        # Now call with the same packet again and handle_query_or_defer should not fire
+        # Replay the QM packet with debug disabled — suppression must hold
+        # off the debug-log path too.
         listener._process_datagram_at_time(
             False,
             len(packet_with_qm_question),
@@ -284,4 +275,231 @@ def test_guard_against_duplicate_packets():
         _handle_query_or_defer.assert_not_called()
         _handle_query_or_defer.reset_mock()
 
-    zc.close()
+
+def test_guard_against_duplicate_packets_per_sender_scope(zc: Zeroconf) -> None:
+    """A scoped copy of a response follows an unscoped one, and suppresses later copies from any sender."""
+    listener = _listener.AsyncListener(zc)
+    listener.transport = MagicMock()
+    packet = aaaa_response_packet("peer.local.")
+    other_packet = aaaa_response_packet("other.local.")
+    v4_mapped = ("::ffff:192.0.2.1", 5353, 0, 0)
+    v6_link_local = ("fe80::2", 5353, 0, 2)
+
+    now = current_time_millis()
+    listener._process_datagram_at_time(False, len(packet), now, packet, v4_mapped)
+    listener._process_datagram_at_time(False, len(packet), now, packet, v6_link_local)
+    (record,) = zc.cache.async_all_by_details("peer.local.", const._TYPE_AAAA, const._CLASS_IN)
+    assert cast(r.DNSAddress, record).scope_id == 2
+
+    listener._process_datagram_at_time(False, len(other_packet), now, other_packet, v4_mapped)
+    processed = listener.last_message
+    for addrs in (v4_mapped, v6_link_local, ("fe80::2", 5353, 0, 15)):
+        listener._process_datagram_at_time(False, len(packet), now, packet, addrs)
+    assert listener.last_message is processed
+
+
+def test_guard_against_duplicate_queries_across_sender_scopes(zc: Zeroconf) -> None:
+    """The scoped copy of a query is still suppressed as a duplicate of the unscoped one."""
+    zc.registry.async_add(
+        ServiceInfo(
+            "_http._tcp.local.",
+            "Test._http._tcp.local.",
+            server="Test._http._tcp.local.",
+            port=4,
+        )
+    )
+    handled: list[tuple[str, int]] = []
+
+    class SubListener(_listener.AsyncListener):
+        def handle_query_or_defer(
+            self,
+            msg: DNSIncoming,
+            addr: str,
+            port: int,
+            transport: _engine._WrappedTransport,
+            v6_flow_scope: tuple[()] | tuple[int, int] = (),
+        ) -> None:
+            handled.append((addr, port))
+
+    listener = SubListener(zc)
+    listener.transport = MagicMock()
+
+    query = r.DNSOutgoing(const._FLAGS_QR_QUERY)
+    query.add_question(r.DNSQuestion("peer.local.", const._TYPE_AAAA, const._CLASS_IN))
+    packet = query.packets()[0]
+
+    now = current_time_millis()
+    listener._process_datagram_at_time(False, len(packet), now, packet, ("::ffff:192.0.2.1", 5353, 0, 0))
+    listener._process_datagram_at_time(False, len(packet), now, packet, ("fe80::2", 5353, 0, 2))
+    assert handled == [("::ffff:192.0.2.1", 5353)]
+
+
+def test_guard_against_alternating_duplicate_packets(zc: Zeroconf) -> None:
+    """Alternating two distinct payloads must not bypass duplicate suppression."""
+    zc.registry.async_add(
+        ServiceInfo(
+            "_http._tcp.local.",
+            "Test._http._tcp.local.",
+            server="Test._http._tcp.local.",
+            port=4,
+        )
+    )
+    zc.question_history = QuestionHistoryWithoutSuppression()
+
+    class SubListener(_listener.AsyncListener):
+        def handle_query_or_defer(
+            self,
+            msg: DNSIncoming,
+            addr: str,
+            port: int,
+            transport: _engine._WrappedTransport,
+            v6_flow_scope: tuple[()] | tuple[int, int] = (),
+        ) -> None:
+            super().handle_query_or_defer(msg, addr, port, transport, v6_flow_scope)
+
+    listener = SubListener(zc)
+    listener.transport = MagicMock()
+
+    query_a = r.DNSOutgoing(const._FLAGS_QR_QUERY, multicast=True)
+    query_a.add_question(r.DNSQuestion("a._http._tcp.local.", const._TYPE_PTR, const._CLASS_IN))
+    packet_a = query_a.packets()[0]
+
+    query_b = r.DNSOutgoing(const._FLAGS_QR_QUERY, multicast=True)
+    query_b.add_question(r.DNSQuestion("b._http._tcp.local.", const._TYPE_PTR, const._CLASS_IN))
+    packet_b = query_b.packets()[0]
+
+    assert packet_a != packet_b
+
+    addrs = ("1.2.3.4", 43)
+
+    with patch.object(listener, "handle_query_or_defer") as _handle_query_or_defer:
+        now = current_time_millis()
+
+        # Prime both payloads.
+        listener._process_datagram_at_time(False, len(packet_a), now, packet_a, addrs)
+        listener._process_datagram_at_time(False, len(packet_b), now, packet_b, addrs)
+        assert _handle_query_or_defer.call_count == 2
+        _handle_query_or_defer.reset_mock()
+
+        for _ in range(4):
+            listener._process_datagram_at_time(False, len(packet_a), now, packet_a, addrs)
+            listener._process_datagram_at_time(False, len(packet_b), now, packet_b, addrs)
+        _handle_query_or_defer.assert_not_called()
+
+
+def test_recent_packets_window_is_bounded(zc: Zeroconf) -> None:
+    """Distinct payloads beyond the recency window evict oldest entries."""
+    zc.registry.async_add(
+        ServiceInfo(
+            "_http._tcp.local.",
+            "Test._http._tcp.local.",
+            server="Test._http._tcp.local.",
+            port=4,
+        )
+    )
+    zc.question_history = QuestionHistoryWithoutSuppression()
+
+    class SubListener(_listener.AsyncListener):
+        def handle_query_or_defer(
+            self,
+            msg: DNSIncoming,
+            addr: str,
+            port: int,
+            transport: _engine._WrappedTransport,
+            v6_flow_scope: tuple[()] | tuple[int, int] = (),
+        ) -> None:
+            super().handle_query_or_defer(msg, addr, port, transport, v6_flow_scope)
+
+    listener = SubListener(zc)
+    listener.transport = MagicMock()
+
+    addrs = ("1.2.3.4", 43)
+    now = current_time_millis()
+
+    packets = []
+    for i in range(const._RECENT_PACKETS_MAX + 4):
+        query = r.DNSOutgoing(const._FLAGS_QR_QUERY, multicast=True)
+        query.add_question(r.DNSQuestion(f"n{i}._http._tcp.local.", const._TYPE_PTR, const._CLASS_IN))
+        packets.append(query.packets()[0])
+
+    with patch.object(listener, "handle_query_or_defer") as _handle_query_or_defer:
+        for packet in packets:
+            listener._process_datagram_at_time(False, len(packet), now, packet, addrs)
+        assert _handle_query_or_defer.call_count == len(packets)
+        _handle_query_or_defer.reset_mock()
+
+        # The newest _RECENT_PACKETS_MAX entries are still in the
+        # window; replaying them must be suppressed. Checked before
+        # replaying the evicted ones below since that would mutate the
+        # window and could mask an off-by-one in eviction.
+        kept = packets[-const._RECENT_PACKETS_MAX :]
+        for packet in kept:
+            listener._process_datagram_at_time(False, len(packet), now, packet, addrs)
+        _handle_query_or_defer.assert_not_called()
+
+        # The oldest packets should have been evicted and now replay.
+        evicted = packets[: len(packets) - const._RECENT_PACKETS_MAX]
+        for packet in evicted:
+            listener._process_datagram_at_time(False, len(packet), now, packet, addrs)
+        assert _handle_query_or_defer.call_count == len(evicted)
+
+
+def test_recent_packets_miss_with_small_now_is_not_suppressed(zc: Zeroconf) -> None:
+    """A cache miss must not trigger suppression when `now` is below the suppression interval."""
+    # time.monotonic() can start near zero on freshly booted systems, so
+    # `now - _DUPLICATE_PACKET_SUPPRESSION_INTERVAL` is negative for the
+    # first interval of process lifetime. A 0.0 default on the recency
+    # dict would let any negative `now - INTERVAL` satisfy the compare
+    # and suppress legitimate traffic.
+    zc.registry.async_add(
+        ServiceInfo(
+            "_http._tcp.local.",
+            "Test._http._tcp.local.",
+            server="Test._http._tcp.local.",
+            port=4,
+        )
+    )
+    zc.question_history = QuestionHistoryWithoutSuppression()
+
+    class SubListener(_listener.AsyncListener):
+        def handle_query_or_defer(
+            self,
+            msg: DNSIncoming,
+            addr: str,
+            port: int,
+            transport: _engine._WrappedTransport,
+            v6_flow_scope: tuple[()] | tuple[int, int] = (),
+        ) -> None:
+            super().handle_query_or_defer(msg, addr, port, transport, v6_flow_scope)
+
+    listener = SubListener(zc)
+    listener.transport = MagicMock()
+
+    query = r.DNSOutgoing(const._FLAGS_QR_QUERY, multicast=True)
+    query.add_question(r.DNSQuestion("a._http._tcp.local.", const._TYPE_PTR, const._CLASS_IN))
+    packet = query.packets()[0]
+
+    addrs = ("1.2.3.4", 43)
+
+    with patch.object(listener, "handle_query_or_defer") as _handle_query_or_defer:
+        listener._process_datagram_at_time(False, len(packet), 0.0, packet, addrs)
+        _handle_query_or_defer.assert_called_once()
+
+
+def test_repeated_announcement_under_one_second_is_processed(zc: Zeroconf) -> None:
+    """An announcement repeated a little under a second later is not dropped as a duplicate."""
+    listener = _listener.AsyncListener(zc)
+    listener.transport = MagicMock()
+    response = r.DNSOutgoing(const._FLAGS_QR_RESPONSE | const._FLAGS_AA)
+    response.add_answer_at_time(
+        r.DNSAddress("device.local.", const._TYPE_A, const._CLASS_IN, 120, b"\x7f\x00\x00\x01"), 0
+    )
+    packet = response.packets()[0]
+    addrs = ("1.2.3.4", 5353)
+
+    now = current_time_millis()
+    listener._process_datagram_at_time(False, len(packet), now, packet, addrs)
+    listener._process_datagram_at_time(False, len(packet), now + 5, packet, addrs)
+    assert listener.last_time == now
+    listener._process_datagram_at_time(False, len(packet), now + 926, packet, addrs)
+    assert listener.last_time == now + 926

@@ -54,11 +54,10 @@ class Statement(NodeNG):
     is_statement = True
     """Whether this node indicates a statement."""
 
-    def next_sibling(self):
+    def next_sibling(self) -> NodeNG | None:
         """The next sibling statement node.
 
         :returns: The next sibling statement node.
-        :rtype: NodeNG or None
         """
         stmts = self.parent.child_sequence(self)
         index = stmts.index(self)
@@ -67,11 +66,10 @@ class Statement(NodeNG):
         except IndexError:
             return None
 
-    def previous_sibling(self):
+    def previous_sibling(self) -> NodeNG | None:
         """The previous sibling statement.
 
         :returns: The previous sibling statement node.
-        :rtype: NodeNG or None
         """
         stmts = self.parent.child_sequence(self)
         index = stmts.index(self)
@@ -159,14 +157,12 @@ class ImportNode(FilterStmtsBaseNode, NoChildrenNode, Statement):
         # to make sure we use the import system to get the correct module.
         if (
             modname
-            # pylint: disable-next=no-member # pylint doesn't recognize type of mymodule
             and mymodule.relative_to_absolute_name(modname, level) == mymodule.name
         ):
             use_cache = False
         else:
             use_cache = True
 
-        # pylint: disable-next=no-member # pylint doesn't recognize type of mymodule
         return mymodule.import_module(
             modname,
             level=level,
@@ -307,15 +303,13 @@ class LookupMixIn(NodeNG):
         """
         return self.scope().scope_lookup(self, name)
 
-    def ilookup(self, name):
+    def ilookup(self, name: str) -> Generator[InferenceResult]:
         """Lookup the inferred values of the given variable.
 
         :param name: The variable name to find values for.
-        :type name: str
 
         :returns: The inferred values of the statements returned from
             :meth:`lookup`.
-        :rtype: Iterator
         """
         frame, stmts = self.lookup(name)
         context = InferenceContext()
@@ -418,7 +412,9 @@ class OperatorNode(NodeNG):
 
         try:
             return (nodes.const_factory(instance.value % values),)
-        except (TypeError, KeyError, ValueError):
+        except (TypeError, KeyError, ValueError, OverflowError):
+            # OverflowError: a "%c" conversion with an out-of-range code point,
+            # e.g. "%c" % 0x110000, which the size guard above does not catch.
             return (util.Uninferable,)
 
     @staticmethod

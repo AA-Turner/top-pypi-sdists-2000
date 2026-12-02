@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "tox.config.types",
     "tox.execute",
     "tox.session.cmd.run.single",
+    "tox.util.path",
     f"{__spec__.parent}.errors",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.package",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING, Final
 from tox.config.types import Command, EnvList
 from tox.execute import Outcome
 from tox.session.cmd.run.single import run_command_set
+from tox.util.path import ensure_empty_dir, is_junction
 from tox.util.typing_compat import override
 
 from .api import ToxEnv, ToxEnvCreateArgs
@@ -125,6 +127,7 @@ class RunToxEnv(ToxEnv, ABC):
             of_type=int,
             default=0,
             desc="number of times to retry a failed command (0 means no retries)",
+            post_process=_validate_commands_retry,
         )
         self.conf.add_config(
             keys=["ignore_outcome"],
@@ -229,7 +232,16 @@ class RunToxEnv(ToxEnv, ABC):
 
     @override
     def _clean(self, transitive: bool = False) -> None:
-        if not self._run_state["clean"] and self.env_dir.exists():
+        env_dir: Final[Path] = self.env_dir
+        # a link is not an environment tox built: running in it would put the logs into the link's target
+        if (
+            not self._run_state["clean"]
+            and not (env_dir.is_symlink() or is_junction(env_dir))
+            and env_dir.exists()
+            and self.conf.get("recreate_commands", list[Command])
+        ):
+            # recreate_commands log into env_log_dir before the base class checks the links above it
+            self._refuse_link_above(self.env_log_dir)
             try:
                 self._run_recreate_commands()
             except Exception:
@@ -242,8 +254,8 @@ class RunToxEnv(ToxEnv, ABC):
                         pkg_env._clean()  # ruff:ignore[private-member-access]  # internal access
 
     def _run_recreate_commands(self) -> None:
-        if not self.conf.get("recreate_commands", list[Command]):
-            return
+        # the previous run's logs are about to go anyway, and emptying drops a link planted in place of the log folder
+        ensure_empty_dir(self.env_log_dir)
         chdir = self.conf.get("change_dir", Path)
         chdir.mkdir(exist_ok=True, parents=True)
         env_dir = self.env_dir
@@ -301,6 +313,14 @@ class RunToxEnv(ToxEnv, ABC):
         """Mark the run environment as active in its packaging environments."""
         for pkg_env in self.package_envs:
             pkg_env.mark_active_run_env(self)
+
+
+def _validate_commands_retry(value: int) -> int:
+    # a negative count leaves no attempt, so no command would run and the environment would still pass
+    if value < 0:
+        msg = f"commands_retry must be 0 or more, got {value}"
+        raise Fail(msg)
+    return value
 
 
 def _call_guarded(package_env: PackageToxEnv, method_name: str, *args: object) -> None:

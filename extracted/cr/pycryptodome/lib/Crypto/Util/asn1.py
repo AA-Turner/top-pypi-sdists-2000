@@ -562,8 +562,10 @@ class DerSequence(DerObject):
         self._seq: list[Any]
         if startSeq is None:
             self._seq = []
+        elif isinstance(startSeq, list):
+            self._seq = startSeq
         else:
-            self._seq = cast(list[Any], startSeq)
+            self._seq = list(startSeq)
 
     # A few methods to make it behave like a python sequence
 
@@ -798,6 +800,16 @@ class DerNull(DerObject):
         """Initialize the DER object as a NULL."""
 
         DerObject.__init__(self, 0x05, b"", None, False)
+
+    def _decodeFromStream(self, s: BytesIO_EOF, strict: bool) -> None:
+        """Decode a DER-encoded NULL from a file."""
+
+        # Fill up self.payload
+        DerObject._decodeFromStream(self, s, strict)
+
+        # X.690, 8.8.2: the contents octets shall not contain any octets
+        if self.payload:
+            raise ValueError("Invalid encoding for DER NULL: payload is not empty")
 
 
 # The maximum length in bytes of a subidentifier in an OBJECT IDENTIFIER

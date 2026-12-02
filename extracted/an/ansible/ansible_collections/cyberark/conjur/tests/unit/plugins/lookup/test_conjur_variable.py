@@ -6,6 +6,8 @@ import hmac
 import json
 import os
 import re
+import socket
+import ssl
 import tempfile
 import urllib.parse
 from base64 import b64encode
@@ -16,6 +18,7 @@ from ansible.errors import AnsibleError
 from ansible.module_utils.six.moves import urllib_error
 from ansible.plugins.loader import lookup_loader
 
+from ansible_collections.cyberark.conjur.plugins.lookup import conjur_variable as conjur_variable_module
 from ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable import (
     _merge_dictionaries, _fetch_conjur_token, _fetch_conjur_variable,
     _validate_pem_certificate, _load_identity_from_file, _load_conf_from_file, _telemetry_header,
@@ -24,7 +27,8 @@ from ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable import (
     _create_conjur_iam_api_key, _get_iam_role_name, _fetch_conjur_iam_session_token,
     InvalidAwsAccountIdException, ConjurIAMAuthnException, _fetch_conjur_azure_token,
     _fetch_conjur_gcp_identity_token, _fetch_conjur_cert_token, _fetch_conjur_jwt_token,
-    _read_jwt_token_file, _store_secret_in_file,
+    _read_jwt_token_file, _store_secret_in_file, _get_certificate_file, _get_valid_certificate,
+    retry, _repeat_open_url, _validate_authn_cert_files,
 )
 
 
@@ -1173,6 +1177,45 @@ class TestLookupModuleJwt(TestCase):
         )
 
     @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_certificate_file')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_variable')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_jwt_token')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._read_jwt_token_file')
+    def test_run_jwt_token_file_takes_precedence_over_token(
+        self, mock_read_jwt_file, mock_fetch_jwt_token, mock_fetch_variable, mock_get_cert_file
+    ):
+        """When both are set, conjur_authn_jwt_token_file must win over conjur_authn_jwt_token
+        (including when the latter is only populated via the CONJUR_AUTHN_JWT_TOKEN env fallback)."""
+        mock_get_cert_file.return_value = './conjur.pem'
+        mock_read_jwt_file.return_value = 'token-from-file'
+        mock_fetch_jwt_token.return_value = b'conjur-session-token'
+        mock_fetch_variable.return_value = ['super_secret_value']
+
+        lookup = lookup_loader.get('cyberark.conjur.conjur_variable')
+        variables = {
+            'conjur_account': 'fakeaccount',
+            'conjur_appliance_url': 'https://conjur-fake',
+            'conjur_cert_file': './conjur.pem',
+            'conjur_authn_login': 'host/ansible/ansible-jwt-host',
+            'conjur_authn_type': 'jwt',
+            'conjur_authn_service_id': 'jwt-service',
+            'conjur_authn_jwt_token': 'ambient-token',
+            'conjur_authn_jwt_token_file': '/run/secrets/jwt_token',
+        }
+        result = lookup.run(['ansible/fake-secret'], variables)
+
+        self.assertEqual(result, ['super_secret_value'])
+        mock_read_jwt_file.assert_called_once_with('/run/secrets/jwt_token')
+        mock_fetch_jwt_token.assert_called_once_with(
+            appliance_url='https://conjur-fake',
+            account='fakeaccount',
+            service_id='jwt-service',
+            host_id='host/ansible/ansible-jwt-host',
+            jwt_token='token-from-file',
+            validate_certs=True,
+            cert_file='./conjur.pem',
+        )
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_certificate_file')
     def test_run_jwt_missing_service_id_raises(self, mock_get_cert_file):
         """AnsibleError is raised when conjur_authn_service_id is absent for authn-jwt."""
         mock_get_cert_file.return_value = './conjur.pem'
@@ -1589,3 +1632,757 @@ class TestStoreSecretInFile(TestCase):
         # should not raise even though file is already gone
         fn(*args, **kwargs)
         self.assertFalse(os.path.exists(path))
+
+
+class TestRetryDecorator(TestCase):
+    """Unit tests for the retry() decorator."""
+
+    def test_retry_succeeds_without_retry(self):
+        target = MagicMock(return_value="ok")
+        wrapped = retry(retries=3, retry_interval=0)(target)
+
+        self.assertEqual(wrapped(), "ok")
+        self.assertEqual(target.call_count, 1)
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.sleep')
+    def test_retry_recovers_after_socket_timeout(self, mock_sleep):
+        target = MagicMock(side_effect=[socket.timeout("timed out"), socket.timeout("timed out"), "ok"])
+        wrapped = retry(retries=5, retry_interval=7)(target)
+
+        result = wrapped()
+
+        self.assertEqual(result, "ok")
+        self.assertEqual(target.call_count, 3)
+        self.assertEqual(mock_sleep.call_count, 2)
+        mock_sleep.assert_called_with(7)
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.sleep')
+    def test_retry_recovers_after_url_error(self, mock_sleep):
+        target = MagicMock(side_effect=[urllib_error.URLError("boom"), "ok"])
+        wrapped = retry(retries=5, retry_interval=0)(target)
+
+        result = wrapped()
+
+        self.assertEqual(result, "ok")
+        self.assertEqual(target.call_count, 2)
+        mock_sleep.assert_called_once_with(0)
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.sleep')
+    def test_retry_raises_after_exhausting_attempts(self, mock_sleep):
+        target = MagicMock(side_effect=socket.timeout("still timing out"))
+        wrapped = retry(retries=3, retry_interval=0)(target)
+
+        with self.assertRaises(socket.timeout):
+            wrapped()
+
+        self.assertEqual(target.call_count, 3)
+        # Only retried twice - no sleep after the final, non-retried failure.
+        self.assertEqual(mock_sleep.call_count, 2)
+
+    def test_retry_does_not_retry_non_network_errors(self):
+        target = MagicMock(side_effect=ValueError("not retryable"))
+        wrapped = retry(retries=5, retry_interval=0)(target)
+
+        with self.assertRaises(ValueError):
+            wrapped()
+
+        self.assertEqual(target.call_count, 1)
+
+
+class TestRepeatOpenUrl(TestCase):
+    """Unit tests for _repeat_open_url()."""
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_repeat_open_url_success_no_retry(self, mock_open_url):
+        mock_response = MagicMock()
+        mock_open_url.return_value = mock_response
+
+        result = _repeat_open_url("https://conjur-fake/x", retry_interval=0)
+
+        self.assertIs(result, mock_response)
+        self.assertEqual(mock_open_url.call_count, 1)
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.sleep')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_repeat_open_url_retries_on_socket_timeout_then_succeeds(self, mock_open_url, mock_sleep):
+        mock_response = MagicMock()
+        mock_open_url.side_effect = [socket.timeout("timed out"), mock_response]
+
+        result = _repeat_open_url("https://conjur-fake/x", retry_interval=5)
+
+        self.assertIs(result, mock_response)
+        self.assertEqual(mock_open_url.call_count, 2)
+        mock_sleep.assert_called_once_with(5)
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.sleep')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_repeat_open_url_retries_on_url_error_then_succeeds(self, mock_open_url, mock_sleep):
+        mock_response = MagicMock()
+        mock_open_url.side_effect = [urllib_error.URLError("conn refused"), mock_response]
+
+        result = _repeat_open_url("https://conjur-fake/x", retry_interval=0)
+
+        self.assertIs(result, mock_response)
+        self.assertEqual(mock_open_url.call_count, 2)
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.sleep')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_repeat_open_url_reraises_after_exhausting_retries(self, mock_open_url, mock_sleep):
+        mock_open_url.side_effect = socket.timeout("still timing out")
+
+        with self.assertRaises(socket.timeout):
+            _repeat_open_url("https://conjur-fake/x", retry_interval=0)
+
+        # _repeat_open_url hard-codes retries=5
+        self.assertEqual(mock_open_url.call_count, 5)
+        self.assertEqual(mock_sleep.call_count, 4)
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_repeat_open_url_does_not_retry_other_exceptions(self, mock_open_url):
+        mock_open_url.side_effect = ValueError("boom")
+
+        with self.assertRaises(ValueError):
+            _repeat_open_url("https://conjur-fake/x", retry_interval=0)
+
+        self.assertEqual(mock_open_url.call_count, 1)
+
+
+class TestValidatePemCertificateAdditionalBranches(TestCase):
+    """Covers CRLF-only normalization and the ssl.SSLError / generic-exception handlers
+    of _validate_pem_certificate(), which aren't exercised by the pre-existing tests."""
+
+    @staticmethod
+    def _patch_loader(**kwargs):
+        loader_patch = patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.load_pem_x509_certificate',
+            create=True, **kwargs
+        )
+        backend_patch = patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.default_backend',
+            return_value=None, create=True,
+        )
+        return loader_patch, backend_patch
+
+    def test_bare_cr_line_endings_are_normalized(self):
+        cert_block = (
+            "-----BEGIN CERTIFICATE-----\r"
+            "FakeCertData\r"
+            "-----END CERTIFICATE-----"
+        )
+        loader_patch, backend_patch = self._patch_loader(return_value=None)
+        with loader_patch, backend_patch:
+            result = _validate_pem_certificate(cert_block)
+
+        self.assertNotIn('\r', result)
+        self.assertIn('-----BEGIN CERTIFICATE-----', result)
+
+    def test_crlf_line_endings_are_normalized(self):
+        cert_block = (
+            "-----BEGIN CERTIFICATE-----\r\n"
+            "FakeCertData\r\n"
+            "-----END CERTIFICATE-----"
+        )
+        loader_patch, backend_patch = self._patch_loader(return_value=None)
+        with loader_patch, backend_patch:
+            result = _validate_pem_certificate(cert_block)
+
+        self.assertNotIn('\r', result)
+        self.assertIn('-----BEGIN CERTIFICATE-----', result)
+
+    def test_ssl_error_is_wrapped(self):
+        cert_block = (
+            "-----BEGIN CERTIFICATE-----\n"
+            "FakeCertData\n"
+            "-----END CERTIFICATE-----"
+        )
+        loader_patch, backend_patch = self._patch_loader(side_effect=ssl.SSLError("bad handshake data"))
+        with loader_patch, backend_patch:
+            with self.assertRaises(AnsibleError) as ctx:
+                _validate_pem_certificate(cert_block)
+
+        self.assertIn("SSL error while validating the certificate", str(ctx.exception))
+
+    def test_generic_exception_is_wrapped(self):
+        cert_block = (
+            "-----BEGIN CERTIFICATE-----\n"
+            "FakeCertData\n"
+            "-----END CERTIFICATE-----"
+        )
+        loader_patch, backend_patch = self._patch_loader(side_effect=RuntimeError("unexpected"))
+        with loader_patch, backend_patch:
+            with self.assertRaises(AnsibleError) as ctx:
+                _validate_pem_certificate(cert_block)
+
+        self.assertIn("An error occurred while validating the certificate", str(ctx.exception))
+
+
+class TestGetValidCertificate(TestCase):
+    """Unit tests for _get_valid_certificate()."""
+
+    @staticmethod
+    def _patch_loader(**kwargs):
+        loader_patch = patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.load_pem_x509_certificate',
+            create=True, **kwargs
+        )
+        backend_patch = patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.default_backend',
+            return_value=None, create=True,
+        )
+        return loader_patch, backend_patch
+
+    def test_returns_none_when_neither_provided(self):
+        self.assertIsNone(_get_valid_certificate(None, None))
+
+    def test_returns_validated_content_when_content_is_valid(self):
+        cert_content = "-----BEGIN CERTIFICATE-----\nFakeCertData\n-----END CERTIFICATE-----"
+        loader_patch, backend_patch = self._patch_loader(return_value=None)
+        with loader_patch, backend_patch:
+            result = _get_valid_certificate(cert_content, None)
+
+        self.assertIn("BEGIN CERTIFICATE", result)
+
+    def test_falls_back_to_cert_file_when_content_invalid(self):
+        cert_file_content = "-----BEGIN CERTIFICATE-----\nFileCertData\n-----END CERTIFICATE-----"
+        with tempfile.NamedTemporaryFile(mode='w', delete=False) as fh:
+            fh.write(cert_file_content)
+            cert_file_path = fh.name
+
+        try:
+            loader_patch, backend_patch = self._patch_loader(return_value=None)
+            with loader_patch, backend_patch:
+                result = _get_valid_certificate("not a real cert", cert_file_path)
+
+            self.assertIn("FileCertData", result)
+        finally:
+            os.unlink(cert_file_path)
+
+    def test_raises_when_cert_file_does_not_exist(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            _get_valid_certificate(None, "/nonexistent/path/to/cert.pem")
+
+        self.assertIn("does not exist", str(ctx.exception))
+
+    def test_raises_when_both_content_and_file_invalid(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            _get_valid_certificate("not a real cert", None)
+
+        self.assertIn(
+            "Both certificate content and certificate file are invalid or missing",
+            str(ctx.exception),
+        )
+
+    def test_raises_when_cert_file_read_fails(self):
+        with tempfile.NamedTemporaryFile(mode='w', delete=False) as fh:
+            fh.write("-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----")
+            cert_file_path = fh.name
+
+        try:
+            with patch('builtins.open', side_effect=OSError("permission denied")):
+                with self.assertRaises(AnsibleError) as ctx:
+                    _get_valid_certificate(None, cert_file_path)
+
+            self.assertIn("Failed to load or validate certificate file", str(ctx.exception))
+        finally:
+            os.unlink(cert_file_path)
+
+
+class TestGetCertificateFile(TestCase):
+    """Unit tests for _get_certificate_file()."""
+
+    @staticmethod
+    def _patch_loader(**kwargs):
+        loader_patch = patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.load_pem_x509_certificate',
+            create=True, **kwargs
+        )
+        backend_patch = patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.default_backend',
+            return_value=None, create=True,
+        )
+        return loader_patch, backend_patch
+
+    def setUp(self):
+        conjur_variable_module.temp_cert_file = None
+
+    def tearDown(self):
+        temp_file = conjur_variable_module.temp_cert_file
+        if temp_file is not None and os.path.exists(temp_file.name):
+            os.unlink(temp_file.name)
+        conjur_variable_module.temp_cert_file = None
+
+    def test_returns_none_cert_file_when_no_cert_provided(self):
+        self.assertIsNone(_get_certificate_file(None, None))
+
+    def test_builds_bundle_with_real_system_ca_and_custom_cert(self):
+        cert_content = "-----BEGIN CERTIFICATE-----\nCustomCertData\n-----END CERTIFICATE-----"
+        system_ca_file = tempfile.NamedTemporaryFile(mode='w', delete=False)
+        system_ca_file.write("-----BEGIN CERTIFICATE-----\nSystemCaData\n-----END CERTIFICATE-----\n")
+        system_ca_file.close()
+
+        try:
+            fake_paths = MagicMock(cafile=system_ca_file.name)
+            loader_patch, backend_patch = self._patch_loader(return_value=None)
+            with loader_patch, backend_patch, patch(
+                'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.ssl.get_default_verify_paths',
+                return_value=fake_paths,
+            ):
+                result_path = _get_certificate_file(cert_content, None)
+
+            self.assertIsNotNone(result_path)
+            with open(result_path, encoding='utf-8') as f:
+                bundle_contents = f.read()
+            self.assertIn("SystemCaData", bundle_contents)
+            self.assertIn("CustomCertData", bundle_contents)
+        finally:
+            os.unlink(system_ca_file.name)
+
+    def test_warns_and_uses_only_custom_cert_when_no_system_bundle(self):
+        cert_content = "-----BEGIN CERTIFICATE-----\nCustomCertData\n-----END CERTIFICATE-----"
+        fake_paths = MagicMock(cafile=None)
+
+        loader_patch, backend_patch = self._patch_loader(return_value=None)
+        with loader_patch, backend_patch, patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.ssl.get_default_verify_paths',
+            return_value=fake_paths,
+        ), patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.display'
+        ) as mock_display:
+            result_path = _get_certificate_file(cert_content, None)
+
+        with open(result_path, encoding='utf-8') as f:
+            bundle_contents = f.read()
+        self.assertIn("CustomCertData", bundle_contents)
+        mock_display.warning.assert_called_once()
+        self.assertIn("System CA bundle not found", mock_display.warning.call_args[0][0])
+
+    def test_falls_back_to_cert_file_content_and_builds_bundle(self):
+        cert_file_content = "-----BEGIN CERTIFICATE-----\nFileCertData\n-----END CERTIFICATE-----"
+        cert_file = tempfile.NamedTemporaryFile(mode='w', delete=False)
+        cert_file.write(cert_file_content)
+        cert_file.close()
+        fake_paths = MagicMock(cafile=None)
+
+        try:
+            loader_patch, backend_patch = self._patch_loader(return_value=None)
+            with loader_patch, backend_patch, patch(
+                'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.ssl.get_default_verify_paths',
+                return_value=fake_paths,
+            ):
+                result_path = _get_certificate_file("not a real cert", cert_file.name)
+
+            self.assertNotEqual(result_path, cert_file.name)
+            with open(result_path, encoding='utf-8') as f:
+                self.assertIn("FileCertData", f.read())
+        finally:
+            os.unlink(cert_file.name)
+
+    def test_both_content_and_file_invalid_raises(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            _get_certificate_file("not a real cert", None)
+
+        self.assertIn(
+            "Both certificate content and certificate file are invalid or missing",
+            str(ctx.exception),
+        )
+
+    def test_raises_when_bundle_creation_fails(self):
+        cert_content = "-----BEGIN CERTIFICATE-----\nCustomCertData\n-----END CERTIFICATE-----"
+        loader_patch, backend_patch = self._patch_loader(return_value=None)
+        with loader_patch, backend_patch, patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.NamedTemporaryFile',
+            side_effect=OSError("disk full"),
+        ):
+            with self.assertRaises(AnsibleError) as ctx:
+                _get_certificate_file(cert_content, None)
+
+        self.assertIn("Failed to create temporary CA bundle", str(ctx.exception))
+
+
+class TestLoadFromFileRealPaths(TestCase):
+    """Unit tests exercising the real file-reading branches of _load_conf_from_file()
+    and _load_identity_from_file() (CONJ-101), which other tests only reach via the
+    'file does not exist' early-return branch."""
+
+    def test_load_conf_from_file_reads_real_yaml(self):
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.yml', delete=False) as conf_file:
+            conf_file.write("account: fakeaccount\nappliance_url: https://conjur-fake\n")
+            conf_path = conf_file.name
+        try:
+            result = _load_conf_from_file(conf_path)
+            self.assertEqual(result, {'account': 'fakeaccount', 'appliance_url': 'https://conjur-fake'})
+        finally:
+            os.unlink(conf_path)
+
+    def test_load_identity_from_file_reads_real_netrc_entry(self):
+        appliance_url = 'https://conjur-fake'
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.identity', delete=False) as identity_file:
+            identity_file.write(
+                f"machine {appliance_url}/authn\n"
+                "  login host/ansible/ansible-fake\n"
+                "  password fakekey\n"
+            )
+            identity_path = identity_file.name
+        try:
+            result = _load_identity_from_file(identity_path, appliance_url)
+            self.assertEqual(result, {'id': 'host/ansible/ansible-fake', 'api_key': 'fakekey'})
+        finally:
+            os.unlink(identity_path)
+
+    def test_load_identity_from_file_missing_entry_raises(self):
+        appliance_url = 'https://conjur-fake'
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.identity', delete=False) as identity_file:
+            identity_file.write(
+                "machine https://some-other-host/authn\n"
+                "  login host/ansible/other\n"
+                "  password otherkey\n"
+            )
+            identity_path = identity_file.name
+        try:
+            with self.assertRaises(AnsibleError) as context:
+                _load_identity_from_file(identity_path, appliance_url)
+            self.assertIn("does not contain an entry for", str(context.exception))
+        finally:
+            os.unlink(identity_path)
+
+
+class TestAwsMetadataBranches(TestCase):
+    """Unit tests for AWS IMDS helper error branches not exercised elsewhere (CONJ-101)."""
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_get_metadata_token_non_200_returns_none(self, mock_open_url):
+        mock_response = MagicMock()
+        mock_response.getcode.return_value = 400
+        mock_response.read.return_value = b''
+        mock_open_url.return_value = mock_response
+
+        self.assertIsNone(_get_metadata_token())
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_get_iam_role_metadata_404_raises(self, mock_open_url):
+        mock_response = MagicMock()
+        mock_response.getcode.return_value = 404
+        mock_open_url.return_value = mock_response
+
+        with self.assertRaises(AnsibleError) as context:
+            _get_iam_role_metadata("role_name")
+        self.assertIn("Error retrieving IAM role metadata", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_get_iam_role_metadata_non_200_raises(self, mock_open_url):
+        mock_response = MagicMock()
+        mock_response.getcode.return_value = 500
+        mock_open_url.return_value = mock_response
+
+        with self.assertRaises(AnsibleError) as context:
+            _get_iam_role_metadata("role_name")
+        self.assertIn("Error retrieving IAM role metadata", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_iam_role_metadata')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_metadata_token')
+    def test_create_conjur_iam_api_key_no_access_key_raises(self, mock_get_metadata_token, mock_get_iam_role_metadata):
+        mock_get_metadata_token.return_value = 'fake-token'
+        mock_get_iam_role_metadata.return_value = (None, None, None)
+
+        with self.assertRaises(AnsibleError) as context:
+            _create_conjur_iam_api_key(iam_role_name='fake-role')
+        self.assertIn("No access key is available", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_metadata_token')
+    def test_create_conjur_iam_api_key_uses_provided_role_name(self, mock_get_metadata_token):
+        mock_get_metadata_token.return_value = 'fake-token'
+
+        result = _create_conjur_iam_api_key(
+            iam_role_name='fake-role', access_key='AKIA...', secret_key='secret', token='session-token'
+        )
+        self.assertIn('"authorization"', result)
+
+
+class TestFetchConjurVariableErrorCodes(TestCase):
+    """Unit tests for _fetch_conjur_variable() non-200 response branches (CONJ-102)."""
+
+    def _mock_response(self, code):
+        response = MagicMock()
+        response.getcode.return_value = code
+        return response
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._telemetry_header', return_value='telemetry')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._repeat_open_url')
+    def test_401_raises_ansible_error(self, mock_repeat_open_url, _mock_telemetry_header):
+        mock_repeat_open_url.return_value = self._mock_response(401)
+
+        with self.assertRaises(AnsibleError) as context:
+            _fetch_conjur_variable('fake-var', b'token', 'https://conjur-fake', 'fakeaccount', True, None)
+        self.assertIn("invalid authorization credentials", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._telemetry_header', return_value='telemetry')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._repeat_open_url')
+    def test_403_raises_ansible_error(self, mock_repeat_open_url, _mock_telemetry_header):
+        mock_repeat_open_url.return_value = self._mock_response(403)
+
+        with self.assertRaises(AnsibleError) as context:
+            _fetch_conjur_variable('fake-var', b'token', 'https://conjur-fake', 'fakeaccount', True, None)
+        self.assertIn("does not have authorization to retrieve", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._telemetry_header', return_value='telemetry')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._repeat_open_url')
+    def test_404_raises_ansible_error(self, mock_repeat_open_url, _mock_telemetry_header):
+        mock_repeat_open_url.return_value = self._mock_response(404)
+
+        with self.assertRaises(AnsibleError) as context:
+            _fetch_conjur_variable('fake-var', b'token', 'https://conjur-fake', 'fakeaccount', True, None)
+        self.assertIn("does not exist", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._telemetry_header', return_value='telemetry')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._repeat_open_url')
+    def test_unexpected_code_returns_empty_dict(self, mock_repeat_open_url, _mock_telemetry_header):
+        mock_repeat_open_url.return_value = self._mock_response(500)
+
+        result = _fetch_conjur_variable('fake-var', b'token', 'https://conjur-fake', 'fakeaccount', True, None)
+        self.assertEqual(result, {})
+
+
+class TestFetchConjurTokenErrorCodes(TestCase):
+    """Unit test for _fetch_conjur_token() non-200 response branch (CONJ-102)."""
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._telemetry_header', return_value='telemetry')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.open_url')
+    def test_non_200_raises_ansible_error(self, mock_open_url, _mock_telemetry_header):
+        response = MagicMock()
+        response.getcode.return_value = 401
+        mock_open_url.return_value = response
+
+        with self.assertRaises(AnsibleError) as context:
+            _fetch_conjur_token('https://conjur-fake', 'fakeaccount', 'host/fake', 'fakekey', True, None)
+        self.assertIn("Failed to authenticate as 'host/fake'", str(context.exception))
+
+
+class TestLookupModuleAwsAzureGcp(TestCase):
+    """End-to-end LookupModule.run() dispatch tests for aws/azure/gcp authenticators (CONJ-102)."""
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_certificate_file')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_variable')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_iam_session_token')
+    def test_run_with_aws_authenticator(self, mock_fetch_iam_token, mock_fetch_variable, mock_get_cert_file):
+        mock_get_cert_file.return_value = './conjur.pem'
+        mock_fetch_iam_token.return_value = b'conjur-access-token'
+        mock_fetch_variable.return_value = ['super_secret_value']
+
+        lookup = lookup_loader.get('cyberark.conjur.conjur_variable')
+        variables = {
+            'conjur_account': 'fakeaccount',
+            'conjur_appliance_url': 'https://conjur-fake',
+            'conjur_cert_file': './conjur.pem',
+            'conjur_authn_login': 'host/aws/12345678901/ansible-fake',
+            'conjur_authn_type': 'aws',
+            'conjur_authn_service_id': 'aws-service',
+        }
+        result = lookup.run(['ansible/fake-secret'], variables)
+
+        self.assertEqual(result, ['super_secret_value'])
+        mock_fetch_iam_token.assert_called_once()
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_certificate_file')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_variable')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_azure_token')
+    def test_run_with_azure_authenticator(self, mock_fetch_azure_token, mock_fetch_variable, mock_get_cert_file):
+        mock_get_cert_file.return_value = './conjur.pem'
+        mock_fetch_azure_token.return_value = b'conjur-access-token'
+        mock_fetch_variable.return_value = ['super_secret_value']
+
+        lookup = lookup_loader.get('cyberark.conjur.conjur_variable')
+        variables = {
+            'conjur_account': 'fakeaccount',
+            'conjur_appliance_url': 'https://conjur-fake',
+            'conjur_cert_file': './conjur.pem',
+            'conjur_authn_login': 'host/azure/ansible-fake',
+            'conjur_authn_type': 'azure',
+            'conjur_authn_service_id': 'azure-service',
+            'azure_client_id': 'fake-client-id',
+        }
+        result = lookup.run(['ansible/fake-secret'], variables)
+
+        self.assertEqual(result, ['super_secret_value'])
+        mock_fetch_azure_token.assert_called_once()
+        self.assertEqual(mock_fetch_azure_token.call_args.kwargs.get('client_id'), 'fake-client-id')
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_certificate_file')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_variable')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_gcp_identity_token')
+    def test_run_with_gcp_authenticator(self, mock_fetch_gcp_token, mock_fetch_variable, mock_get_cert_file):
+        mock_get_cert_file.return_value = './conjur.pem'
+        mock_fetch_gcp_token.return_value = b'conjur-access-token'
+        mock_fetch_variable.return_value = ['super_secret_value']
+
+        lookup = lookup_loader.get('cyberark.conjur.conjur_variable')
+        variables = {
+            'conjur_account': 'fakeaccount',
+            'conjur_appliance_url': 'https://conjur-fake',
+            'conjur_cert_file': './conjur.pem',
+            'conjur_authn_login': 'host/gcp/ansible-fake',
+            'conjur_authn_type': 'gcp',
+        }
+        result = lookup.run(['ansible/fake-secret'], variables)
+
+        self.assertEqual(result, ['super_secret_value'])
+        mock_fetch_gcp_token.assert_called_once()
+
+
+class TestLookupModuleValidation(TestCase):
+    """Unit tests for LookupModule.run() input validation and misc branches (CONJ-103)."""
+
+    def setUp(self):
+        self.lookup = lookup_loader.get('cyberark.conjur.conjur_variable')
+
+    def test_insecure_http_url_raises(self):
+        variables = {
+            'conjur_account': 'fakeaccount',
+            'conjur_appliance_url': 'http://conjur-fake',
+            'conjur_authn_login': 'host/ansible/ansible-fake',
+            'conjur_authn_api_key': 'fakekey',
+        }
+        with self.assertRaises(AnsibleError) as context:
+            self.lookup.run(['ansible/fake-secret'], variables)
+        self.assertIn("insecure connection", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_certificate_file')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_variable')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_token')
+    def test_missing_account_defaults_to_conjur(self, mock_fetch_token, mock_fetch_variable, mock_get_cert_file):
+        mock_get_cert_file.return_value = None
+        mock_fetch_token.return_value = b'token'
+        mock_fetch_variable.return_value = ['super_secret_value']
+
+        variables = {
+            'conjur_appliance_url': 'https://conjur-fake',
+            'conjur_authn_login': 'host/ansible/ansible-fake',
+            'conjur_authn_api_key': 'fakekey',
+        }
+        result = self.lookup.run(['ansible/fake-secret'], variables)
+
+        self.assertEqual(result, ['super_secret_value'])
+        self.assertEqual(mock_fetch_token.call_args[0][1], 'conjur')
+
+    def test_missing_service_id_for_aws_raises(self):
+        variables = {
+            'conjur_account': 'fakeaccount',
+            'conjur_appliance_url': 'https://conjur-fake',
+            'conjur_authn_login': 'host/aws/12345678901/ansible-fake',
+            'conjur_authn_type': 'aws',
+        }
+        with self.assertRaises(AnsibleError) as context:
+            self.lookup.run(['ansible/fake-secret'], variables)
+        self.assertIn("conjur_authn_service_id", str(context.exception))
+
+    def test_missing_service_id_for_azure_raises(self):
+        variables = {
+            'conjur_account': 'fakeaccount',
+            'conjur_appliance_url': 'https://conjur-fake',
+            'conjur_authn_login': 'host/azure/ansible-fake',
+            'conjur_authn_type': 'azure',
+        }
+        with self.assertRaises(AnsibleError) as context:
+            self.lookup.run(['ansible/fake-secret'], variables)
+        self.assertIn("conjur_authn_service_id", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._get_certificate_file')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_variable')
+    def test_run_reads_token_from_authn_token_file(self, mock_fetch_variable, mock_get_cert_file):
+        mock_get_cert_file.return_value = None
+        mock_fetch_variable.return_value = ['super_secret_value']
+
+        with tempfile.NamedTemporaryFile(mode='wb', delete=False) as token_file:
+            token_file.write(b'fake-conjur-token')
+            token_path = token_file.name
+
+        try:
+            variables = {
+                'conjur_account': 'fakeaccount',
+                'conjur_appliance_url': 'https://conjur-fake',
+                'conjur_authn_token_file': token_path,
+            }
+            result = self.lookup.run(['ansible/fake-secret'], variables)
+
+            self.assertEqual(result, ['super_secret_value'])
+            self.assertEqual(mock_fetch_variable.call_args[0][1], b'fake-conjur-token')
+        finally:
+            os.unlink(token_path)
+
+    def test_run_missing_authn_token_file_raises(self):
+        variables = {
+            'conjur_account': 'fakeaccount',
+            'conjur_appliance_url': 'https://conjur-fake',
+            'conjur_authn_token_file': '/nonexistent/token/file',
+        }
+        with self.assertRaises(AnsibleError) as context:
+            self.lookup.run(['ansible/fake-secret'], variables)
+        self.assertIn("was not found on the host", str(context.exception))
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_variable')
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable._fetch_conjur_token')
+    def test_temp_cert_file_is_removed_after_run(self, mock_fetch_token, mock_fetch_variable):
+        mock_fetch_token.return_value = b'token'
+        mock_fetch_variable.return_value = ['super_secret_value']
+
+        cert_content = (
+            "-----BEGIN CERTIFICATE-----\n"
+            "FakeCertData\n"
+            "-----END CERTIFICATE-----"
+        )
+        with patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.default_backend',
+            return_value=None, create=True,
+        ), patch(
+            'ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.load_pem_x509_certificate',
+            return_value=None, create=True,
+        ):
+            variables = {
+                'conjur_account': 'fakeaccount',
+                'conjur_appliance_url': 'https://conjur-fake',
+                'conjur_authn_login': 'host/ansible/ansible-fake',
+                'conjur_authn_api_key': 'fakekey',
+                'conjur_cert_content': cert_content,
+            }
+            self.lookup.run(['ansible/fake-secret'], variables)
+
+        temp_cert_path = mock_fetch_token.call_args[0][5]
+        self.assertIsNotNone(temp_cert_path)
+        self.assertFalse(os.path.exists(temp_cert_path))
+
+    def test_get_var_value_raises_ansible_error_on_unknown_key(self):
+        with self.assertRaises(AnsibleError):
+            self.lookup.get_var_value('not_a_real_option')
+
+
+class TestValidateAuthnCertFiles(TestCase):
+    """Unit tests for _validate_authn_cert_files() (CONJ-103)."""
+
+    def test_missing_client_cert_raises(self):
+        with self.assertRaises(AnsibleError) as context:
+            _validate_authn_cert_files(None, '/tmp/fake_client.key')
+        self.assertIn("Client certificate file", str(context.exception))
+
+    def test_missing_client_key_raises(self):
+        with tempfile.NamedTemporaryFile(delete=False) as cert_file:
+            cert_path = cert_file.name
+        try:
+            with self.assertRaises(AnsibleError) as context:
+                _validate_authn_cert_files(cert_path, '/nonexistent/client.key')
+            self.assertIn("Client key file", str(context.exception))
+        finally:
+            os.unlink(cert_path)
+
+    @patch('ansible_collections.cyberark.conjur.plugins.lookup.conjur_variable.display')
+    def test_insecure_client_key_permissions_warns(self, mock_display):
+        with tempfile.NamedTemporaryFile(delete=False) as cert_file:
+            cert_path = cert_file.name
+        with tempfile.NamedTemporaryFile(delete=False) as key_file:
+            key_path = key_file.name
+        try:
+            os.chmod(key_path, 0o644)
+            _validate_authn_cert_files(cert_path, key_path)
+            mock_display.warning.assert_called_once()
+            self.assertIn("insecure permissions", mock_display.warning.call_args[0][0])
+        finally:
+            os.unlink(cert_path)
+            os.unlink(key_path)

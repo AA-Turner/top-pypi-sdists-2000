@@ -1,4 +1,4 @@
-"""Indexes namespace — schema-based control-plane operations."""
+"""Indexes namespace: schema-based control-plane operations."""
 
 from __future__ import annotations
 
@@ -16,7 +16,12 @@ from pinecone._internal.index_migration import (
     reject_legacy_configure_kwargs,
     reject_legacy_create_kwargs,
 )
-from pinecone._internal.indexes_helpers import poll_index_until_ready, resolve_enum_value
+from pinecone._internal.indexes_helpers import (
+    poll_index_until_ready,
+    poll_sleep_seconds,
+    resolve_enum_value,
+    validate_wait_timeout,
+)
 from pinecone._internal.legacy_index_translation import (
     legacy_pod_scaling,
     legacy_vector_schema,
@@ -63,7 +68,8 @@ def _require_fields_dict(param: str, schema: dict[str, Any] | IndexSchema) -> No
         raise PineconeValueError(
             f"{param} must be a dict of the form {{'fields': {{'<field-name>': "
             "{...}}}} mapping field names to searched-field configurations "
-            "(dense_vector, sparse_vector, or string with full_text_search). "
+            "(dense_vector, sparse_vector, or string with full_text_search, embed, "
+            "or sparse_embed). "
             "Metadata-only fields are not declared at create time in the 2026-07 "
             "API; they are indexed automatically at upsert."
         )
@@ -71,7 +77,7 @@ def _require_fields_dict(param: str, schema: dict[str, Any] | IndexSchema) -> No
         raise PineconeValueError(
             f"{param}['fields'] cannot be empty: the 2026-07 API requires at least "
             "one searched field (dense_vector, sparse_vector, or string with "
-            "full_text_search)."
+            "full_text_search, embed, or sparse_embed)."
         )
 
 
@@ -84,7 +90,7 @@ def _reject_legacy_metadata_schema(schema: dict[str, Any] | IndexSchema) -> None
     """Raise a guided error for a 9.x metadata ``schema=`` value.
 
     On 9.x, ``create(schema=...)`` declared filterable metadata fields shaped
-    ``{"fields": {"<name>": {"filterable": bool}}}`` — no ``"type"`` key. At
+    ``{"fields": {"<name>": {"filterable": bool}}}``, with no ``"type"`` key. At
     2026-07 the same keyword declares searched fields instead, so silently
     reinterpreting one as the other would create a wrong index rather than
     fail loudly.
@@ -98,7 +104,8 @@ def _reject_legacy_metadata_schema(schema: dict[str, Any] | IndexSchema) -> None
         raise PineconeValueError(
             f"schema={schema!r} looks like a 9.x metadata schema: none of its fields "
             "carry a 'type' key. At 2026-07, schema= declares searched fields instead "
-            "(dense_vector, sparse_vector, or string with full_text_search) — metadata "
+            "(dense_vector, sparse_vector, or string with full_text_search, embed, or "
+            "sparse_embed) — metadata "
             "fields are no longer declared at create time; they are indexed "
             "automatically at upsert. If you meant to declare a searched field, add "
             "'type': 'dense_vector' | 'sparse_vector' | 'string' to each field. See "
@@ -127,11 +134,11 @@ class Indexes:
             names = [index.name for index in pc.indexes.list()]
 
     .. seealso::
-       :meth:`Pinecone.index(name) <pinecone.Pinecone.index>` — the data-plane
+       :meth:`Pinecone.index(name) <pinecone.Pinecone.index>`, the data-plane
        client for reads and writes against one index.
 
-       :doc:`/guides/error-handling` — the exceptions any method here can
-       raise, and how to handle them.
+       `Error handling <https://sdk.pinecone.io/python/guides/error-handling.html>`__,
+       the exceptions any method here can raise and how to handle them.
 
     .. versionchanged:: 10.0
        Graduated to the schema-based API. :meth:`create` takes
@@ -159,17 +166,12 @@ class Indexes:
     ) -> Paginator[IndexModel]:
         """List every index in the project.
 
-        The server returns them all in one page today, so the returned
-        :class:`~pinecone.models.pagination.Paginator` yields once and stops.
-        It exposes the paginator interface anyway, so a call site written
-        against it keeps working if that changes.
-
         Args:
             limit: Maximum number of indexes to yield. Must be a positive
                 integer; ``None`` (the default) yields every index.
-            pagination_token: Token from an earlier call, to resume where that
-                call stopped; ``None`` starts from the beginning. See
-                :doc:`/guides/pagination`.
+            pagination_token: Accepted so this listing shares the paginator
+                interface of the other listings. The server issues no
+                pagination token for indexes, so leave it ``None``.
 
         Returns:
             :class:`~pinecone.models.pagination.Paginator` over
@@ -217,11 +219,11 @@ class Indexes:
 
         Raises:
             :exc:`PineconeValueError`: If *name* is empty.
+            :exc:`PineconeTypeError`: If *name* is not a ``str``.
             :exc:`NotFoundError`: If the index does not exist.
 
         Examples:
-            The returned host always carries the ``https://`` scheme, even
-            though the API reports it without one:
+            The returned host carries the ``https://`` scheme:
 
             >>> index = pc.indexes.describe("my-index")
             >>> index.host
@@ -250,6 +252,7 @@ class Indexes:
 
         Raises:
             :exc:`PineconeValueError`: If *name* is empty.
+            :exc:`PineconeTypeError`: If *name* is not a ``str``.
 
         Examples:
             >>> pc.indexes.exists("my-index")
@@ -269,8 +272,8 @@ class Indexes:
     def delete(self, name: str, *, timeout: int | None = None) -> None:
         """Delete an index by name.
 
-        Blocks until the index is gone, polling every 5 seconds with no upper
-        time bound unless you pass *timeout*.
+        Blocks until the index is gone, with no upper time bound unless you
+        pass *timeout*.
 
         Args:
             name (str): The name of the index to delete.
@@ -280,9 +283,11 @@ class Indexes:
                 Use ``-1`` to return immediately without polling.
 
         Raises:
-            :exc:`PineconeValueError`: If *name* is empty.
+            :exc:`PineconeValueError`: If *name* is empty or *timeout* is a
+                negative value other than ``-1``.
+            :exc:`PineconeTypeError`: If *name* is not a ``str``.
             :exc:`NotFoundError`: If the index does not exist.
-            :exc:`ForbiddenError`: If deletion protection is enabled — clear
+            :exc:`ForbiddenError`: If deletion protection is enabled; clear
                 it with :meth:`configure` first.
             :exc:`PineconeTimeoutError`: If the index still exists after
                 *timeout* seconds.
@@ -302,10 +307,11 @@ class Indexes:
                 pc.indexes.delete("my-index", timeout=60)
 
             Passing ``timeout=-1`` returns as soon as the delete request is
-            accepted, without polling at all — the index is still being torn
-            down when the call returns.
+            accepted, without polling; the index is still being torn down
+            when the call returns.
         """
         require_non_empty("name", name)
+        validate_wait_timeout(timeout)
         logger.info("Deleting index %r", name)
         self._http.delete(f"/indexes/{quote(name, safe='')}")
         self._host_cache.pop(name, None)
@@ -325,7 +331,7 @@ class Indexes:
                 elapsed = time.monotonic() - start
                 if elapsed >= timeout:
                     raise PineconeTimeoutError(f"Index '{name}' still exists after {timeout}s")
-            time.sleep(_POLL_INTERVAL_SECONDS)
+            time.sleep(poll_sleep_seconds(_POLL_INTERVAL_SECONDS, timeout, start))
 
     def create(
         self,
@@ -347,42 +353,46 @@ class Indexes:
         """Create a new index.
 
         An index's field layout is declared as a ``schema`` of named, typed
-        fields. Every field in the schema must be one that gets searched —
+        fields. Every field in the schema must be a searched field:
         ``dense_vector``, ``sparse_vector``, or ``string`` with
-        ``full_text_search`` enabled. Metadata-only fields aren't declared
-        here; they're indexed automatically the first time they appear on an
-        upserted record. The schema can't change once the index exists, and
-        the call blocks until the index is ready unless you pass
-        ``timeout=-1``.
+        ``full_text_search``, ``embed`` or ``sparse_embed``. A string field
+        with ``embed`` or ``sparse_embed`` supports integrated embedding: Pinecone
+        embeds its text on write and the query text on search. The result is
+        a document index; read and write it through ``index.documents``.
+        Metadata-only fields aren't declared here; they're indexed
+        automatically the first time they appear on an upserted record. The
+        schema can't change once the index exists, and the call blocks until
+        the index is ready unless you pass ``timeout=-1``.
 
         Args:
             schema: The index's field schema. Required unless the
                 deprecated ``dimension=`` (with optional ``metric=``/
-                ``vector_type=``) is used instead — the two are mutually
+                ``vector_type=``) is used instead; the two are mutually
                 exclusive. A dict with a ``"fields"`` key mapping field
                 names to typed configurations::
 
                     {
                         "fields": {
-                            "embedding": {"type": "dense_vector",
-                                          "dimension": 1536, "metric": "cosine"},
+                            "your_vector": {"type": "dense_vector",
+                                            "dimension": 1536, "metric": "cosine"},
                             "body": {"type": "string",
-                                     "full_text_search": {"language": "en"}},
+                                     "full_text_search": {"language": "en",
+                                                          "stemming": True}},
                         }
                     }
 
                 Also accepts the dict produced by
                 :class:`~pinecone.schema_builder.SchemaBuilder` or an
                 :class:`~pinecone.models.indexes.schema.IndexSchema`. A
-                hybrid index has to declare its ``sparse_vector`` field here —
+                hybrid index has to declare its ``sparse_vector`` field here;
                 see the note after the examples.
                 ``full_text_search.language`` accepts a fixed set of language
                 codes (or their English names, default ``en``), but
-                ``stop_words=True`` is not supported for every language — the
+                ``stop_words=True`` is not supported for every language: the
                 server's 400 names the unsupported language, by its English
                 name rather than the code you sent.
-            name: Name for the index — 1-45 characters, lowercase
-                alphanumerics and hyphens (e.g. ``"movie-recommendations"``).
+            name: Name for the index, in lowercase alphanumerics and hyphens,
+                e.g. ``"movie-recommendations"``.
                 The server assigns a name when omitted.
             deployment: Deployment configuration, discriminated on
                 ``"deployment_type"``. For a managed index:
@@ -392,20 +402,22 @@ class Indexes:
                 and ``shards``. Defaults to a managed index on AWS
                 ``us-east-1`` when omitted. Mutually exclusive with the
                 deprecated ``spec=``.
-            read_capacity: Read capacity for a managed or BYOC index —
+            read_capacity: Read capacity for a managed or BYOC index, either
                 ``{"mode": "OnDemand"}`` or ``{"mode": "Dedicated",
                 "dedicated": {"node_type": ..., "scaling": ..., "manual":
                 {"replicas": ..., "shards": ...}}}``.
             deletion_protection: ``"enabled"`` to block :meth:`delete` on
                 this index until it's set back to ``"disabled"`` (the
                 default).
-            tags: Key-value tags to attach, e.g. ``{"env": "prod"}``, up to
-                20 pairs. Pass ``None`` (the default) to attach none.
+            tags: Key-value tags to attach, e.g. ``{"env": "prod"}``. Pass
+                ``None`` (the default) to attach none.
             cmek_id: ID of a customer-managed encryption key to encrypt the
                 index with, e.g. ``"key-abc123"``.
-            timeout: How long to wait, in seconds, for the index to become
-                ready before returning. ``None`` (default) waits
-                indefinitely; ``-1`` returns immediately without waiting.
+            timeout: Seconds to wait for the index to become ready before
+                returning. ``None`` (default) waits indefinitely, ``-1``
+                returns immediately without waiting, and a positive number
+                waits up to that many seconds. Any other negative value
+                raises :exc:`PineconeValueError` before a request is sent.
             spec: **Deprecated.** A
                 :class:`~pinecone.models.indexes.specs.ServerlessSpec`,
                 :class:`~pinecone.models.indexes.specs.PodSpec`,
@@ -424,7 +436,7 @@ class Indexes:
                 .. deprecated:: 10.0
                    Declare a named field in ``schema=`` instead.
             metric: **Deprecated.** Similarity metric for the legacy dense
-                path — ``"cosine"`` (default), ``"euclidean"``, or
+                path: ``"cosine"`` (default), ``"euclidean"``, or
                 ``"dotproduct"``.
 
                 .. deprecated:: 10.0
@@ -438,14 +450,15 @@ class Indexes:
                    in ``schema=`` instead.
 
         Returns:
-            :class:`IndexModel` describing the created index — ready,
-            unless ``timeout=-1`` was passed.
+            :class:`IndexModel` describing the created index, ready unless
+            ``timeout=-1`` was passed.
 
         Raises:
             :exc:`PineconeValueError`: If neither ``schema=`` nor
                 ``dimension=`` is given, or mutually exclusive arguments
                 (``schema=`` with a legacy vector kwarg, or ``deployment=``
-                with ``spec=``) are combined.
+                with ``spec=``) are combined, or *timeout* is a negative value
+                other than ``-1``.
             :exc:`PineconeTypeError`: If an unsupported legacy keyword (e.g.
                 ``pods=``) or ``spec=IntegratedSpec(...)`` is passed.
             :exc:`IndexInitFailedError`: If the index fails to initialize.
@@ -453,35 +466,48 @@ class Indexes:
                 *timeout* elapses.
 
         Examples:
-            A dense index on the default deployment — managed, AWS
-            ``us-east-1``. The call waits for the index to become ready
+            A dense index on the default deployment (managed, AWS
+            ``us-east-1``). The call waits for the index to become ready
             before returning:
 
             >>> index = pc.indexes.create(
             ...     name="movie-recommendations",
-            ...     schema={"fields": {"embedding": {
+            ...     schema={"fields": {"your_vector": {
             ...         "type": "dense_vector", "dimension": 1536, "metric": "cosine"}}},
             ... )
             >>> index.status.ready
             True
 
-            A hybrid index, in a region of your choosing. The
-            ``sparse_vector`` field has to be declared here: ``configure()``
-            cannot add one later, so an index that needs sparse search and
-            was created without it has to be recreated:
+            A hybrid index in a region of your choosing. Declare the
+            ``sparse_vector`` field now; see the note below:
 
             >>> index = pc.indexes.create(
             ...     name="support-articles",
             ...     schema={"fields": {
-            ...         "embedding": {"type": "dense_vector",
-            ...                       "dimension": 1024, "metric": "cosine"},
+            ...         "your_vector": {"type": "dense_vector",
+            ...                         "dimension": 1024, "metric": "cosine"},
             ...         "keywords": {"type": "sparse_vector"},
             ...         "body": {"type": "string",
-            ...                  "full_text_search": {"language": "en"}},
+            ...                  "full_text_search": {"language": "en",
+            ...                                       "stemming": True}},
             ...     }},
             ...     deployment={"deployment_type": "managed",
             ...                 "cloud": "aws", "region": "us-west-2"},
             ...     tags={"env": "prod"},
+            ... )
+
+            Integrated embedding on a ``string`` field, processed in the US
+            for both documents and queries:
+
+            >>> index = pc.indexes.create(
+            ...     name="support-articles-us",
+            ...     schema={"fields": {"body": {
+            ...         "type": "string",
+            ...         "embed": {
+            ...             "model": "text-embedding-3-large",
+            ...             "processing_location": "us",
+            ...         },
+            ...     }}},
             ... )
 
         .. note::
@@ -491,11 +517,13 @@ class Indexes:
            only the sparse upserts are refused later. The field
            cannot be added by ``configure()``, so an index created
            without one has to be recreated. See
-           :doc:`/migration/v10-migration`.
+           `Migrating to V10 <https://sdk.pinecone.io/python/migration/v10-migration.html>`__.
 
         .. seealso::
-           :meth:`create_for_model` — creates an index with an integrated
-           embedding model, so you upsert and query text instead of vectors.
+           :meth:`create_for_model` creates a legacy integrated index, which
+           requires the legacy Records API. For integrated embedding in a
+           document index, declare ``embed`` / ``sparse_embed`` on a
+           ``string`` field here instead.
 
         .. versionchanged:: 10.0
            ``spec=``, ``dimension=``, ``metric=``, and ``vector_type=`` are
@@ -503,8 +531,11 @@ class Indexes:
            ``deployment=`` arguments. ``pods=``, ``metadata_config=``,
            ``source_collection=``, ``source_backup_id=``, and
            ``spec=IntegratedSpec(...)`` have no equivalent here; use
-           :meth:`create_for_model` for integrated embedding.
+           :meth:`create_for_model` for a legacy integrated index, or
+           ``embed`` / ``sparse_embed`` on a ``string`` field for integrated
+           embedding in a document index.
         """
+        validate_wait_timeout(timeout)
         reject_legacy_create_kwargs(legacy_kwargs, name)
         reject_integrated_spec_create(spec, name)
 
@@ -540,7 +571,8 @@ class Indexes:
             raise PineconeValueError(
                 "schema is required: pass schema={'fields': {'<field-name>': {...}}} "
                 "declaring at least one searched field (dense_vector, sparse_vector, "
-                "or string with full_text_search), or, for backward compatibility, "
+                "or string with full_text_search, embed, or sparse_embed), or, for "
+                "backward compatibility, "
                 "the deprecated dimension= keyword argument (optionally with metric= "
                 "and vector_type=)."
             )
@@ -611,7 +643,7 @@ class Indexes:
         read_capacity: dict[str, Any] | None = None,
         timeout: int | None = None,
     ) -> IndexModel:
-        """Create a serverless index with an integrated embedding model.
+        """Create a legacy integrated index, served by the legacy Records API.
 
         Pinecone embeds text written to the mapped field automatically at
         upsert time and embeds queries at read time using the same model. In
@@ -619,10 +651,19 @@ class Indexes:
         ``semantic_text`` field in ``schema``, named after the ``field_map``
         text entry.
 
+        This creates a legacy integrated index, and legacy integrated indexes
+        require the legacy Records API
+        (:meth:`~pinecone.index.Index.upsert_records` and
+        :meth:`~pinecone.index.Index.search`). For new work, create a
+        document index with integrated embedding instead: pass
+        :meth:`create` a ``string`` field with ``embed`` or ``sparse_embed``
+        and use ``index.documents``, which adds full-text search on the same
+        fields and ``score_by``.
+
         Args:
-            name: Name for the index — 1-45 characters, lowercase
-                alphanumerics and hyphens (e.g. ``"semantic-search"``).
-            cloud: Public cloud provider — ``"aws"``, ``"gcp"``, or ``"azure"``.
+            name: Name for the index, in lowercase alphanumerics and hyphens,
+                e.g. ``"semantic-search"``.
+            cloud: Public cloud provider: ``"aws"``, ``"gcp"``, or ``"azure"``.
             region: Cloud region, e.g. ``"us-east-1"``.
             embed: Embedding configuration. A dict (or
                 :class:`~pinecone.models.indexes.specs.EmbedConfig` /
@@ -634,28 +675,32 @@ class Indexes:
             deletion_protection: ``"enabled"`` to block :meth:`delete` on
                 this index until it's set back to ``"disabled"`` (the
                 default).
-            tags: Key-value tags to attach, e.g. ``{"env": "prod"}``, up to
-                20 pairs. Pass ``None`` (the default) to attach none.
+            tags: Key-value tags to attach, e.g. ``{"env": "prod"}``. Pass
+                ``None`` (the default) to attach none.
             schema: Filterable metadata fields, e.g.
                 ``{"fields": {"genre": {"filterable": True}}}``. A bare field
                 map is wrapped in ``{"fields": ...}`` for you.
-            read_capacity: Read capacity for the index — see :meth:`create`.
-            timeout: How long to wait, in seconds, for the index to become
-                ready before returning. ``None`` (default) waits
-                indefinitely; ``-1`` returns immediately without waiting.
+            read_capacity: Read capacity for the index, in the same shape as
+                for :meth:`create`.
+            timeout: Seconds to wait for the index to become ready before
+                returning. ``None`` (default) waits indefinitely, ``-1``
+                returns immediately without waiting, and a positive number
+                waits up to that many seconds. Any other negative value
+                raises :exc:`PineconeValueError` before a request is sent.
 
         Returns:
-            :class:`IndexModel` describing the created index — ready, unless
+            :class:`IndexModel` describing the created index, ready unless
             ``timeout=-1`` was passed.
 
         Raises:
             :exc:`PineconeValueError`: If *name*, *cloud*, *region*, *embed*,
-                *tags*, or *deletion_protection* fail client-side validation.
+                *tags*, *deletion_protection*, or *timeout* (a negative value
+                other than ``-1``) fail client-side validation.
 
         Examples:
             The ``field_map`` text entry names the record field Pinecone
             embeds, and that same name is what the field is called in the
-            returned schema — ``chunk_text`` below:
+            returned schema (``chunk_text`` below):
 
             >>> index = pc.indexes.create_for_model(
             ...     name="semantic-search",
@@ -668,10 +713,11 @@ class Indexes:
             'multilingual-e5-large'
 
         .. seealso::
-           :meth:`create` — creates an index you supply the vectors for
+           :meth:`create` creates an index you supply the vectors for
            yourself, declaring them as ``dense_vector``/``sparse_vector``
            fields in ``schema=``.
         """
+        validate_wait_timeout(timeout)
         require_valid_resource_name("name", name)
         cloud_str = resolve_enum_value(cloud)
         region_str = resolve_enum_value(region)
@@ -704,10 +750,10 @@ class Indexes:
         if read_capacity is not None:
             body["read_capacity"] = read_capacity
 
-        logger.info("Creating integrated index name=%r", name)
+        logger.info("Creating legacy integrated index name=%r", name)
         response = self._http.post("/indexes/create-for-model", json=body)
         model = self._adapter.to_index_model(response.content)
-        logger.debug("Created integrated index %r", model.name)
+        logger.debug("Created legacy integrated index %r", model.name)
 
         if timeout != -1:
             model = self._poll_until_ready(model.name, timeout)
@@ -736,27 +782,29 @@ class Indexes:
 
         Args:
             name: Name of the index to configure.
-            deployment: Pod-scaling updates for pod-based indexes —
-                ``{"replicas": int, "pod_type": str}`` (either or both). Must
-                not include ``"deployment_type"``: deployment type,
-                cloud/region, and environment cannot be changed after
-                creation.
-            schema: Schema updates. Only ``semantic_text`` field parameters
-                (``read_parameters``/``write_parameters``) are updatable
-                server-side; see the note after the examples.
-            read_capacity: Updated read capacity dict —
+            deployment: Pod-scaling updates for pod-based indexes:
+                ``{"replicas": int, "pod_type": str}`` (either or both). Only
+                those two keys are accepted; any other key is rejected by the
+                server. ``"deployment_type"`` raises :exc:`PineconeValueError`
+                client-side, since deployment type, cloud/region, and
+                environment cannot be changed after creation.
+            schema: Schema updates. On an index created with
+                ``create(schema=...)`` the schema is fixed: nothing in it can
+                be changed, including the ``embed``/``sparse_embed``
+                parameters of a ``string`` field. On an index created with
+                :meth:`create_for_model`, only ``semantic_text`` field
+                parameters (``read_parameters``/``write_parameters``) can be
+                updated; see the note after the examples.
+            read_capacity: Updated read capacity dict, either
                 ``{"mode": "OnDemand"}`` or ``{"mode": "Dedicated",
                 "dedicated": {...}}``. Applies to managed and BYOC indexes.
             deletion_protection: ``"enabled"`` to block :meth:`delete` on
                 this index, ``"disabled"`` to allow it again.
-            tags: Tag updates, merged with existing tags on the server. Set a
-                value to ``""`` to delete that key; keys you do not mention are
-                left unchanged. The tag cap is applied to the **merged** total
-                rather than to this request, so adding tags to an index that
-                already carries several can be rejected even though the
-                request on its own is well within the cap. When the merge
-                leaves no tags the index stores no tag map at all rather than
-                an empty one. ``{}`` is rejected client-side.
+            tags: Tag updates, merged into the index's existing tags. Set a
+                value to ``""`` to delete that key; keys you don't mention stay
+                unchanged. The server applies its tag limit to the merged
+                total, so adding tags to an index that already carries several
+                can be rejected. ``{}`` is rejected client-side.
             replicas: **Deprecated.** Legacy pod-scaling replica count,
                 translated into ``deployment={"replicas": ...}``. Mutually
                 exclusive with *deployment*.
@@ -778,10 +826,17 @@ class Indexes:
                 ``deployment_type``, tags/deletion_protection are invalid, or
                 *deployment*/*read_capacity* is combined with the deprecated
                 keyword argument it translates to.
-            :exc:`PineconeTypeError`: If ``embed=`` or ``spec=`` is passed;
-                neither has a translation here, and the message shows the
-                equivalent current call where one exists.
+            :exc:`PineconeTypeError`: If *name* is not a ``str``, or if
+                ``embed=`` or ``spec=`` is passed (neither has a translation
+                here; the message shows the equivalent current call where one
+                exists).
             :exc:`NotFoundError`: If the index does not exist.
+            :exc:`ApiError`: Typically status 422 or 400, if *schema* is passed
+                for an index created with ``create(schema=...)`` (even
+                unchanged fields are refused), or if *deployment* has a key
+                other than ``replicas`` or ``pod_type``. The message comes
+                from the server and can read as a raw deserialization error
+                rather than naming the field.
 
         Examples:
             Scale a pod-based index. Pod scaling is applied in the
@@ -794,8 +849,8 @@ class Indexes:
 
             Tag updates merge into the tags the index already carries. Given
             an index tagged ``{"env": "staging", "team": "search"}``, the
-            call below sets ``env``, deletes ``team`` — an empty value
-            removes a key — and leaves every other tag as it was, so
+            call below sets ``env``, deletes ``team`` (an empty value
+            removes a key), and leaves every other tag as it was, so
             ``index.tags`` comes back ``{"env": "prod"}``:
 
             >>> index = pc.indexes.configure("my-index", tags={"env": "prod", "team": ""})
@@ -806,7 +861,9 @@ class Indexes:
            field types can't be added, removed, or retyped after creation.
            Since :meth:`create` cannot declare a ``semantic_text`` field
            directly, this only applies to indexes created with
-           :meth:`create_for_model`.
+           :meth:`create_for_model`. On an index created with
+           ``create(schema=...)`` the schema is fixed, and passing ``schema=``
+           is rejected.
 
         .. versionchanged:: 10.0
            Before/after:
@@ -828,7 +885,7 @@ class Indexes:
         .. deprecated:: 10.0
            ``replicas=``, ``pod_type=``, and ``serverless_read_capacity=`` are
            translated into ``deployment=``/``read_capacity=`` rather than sent
-           as-is, and cannot be combined with the argument they translate to —
+           as-is, and cannot be combined with the argument they translate to;
            passing both raises :exc:`PineconeValueError`. New code should use
            ``deployment=``/``read_capacity=`` directly.
         """
@@ -931,6 +988,7 @@ class Indexes:
 
         Raises:
             :exc:`PineconeValueError`: If *index_name* is empty.
+            :exc:`PineconeTypeError`: If *index_name* is not a ``str``.
             :exc:`NotFoundError`: If the index does not exist.
 
         Examples:
@@ -976,8 +1034,8 @@ class Indexes:
                 token, which already encodes it.
             pagination_token: Token from an earlier call, to resume where that
                 call stopped. *limit* still caps the total yield, but it is
-                not sent alongside a token — see above. See
-                :doc:`/guides/pagination`.
+                not sent alongside a token (see above). See
+                `Pagination <https://sdk.pinecone.io/python/guides/pagination.html>`__.
             include_deleted: When ``True``, include backups of every index
                 that has ever used *index_name*, deleted ones included; those
                 backups carry a non-``None``
@@ -988,13 +1046,13 @@ class Indexes:
         Returns:
             :class:`~pinecone.models.pagination.Paginator` over
             :class:`~pinecone.models.backups.model.BackupModel` instances.
-            Iteration stops when the response carries no pagination envelope.
 
         Raises:
             :exc:`PineconeValueError`: If *index_name* is empty or *limit* is
                 zero or negative.
+            :exc:`PineconeTypeError`: If *index_name* is not a ``str``.
             :exc:`NotFoundError`: If *index_name* does not resolve to an
-                active index — which is not the same as the name being
+                active index, which is not the same as the name being
                 unknown; see the note after the examples.
 
         Examples:
@@ -1003,7 +1061,7 @@ class Indexes:
             bk-abc123 Ready
 
             Once every index that used a name has been deleted, that name's
-            backups come back only with ``include_deleted=True`` — without
+            backups come back only with ``include_deleted=True``; without
             it this raises :exc:`NotFoundError`. They are the ones carrying
             a ``source_index_deleted_at``:
 
@@ -1024,8 +1082,8 @@ class Indexes:
            project.
 
         .. seealso::
-           :meth:`Backups.list <pinecone.client.backups.Backups.list>` — the project-wide
-           listing, where the index name is an optional filter. It hands back
+           :meth:`Backups.list <pinecone.client.backups.Backups.list>` is the
+           project-wide listing, where the index name is an optional filter. It hands back
            one page for you to drive the token yourself, rather than a
            paginator that follows the pages for you.
 
@@ -1069,6 +1127,7 @@ class Indexes:
 
         Raises:
             :exc:`PineconeValueError`: If *backup_id* is empty.
+            :exc:`PineconeTypeError`: If *backup_id* is not a ``str``.
             :exc:`NotFoundError`: If the backup does not exist.
 
         Examples:
@@ -1077,8 +1136,8 @@ class Indexes:
             'Ready'
 
         .. seealso::
-           :meth:`Backups.describe <pinecone.client.backups.Backups.describe>` — the same
-           lookup reached through ``pc.backups``, which takes ``backup_id`` as
+           :meth:`Backups.describe <pinecone.client.backups.Backups.describe>` is the
+           same lookup reached through ``pc.backups``, which takes ``backup_id`` as
            a keyword argument rather than positionally.
 
         .. versionadded:: 10.0

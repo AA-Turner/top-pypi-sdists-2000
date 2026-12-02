@@ -8,12 +8,12 @@ import modal.client
 import modal.cloud_bucket_mount
 import modal.functions
 import modal.mount
-import modal.network_file_system
 import modal.object
 import modal.secret
 import modal.volume
 import modal_proto.api_pb2
 import pathlib
+import synchronicity
 import typing
 import typing_extensions
 
@@ -41,6 +41,9 @@ class Image(modal.object.Object):
         """mdmd:hidden"""
         ...
 
+    @synchronicity.classproperty
+    @classmethod
+    def objects(cls) -> ImageManager: ...
     def _initialize_from_empty(self): ...
     def _initialize_from_other(self, other: Image): ...
     def _get_metadata(self) -> typing.Optional[google.protobuf.message.Message]: ...
@@ -86,6 +89,7 @@ class Image(modal.object.Object):
         validated_volumes: typing.Optional[collections.abc.Sequence[tuple[str, modal.volume.Volume]]] = None,
         _namespace: int = 1,
         _do_assert_no_mount_layers: bool = True,
+        _platform: typing.Optional[str] = None,
     ): ...
     def _copy_mount(self, mount: modal.mount.Mount, remote_path: typing.Union[str, pathlib.Path] = ".") -> Image:
         """mdmd:hidden
@@ -834,12 +838,15 @@ class Image(modal.object.Object):
         ...
 
     @staticmethod
-    def micromamba(python_version: typing.Optional[str] = None, force_build: bool = False) -> Image:
+    def micromamba(
+        python_version: typing.Optional[str] = None, force_build: bool = False, *, platform: typing.Optional[str] = None
+    ) -> Image:
         """A Micromamba base image. Micromamba allows for fast building of small Conda-based containers.
 
         Args:
             python_version: Python series or full version to install in the base conda environment.
             force_build: If True, skip cached image builds.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`. Defaults to `"linux/amd64"`.
 
         Returns:
             A Micromamba-based `Image`.
@@ -887,11 +894,12 @@ class Image(modal.object.Object):
         setup_dockerfile_commands: list[str] = [],
         force_build: bool = False,
         add_python: typing.Optional[str] = None,
+        platform: typing.Optional[str] = None,
         **kwargs,
     ) -> Image:
         """Build a Modal Image from a public or private image registry, such as Docker Hub.
 
-        The image must be built for the `linux/amd64` platform.
+        The registry image must have a variant for `platform`, if set.
 
         If your image does not come with Python installed, you can use the `add_python` parameter
         to specify a version of Python to add to the image. Otherwise, the image is expected to
@@ -919,6 +927,7 @@ class Image(modal.object.Object):
             setup_dockerfile_commands: Extra Dockerfile lines run after ``FROM`` during base setup.
             force_build: If True, skip cached image builds.
             add_python: Optional standalone Python series to inject when the base image lacks Python.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`.
             **kwargs: Additional arguments forwarded to the internal image constructor (e.g. registry config).
 
         Returns:
@@ -929,6 +938,7 @@ class Image(modal.object.Object):
             modal.Image.from_registry("python:3.11-slim-bookworm")
             modal.Image.from_registry("ubuntu:22.04", add_python="3.11")
             modal.Image.from_registry("nvcr.io/nvidia/pytorch:22.12-py3")
+            modal.Image.from_registry("python:3.12-slim", platform="linux/arm64")
             modal.Image.from_registry(
                 "ghcr.io/my-org/my-image:latest",
                 secret=modal.Secret.from_name("my-registry-secret"),
@@ -1062,6 +1072,7 @@ class Image(modal.object.Object):
         env: typing.Optional[dict[str, typing.Optional[str]]] = None,
         gpu: typing.Optional[str] = None,
         add_python: typing.Optional[str] = None,
+        platform: typing.Optional[str] = None,
     ) -> Image:
         """Build a Modal image from a local Dockerfile.
 
@@ -1082,6 +1093,7 @@ class Image(modal.object.Object):
             env: Environment variables set in the build container.
             gpu: GPU type to attach to the build container.
             add_python: Standalone Python version to add when the Dockerfile does not install Python.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`.
 
         Returns:
             An `Image` built from the Dockerfile plus Modal runtime dependencies.
@@ -1138,7 +1150,7 @@ class Image(modal.object.Object):
         ...
 
     @staticmethod
-    def from_scratch(force_build: bool = False) -> Image:
+    def from_scratch(force_build: bool = False, *, platform: typing.Optional[str] = None) -> Image:
         """Create an empty Image, equivalent to `FROM scratch` in Docker.
 
         The resulting Image has no operating system, shell, or package manager. It is
@@ -1151,6 +1163,7 @@ class Image(modal.object.Object):
 
         Args:
             force_build: If True, skip cached image builds.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`. Defaults to `"linux/amd64"`.
 
         Returns:
             An empty `Image` suitable for minimal filesystem mounts.
@@ -1163,12 +1176,15 @@ class Image(modal.object.Object):
         ...
 
     @staticmethod
-    def debian_slim(python_version: typing.Optional[str] = None, force_build: bool = False) -> Image:
+    def debian_slim(
+        python_version: typing.Optional[str] = None, force_build: bool = False, *, platform: typing.Optional[str] = None
+    ) -> Image:
         """Default image, based on the official `python` Docker images.
 
         Args:
             python_version: Python series or full version to use from the Debian slim images.
             force_build: If True, skip cached image builds.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`. Defaults to `"linux/amd64"`.
 
         Returns:
             The standard Debian slim Python `Image` used as Modal's default base.
@@ -1212,9 +1228,6 @@ class Image(modal.object.Object):
             typing.Union[str, pathlib.PurePosixPath],
             typing.Union[modal.volume.Volume, modal.cloud_bucket_mount.CloudBucketMount],
         ] = {},
-        network_file_systems: dict[
-            typing.Union[str, pathlib.PurePosixPath], modal.network_file_system.NetworkFileSystem
-        ] = {},
         gpu: typing.Union[str, list[str], None] = None,
         cpu: typing.Optional[float] = None,
         memory: typing.Optional[int] = None,
@@ -1242,7 +1255,6 @@ class Image(modal.object.Object):
             env: Environment variables set in the builder container.
             secrets: Secrets available to the builder function.
             volumes: Volume and bucket mounts attached for the build.
-            network_file_systems: Network file systems attached for the build.
             gpu: GPU type or list of types for the builder container.
             cpu: CPU cores to request.
             memory: Memory to request in MiB.
@@ -1502,3 +1514,38 @@ class Image(modal.object.Object):
               CLI access to logs for an App.
         """
         ...
+
+class ImageManager:
+    """Namespace with methods for managing Image objects."""
+    def __init__(self, /, *args, **kwargs):
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+
+    class __delete_spec(typing_extensions.Protocol):
+        def __call__(self, /, image_id: str, *, client: typing.Optional[modal.client.Client] = None) -> None:
+            """Delete an Image by its ID.
+
+            Deletion is irreversible and prevents Functions and Sandboxes from using
+            this Image. Only the specified Image is deleted; intermediate layers
+            created by chained Image methods are not deleted.
+
+            Args:
+                image_id: Image object ID to delete.
+                client: Modal client to use; defaults to `Client.from_env()` when omitted.
+            """
+            ...
+
+        async def aio(self, /, image_id: str, *, client: typing.Optional[modal.client.Client] = None) -> None:
+            """Delete an Image by its ID.
+
+            Deletion is irreversible and prevents Functions and Sandboxes from using
+            this Image. Only the specified Image is deleted; intermediate layers
+            created by chained Image methods are not deleted.
+
+            Args:
+                image_id: Image object ID to delete.
+                client: Modal client to use; defaults to `Client.from_env()` when omitted.
+            """
+            ...
+
+    delete: __delete_spec

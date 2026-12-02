@@ -1,8 +1,9 @@
 # Copyright Modal Labs 2025
 import builtins
 import warnings
-from collections.abc import Mapping
-from datetime import datetime, timezone
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import aclosing
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Optional
 
@@ -12,12 +13,16 @@ from modal.exception import DeprecationError, InvalidError, NotFoundError
 from modal.types import MemberTokenInfo, ServiceUserInfo
 from modal_proto import api_pb2
 
+from ._audit_logs import _rpcs
+from ._audit_logs.count import count_audit_logs
+from ._audit_logs.list import fetch_audit_logs, fetch_newest_audit_logs
 from ._load_context import LoadContext
 from ._object import _Object
 from ._resolver import Resolver
-from ._utils.time_utils import is_utc_month_aligned, parse_billing_cycle, timestamp_to_localized_dt
+from ._utils.time_utils import is_utc_month_aligned, locale_tz, parse_billing_cycle, timestamp_to_localized_dt
 from .client import _Client
 from .types import (
+    AuditEvent,
     BillingReportItem,
     ProxyTokenInfo,
     TokenData,
@@ -25,6 +30,9 @@ from .types import (
     WorkspaceMemberInfo,
     WorkspaceSettings,
 )
+
+_AUDIT_LOG_DEFAULT_LIMIT = 100
+_AUDIT_LOG_DEFAULT_WINDOW = timedelta(days=7)
 
 
 def _member_role_from_proto(proto_value: int) -> str:
@@ -87,6 +95,11 @@ class _Workspace(_Object, type_prefixes=("ac",)):
         """Namespace with methods for managing the membership of a Workspace."""
         return _WorkspaceMembersManager(self)
 
+    @property
+    def audit_logs(self) -> "_WorkspaceAuditLogsManager":
+        """Namespace for reading [Workspace audit logs](https://modal.com/docs/guide/audit-logs)."""
+        return _WorkspaceAuditLogsManager(self)
+
     @staticmethod
     def from_context(*, client: Optional[_Client] = None) -> "_Workspace":
         """Look up the Workspace associated with the current context.
@@ -145,6 +158,157 @@ class _Workspace(_Object, type_prefixes=("ac",)):
         return _WorkspaceMemberTokenManager(self)
 
 
+class _WorkspaceAuditLogsManager:
+    """mdmd:namespace"""
+
+    def __init__(self, workspace: _Workspace):
+        """mdmd:hidden"""
+        self._workspace = workspace
+
+    @staticmethod
+    def _range(since: datetime | None, until: datetime | None) -> tuple[int, int]:
+        until = until or datetime.now(UTC)
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=locale_tz())
+        until = until.astimezone(UTC)
+        if since is None:
+            since = until - _AUDIT_LOG_DEFAULT_WINDOW
+        elif since.tzinfo is None:
+            since = since.replace(tzinfo=locale_tz())
+        since = since.astimezone(UTC)
+        return int(since.timestamp() * 1000), int(until.timestamp() * 1000)
+
+    async def fetch(
+        self,
+        query: str = "",
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        limit: int | None = None,
+    ) -> AsyncGenerator[AuditEvent, None]:
+        """Fetch the Workspace's audit events, oldest-first.
+
+        Audit events record the sensitive actions that change a Workspace's state: who did
+        what, when, to which resource, and from where. Reading them requires the Enterprise
+        plan and either a Workspace Owner or Manager role, or a role that grants audit log
+        read access. See [the guide](https://modal.com/docs/guide/audit-logs) for more
+        information.
+
+        With no arguments, return the latest 100 events in the past seven days,
+        ordered oldest-first. Workspaces with fewer than 100 events in that window
+        return only those events.
+
+        A `since` or `until` datetime without a timezone is treated as local time. The range
+        between them is limited by the server, currently to seven days.
+
+        Args:
+            query: Query selecting which events to return, e.g.
+                `action:environment.create -status:failure`. Defaults to an empty string,
+                which matches all events.
+                See the query guide [here](https://modal.com/docs/guide/audit-logs#filtering).
+            since: Inclusive start time. Defaults to seven days before `until`.
+            until: Exclusive end time. Defaults to now.
+            limit: Return the newest `limit` matching events in the interval; must be
+                positive if provided. Defaults to 100 when `since` is omitted, or no
+                limit (every event in the interval) when `since` is provided.
+
+        Examples:
+            ```python notest
+            from datetime import datetime, timezone, UTC
+
+            ws = modal.Workspace.from_context()
+            latest_events = list(ws.audit_logs.fetch())  # defaults to latest 100 from past week
+            latest_500_events = list(ws.audit_logs.fetch(limit=500))  # latest 500 from past week
+
+            # latest 100 environment creations from past week, excluding failed attempts
+            environment_creation_events = list(ws.audit_logs.fetch("action:environment.create -status:failure"))
+
+            # latest 100 environment creations or deletions from past week
+            environment_change_events = list(ws.audit_logs.fetch("action:(environment.create OR environment.delete)"))
+
+            # return every event in range
+            start = datetime(2026, 10, 1, tzinfo=UTC)
+            end = datetime(2026, 10, 8, tzinfo=UTC)
+            first_week_of_october_events = list(ws.audit_logs.fetch(since=start, until=end))
+            ```
+        """
+        oldest_ms, newest_ms = self._range(since, until)
+        if limit is not None and limit < 1:
+            raise InvalidError("limit must be positive.")
+        await self._workspace.hydrate()
+        client = self._workspace.client
+        config = await _rpcs.get_settings(client)
+        if since is None or limit is not None:
+            entries = await fetch_newest_audit_logs(
+                query, oldest_ms, newest_ms, limit or _AUDIT_LOG_DEFAULT_LIMIT, client=client, config=config
+            )
+            for entry in entries:
+                yield AuditEvent._from_proto(entry)
+            return
+        stream = fetch_audit_logs(
+            query,
+            oldest_ms,
+            newest_ms,
+            client=client,
+            config=config,
+        )
+        async with aclosing(stream):
+            async for entry in stream:
+                yield AuditEvent._from_proto(entry)
+
+    async def count(
+        self,
+        query: str = "",
+        *,
+        since: datetime,
+        until: datetime | None = None,
+    ) -> int:
+        """Count the Workspace's audit events.
+
+        Audit events record the sensitive actions that change a Workspace's state: who did
+        what, when, to which resource, and from where. Reading them requires the Enterprise
+        plan and either a Workspace Owner or Manager role, or a role that grants audit log
+        read access. See [the guide](https://modal.com/docs/guide/audit-logs) for more
+        information.
+
+        An explicit `since` is required to select the start of the time range.
+
+        A `since` or `until` datetime without a timezone is treated as local time. The range
+        between them is limited by the server, currently to seven days.
+
+        Args:
+            query: Query selecting which events to return, e.g.
+                `action:environment.create -status:failure`. Defaults to an empty string,
+                which matches all events.
+                See the query guide [here](https://modal.com/docs/guide/audit-logs#filtering).
+            since: Inclusive start time (required).
+            until: Exclusive end time. Defaults to now.
+
+        Examples:
+            ```python notest
+            from datetime import datetime, timedelta, timezone, UTC
+
+            ws = modal.Workspace.from_context()
+            start = datetime.now(UTC) - timedelta(days=7)
+            past_week_count = ws.audit_logs.count(since=start)
+
+            # environments created or deleted in the past week
+            environment_change_count = ws.audit_logs.count(
+                "action:(environment.create OR environment.delete)", since=start
+            )
+
+            start = datetime(2026, 10, 1, tzinfo=UTC)
+            end = datetime(2026, 10, 8, tzinfo=UTC)
+            first_week_of_october_count = ws.audit_logs.count(since=start, until=end)
+            ```
+        """
+        oldest_ms, newest_ms = self._range(since, until)
+        await self._workspace.hydrate()
+        client = self._workspace.client
+        config = await _rpcs.get_settings(client)
+        return await count_audit_logs(client, query, oldest_ms, newest_ms, config)
+
+
 class _WorkspaceProxyTokenManager:
     """mdmd:namespace"""
 
@@ -166,7 +330,7 @@ class _WorkspaceProxyTokenManager:
         """
         await self._workspace.hydrate()
         resp = await self._workspace.client._stub.WebhookTokenCreate(api_pb2.WebhookTokenCreateRequest(name=name))
-        return TokenData(token_id=resp.token_id, token_secret=resp.token_secret)
+        return TokenData(token_id=resp.token_id, token_secret=resp.token_secret, expires_at=None)
 
     async def update(self, proxy_token_id: str, *, name: str) -> None:
         """Update a proxy token in the Workspace.
@@ -414,16 +578,16 @@ class _WorkspaceBillingManager:
             tag_names = []
 
         if end is None:
-            end = datetime.now(timezone.utc)
+            end = datetime.now(UTC)
 
         if start.tzinfo is None:
-            start = start.replace(tzinfo=timezone.utc)
-        elif start.tzinfo != timezone.utc:
+            start = start.replace(tzinfo=UTC)
+        elif start.tzinfo != UTC:
             raise InvalidError("Timezone-aware 'start' parameter must be in UTC.")
 
         if end.tzinfo is None:
-            end = end.replace(tzinfo=timezone.utc)
-        elif end.tzinfo != timezone.utc:
+            end = end.replace(tzinfo=UTC)
+        elif end.tzinfo != UTC:
             raise InvalidError("Timezone-aware 'end' parameter must be in UTC.")
 
         if not self._workspace._is_hydrated:
@@ -476,7 +640,7 @@ class _WorkspaceBillingManager:
         """
 
         if cycle is None:
-            cycle = datetime.now(timezone.utc).replace(
+            cycle = datetime.now(UTC).replace(
                 day=1,
                 hour=0,
                 minute=0,
@@ -487,14 +651,14 @@ class _WorkspaceBillingManager:
             cycle = parse_billing_cycle(cycle)
 
         if cycle.tzinfo is None:
-            cycle = cycle.replace(tzinfo=timezone.utc)
-        elif cycle.tzinfo != timezone.utc:
+            cycle = cycle.replace(tzinfo=UTC)
+        elif cycle.tzinfo != UTC:
             raise InvalidError("Timezone-aware 'cycle' parameter must be in UTC.")
 
         if not is_utc_month_aligned(cycle):
             raise InvalidError("Provided 'cycle' parameter must be the first of a month.")
 
-        if cycle > datetime.now(timezone.utc):
+        if cycle > datetime.now(UTC):
             raise InvalidError("Provided 'cycle' parameter cannot be in the future.")
 
         if not self._workspace._is_hydrated:
@@ -617,7 +781,11 @@ class _WorkspaceServiceUserManager:
 
         resp = await self._workspace.client._stub.ServiceUserCreate(req)
 
-        return TokenData(token_id=resp.token_id, token_secret=resp.token_secret)
+        return TokenData(
+            token_id=resp.token_id,
+            token_secret=resp.token_secret,
+            expires_at=resp.expires_at.ToDatetime(UTC) if resp.HasField("expires_at") else None,
+        )
 
     async def set_role(
         self,
@@ -693,6 +861,80 @@ class _WorkspaceServiceUserManager:
 
         return ServiceUserInfo._from_proto(resp.service_user)
 
+    async def rotate(
+        self,
+        *names: str,
+        grace_period: int | None,
+        expires_in: int | None,
+        allow_missing: bool = False,
+    ) -> dict[str, TokenData]:
+        """Rotate the credentials associated with the specified Service User(s).
+
+        This function accepts multiple Service User names, making it useful for bulk token rotation
+        operations. Rotation is irreversible.
+
+        Args:
+            *names: The name(s) of any Service Users whose credentials you wish to rotate.
+            grace_period: A grace period, in seconds, during which any existing credentials will
+                continue to be able to authenticate with Modal. Pass `None` or `0` to immediately
+                revoke any existing credentials.
+            expires_in: An expiration time, in seconds, after which the newly created token will
+                stop working. If `None`, the new token will never expire.
+            allow_missing:  If `True`, do not throw an exception if any of the Service User(s) do
+                not exist.
+
+        Returns:
+            A dictionary mapping Service User names to `TokenData` dataclasses, containing the newly
+            created credentials for the corresponding Service User. Note that this is the only time
+            you will be able to view these credentials.
+
+        Examples:
+
+        ```python notest
+        ws = modal.Workspace.from_context()
+
+        # Rotates the credentials for a Service User named "test-service-user" with no grace period
+        service_user_token_data = ws.service_users.rotate(
+            "test-service-user",
+            grace_period=None,
+            expires_in=datetime.timedelta(days=365).total_seconds(),
+        )
+        new_token_data = service_user_token_data["test-service-user"]
+
+        # Rotates the credentials for several Service Users at once, with a grace period of 10 minutes
+        service_user_token_data = ws.service_users.rotate(
+            "user-1",
+            "user-2",
+            "user-3",
+            grace_period=datetime.timedelta(minutes=10).total_seconds(),
+            expires_in=datetime.timedelta(days=1).total_seconds(),
+        )
+        for name, token_data in service_user_token_data.items():
+            print(name, token_data)
+        ```
+        """
+
+        if not self._workspace._is_hydrated:
+            await self._workspace.hydrate()
+
+        resp = await self._workspace.client._stub.ServiceUserRotate(
+            api_pb2.ServiceUserRotateRequest(
+                service_user_names=names,
+                grace_period_seconds=grace_period or 0,
+                expires_in_seconds=expires_in or 0,
+                allow_missing=allow_missing,
+            )
+        )
+
+        return {
+            s.service_user_name: TokenData(
+                s.token_id,
+                s.token_secret,
+                s.expires_at.ToDatetime(UTC) if s.HasField("expires_at") else None,
+            )
+            for s in resp.rotated
+        }
+
     async def list(self) -> list[ServiceUserInfo]:
         """List all Service Users in the current workspace.
 
@@ -747,31 +989,6 @@ class _WorkspaceMemberTokenManager:
 
     def __init__(self, workspace: _Workspace):
         self._workspace = workspace
-
-    async def list(self) -> list[MemberTokenInfo]:
-        """List Member Tokens in the specified Workspace.
-
-        If you are a Manager or an Owner of this Workspace, this method will return a list of all the
-        Member Tokens in the Workspace. Otherwise, this method will only return the Tokens you have
-        created.
-
-        Returns:
-            A list of `MemberTokenInfo` dataclasses.
-
-        Examples:
-
-        ```python notest
-        ws = modal.Workspace.from_context()
-        for member_token in ws.member_tokens.list():
-            print(member_token)
-        ```
-        """
-        if not self._workspace._is_hydrated:
-            await self._workspace.hydrate()
-
-        resp = await self._workspace.client._stub.TokensList(Empty())
-
-        return [MemberTokenInfo._from_proto(token) for token in resp.tokens]
 
     async def disable(self, *token_ids: str) -> None:
         """Disable member tokens in the specified Workspace.
@@ -829,29 +1046,61 @@ class _WorkspaceMemberTokenManager:
 
         await self._workspace.client._stub.TokenEnable(api_pb2.TokenEnableRequest(token_ids=list(set(token_ids))))
 
-    async def delete(self, token_id: str, *, allow_missing: bool = False) -> None:
-        """Delete a Member Token in the specified Workspace.
+    async def delete(self, *token_ids: str, allow_missing: bool = False) -> "list[str]":
+        """Delete member tokens in the specified Workspace.
 
-        If you are a Workspace Manager or Owner, you can use this method to delete any Token in the
-        Workspace. Otherwise, you can only delete Member Tokens that you have created.
+        If you are a Workspace Manager or Owner, you can use this method to delete any token in the
+        Workspace. Otherwise, you can only delete member tokens that you have created.
 
         Args:
-            token_id: The ID of the Member Token you would like to delete.
-            allow_missing: If `True`, do not throw an exception if the Member Token does not exist.
+            *token_ids: The ID(s) of the token(s) you would like to delete.
+            allow_missing: If `True`, do not throw an exception if some of the tokens do not exist.
+
+        Returns:
+            A list of the tokens that were successfully deleted.
 
         Examples:
 
         ```python notest
         ws = modal.Workspace.from_context()
-        ws.member_tokens.delete(token_id="ak-0123456789abcdefghijkl")
+        ws.member_tokens.delete("ak-0123456789abcdefghijkl", "ak-mnopqrstuvwxyz01234567")
         ```
         """
 
         if not self._workspace._is_hydrated:
             await self._workspace.hydrate()
 
-        try:
-            await self._workspace.client._stub.TokenDelete(req=api_pb2.TokenDeleteRequest(token_id=token_id))
-        except NotFoundError:
-            if not allow_missing:
-                raise
+        resp = await self._workspace.client._stub.TokenDelete(
+            req=api_pb2.TokenDeleteRequest(
+                token_ids=token_ids,
+                allow_missing=allow_missing,
+            )
+        )
+
+        return list(resp.deleted_token_ids)
+
+    # .list() must be defined last, as otherwise it masks the builtin `list` type in annotations
+    async def list(self) -> "list[MemberTokenInfo]":
+        """List Member Tokens in the specified Workspace.
+
+        If you are a Manager or an Owner of this Workspace, this method will return a list of all the
+        Member Tokens in the Workspace. Otherwise, this method will only return the Tokens you have
+        created.
+
+        Returns:
+            A list of `MemberTokenInfo` dataclasses.
+
+        Examples:
+
+        ```python notest
+        ws = modal.Workspace.from_context()
+        for member_token in ws.member_tokens.list():
+            print(member_token)
+        ```
+        """
+        if not self._workspace._is_hydrated:
+            await self._workspace.hydrate()
+
+        resp = await self._workspace.client._stub.TokensList(Empty())
+
+        return [MemberTokenInfo._from_proto(token) for token in resp.tokens]

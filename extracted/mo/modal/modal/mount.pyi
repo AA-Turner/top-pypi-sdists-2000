@@ -16,7 +16,7 @@ def client_mount_name() -> str:
     """Get the deployed name of the client package mount."""
     ...
 
-def python_standalone_mount_name(version: str, builder_version: str) -> str:
+def python_standalone_mount_name(version: str, builder_version: str, arch: str = "x86_64") -> str:
     """Get the deployed name of the python-build-standalone mount."""
     ...
 
@@ -448,6 +448,7 @@ async def _create_client_dependency_mounts(
     builder_versions: typing.Optional[list[str]] = None,
     check_if_exists=True,
     dry_run=False,
+    archs: collections.abc.Sequence[str] = ("x86_64", "aarch64"),
 ): ...
 
 class __create_client_dependency_mounts_spec(typing_extensions.Protocol):
@@ -459,6 +460,7 @@ class __create_client_dependency_mounts_spec(typing_extensions.Protocol):
         builder_versions: typing.Optional[list[str]] = None,
         check_if_exists=True,
         dry_run=False,
+        archs: collections.abc.Sequence[str] = ("x86_64", "aarch64"),
     ): ...
     async def aio(
         self,
@@ -468,6 +470,7 @@ class __create_client_dependency_mounts_spec(typing_extensions.Protocol):
         builder_versions: typing.Optional[list[str]] = None,
         check_if_exists=True,
         dry_run=False,
+        archs: collections.abc.Sequence[str] = ("x86_64", "aarch64"),
     ): ...
 
 create_client_dependency_mounts: __create_client_dependency_mounts_spec

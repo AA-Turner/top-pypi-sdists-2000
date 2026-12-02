@@ -359,9 +359,47 @@ def list_to_pg_array(elem):
     Returns:
         elem (str): String representation of PostgreSQL array.
     """
-    elem = str(elem).strip('[]')
-    elem = '{' + elem + '}'
-    return elem
+    items = [pg_array_element(item) for item in elem]
+
+    # strip() keeps what the previous implementation did with a list
+    # wrapped in another list: [[1, 2, 3]] is passed as '{1, 2, 3}'
+    return '{' + ', '.join(items).strip('[]') + '}'
+
+
+def pg_array_element(item):
+    """Render one element of a list as an element of a PostgreSQL array literal.
+
+    A string is double-quoted, None becomes an unquoted NULL (the SQL null
+    value; a quoted "NULL" would be the four-letter string), and any other
+    value is rendered with str(), as before.
+
+    Args:
+        item: Element of the list that is converted.
+
+    Returns:
+        item (str): The element as it appears in the array literal.
+    """
+    if item is None:
+        return 'NULL'
+    if isinstance(item, str):
+        return quote_pg_array_string(item)
+    return str(item)
+
+
+def quote_pg_array_string(item):
+    """Quote the passed string as an element of a PostgreSQL array literal.
+
+    Inside an array literal, an element is quoted with double quotes,
+    and a backslash escapes a double quote or a backslash.
+    Single quotes have no special meaning there.
+
+    Args:
+        item (str): String that needs to be quoted.
+
+    Returns:
+        item (str): Double-quoted string with double quotes and backslashes escaped.
+    """
+    return '"' + item.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
 def convert_to_supported(val):

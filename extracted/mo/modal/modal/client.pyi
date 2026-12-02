@@ -11,20 +11,13 @@ import typing
 import typing_extensions
 
 class _OAuthCredentials:
-    """_OAuthCredentials(refresh_token: str, client_id: str, client_secret: str | None = None, jwt_key: str | None = None)"""
+    """_OAuthCredentials(refresh_token: str, client_id: str, jwt_key: str)"""
 
     refresh_token: str
     client_id: str
-    client_secret: typing.Optional[str]
-    jwt_key: typing.Optional[str]
+    jwt_key: str
 
-    def __init__(
-        self,
-        refresh_token: str,
-        client_id: str,
-        client_secret: typing.Optional[str] = None,
-        jwt_key: typing.Optional[str] = None,
-    ) -> None:
+    def __init__(self, refresh_token: str, client_id: str, jwt_key: str) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
 
@@ -85,7 +78,7 @@ class _Client:
         server_url: str,
         client_type: int,
         credentials: typing.Optional[tuple[str, str]],
-        version: str = "1.6.4",
+        version: str = "1.7.0",
         *,
         oauth_credentials: typing.Optional[_OAuthCredentials] = None,
     ):
@@ -203,20 +196,12 @@ class _Client:
         ...
 
     @classmethod
-    async def from_oauth_credentials(
-        cls,
-        refresh_token: str,
-        *,
-        oauth_client_id: str,
-        oauth_client_secret: typing.Optional[str] = None,
-        oauth_jwt_key: typing.Optional[str] = None,
-    ) -> _Client:
+    async def from_oauth_credentials(cls, refresh_token: str, *, oauth_client_id: str, oauth_jwt_key: str) -> _Client:
         """Constructor based on OAuth credentials; useful for managing Modal on behalf of third-party users.
 
         Args:
             refresh_token: OAuth refresh token returned by Modal's token endpoint.
             oauth_client_id: Modal-issued OAuth client ID, with an `oc-` prefix.
-            oauth_client_secret: Modal-issued OAuth client secret, with an `ov-` prefix.
             oauth_jwt_key: Unencrypted RSA private key encoded as PEM, with literal or escaped newlines.
                 Requires `modal[oauth]`.
 
@@ -228,7 +213,7 @@ class _Client:
             client = modal.Client.from_oauth_credentials(
                 refresh_token,
                 oauth_client_id=oauth_client_id,
-                oauth_client_secret=oauth_client_secret,
+                oauth_jwt_key=oauth_jwt_key,
             )
 
             modal.Sandbox.create("echo", "hi", client=client, app=app)
@@ -310,7 +295,7 @@ class Client:
         server_url: str,
         client_type: int,
         credentials: typing.Optional[tuple[str, str]],
-        version: str = "1.6.4",
+        version: str = "1.7.0",
         *,
         oauth_credentials: typing.Optional[_OAuthCredentials] = None,
     ):
@@ -535,21 +520,12 @@ class Client:
     from_credentials: typing.ClassVar[__from_credentials_spec]
 
     class __from_oauth_credentials_spec(typing_extensions.Protocol):
-        def __call__(
-            self,
-            /,
-            refresh_token: str,
-            *,
-            oauth_client_id: str,
-            oauth_client_secret: typing.Optional[str] = None,
-            oauth_jwt_key: typing.Optional[str] = None,
-        ) -> Client:
+        def __call__(self, /, refresh_token: str, *, oauth_client_id: str, oauth_jwt_key: str) -> Client:
             """Constructor based on OAuth credentials; useful for managing Modal on behalf of third-party users.
 
             Args:
                 refresh_token: OAuth refresh token returned by Modal's token endpoint.
                 oauth_client_id: Modal-issued OAuth client ID, with an `oc-` prefix.
-                oauth_client_secret: Modal-issued OAuth client secret, with an `ov-` prefix.
                 oauth_jwt_key: Unencrypted RSA private key encoded as PEM, with literal or escaped newlines.
                     Requires `modal[oauth]`.
 
@@ -561,7 +537,7 @@ class Client:
                 client = modal.Client.from_oauth_credentials(
                     refresh_token,
                     oauth_client_id=oauth_client_id,
-                    oauth_client_secret=oauth_client_secret,
+                    oauth_jwt_key=oauth_jwt_key,
                 )
 
                 modal.Sandbox.create("echo", "hi", client=client, app=app)
@@ -569,21 +545,12 @@ class Client:
             """
             ...
 
-        async def aio(
-            self,
-            /,
-            refresh_token: str,
-            *,
-            oauth_client_id: str,
-            oauth_client_secret: typing.Optional[str] = None,
-            oauth_jwt_key: typing.Optional[str] = None,
-        ) -> Client:
+        async def aio(self, /, refresh_token: str, *, oauth_client_id: str, oauth_jwt_key: str) -> Client:
             """Constructor based on OAuth credentials; useful for managing Modal on behalf of third-party users.
 
             Args:
                 refresh_token: OAuth refresh token returned by Modal's token endpoint.
                 oauth_client_id: Modal-issued OAuth client ID, with an `oc-` prefix.
-                oauth_client_secret: Modal-issued OAuth client secret, with an `ov-` prefix.
                 oauth_jwt_key: Unencrypted RSA private key encoded as PEM, with literal or escaped newlines.
                     Requires `modal[oauth]`.
 
@@ -595,7 +562,7 @@ class Client:
                 client = modal.Client.from_oauth_credentials(
                     refresh_token,
                     oauth_client_id=oauth_client_id,
-                    oauth_client_secret=oauth_client_secret,
+                    oauth_jwt_key=oauth_jwt_key,
                 )
 
                 modal.Sandbox.create("echo", "hi", client=client, app=app)

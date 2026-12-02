@@ -20,6 +20,7 @@ limitations under the License.
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
+from streamlit.proto import GapSize_pb2 as _GapSize_pb2
 import builtins as _builtins
 import sys
 import typing as _typing
@@ -67,6 +68,7 @@ class Markdown(_message.Message):
     UNTERMINATED_PARSING_FIELD_NUMBER: _builtins.int
     HIDE_ANCHORS_FIELD_NUMBER: _builtins.int
     WRAP_FIELD_NUMBER: _builtins.int
+    GAP_CONFIG_FIELD_NUMBER: _builtins.int
     body: _builtins.str
     """Content to display."""
     allow_html: _builtins.bool
@@ -82,6 +84,10 @@ class Markdown(_message.Message):
     """If false, the text stays on one line and ellipsizes instead of wrapping.
     Absent or true means the text wraps.
     """
+    @_builtins.property
+    def gap_config(self) -> _GapSize_pb2.GapConfig:
+        """Space above and below the rule. Only set for `DIVIDER`."""
+
     def __init__(
         self,
         *,
@@ -92,13 +98,19 @@ class Markdown(_message.Message):
         unterminated_parsing: _builtins.bool = ...,
         hide_anchors: _builtins.bool = ...,
         wrap: _builtins.bool | None = ...,
+        gap_config: _GapSize_pb2.GapConfig | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_wrap", b"_wrap", "wrap", b"wrap"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_gap_config", b"_gap_config", "_wrap", b"_wrap", "gap_config", b"gap_config", "wrap", b"wrap"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_wrap", b"_wrap", "allow_html", b"allow_html", "body", b"body", "element_type", b"element_type", "help", b"help", "hide_anchors", b"hide_anchors", "unterminated_parsing", b"unterminated_parsing", "wrap", b"wrap"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_gap_config", b"_gap_config", "_wrap", b"_wrap", "allow_html", b"allow_html", "body", b"body", "element_type", b"element_type", "gap_config", b"gap_config", "help", b"help", "hide_anchors", b"hide_anchors", "unterminated_parsing", b"unterminated_parsing", "wrap", b"wrap"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__gap_config: _TypeAlias = _typing.Literal["gap_config"]  # noqa: Y015
+    _WhichOneofArgType__gap_config: _TypeAlias = _typing.Literal["_gap_config", b"_gap_config"]  # noqa: Y015
     _WhichOneofReturnType__wrap: _TypeAlias = _typing.Literal["wrap"]  # noqa: Y015
     _WhichOneofArgType__wrap: _TypeAlias = _typing.Literal["_wrap", b"_wrap"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__gap_config) -> _WhichOneofReturnType__gap_config | None: ...
+    @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__wrap) -> _WhichOneofReturnType__wrap | None: ...
 
 Global___Markdown: _TypeAlias = Markdown  # noqa: Y015

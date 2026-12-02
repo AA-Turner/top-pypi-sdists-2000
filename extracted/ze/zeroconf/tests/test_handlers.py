@@ -23,7 +23,7 @@ from zeroconf._handlers.multicast_outgoing_queue import (
 from zeroconf._utils.time import millis_to_seconds
 from zeroconf.asyncio import AsyncZeroconf
 
-from . import _clear_cache, _inject_response, has_working_ipv6
+from . import _clear_cache, _inject_response, aaaa_response_packet, has_working_ipv6, make_service_info
 
 log = logging.getLogger("zeroconf")
 original_logging_level = logging.NOTSET
@@ -40,207 +40,185 @@ def teardown_module():
         log.setLevel(original_logging_level)
 
 
-class TestRegistrar(unittest.TestCase):
-    def test_ttl(self):
-        # instantiate a zeroconf instance
-        zc = Zeroconf(interfaces=["127.0.0.1"])
-
-        # service definition
-        type_ = "_test-srvc-type._tcp.local."
-        name = "xxxyyy"
-        registration_name = f"{name}.{type_}"
-
-        desc = {"path": "/~paulsm/"}
-        info = ServiceInfo(
-            type_,
-            registration_name,
-            80,
-            0,
-            0,
-            desc,
-            "ash-2.local.",
-            addresses=[socket.inet_aton("10.0.1.2")],
-        )
-
-        nbr_answers = nbr_additionals = nbr_authorities = 0
-
-        def get_ttl(record_type):
-            if expected_ttl is not None:
-                return expected_ttl
-            if record_type in [const._TYPE_A, const._TYPE_SRV, const._TYPE_NSEC]:
-                return const._DNS_HOST_TTL
-            return const._DNS_OTHER_TTL
-
-        def _process_outgoing_packet(out):
-            """Sends an outgoing packet."""
-            nonlocal nbr_answers, nbr_additionals, nbr_authorities
-
-            for answer, _ in out.answers:
-                nbr_answers += 1
-                assert answer.ttl == get_ttl(answer.type)
-            for answer in out.additionals:
-                nbr_additionals += 1
-                assert answer.ttl == get_ttl(answer.type)
-            for answer in out.authorities:
-                nbr_authorities += 1
-                assert answer.ttl == get_ttl(answer.type)
-
-        # register service with default TTL
-        expected_ttl = None
-        for _ in range(3):
-            _process_outgoing_packet(zc.generate_service_query(info))
-        zc.registry.async_add(info)
-        for _ in range(3):
-            _process_outgoing_packet(zc.generate_service_broadcast(info, None))
-        assert nbr_answers == 15 and nbr_additionals == 0 and nbr_authorities == 3
-        nbr_answers = nbr_additionals = nbr_authorities = 0
-
-        # query
-        query = r.DNSOutgoing(const._FLAGS_QR_QUERY | const._FLAGS_AA)
-        assert query.is_query() is True
-        query.add_question(r.DNSQuestion(info.type, const._TYPE_PTR, const._CLASS_IN))
-        query.add_question(r.DNSQuestion(info.name, const._TYPE_SRV, const._CLASS_IN))
-        query.add_question(r.DNSQuestion(info.name, const._TYPE_TXT, const._CLASS_IN))
-        query.add_question(r.DNSQuestion(info.server or info.name, const._TYPE_A, const._CLASS_IN))
-        question_answers = zc.query_handler.async_response(
-            [r.DNSIncoming(packet) for packet in query.packets()], False
-        )
-        assert question_answers
-        _process_outgoing_packet(construct_outgoing_multicast_answers(question_answers.mcast_aggregate))
-
-        # The additonals should all be suppressed since they are all in the answers section
-        # There will be one NSEC additional to indicate the lack of AAAA record
-        #
-        assert nbr_answers == 4 and nbr_additionals == 1 and nbr_authorities == 0
-        nbr_answers = nbr_additionals = nbr_authorities = 0
-
-        # unregister
-        expected_ttl = 0
-        zc.registry.async_remove(info)
-        for _ in range(3):
-            _process_outgoing_packet(zc.generate_service_broadcast(info, 0))
-        assert nbr_answers == 15 and nbr_additionals == 0 and nbr_authorities == 0
-        nbr_answers = nbr_additionals = nbr_authorities = 0
-
-        expected_ttl = None
-        for _ in range(3):
-            _process_outgoing_packet(zc.generate_service_query(info))
-        zc.registry.async_add(info)
-        # register service with custom TTL
-        expected_ttl = const._DNS_HOST_TTL * 2
-        assert expected_ttl != const._DNS_HOST_TTL
-        for _ in range(3):
-            _process_outgoing_packet(zc.generate_service_broadcast(info, expected_ttl))
-        assert nbr_answers == 15 and nbr_additionals == 0 and nbr_authorities == 3
-        nbr_answers = nbr_additionals = nbr_authorities = 0
-
-        # query
-        expected_ttl = None
-        query = r.DNSOutgoing(const._FLAGS_QR_QUERY | const._FLAGS_AA)
-        query.add_question(r.DNSQuestion(info.type, const._TYPE_PTR, const._CLASS_IN))
-        query.add_question(r.DNSQuestion(info.name, const._TYPE_SRV, const._CLASS_IN))
-        query.add_question(r.DNSQuestion(info.name, const._TYPE_TXT, const._CLASS_IN))
-        query.add_question(r.DNSQuestion(info.server or info.name, const._TYPE_A, const._CLASS_IN))
-        question_answers = zc.query_handler.async_response(
-            [r.DNSIncoming(packet) for packet in query.packets()], False
-        )
-        assert question_answers
-        _process_outgoing_packet(construct_outgoing_multicast_answers(question_answers.mcast_aggregate))
-
-        # There will be one NSEC additional to indicate the lack of AAAA record
-        assert nbr_answers == 4 and nbr_additionals == 1 and nbr_authorities == 0
-        nbr_answers = nbr_additionals = nbr_authorities = 0
-
-        # unregister
-        expected_ttl = 0
-        zc.registry.async_remove(info)
-        for _ in range(3):
-            _process_outgoing_packet(zc.generate_service_broadcast(info, 0))
-        assert nbr_answers == 15 and nbr_additionals == 0 and nbr_authorities == 0
-        nbr_answers = nbr_additionals = nbr_authorities = 0
-        zc.close()
-
-    def test_name_conflicts(self):
-        # instantiate a zeroconf instance
-        zc = Zeroconf(interfaces=["127.0.0.1"])
-        type_ = "_homeassistant._tcp.local."
-        name = "Home"
-        registration_name = f"{name}.{type_}"
-
-        info = ServiceInfo(
-            type_,
-            name=registration_name,
-            server="random123.local.",
-            addresses=[socket.inet_pton(socket.AF_INET, "1.2.3.4")],
-            port=80,
-            properties={"version": "1.0"},
-        )
-        zc.register_service(info)
-
-        conflicting_info = ServiceInfo(
-            type_,
-            name=registration_name,
-            server="random456.local.",
-            addresses=[socket.inet_pton(socket.AF_INET, "4.5.6.7")],
-            port=80,
-            properties={"version": "1.0"},
-        )
-        with pytest.raises(r.NonUniqueNameException):
-            zc.register_service(conflicting_info)
-        zc.close()
-
-    def test_register_and_lookup_type_by_uppercase_name(self):
-        # instantiate a zeroconf instance
-        zc = Zeroconf(interfaces=["127.0.0.1"])
-        type_ = "_mylowertype._tcp.local."
-        name = "Home"
-        registration_name = f"{name}.{type_}"
-
-        info = ServiceInfo(
-            type_,
-            name=registration_name,
-            server="random123.local.",
-            addresses=[socket.inet_pton(socket.AF_INET, "1.2.3.4")],
-            port=80,
-            properties={"version": "1.0"},
-        )
-        zc.register_service(info)
-        _clear_cache(zc)
-        info = ServiceInfo(type_, registration_name)
-        info.load_from_cache(zc)
-        assert info.addresses == []
-
-        out = r.DNSOutgoing(const._FLAGS_QR_QUERY)
-        out.add_question(r.DNSQuestion(type_.upper(), const._TYPE_PTR, const._CLASS_IN))
-        zc.send(out)
-        time.sleep(1)
-        info = ServiceInfo(type_, registration_name)
-        info.load_from_cache(zc)
-        assert info.addresses == [socket.inet_pton(socket.AF_INET, "1.2.3.4")]
-        assert info.properties == {b"version": b"1.0"}
-        zc.close()
-
-
-def test_ptr_optimization():
-    # instantiate a zeroconf instance
-    zc = Zeroconf(interfaces=["127.0.0.1"])
-
+def test_ttl(zc: Zeroconf) -> None:
     # service definition
     type_ = "_test-srvc-type._tcp.local."
     name = "xxxyyy"
     registration_name = f"{name}.{type_}"
 
-    desc = {"path": "/~paulsm/"}
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc)
+
+    nbr_answers = nbr_additionals = nbr_authorities = 0
+
+    def get_ttl(record_type):
+        if expected_ttl is not None:
+            return expected_ttl
+        if record_type in [const._TYPE_A, const._TYPE_SRV, const._TYPE_NSEC]:
+            return const._DNS_HOST_TTL
+        return const._DNS_OTHER_TTL
+
+    def _process_outgoing_packet(out):
+        nonlocal nbr_answers, nbr_additionals, nbr_authorities
+
+        for answer, _ in out.answers:
+            nbr_answers += 1
+            assert answer.ttl == get_ttl(answer.type)
+        for answer in out.additionals:
+            nbr_additionals += 1
+            assert answer.ttl == get_ttl(answer.type)
+        for answer in out.authorities:
+            nbr_authorities += 1
+            assert answer.ttl == get_ttl(answer.type)
+
+    # register service with default TTL
+    expected_ttl = None
+    for _ in range(3):
+        _process_outgoing_packet(zc.generate_service_query(info))
+    zc.registry.async_add(info)
+    for _ in range(3):
+        _process_outgoing_packet(zc.generate_service_broadcast(info, None))
+    assert nbr_answers == 15 and nbr_additionals == 0 and nbr_authorities == 3
+    nbr_answers = nbr_additionals = nbr_authorities = 0
+
+    # query
+    query = r.DNSOutgoing(const._FLAGS_QR_QUERY | const._FLAGS_AA)
+    assert query.is_query() is True
+    query.add_question(r.DNSQuestion(info.type, const._TYPE_PTR, const._CLASS_IN))
+    query.add_question(r.DNSQuestion(info.name, const._TYPE_SRV, const._CLASS_IN))
+    query.add_question(r.DNSQuestion(info.name, const._TYPE_TXT, const._CLASS_IN))
+    query.add_question(r.DNSQuestion(info.server or info.name, const._TYPE_A, const._CLASS_IN))
+    question_answers = zc.query_handler.async_response(
+        [r.DNSIncoming(packet) for packet in query.packets()], False
+    )
+    assert question_answers
+    _process_outgoing_packet(construct_outgoing_multicast_answers(question_answers.mcast_aggregate))
+
+    # The additonals should all be suppressed since they are all in the answers section
+    # There will be one NSEC additional to indicate the lack of AAAA record
+    #
+    assert nbr_answers == 4 and nbr_additionals == 1 and nbr_authorities == 0
+    nbr_answers = nbr_additionals = nbr_authorities = 0
+
+    # unregister
+    expected_ttl = 0
+    zc.registry.async_remove(info)
+    for _ in range(3):
+        _process_outgoing_packet(zc.generate_service_broadcast(info, 0))
+    assert nbr_answers == 15 and nbr_additionals == 0 and nbr_authorities == 0
+    nbr_answers = nbr_additionals = nbr_authorities = 0
+
+    expected_ttl = None
+    for _ in range(3):
+        _process_outgoing_packet(zc.generate_service_query(info))
+    zc.registry.async_add(info)
+    # register service with custom TTL
+    expected_ttl = const._DNS_HOST_TTL * 2
+    assert expected_ttl != const._DNS_HOST_TTL
+    for _ in range(3):
+        _process_outgoing_packet(zc.generate_service_broadcast(info, expected_ttl))
+    assert nbr_answers == 15 and nbr_additionals == 0 and nbr_authorities == 3
+    nbr_answers = nbr_additionals = nbr_authorities = 0
+
+    # query
+    expected_ttl = None
+    query = r.DNSOutgoing(const._FLAGS_QR_QUERY | const._FLAGS_AA)
+    query.add_question(r.DNSQuestion(info.type, const._TYPE_PTR, const._CLASS_IN))
+    query.add_question(r.DNSQuestion(info.name, const._TYPE_SRV, const._CLASS_IN))
+    query.add_question(r.DNSQuestion(info.name, const._TYPE_TXT, const._CLASS_IN))
+    query.add_question(r.DNSQuestion(info.server or info.name, const._TYPE_A, const._CLASS_IN))
+    question_answers = zc.query_handler.async_response(
+        [r.DNSIncoming(packet) for packet in query.packets()], False
+    )
+    assert question_answers
+    _process_outgoing_packet(construct_outgoing_multicast_answers(question_answers.mcast_aggregate))
+
+    # There will be one NSEC additional to indicate the lack of AAAA record
+    assert nbr_answers == 4 and nbr_additionals == 1 and nbr_authorities == 0
+    nbr_answers = nbr_additionals = nbr_authorities = 0
+
+    # unregister
+    expected_ttl = 0
+    zc.registry.async_remove(info)
+    for _ in range(3):
+        _process_outgoing_packet(zc.generate_service_broadcast(info, 0))
+    assert nbr_answers == 15 and nbr_additionals == 0 and nbr_authorities == 0
+    nbr_answers = nbr_additionals = nbr_authorities = 0
+
+
+@pytest.mark.usefixtures("quick_timing")
+def test_name_conflicts(zc: Zeroconf) -> None:
+    type_ = "_homeassistant._tcp.local."
+    name = "Home"
+    registration_name = f"{name}.{type_}"
+
     info = ServiceInfo(
         type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        "ash-2.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
+        name=registration_name,
+        server="random123.local.",
+        addresses=[socket.inet_pton(socket.AF_INET, "1.2.3.4")],
+        port=80,
+        properties={"version": "1.0"},
     )
+    zc.register_service(info)
+
+    conflicting_info = ServiceInfo(
+        type_,
+        name=registration_name,
+        server="random456.local.",
+        addresses=[socket.inet_pton(socket.AF_INET, "4.5.6.7")],
+        port=80,
+        properties={"version": "1.0"},
+    )
+    with pytest.raises(r.NonUniqueNameException):
+        zc.register_service(conflicting_info)
+
+
+@pytest.mark.usefixtures("quick_timing")
+def test_register_and_lookup_type_by_uppercase_name(zc: Zeroconf) -> None:
+    type_ = "_mylowertype._tcp.local."
+    name = "Home"
+    registration_name = f"{name}.{type_}"
+
+    info = ServiceInfo(
+        type_,
+        name=registration_name,
+        server="random123.local.",
+        addresses=[socket.inet_pton(socket.AF_INET, "1.2.3.4")],
+        port=80,
+        properties={"version": "1.0"},
+    )
+    zc.register_service(info)
+    _clear_cache(zc)
+    info = ServiceInfo(type_, registration_name)
+    info.load_from_cache(zc)
+    assert info.addresses == []
+
+    out = r.DNSOutgoing(const._FLAGS_QR_QUERY)
+    out.add_question(r.DNSQuestion(type_.upper(), const._TYPE_PTR, const._CLASS_IN))
+    zc.send(out)
+    info = ServiceInfo(type_, registration_name)
+    for _ in range(50):
+        time.sleep(0.02)
+        info.load_from_cache(zc)
+        # Wait for both A and TXT records — they arrive as separate
+        # cache updates and the listener may schedule the assertions
+        # between the two. Breaking on just `info.addresses` makes
+        # the test flaky under PyPy / skip_cython.
+        if info.addresses and info.properties:
+            break
+    assert info.addresses == [socket.inet_pton(socket.AF_INET, "1.2.3.4")]
+    assert info.properties == {b"version": b"1.0"}
+
+
+def test_ptr_optimization(zc: Zeroconf, quick_timing: None) -> None:
+    # service definition
+    type_ = "_test-srvc-type._tcp.local."
+    name = "xxxyyy"
+    registration_name = f"{name}.{type_}"
+
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc)
 
     # register
     zc.register_service(info)
@@ -291,21 +269,21 @@ def test_ptr_optimization():
 
     # unregister
     zc.unregister_service(info)
-    zc.close()
 
 
 @unittest.skipIf(not has_working_ipv6(), "Requires IPv6")
 @unittest.skipIf(os.environ.get("SKIP_IPV6"), "IPv6 tests disabled")
-def test_any_query_for_ptr():
+def test_any_query_for_ptr(zc: Zeroconf) -> None:
     """Test that queries for ANY will return PTR records and the response is aggregated."""
-    zc = Zeroconf(interfaces=["127.0.0.1"])
     type_ = "_anyptr._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
     ipv6_address = socket.inet_pton(socket.AF_INET6, "2001:db8::1")
-    info = ServiceInfo(type_, registration_name, 80, 0, 0, desc, server_name, addresses=[ipv6_address])
+    info = make_service_info(
+        type_, registration_name, properties=desc, server=server_name, addresses=[ipv6_address]
+    )
     zc.registry.async_add(info)
 
     _clear_cache(zc)
@@ -320,21 +298,21 @@ def test_any_query_for_ptr():
     assert mcast_answers[0].alias == registration_name  # type: ignore[attr-defined]
     # unregister
     zc.registry.async_remove(info)
-    zc.close()
 
 
 @unittest.skipIf(not has_working_ipv6(), "Requires IPv6")
 @unittest.skipIf(os.environ.get("SKIP_IPV6"), "IPv6 tests disabled")
-def test_aaaa_query():
+def test_aaaa_query(zc: Zeroconf) -> None:
     """Test that queries for AAAA records work and should respond right away."""
-    zc = Zeroconf(interfaces=["127.0.0.1"])
     type_ = "_knownaaaservice._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
     ipv6_address = socket.inet_pton(socket.AF_INET6, "2001:db8::1")
-    info = ServiceInfo(type_, registration_name, 80, 0, 0, desc, server_name, addresses=[ipv6_address])
+    info = make_service_info(
+        type_, registration_name, properties=desc, server=server_name, addresses=[ipv6_address]
+    )
     zc.registry.async_add(info)
 
     generated = r.DNSOutgoing(const._FLAGS_QR_QUERY)
@@ -347,21 +325,21 @@ def test_aaaa_query():
     assert mcast_answers[0].address == ipv6_address  # type: ignore[attr-defined]
     # unregister
     zc.registry.async_remove(info)
-    zc.close()
 
 
 @unittest.skipIf(not has_working_ipv6(), "Requires IPv6")
 @unittest.skipIf(os.environ.get("SKIP_IPV6"), "IPv6 tests disabled")
-def test_aaaa_query_upper_case():
+def test_aaaa_query_upper_case(zc: Zeroconf) -> None:
     """Test that queries for AAAA records work and should respond right away with an upper case name."""
-    zc = Zeroconf(interfaces=["127.0.0.1"])
     type_ = "_knownaaaservice._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
     ipv6_address = socket.inet_pton(socket.AF_INET6, "2001:db8::1")
-    info = ServiceInfo(type_, registration_name, 80, 0, 0, desc, server_name, addresses=[ipv6_address])
+    info = make_service_info(
+        type_, registration_name, properties=desc, server=server_name, addresses=[ipv6_address]
+    )
     zc.registry.async_add(info)
 
     generated = r.DNSOutgoing(const._FLAGS_QR_QUERY)
@@ -374,30 +352,21 @@ def test_aaaa_query_upper_case():
     assert mcast_answers[0].address == ipv6_address  # type: ignore[attr-defined]
     # unregister
     zc.registry.async_remove(info)
-    zc.close()
 
 
 @unittest.skipIf(not has_working_ipv6(), "Requires IPv6")
 @unittest.skipIf(os.environ.get("SKIP_IPV6"), "IPv6 tests disabled")
-def test_a_and_aaaa_record_fate_sharing():
+def test_a_and_aaaa_record_fate_sharing(zc: Zeroconf) -> None:
     """Test that queries for AAAA always return A records in the additionals and should respond right away."""
-    zc = Zeroconf(interfaces=["127.0.0.1"])
     type_ = "_a-and-aaaa-service._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
     ipv6_address = socket.inet_pton(socket.AF_INET6, "2001:db8::1")
-    ipv4_address = socket.inet_aton("10.0.1.2")
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name,
-        addresses=[ipv6_address, ipv4_address],
+    ipv4_address = socket.inet_aton("10.7.4.2")
+    info = make_service_info(
+        type_, registration_name, properties=desc, server=server_name, addresses=[ipv6_address, ipv4_address]
     )
     aaaa_record = info.dns_addresses(version=r.IPVersion.V6Only)[0]
     a_record = info.dns_addresses(version=r.IPVersion.V4Only)[0]
@@ -432,29 +401,16 @@ def test_a_and_aaaa_record_fate_sharing():
 
     # unregister
     zc.registry.async_remove(info)
-    zc.close()
 
 
-def test_unicast_response():
+def test_unicast_response(zc: Zeroconf) -> None:
     """Ensure we send a unicast response when the source port is not the MDNS port."""
-    # instantiate a zeroconf instance
-    zc = Zeroconf(interfaces=["127.0.0.1"])
-
     # service definition
     type_ = "_test-srvc-type._tcp.local."
     name = "xxxyyy"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        "ash-2.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc)
     # register
     zc.registry.async_add(info)
     _clear_cache(zc)
@@ -490,30 +446,17 @@ def test_unicast_response():
 
     # unregister
     zc.registry.async_remove(info)
-    zc.close()
 
 
 @pytest.mark.asyncio
-async def test_probe_answered_immediately():
+async def test_probe_answered_immediately(zc: Zeroconf) -> None:
     """Verify probes are responded to immediately."""
-    # instantiate a zeroconf instance
-    zc = Zeroconf(interfaces=["127.0.0.1"])
-
     # service definition
     type_ = "_test-srvc-type._tcp.local."
     name = "xxxyyy"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        "ash-2.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc)
     zc.registry.async_add(info)
     query = r.DNSOutgoing(const._FLAGS_QR_QUERY)
     question = r.DNSQuestion(info.type, const._TYPE_PTR, const._CLASS_IN)
@@ -541,30 +484,17 @@ async def test_probe_answered_immediately():
     assert question_answers.mcast_now
     assert not question_answers.mcast_aggregate
     assert not question_answers.mcast_aggregate_last_second
-    zc.close()
 
 
 @pytest.mark.asyncio
-async def test_probe_answered_immediately_with_uppercase_name():
+async def test_probe_answered_immediately_with_uppercase_name(zc: Zeroconf) -> None:
     """Verify probes are responded to immediately with an uppercase name."""
-    # instantiate a zeroconf instance
-    zc = Zeroconf(interfaces=["127.0.0.1"])
-
     # service definition
     type_ = "_test-srvc-type._tcp.local."
     name = "xxxyyy"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        "ash-2.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc)
     zc.registry.async_add(info)
     query = r.DNSOutgoing(const._FLAGS_QR_QUERY)
     question = r.DNSQuestion(info.type.upper(), const._TYPE_PTR, const._CLASS_IN)
@@ -592,43 +522,29 @@ async def test_probe_answered_immediately_with_uppercase_name():
     assert question_answers.mcast_now
     assert not question_answers.mcast_aggregate
     assert not question_answers.mcast_aggregate_last_second
-    zc.close()
 
 
-def test_qu_response():
+def test_qu_response(zc: Zeroconf, quick_timing: None) -> None:
     """Handle multicast incoming with the QU bit set."""
-    # instantiate a zeroconf instance
-    zc = Zeroconf(interfaces=["127.0.0.1"])
-
     # service definition
     type_ = "_test-srvc-type._tcp.local."
     other_type_ = "_notthesame._tcp.local."
     name = "xxxyyy"
     registration_name = f"{name}.{type_}"
     registration_name2 = f"{name}.{other_type_}"
-    desc = {"path": "/~paulsm/"}
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        "ash-2.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
-    info2 = ServiceInfo(
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc)
+    info2 = make_service_info(
         other_type_,
         registration_name2,
-        80,
-        0,
-        0,
-        desc,
-        "ash-other.local.",
+        properties=desc,
+        server="ash-other.local.",
         addresses=[socket.inet_aton("10.0.4.2")],
     )
-    # register
-    zc.register_service(info)
+    # Register and inject the announcement directly so the cache state is
+    # deterministic; announcing on loopback would race the phases below.
+    zc.registry.async_add(info)
+    _inject_response(zc, r.DNSIncoming(zc.generate_service_broadcast(info, None).packets()[0]))
 
     def _validate_complete_response(answers):
         has_srv = has_txt = has_a = has_aaaa = has_nsec = False
@@ -718,26 +634,15 @@ def test_qu_response():
     _validate_complete_response(question_answers.ucast)
     # unregister
     zc.unregister_service(info)
-    zc.close()
 
 
-def test_known_answer_supression():
-    zc = Zeroconf(interfaces=["127.0.0.1"])
+def test_known_answer_supression(zc: Zeroconf) -> None:
     type_ = "_knownanswersv8._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
+    info = make_service_info(type_, registration_name, properties=desc, server=server_name)
     zc.registry.async_add(info)
 
     now = current_time_millis()
@@ -802,8 +707,12 @@ def test_known_answer_supression():
     assert question_answers
     assert not question_answers.ucast
     expected_nsec_record = cast(r.DNSNsec, next(iter(question_answers.mcast_now)))
-    assert const._TYPE_A not in expected_nsec_record.rdtypes
-    assert const._TYPE_AAAA in expected_nsec_record.rdtypes
+    # RFC 6762 §6.1: the bitmap lists the types that exist at the server name
+    assert expected_nsec_record.name == server_name
+    assert expected_nsec_record.next_name == server_name
+    assert const._TYPE_A in expected_nsec_record.rdtypes
+    assert const._TYPE_AAAA not in expected_nsec_record.rdtypes
+    assert const._TYPE_NSEC not in expected_nsec_record.rdtypes
     assert not question_answers.mcast_aggregate
     assert not question_answers.mcast_aggregate_last_second
 
@@ -857,11 +766,34 @@ def test_known_answer_supression():
 
     # unregister
     zc.registry.async_remove(info)
-    zc.close()
 
 
-def test_multi_packet_known_answer_supression():
-    zc = Zeroconf(interfaces=["127.0.0.1"])
+def test_no_nsec_answer_for_service_without_addresses(zc: Zeroconf) -> None:
+    """A service with no address records cannot assert which types exist, so no NSEC is sent."""
+    type_ = "_noaddrnsec._tcp.local."
+    registration_name = f"noaddr.{type_}"
+    server_name = "noaddr-host.local."
+    info = make_service_info(
+        type_, registration_name, properties={"path": "/healthz/"}, server=server_name, addresses=[]
+    )
+    zc.registry.async_add(info)
+    _clear_cache(zc)
+
+    generated = r.DNSOutgoing(const._FLAGS_QR_QUERY)
+    question = r.DNSQuestion(server_name, const._TYPE_AAAA, const._CLASS_IN)
+    generated.add_question(question)
+    packets = generated.packets()
+    question_answers = zc.query_handler.async_response([r.DNSIncoming(packet) for packet in packets], False)
+    assert question_answers
+    assert not question_answers.ucast
+    assert not question_answers.mcast_now
+    assert not question_answers.mcast_aggregate
+    assert not question_answers.mcast_aggregate_last_second
+
+    zc.registry.async_remove(info)
+
+
+def test_multi_packet_known_answer_supression(zc: Zeroconf) -> None:
     type_ = "_handlermultis._tcp.local."
     name = "knownname"
     name2 = "knownname2"
@@ -871,41 +803,14 @@ def test_multi_packet_known_answer_supression():
     registration2_name = f"{name2}.{type_}"
     registration3_name = f"{name3}.{type_}"
 
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
     server_name2 = "ash-3.local."
     server_name3 = "ash-4.local."
 
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
-    info2 = ServiceInfo(
-        type_,
-        registration2_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name2,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
-    info3 = ServiceInfo(
-        type_,
-        registration3_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name3,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    info = make_service_info(type_, registration_name, properties=desc, server=server_name)
+    info2 = make_service_info(type_, registration2_name, properties=desc, server=server_name2)
+    info3 = make_service_info(type_, registration3_name, properties=desc, server=server_name3)
     zc.registry.async_add(info)
     zc.registry.async_add(info2)
     zc.registry.async_add(info3)
@@ -933,43 +838,23 @@ def test_multi_packet_known_answer_supression():
     zc.registry.async_remove(info)
     zc.registry.async_remove(info2)
     zc.registry.async_remove(info3)
-    zc.close()
 
 
-def test_known_answer_supression_service_type_enumeration_query():
-    zc = Zeroconf(interfaces=["127.0.0.1"])
+def test_known_answer_supression_service_type_enumeration_query(zc: Zeroconf) -> None:
     type_ = "_otherknown._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
+    info = make_service_info(type_, registration_name, properties=desc, server=server_name)
     zc.registry.async_add(info)
 
     type_2 = "_otherknown2._tcp.local."
     name = "knownname"
     registration_name2 = f"{name}.{type_2}"
-    desc = {"path": "/~paulsm/"}
+    desc = {"path": "/healthz/"}
     server_name2 = "ash-3.local."
-    info2 = ServiceInfo(
-        type_2,
-        registration_name2,
-        80,
-        0,
-        0,
-        desc,
-        server_name2,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    info2 = make_service_info(type_2, registration_name2, properties=desc, server=server_name2)
     zc.registry.async_add(info2)
     now = current_time_millis()
     _clear_cache(zc)
@@ -1020,43 +905,23 @@ def test_known_answer_supression_service_type_enumeration_query():
     # unregister
     zc.registry.async_remove(info)
     zc.registry.async_remove(info2)
-    zc.close()
 
 
-def test_upper_case_enumeration_query():
-    zc = Zeroconf(interfaces=["127.0.0.1"])
+def test_upper_case_enumeration_query(zc: Zeroconf) -> None:
     type_ = "_otherknown._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
+    info = make_service_info(type_, registration_name, properties=desc, server=server_name)
     zc.registry.async_add(info)
 
     type_2 = "_otherknown2._tcp.local."
     name = "knownname"
     registration_name2 = f"{name}.{type_2}"
-    desc = {"path": "/~paulsm/"}
+    desc = {"path": "/healthz/"}
     server_name2 = "ash-3.local."
-    info2 = ServiceInfo(
-        type_2,
-        registration_name2,
-        80,
-        0,
-        0,
-        desc,
-        server_name2,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    info2 = make_service_info(type_2, registration_name2, properties=desc, server=server_name2)
     zc.registry.async_add(info2)
     _clear_cache(zc)
 
@@ -1074,11 +939,9 @@ def test_upper_case_enumeration_query():
     # unregister
     zc.registry.async_remove(info)
     zc.registry.async_remove(info2)
-    zc.close()
 
 
-def test_enumeration_query_with_no_registered_services():
-    zc = Zeroconf(interfaces=["127.0.0.1"])
+def test_enumeration_query_with_no_registered_services(zc: Zeroconf) -> None:
     _clear_cache(zc)
     generated = r.DNSOutgoing(const._FLAGS_QR_QUERY)
     question = r.DNSQuestion(const._SERVICE_TYPE_ENUMERATION_NAME.upper(), const._TYPE_PTR, const._CLASS_IN)
@@ -1087,7 +950,6 @@ def test_enumeration_query_with_no_registered_services():
     question_answers = zc.query_handler.async_response([r.DNSIncoming(packet) for packet in packets], False)
     assert not question_answers
     # unregister
-    zc.close()
 
 
 # This test uses asyncio because it needs to access the cache directly
@@ -1102,35 +964,17 @@ async def test_qu_response_only_sends_additionals_if_sends_answer():
     type_ = "_addtest1._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
-    server_name = "ash-2.local."
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    desc = {"path": "/healthz/"}
+    server_name = "spare-rig.local."
+    info = make_service_info(type_, registration_name, properties=desc, server=server_name)
     zc.registry.async_add(info)
 
     type_2 = "_addtest2._tcp.local."
     name = "knownname"
     registration_name2 = f"{name}.{type_2}"
-    desc = {"path": "/~paulsm/"}
+    desc = {"path": "/healthz/"}
     server_name2 = "ash-3.local."
-    info2 = ServiceInfo(
-        type_2,
-        registration_name2,
-        80,
-        0,
-        0,
-        desc,
-        server_name2,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    info2 = make_service_info(type_2, registration_name2, properties=desc, server=server_name2)
     zc.registry.async_add(info2)
 
     ptr_record = info.dns_pointer()
@@ -1268,22 +1112,13 @@ async def test_cache_flush_bit():
     type_ = "_cacheflush._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
+    desc = {"path": "/healthz/"}
     server_name = "server-uu1.local."
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    info = make_service_info(type_, registration_name, properties=desc, server=server_name)
     a_record = info.dns_addresses()[0]
     zc.cache.async_add_records([info.dns_pointer(), a_record, info.dns_text(), info.dns_service()])
 
-    info.addresses = [socket.inet_aton("10.0.1.5"), socket.inet_aton("10.0.1.6")]
+    info.addresses = [socket.inet_aton("10.7.4.5"), socket.inet_aton("10.7.4.6")]
     new_records = info.dns_addresses()
     for new_record in new_records:
         assert new_record.unique is True
@@ -1349,8 +1184,12 @@ async def test_cache_flush_bit():
         else:
             assert entry.ttl == 1
 
-    # Wait for the ttl 1 records to expire
-    await asyncio.sleep(1.1)
+    # Backdate the ttl=1 records so they are already expired when
+    # load_from_cache runs — equivalent to sleeping 1.1s without the wait.
+    for store in zc.cache.cache.values():
+        for cached in store.values():
+            if cached.ttl == 1:
+                cached.created -= 1100
 
     loaded_info = r.ServiceInfo(type_, registration_name)
     loaded_info.load_from_cache(zc)
@@ -1369,7 +1208,7 @@ async def test_record_update_manager_add_listener_callsback_existing_records():
     zc: Zeroconf = aiozc.zeroconf
     updated = []
 
-    class MyListener(r.RecordUpdateListener):
+    class EventStore(r.RecordUpdateListener):
         """A RecordUpdateListener that does not implement update_records."""
 
         def async_update_records(self, zc: Zeroconf, now: float, records: list[r.RecordUpdate]) -> None:
@@ -1379,23 +1218,14 @@ async def test_record_update_manager_add_listener_callsback_existing_records():
     type_ = "_cacheflush._tcp.local."
     name = "knownname"
     registration_name = f"{name}.{type_}"
-    desc = {"path": "/~paulsm/"}
+    desc = {"path": "/healthz/"}
     server_name = "server-uu1.local."
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        server_name,
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    info = make_service_info(type_, registration_name, properties=desc, server=server_name)
     a_record = info.dns_addresses()[0]
     ptr_record = info.dns_pointer()
     zc.cache.async_add_records([ptr_record, a_record, info.dns_text(), info.dns_service()])
 
-    listener = MyListener()
+    listener = EventStore()
 
     zc.add_listener(
         listener,
@@ -1423,14 +1253,10 @@ async def test_questions_query_handler_populates_the_question_history_from_qm_qu
     _clear_cache(zc)
 
     aiozc.zeroconf.registry.async_add(
-        ServiceInfo(
+        make_service_info(
             "_hap._tcp.local.",
             "other._hap._tcp.local.",
-            80,
-            0,
-            0,
-            {"md": "known"},
-            "ash-2.local.",
+            properties={"md": "known"},
             addresses=[socket.inet_aton("1.2.3.4")],
         )
     )
@@ -1467,14 +1293,10 @@ async def test_questions_query_handler_does_not_put_qu_questions_in_history():
     zc = aiozc.zeroconf
     now = current_time_millis()
     _clear_cache(zc)
-    info = ServiceInfo(
+    info = make_service_info(
         "_hap._tcp.local.",
         "qu._hap._tcp.local.",
-        80,
-        0,
-        0,
-        {"md": "known"},
-        "ash-2.local.",
+        properties={"md": "known"},
         addresses=[socket.inet_aton("1.2.3.4")],
     )
     aiozc.zeroconf.registry.async_add(info)
@@ -1588,50 +1410,44 @@ async def test_duplicate_goodbye_answers_in_packet():
 
 
 @pytest.mark.asyncio
-async def test_response_aggregation_timings(run_isolated):
-    """Verify multicast responses are aggregated."""
+@pytest.mark.usefixtures("quick_aggregation_timing")
+async def test_response_aggregation_timings(run_isolated: None) -> None:
+    """Verify multicast responses are aggregated.
+
+    Aggregation / network-protection constants are scaled 10x by
+    ``quick_aggregation_timing``; the asserted ratios are unchanged
+    but each phase finishes in ~1/10 the wall time.
+    """
     type_ = "_mservice._tcp.local."
     type_2 = "_mservice2._tcp.local."
     type_3 = "_mservice3._tcp.local."
 
     aiozc = AsyncZeroconf(interfaces=["127.0.0.1"])
     await aiozc.zeroconf.async_wait_for_start()
+    for queue in (aiozc.zeroconf.out_queue, aiozc.zeroconf.out_delay_queue):
+        queue._multicast_delay_random_min = 1
+        queue._multicast_delay_random_max = 5
 
     name = "xxxyyy"
     registration_name = f"{name}.{type_}"
     registration_name2 = f"{name}.{type_2}"
     registration_name3 = f"{name}.{type_3}"
 
-    desc = {"path": "/~paulsm/"}
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        "ash-2.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
-    info2 = ServiceInfo(
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc)
+    info2 = make_service_info(
         type_2,
         registration_name2,
-        80,
-        0,
-        0,
-        desc,
-        "ash-4.local.",
-        addresses=[socket.inet_aton("10.0.1.3")],
+        properties=desc,
+        server="ash-4.local.",
+        addresses=[socket.inet_aton("10.7.4.3")],
     )
-    info3 = ServiceInfo(
+    info3 = make_service_info(
         type_3,
         registration_name3,
-        80,
-        0,
-        0,
-        desc,
-        "ash-4.local.",
-        addresses=[socket.inet_aton("10.0.1.3")],
+        properties=desc,
+        server="ash-4.local.",
+        addresses=[socket.inet_aton("10.7.4.3")],
     )
     aiozc.zeroconf.registry.async_add(info)
     aiozc.zeroconf.registry.async_add(info2)
@@ -1660,9 +1476,10 @@ async def test_response_aggregation_timings(run_isolated):
         protocol.datagram_received(query.packets()[0], ("127.0.0.1", const._MDNS_PORT))
         protocol.datagram_received(query2.packets()[0], ("127.0.0.1", const._MDNS_PORT))
         protocol.datagram_received(query.packets()[0], ("127.0.0.1", const._MDNS_PORT))
-        await asyncio.sleep(0.7)
+        await asyncio.sleep(0.07)
 
-        # Should aggregate into a single answer with up to a 500ms + 120ms delay
+        # Should aggregate into a single answer with up to a 50ms + 5ms delay
+        # (scaled from 500ms + 120ms by `quick_aggregation_timing`).
         calls = send_mock.mock_calls
         assert len(calls) == 1
         outgoing = send_mock.call_args[0][0]
@@ -1673,10 +1490,10 @@ async def test_response_aggregation_timings(run_isolated):
         send_mock.reset_mock()
 
         protocol.datagram_received(query3.packets()[0], ("127.0.0.1", const._MDNS_PORT))
-        await asyncio.sleep(0.3)
+        await asyncio.sleep(0.03)
 
-        # Should send within 120ms since there are no other
-        # answers to aggregate with
+        # Should send within 12ms (scaled max random delay) since there are
+        # no other answers to aggregate with.
         calls = send_mock.mock_calls
         assert len(calls) == 1
         outgoing = send_mock.call_args[0][0]
@@ -1685,21 +1502,21 @@ async def test_response_aggregation_timings(run_isolated):
         assert info3.dns_pointer() in incoming.answers()
         send_mock.reset_mock()
 
-        # Because the response was sent in the last second we need to make
-        # sure the next answer is delayed at least a second
+        # Because the response was sent in the last 100ms (scaled 1s) we
+        # need to make sure the next answer is delayed at least that long.
         aiozc.zeroconf.engine.protocols[0].datagram_received(
             query4.packets()[0], ("127.0.0.1", const._MDNS_PORT)
         )
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(0.05)
 
-        # After 0.5 seconds it should not have been sent
+        # After 50ms it should not have been sent.
         # Protect the network against excessive packet flooding
         # https://datatracker.ietf.org/doc/html/rfc6762#section-14
         calls = send_mock.mock_calls
         assert len(calls) == 0
         send_mock.reset_mock()
 
-        await asyncio.sleep(1.2)
+        await asyncio.sleep(0.12)
         calls = send_mock.mock_calls
         assert len(calls) == 1
         outgoing = send_mock.call_args[0][0]
@@ -1710,28 +1527,41 @@ async def test_response_aggregation_timings(run_isolated):
 
 
 @pytest.mark.asyncio
-async def test_response_aggregation_timings_multiple(run_isolated, disable_duplicate_packet_suppression):
-    """Verify multicast responses that are aggregated do not take longer than 620ms to send.
+@pytest.mark.usefixtures("quick_aggregation_timing")
+async def test_response_aggregation_timings_multiple(
+    run_isolated: None, disable_duplicate_packet_suppression: None
+) -> None:
+    """Verify multicast responses that are aggregated do not take longer than 62ms to send.
 
-    620ms is the maximum random delay of 120ms and 500ms additional for aggregation."""
+    Aggregation / network-protection constants are scaled 10x by
+    ``quick_aggregation_timing`` (500ms→50ms, 200ms→20ms, 1000ms→100ms)
+    and the per-queue jitter is set to 1-5ms below. The asserted
+    ratios are the same as the production behaviour the test pins —
+    aggregation window, network protection, protected aggregation —
+    only the absolute durations are scaled.
+    """
     type_2 = "_mservice2._tcp.local."
 
     aiozc = AsyncZeroconf(interfaces=["127.0.0.1"])
     await aiozc.zeroconf.async_wait_for_start()
+    # Scale the queues' random jitter to match the 10x scaled
+    # additional / aggregation delays; without this, the 20-120ms
+    # jitter would dominate the scaled window and make timing assertions
+    # unreliable.
+    for queue in (aiozc.zeroconf.out_queue, aiozc.zeroconf.out_delay_queue):
+        queue._multicast_delay_random_min = 1
+        queue._multicast_delay_random_max = 5
 
     name = "xxxyyy"
     registration_name2 = f"{name}.{type_2}"
 
-    desc = {"path": "/~paulsm/"}
-    info2 = ServiceInfo(
+    desc = {"path": "/healthz/"}
+    info2 = make_service_info(
         type_2,
         registration_name2,
-        80,
-        0,
-        0,
-        desc,
-        "ash-4.local.",
-        addresses=[socket.inet_aton("10.0.1.3")],
+        properties=desc,
+        server="ash-4.local.",
+        addresses=[socket.inet_aton("10.7.4.3")],
     )
     aiozc.zeroconf.registry.async_add(info2)
 
@@ -1745,8 +1575,9 @@ async def test_response_aggregation_timings_multiple(run_isolated, disable_dupli
     with patch.object(aiozc.zeroconf, "async_send") as send_mock:
         send_mock.reset_mock()
         protocol.datagram_received(query2.packets()[0], ("127.0.0.1", const._MDNS_PORT))
-        protocol.last_time = 0  # manually reset the last time to avoid duplicate packet suppression
-        await asyncio.sleep(0.2)
+        protocol.last_time = 0  # manually reset to avoid duplicate packet suppression
+        protocol._recent_packets.clear()
+        await asyncio.sleep(0.02)
         calls = send_mock.mock_calls
         assert len(calls) == 1
         outgoing = send_mock.call_args[0][0]
@@ -1756,8 +1587,9 @@ async def test_response_aggregation_timings_multiple(run_isolated, disable_dupli
 
         send_mock.reset_mock()
         protocol.datagram_received(query2.packets()[0], ("127.0.0.1", const._MDNS_PORT))
-        protocol.last_time = 0  # manually reset the last time to avoid duplicate packet suppression
-        await asyncio.sleep(1.2)
+        protocol.last_time = 0  # manually reset to avoid duplicate packet suppression
+        protocol._recent_packets.clear()
+        await asyncio.sleep(0.12)
         calls = send_mock.mock_calls
         assert len(calls) == 1
         outgoing = send_mock.call_args[0][0]
@@ -1767,28 +1599,32 @@ async def test_response_aggregation_timings_multiple(run_isolated, disable_dupli
 
         send_mock.reset_mock()
         protocol.datagram_received(query2.packets()[0], ("127.0.0.1", const._MDNS_PORT))
-        protocol.last_time = 0  # manually reset the last time to avoid duplicate packet suppression
+        protocol.last_time = 0  # manually reset to avoid duplicate packet suppression
+        protocol._recent_packets.clear()
         protocol.datagram_received(query2.packets()[0], ("127.0.0.1", const._MDNS_PORT))
-        protocol.last_time = 0  # manually reset the last time to avoid duplicate packet suppression
-        # The delay should increase with two packets and
-        # 900ms is beyond the maximum aggregation delay
-        # when there is no network protection delay
-        await asyncio.sleep(0.9)
+        protocol.last_time = 0  # manually reset to avoid duplicate packet suppression
+        protocol._recent_packets.clear()
+        # Scaled: minimum protected send_after is 100ms + 1-5ms random;
+        # sleep well under that so coarse timers on slow runners cannot
+        # push the send into this window and flake the assertion.
+        await asyncio.sleep(0.05)
         calls = send_mock.mock_calls
         assert len(calls) == 0
 
-        # 1000ms  (1s network protection delays)
-        # - 900ms (already slept)
-        # + 120ms (maximum random delay)
-        # + 200ms (maximum protected aggregation delay)
-        # +  20ms (execution time)
-        await asyncio.sleep(millis_to_seconds(1000 - 900 + 120 + 200 + 20))
+        # 100ms (scaled 1s network protection)
+        # - 50ms (already slept)
+        # +  5ms (scaled maximum random delay)
+        # + 20ms (scaled protected aggregation delay)
+        # +  5ms (execution slack)
+        await asyncio.sleep(millis_to_seconds(100 - 50 + 5 + 20 + 5))
         calls = send_mock.mock_calls
         assert len(calls) == 1
         outgoing = send_mock.call_args[0][0]
         incoming = r.DNSIncoming(outgoing.packets()[0])
         zc.record_manager.async_updates_from_response(incoming)
         assert info2.dns_pointer() in incoming.answers()
+
+    await aiozc.async_close()
 
 
 @pytest.mark.asyncio
@@ -1811,58 +1647,16 @@ async def test_response_aggregation_random_delay():
     registration_name4 = f"{name}.{type_4}"
     registration_name5 = f"{name}.{type_5}"
 
-    desc = {"path": "/~paulsm/"}
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        "ash-1.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc, server="ash-1.local.")
+    info2 = make_service_info(
+        type_2, registration_name2, properties=desc, addresses=[socket.inet_aton("10.7.4.3")]
     )
-    info2 = ServiceInfo(
-        type_2,
-        registration_name2,
-        80,
-        0,
-        0,
-        desc,
-        "ash-2.local.",
-        addresses=[socket.inet_aton("10.0.1.3")],
-    )
-    info3 = ServiceInfo(
-        type_3,
-        registration_name3,
-        80,
-        0,
-        0,
-        desc,
-        "ash-3.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
-    info4 = ServiceInfo(
-        type_4,
-        registration_name4,
-        80,
-        0,
-        0,
-        desc,
-        "ash-4.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
-    info5 = ServiceInfo(
-        type_5,
-        registration_name5,
-        80,
-        0,
-        0,
-        desc,
-        "ash-5.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
+    info3 = make_service_info(type_3, registration_name3, properties=desc, server="ash-3.local.")
+    info4 = make_service_info(type_4, registration_name4, properties=desc, server="ash-4.local.")
+    info5 = make_service_info(type_5, registration_name5, properties=desc, server="ash-5.local.")
     mocked_zc = unittest.mock.MagicMock()
+    mocked_zc.loop = asyncio.get_running_loop()
     outgoing_queue = MulticastOutgoingQueue(mocked_zc, 0, 500)
 
     now = current_time_millis()
@@ -1908,28 +1702,13 @@ async def test_future_answers_are_removed_on_send():
     registration_name = f"{name}.{type_}"
     registration_name2 = f"{name}.{type_2}"
 
-    desc = {"path": "/~paulsm/"}
-    info = ServiceInfo(
-        type_,
-        registration_name,
-        80,
-        0,
-        0,
-        desc,
-        "ash-1.local.",
-        addresses=[socket.inet_aton("10.0.1.2")],
-    )
-    info2 = ServiceInfo(
-        type_2,
-        registration_name2,
-        80,
-        0,
-        0,
-        desc,
-        "ash-2.local.",
-        addresses=[socket.inet_aton("10.0.1.3")],
+    desc = {"path": "/healthz/"}
+    info = make_service_info(type_, registration_name, properties=desc, server="ash-1.local.")
+    info2 = make_service_info(
+        type_2, registration_name2, properties=desc, addresses=[socket.inet_aton("10.7.4.3")]
     )
     mocked_zc = unittest.mock.MagicMock()
+    mocked_zc.loop = asyncio.get_running_loop()
     outgoing_queue = MulticastOutgoingQueue(mocked_zc, 0, 0)
 
     now = current_time_millis()
@@ -1971,14 +1750,14 @@ async def test_add_listener_warns_when_not_using_record_update_listener(caplog):
     zc: Zeroconf = aiozc.zeroconf
     updated = []
 
-    class MyListener:
+    class EventStore:
         """A RecordUpdateListener that does not implement update_records."""
 
         def async_update_records(self, zc: Zeroconf, now: float, records: list[r.RecordUpdate]) -> None:
             """Update multiple records in one shot."""
             updated.extend(records)
 
-    zc.add_listener(MyListener(), None)  # type: ignore[arg-type]
+    zc.add_listener(EventStore(), None)  # type: ignore[arg-type]
     await asyncio.sleep(0)  # flush out any call soons
     assert (
         "listeners passed to async_add_listener must inherit from RecordUpdateListener" in caplog.text
@@ -2059,4 +1838,69 @@ async def test_async_updates_complete_iteration_safe():
 
     # This should not raise RuntimeError: set changed size during iteration
     zc.record_manager.async_updates_complete(False)
+    await aiozc.async_close()
+
+
+@pytest.mark.parametrize("scopes", [(0, 2), (2, 0), (None, 2), (2, 15)])
+@pytest.mark.asyncio
+async def test_aaaa_cached_once_per_address(scopes: tuple[int | None, int | None]) -> None:
+    """The cache keeps one AAAA per address, preferring a scoped copy and then the first scope."""
+    aiozc = AsyncZeroconf(interfaces=["127.0.0.1"])
+    zc = aiozc.zeroconf
+    packet = aaaa_response_packet("host.local.")
+    for scope in scopes:
+        zc.record_manager.async_updates_from_response(r.DNSIncoming(packet, ("fe80::2", 5353), scope))
+    records = zc.cache.async_all_by_details("host.local.", const._TYPE_AAAA, const._CLASS_IN)
+    assert [cast(r.DNSAddress, record).scope_id for record in records] == [2]
+    await aiozc.async_close()
+
+
+@pytest.mark.asyncio
+async def test_aaaa_unscoped_copy_refreshes_scoped() -> None:
+    """An unscoped cache-flush copy refreshes the cached scoped AAAA."""
+    aiozc = AsyncZeroconf(interfaces=["127.0.0.1"])
+    zc = aiozc.zeroconf
+    packet = aaaa_response_packet("host.local.")
+    now = current_time_millis()
+    zc.record_manager.async_updates_from_response(r.DNSIncoming(packet, ("fe80::2", 5353), 2, now - 2000))
+    zc.record_manager.async_updates_from_response(r.DNSIncoming(packet, ("::ffff:192.0.2.1", 5353), 0, now))
+    (record,) = zc.cache.async_all_by_details("host.local.", const._TYPE_AAAA, const._CLASS_IN)
+    assert cast(r.DNSAddress, record).scope_id == 2
+    assert record.ttl == 120
+    assert record.created == now
+    await aiozc.async_close()
+
+
+@pytest.mark.parametrize(("cached_scope", "goodbye_scope"), [(2, 0), (0, 2), (2, 15)])
+@pytest.mark.asyncio
+async def test_aaaa_goodbye_under_another_scope_removes_cached(cached_scope: int, goodbye_scope: int) -> None:
+    """A goodbye for an address removes and reports its cached AAAA whatever scope either came with."""
+    aiozc = AsyncZeroconf(interfaces=["127.0.0.1"])
+    zc = aiozc.zeroconf
+    zc.record_manager.async_updates_from_response(
+        r.DNSIncoming(aaaa_response_packet("host.local."), ("fe80::2", 5353), cached_scope)
+    )
+    updates: list[r.RecordUpdate] = []
+
+    class EventStore(r.RecordUpdateListener):
+        def async_update_records(self, zc: Zeroconf, now: float, records: list[r.RecordUpdate]) -> None:
+            updates.extend(records)
+
+    zc.record_manager.async_add_listener(EventStore(), None)
+    goodbye = r.DNSOutgoing(const._FLAGS_QR_RESPONSE)
+    goodbye.add_answer_at_time(
+        r.DNSAddress(
+            "host.local.",
+            const._TYPE_AAAA,
+            const._CLASS_IN | const._CLASS_UNIQUE,
+            0,
+            socket.inet_pton(socket.AF_INET6, "fe80::1"),
+        ),
+        0,
+    )
+    zc.record_manager.async_updates_from_response(
+        r.DNSIncoming(goodbye.packets()[0], ("fe80::2", 5353), goodbye_scope)
+    )
+    assert zc.cache.async_all_by_details("host.local.", const._TYPE_AAAA, const._CLASS_IN) == []
+    assert [(update.new.ttl, update.old is not None) for update in updates] == [(0, True)]
     await aiozc.async_close()

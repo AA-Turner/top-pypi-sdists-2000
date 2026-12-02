@@ -41,10 +41,10 @@ from weakref import WeakSet, WeakValueDictionary
 from . import _clock
 from ._auth import ProjectTokenAuth
 from ._body_limit import DEFAULT_MAX_RESPONSE_BYTES
-from ._core import RequestSpec, expect_object, loads_json, sandbox_state
-from ._read_retry import ReadRetry, retryable_read_error
+from ._core import RequestSpec, ambient_text, expect_object, loads_json, sandbox_state
+from ._read_retry import ReadRetry, retry_after_seconds, retryable_read_error
 from ._transport import AsyncTransport, _request_deadline
-from ._wait import WAIT_FOR_STATE_MIN_INTERVAL_S
+from ._wait import WAIT_FOR_STATE_MAX_INTERVAL_S, WAIT_FOR_STATE_MIN_INTERVAL_S, PollSpacing
 from .errors import (
     AuthenticationError,
     ClientClosedError,
@@ -185,7 +185,7 @@ def _chunks(lst: List[str], n: int) -> List[List[str]]:
 
 
 def _events_disabled_env() -> bool:
-    val = os.environ.get("DAYTONA_SANDBOX_EVENTS", "").strip().lower()
+    val = ambient_text(os.environ.get("DAYTONA_SANDBOX_EVENTS")).lower()
     return val in ("0", "false", "off")
 
 
@@ -246,16 +246,25 @@ def _predicate_fallback_wait_state(predicate: _Predicate) -> Optional[str]:
 _EXACT_DELETED_ANSWERS: FrozenSet[str] = frozenset({"destroyed", "error"})
 
 
-def wait_query_key(wire_state: str, terminal_states: Iterable[str]) -> str:
+def wait_query_key(wire_state: str, terminal_states: Iterable[str], observed: Optional[str] = None) -> str:
     """The query parameter that long-polls for ``wire_state`` in a wait that
-    rejects on ``terminal_states``.
+    rejects on ``terminal_states``, given the wire status last ``observed``.
 
     ``deleted`` uses the exact form: the loose ``wait=deleted`` is already met
     by ``deleting``, so a deletion that takes a while to finish would answer
     every poll at once instead of holding it. The exact form answers on
     ``failed`` and ``lost`` too, but on no other state, so a wait that also
-    rejects on another state keeps the loose form and sees it at once."""
+    rejects on another state keeps the loose form and sees it at once.
+
+    ``stopped`` switches to the exact form once the sandbox was seen
+    ``stopping``: the loose ``wait=stopped`` is met by ``stopping`` too, so it
+    would answer every poll of the stop at once. Before that read the loose
+    form stays, so a deletion of a sandbox that has not started stopping is
+    still seen at once; one that starts during the stop is seen when the
+    held poll ends (a ``deleting`` sandbox satisfies only the loose form)."""
     if wire_state == "deleted" and set(terminal_states) <= _EXACT_DELETED_ANSWERS:
+        return "wait_exact"
+    if wire_state == "stopped" and observed == "stopping":
         return "wait_exact"
     return "wait"
 
@@ -316,9 +325,10 @@ class _PermanentFallbackError(Exception):
 
 
 class _ReconnectError(Exception):
-    def __init__(self, message: str, *, credential_refused: bool = False) -> None:
+    def __init__(self, message: str, *, credential_refused: bool = False, retry_after: float = 0.0) -> None:
         super().__init__(message)
         self.credential_refused = credential_refused
+        self.retry_after = retry_after
 
 
 class _HubFallback(Exception):
@@ -908,6 +918,8 @@ class WaitHub:
         deadline = None if (timeout is None or timeout == 0) else _clock.monotonic() + timeout
         wait_wire = _predicate_fallback_wait_state(predicate)
         path = f"/sandboxes/{quote(sandbox_id, safe='')}"
+        spacing = PollSpacing(_FALLBACK_MIN_INTERVAL_S, WAIT_FOR_STATE_MAX_INTERVAL_S)
+        observed: Optional[str] = None
 
         while True:
             remaining = None if deadline is None else deadline - _clock.monotonic()
@@ -925,7 +937,7 @@ class WaitHub:
             )
             params: Dict[str, Union[str, int]] = {}
             if wait_wire is not None:
-                params[wait_query_key(wait_wire, predicate.terminal_states)] = wait_wire
+                params[wait_query_key(wait_wire, predicate.terminal_states, observed)] = wait_wire
                 params["timeout_ms"] = slice_ms
             poll_start = _clock.monotonic()
             data = expect_object(
@@ -949,13 +961,12 @@ class WaitHub:
                 raise SandboxTerminalStateError(
                     sandbox_id, state, raw_state=raw, reason=reason if isinstance(reason, str) else None
                 )
-            elapsed = _clock.monotonic() - poll_start
-            if elapsed < _FALLBACK_MIN_INTERVAL_S:
-                pause = _FALLBACK_MIN_INTERVAL_S - elapsed
-                if deadline is not None:
-                    pause = min(pause, max(0.0, deadline - _clock.monotonic()))
-                if pause > 0:
-                    await _sleep(pause)
+            observed = raw
+            pause = spacing.observe(raw, _clock.monotonic() - poll_start)
+            if deadline is not None:
+                pause = min(pause, max(0.0, deadline - _clock.monotonic()))
+            if pause > 0:
+                await _sleep(pause)
 
     def _find_socket_for_sandbox(self, sandbox_id: str) -> Optional[_SocketState]:
         for sock in self._sockets.values():
@@ -1148,13 +1159,13 @@ class WaitHub:
                         break
                     await _sleep(_backoff(sock.credential_refusals - 1))
                     continue
-                await self._after_failure(sock)
+                await self._after_failure(sock, exc.retry_after)
             except Exception:
                 sock.credential_refusals = 0
                 await self._after_failure(sock)
         sock.ws = None
 
-    async def _after_failure(self, sock: _SocketState) -> None:
+    async def _after_failure(self, sock: _SocketState, retry_after: float = 0.0) -> None:
         sock.consecutive_failures += 1
         if sock.consecutive_failures >= _TRANSIENT_FAILURE_THRESHOLD:
             sock.fallback_until = _clock.monotonic() + _FALLBACK_RETRY_S
@@ -1163,8 +1174,21 @@ class WaitHub:
             sock.fallback_until = None
             sock.consecutive_failures = 0
             return
-        await _sleep(_backoff(sock.reconnect_attempt))
+        pause = _backoff(sock.reconnect_attempt)
         sock.reconnect_attempt += 1
+        if retry_after > 0:
+            # The server's retry hint (a rate-limited ticket mint) lengthens
+            # the pause, up to the backoff cap. The socket is in fallback for
+            # that pause: pending waits and those that start during it read
+            # the API until they end. A third failure in a row still takes the
+            # longer fallback above.
+            pause = max(pause, min(retry_after, _BACKOFF_CAP_S))
+            sock.fallback_until = _clock.monotonic() + pause
+            self._notify_fallback_active(sock)
+            await _sleep(pause)
+            sock.fallback_until = None
+            return
+        await _sleep(pause)
 
     async def _connect_and_run(self, sock: _SocketState) -> None:
         """Mint a ticket, open WS, resubscribe, run frame loop."""
@@ -1224,7 +1248,9 @@ class WaitHub:
         except (AuthenticationError, ForbiddenError) as exc:
             raise _AuthError(exc) from exc
         except DaytonaError as exc:
-            raise _ReconnectError(f"ticket request failed: {exc}") from exc
+            raise _ReconnectError(
+                f"ticket request failed: {exc}", retry_after=retry_after_seconds(exc)
+            ) from exc
         ticket = str(data.get("ticket") or "")
         if not ticket:
             raise _ReconnectError("ticket response missing ticket field")
@@ -1268,7 +1294,9 @@ class WaitHub:
                 )
             except asyncio.TimeoutError:
                 if not self._has_any_waiter_for(sock):
-                    return
+                    # A timer armed for a waiter that has since left: the loop
+                    # head applies `idle_close`, if any, from here.
+                    continue
                 if (
                     self._client_ping_after_s > 0
                     and sock.client_ping_sent_for_frame_at != sock.last_frame_at

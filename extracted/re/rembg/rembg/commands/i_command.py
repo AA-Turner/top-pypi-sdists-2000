@@ -1,4 +1,5 @@
 import json
+import pathlib
 import sys
 from typing import IO
 
@@ -16,7 +17,7 @@ from ..sessions import sessions_names
 @click.option(
     "-m",
     "--model",
-    default="u2net",
+    default="bria-rmbg",
     type=click.Choice(sessions_names),
     show_default=True,
     show_choices=True,
@@ -68,6 +69,20 @@ from ..sessions import sessions_names
     help="post process the mask",
 )
 @click.option(
+    "-dc",
+    "--decontaminate",
+    is_flag=True,
+    show_default=True,
+    help="remove the background color fringing left on soft edges",
+)
+@click.option(
+    "-vm",
+    "--vitmatte",
+    is_flag=True,
+    show_default=True,
+    help="refine the edges with ViTMatte, recovering more fine detail than -a",
+)
+@click.option(
     "-bgc",
     "--bgcolor",
     default=(0, 0, 0, 0),
@@ -104,5 +119,12 @@ def i_command(model: str, extras: str, input: IO, output: IO, **kwargs) -> None:
         kwargs.update(json.loads(extras))
     except Exception:
         pass
+
+    if output is None:
+        input_name = getattr(input, "name", "")
+        if input_name and input_name != "<stdin>" and sys.stdout.isatty():
+            output = pathlib.Path(input_name).with_suffix(".out.png").open("wb")
+        else:
+            output = click.get_binary_stream("stdout")
 
     output.write(remove(input.read(), session=new_session(model, **kwargs), **kwargs))

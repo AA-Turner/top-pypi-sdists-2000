@@ -58,11 +58,6 @@ from snowflake.snowpark._internal.type_utils import (
     _parse_structured_type_str,
 )
 from snowflake.snowpark._internal.udf_utils import get_types_from_type_hints
-from snowflake.snowpark._internal.xml_reader import DEFAULT_CHUNK_SIZE
-from snowflake.snowpark._internal.xml_schema_inference import (
-    merge_struct_types,
-    canonicalize_type,
-)
 from snowflake.snowpark._internal.utils import (
     SNOWURL_PREFIX,
     STAGE_PREFIX,
@@ -85,6 +80,7 @@ from snowflake.snowpark._internal.utils import (
     warning,
     experimental,
     IcebergChangesConfig,
+    TimeTravelConfig,
 )
 from snowflake.snowpark.column import METADATA_COLUMN_TYPES, Column, _to_col_if_str
 from snowflake.snowpark.dataframe import DataFrame
@@ -107,10 +103,20 @@ from snowflake.snowpark.types import (
 
 logger = getLogger(__name__)
 
+
 _NOT_NULL_RE = re.compile(r"\s+NOT\s+NULL", re.IGNORECASE)
 
 
 LOCAL_TESTING_SUPPORTED_FILE_FORMAT = ("JSON",)
+
+# Time travel parameters that make a read a change-tracking (CHANGES) read.
+_CHANGES_PARAMS = (
+    "changes",
+    "end_statement",
+    "end_offset",
+    "end_timestamp",
+    "end_timestamp_type",
+)
 
 _TIME_TRAVEL_OPTIONS_PARAMS_MAP = {
     "TIME_TRAVEL_MODE": "time_travel_mode",
@@ -119,6 +125,7 @@ _TIME_TRAVEL_OPTIONS_PARAMS_MAP = {
     "TIMESTAMP": "timestamp",
     "TIMESTAMP_TYPE": "timestamp_type",
     "STREAM": "stream",
+    **{param.upper(): param for param in _CHANGES_PARAMS},
 }
 
 READER_OPTIONS_ALIAS_MAP = {
@@ -324,35 +331,37 @@ def _extract_iceberg_changes_from_options(options: dict) -> dict:
     return {"start_snapshot_id": start_id, "end_snapshot_id": end_id}
 
 
-def _reader_options_conflict_with_incremental_read(options: dict) -> list[str]:
-    """Return reader option keys that cannot coexist with incremental read."""
-    incremental_keys = {
-        "start-snapshot-id",
-        "start_snapshot_id",
-        "end-snapshot-id",
-        "end_snapshot_id",
-    }
-    if not any(
-        k.upper().replace("_", "-") in {x.replace("_", "-") for x in incremental_keys}
-        for k in options
-    ):
-        return []
-    blocked = []
-    for key in options:
-        upper = key.upper()
-        if upper in incremental_keys or upper.replace("_", "-") in {
-            x.replace("_", "-") for x in incremental_keys
-        }:
-            continue
-        if upper in _TIME_TRAVEL_OPTIONS_PARAMS_MAP or upper in (
-            "SNAPSHOT-ID",
-            "SNAPSHOT_ID",
-            "AS-OF-TIMESTAMP",
-            "VERSION_TAG",
-            "VERSION-TAG",
-        ):
-            blocked.append(key)
-    return blocked
+_CHANGES_OPTION_KEYS = {param.upper() for param in _CHANGES_PARAMS}
+
+# Iceberg selectors that default the time travel mode to 'at'.
+_ICEBERG_TIME_TRAVEL_PARAMS = {"version", "version_tag", "version_ref", "branch"}
+
+# Direct time travel arguments that do not select the direct-argument path of
+# DataFrameReader.table on their own; without a mode they fall through to the
+# reader options.
+_POINT_IN_TIME_PARAMS = {"statement", "offset", "timestamp", "timestamp_type", "stream"}
+
+_OTHER_TIME_TRAVEL_OPTION_KEYS = (
+    "AS-OF-TIMESTAMP",
+    "SNAPSHOT-ID",
+    "SNAPSHOT_ID",
+    "VERSION_TAG",
+    "VERSION-TAG",
+    "TAG",
+    "VERSION_REF",
+    "VERSION-REF",
+    "BRANCH",
+)
+
+
+def _time_travel_option_keys(options: dict) -> list[str]:
+    """Return reader option keys that configure time travel."""
+    return [
+        key
+        for key in options
+        if key.upper() in _TIME_TRAVEL_OPTIONS_PARAMS_MAP
+        or key.upper() in _OTHER_TIME_TRAVEL_OPTION_KEYS
+    ]
 
 
 class DataFrameReader:
@@ -714,6 +723,11 @@ class DataFrameReader:
         timestamp: Optional[Union[str, datetime]] = None,
         timestamp_type: Optional[Union[str, TimestampTimeZone]] = None,
         stream: Optional[str] = None,
+        changes: Optional[Literal["default", "append_only"]] = None,
+        end_statement: Optional[str] = None,
+        end_offset: Optional[int] = None,
+        end_timestamp: Optional[Union[str, datetime]] = None,
+        end_timestamp_type: Optional[Union[str, TimestampTimeZone]] = None,
         **kwargs,
     ) -> Table:
         """Returns a Table that points to the specified table.
@@ -734,11 +748,28 @@ class DataFrameReader:
             timestamp_type: Type of timestamp interpretation ('NTZ', 'LTZ', or 'TZ').
                 Can also be set via ``option("timestamp_type", "LTZ")``.
             stream: Stream name for time travel. Can also be set via ``option("stream", "stream_name")``.
+            changes: ``'default'`` or ``'append_only'`` to read the changes of a table with change tracking
+                enabled (``CHANGES (INFORMATION => ...)``). Requires ``time_travel_mode`` and exactly one of
+                statement, offset, timestamp or stream. Can also be set via ``option("changes", "default")``.
+                See :meth:`Session.table`.
+            end_statement: Query ID that sets the end of the changes. Requires ``changes``.
+                At most one of ``end_statement``, ``end_offset`` and ``end_timestamp`` can be given.
+                Can also be set via ``option("end_statement", "query_id")``.
+            end_offset: Zero or a negative integer representing seconds in the past that sets the end of the changes.
+                Requires ``changes``. Can also be set via ``option("end_offset", -60)``.
+            end_timestamp: Timestamp string or datetime object that sets the end of the changes.
+                Requires ``changes``. Can also be set via ``option("end_timestamp", "2023-01-01 12:00:00")``.
+                A string or naive datetime is not interpreted in the session time zone, so pass
+                ``end_timestamp_type`` or a tz-aware datetime to be explicit.
+            end_timestamp_type: Type of ``end_timestamp`` interpretation ('NTZ', 'LTZ', or 'TZ').
+                Can also be set via ``option("end_timestamp_type", "LTZ")``.
 
         Note:
             Time travel options can be set either as direct parameters or via the
             :meth:`option` method, but NOT both. If any direct time travel parameter
             is provided, all time travel options will be ignored to avoid conflicts.
+            The exception is ``changes`` and the ``end_*`` parameters: if any of them is
+            used, mixing direct parameters and options raises a ``ValueError``.
 
             PySpark Compatibility: The ``as-of-timestamp`` option automatically sets
             ``time_travel_mode="at"`` and cannot be used with ``time_travel_mode="before"``.
@@ -756,6 +787,14 @@ class DataFrameReader:
 
             # PySpark-style as-of-timestamp (automatically sets mode to "at")
             >>> table = session.read.option("as-of-timestamp", "2023-01-01 12:00:00").table("my_table")  # doctest: +SKIP
+
+            # Read the changes of a table with change tracking enabled
+            >>> table = (session.read  # doctest: +SKIP
+            ...     .option("changes", "default")
+            ...     .option("time_travel_mode", "at")
+            ...     .option("statement", "01234567-abcd-1234-5678-123456789012")
+            ...     .option("end_offset", -60)
+            ...     .table("my_table"))
 
             # timestamp_type automatically set to "TZ" due to timezone info
             >>> import datetime, pytz  # doctest: +SKIP
@@ -787,25 +826,85 @@ class DataFrameReader:
                 f"table() got unexpected keyword arguments: {sorted(kwargs)}"
             )
 
-        changes_from_options = _extract_iceberg_changes_from_options(self._cur_options)
-        if changes_from_options:
-            conflicting = _reader_options_conflict_with_incremental_read(
-                self._cur_options
-            )
+        # Reader options set to None count as unset.
+        options = {k: v for k, v in self._cur_options.items() if v is not None}
+        direct_time_travel_params = {
+            "time_travel_mode": time_travel_mode,
+            "statement": statement,
+            "offset": offset,
+            "timestamp": timestamp,
+            "timestamp_type": timestamp_type,
+            "stream": stream,
+            "version": version,
+            "version_tag": version_tag,
+            "version_ref": version_ref,
+            "branch": branch,
+            "changes": changes,
+            "end_statement": end_statement,
+            "end_offset": end_offset,
+            "end_timestamp": end_timestamp,
+            "end_timestamp_type": end_timestamp_type,
+        }
+        direct_time_travel_args = [
+            param
+            for param, value in direct_time_travel_params.items()
+            if value is not None
+        ]
+        time_travel_option_keys = _time_travel_option_keys(options)
+
+        incremental_read_options = _extract_iceberg_changes_from_options(options)
+        if (
+            start_snapshot_id is not None
+            or end_snapshot_id is not None
+            or incremental_read_options
+        ):
+            # The incremental read path ignores time travel settings. Plain time
+            # travel has always been ignored there, but dropping `changes` or an
+            # `end_*` setting would silently turn a CHANGES read into a different
+            # read, so reject those.
+            conflicting = [
+                arg for arg in direct_time_travel_args if arg in _CHANGES_PARAMS
+            ] + [
+                key.lower()
+                for key in time_travel_option_keys
+                if key.upper() in _CHANGES_OPTION_KEYS
+            ]
             if conflicting:
                 raise ValueError(
-                    "Cannot combine Iceberg incremental read "
-                    "('start-snapshot-id' / 'end-snapshot-id') with time travel "
-                    f"options on the same read; found {conflicting!r}."
+                    "Cannot combine an Iceberg incremental read (start/end snapshot "
+                    "id) with 'changes' or 'end_*' time travel settings on the same "
+                    f"read; found {conflicting!r}."
                 )
             if start_snapshot_id is None:
-                start_snapshot_id = changes_from_options["start_snapshot_id"]
+                start_snapshot_id = incremental_read_options.get("start_snapshot_id")
             if end_snapshot_id is None:
-                end_snapshot_id = changes_from_options.get("end_snapshot_id")
+                end_snapshot_id = incremental_read_options.get("end_snapshot_id")
+
+        # Direct time travel arguments override reader options. For a CHANGES
+        # read that would silently drop part of the settings, so all of them
+        # must come from one source.
+        if (
+            direct_time_travel_args
+            and time_travel_option_keys
+            and any(
+                arg_name.upper() in _CHANGES_OPTION_KEYS
+                for arg_name in direct_time_travel_args + time_travel_option_keys
+            )
+        ):
+            raise ValueError(
+                "Cannot mix time travel arguments of table() "
+                f"({', '.join(direct_time_travel_args)}) with time travel reader "
+                f"options ({', '.join(k.lower() for k in time_travel_option_keys)}) "
+                "when 'changes' or an 'end_*' setting is used. Pass all time travel "
+                "settings either as arguments to table() or as reader options."
+            )
 
         # AST.
         stmt = None
         if _emit_ast and self._ast is not None:
+            # The AST stores end_offset as an int, so normalize integer strings
+            # first. Invalid values raise the usual ValueError.
+            end_offset = TimeTravelConfig._normalize_end_offset(end_offset)
             stmt = self._session._ast_batch.bind()
             ast = with_src_position(stmt.expr.read_table, stmt)
             ast.reader.CopyFrom(self._ast)
@@ -822,11 +921,21 @@ class DataFrameReader:
                 ast.timestamp_type.value = str(timestamp_type)
             if stream is not None:
                 ast.stream.value = stream
+            if changes is not None:
+                ast.changes.value = changes
+            if end_statement is not None:
+                ast.end_statement.value = end_statement
+            if end_offset is not None:
+                ast.end_offset.value = end_offset
+            if end_timestamp is not None:
+                build_expr_from_python_val(ast.end_timestamp, end_timestamp)
+            if end_timestamp_type is not None:
+                ast.end_timestamp_type.value = str(end_timestamp_type)
 
         if (
             start_snapshot_id is not None
             or end_snapshot_id is not None
-            or changes_from_options
+            or incremental_read_options
         ):
             table = self._session.table(
                 name,
@@ -834,13 +943,7 @@ class DataFrameReader:
                 start_snapshot_id=start_snapshot_id,
                 end_snapshot_id=end_snapshot_id,
             )
-        elif (
-            time_travel_mode is not None
-            or version is not None
-            or version_tag is not None
-            or version_ref is not None
-            or branch is not None
-        ):
+        elif set(direct_time_travel_args) - _POINT_IN_TIME_PARAMS:
             # If version / named-ref params are provided without mode,
             # default to 'at'.
             effective_mode = (
@@ -848,31 +951,18 @@ class DataFrameReader:
                 if time_travel_mode
                 else (
                     "at"
-                    if (
-                        version is not None
-                        or version_tag is not None
-                        or version_ref is not None
-                        or branch is not None
-                    )
+                    if _ICEBERG_TIME_TRAVEL_PARAMS.intersection(direct_time_travel_args)
                     else None
                 )
             )
             time_travel_params = {
+                **direct_time_travel_params,
                 "time_travel_mode": effective_mode,
-                "statement": statement,
-                "offset": offset,
-                "timestamp": timestamp,
-                "timestamp_type": timestamp_type,
-                "stream": stream,
-                "version": version,
-                "version_tag": version_tag,
-                "version_ref": version_ref,
-                "branch": branch,
             }
             table = self._session.table(name, _emit_ast=False, **time_travel_params)
         else:
             # if time_travel_mode is not provided, extract time travel config from options
-            time_travel_params = _extract_time_travel_from_options(self._cur_options)
+            time_travel_params = _extract_time_travel_from_options(options)
             table = self._session.table(name, _emit_ast=False, **time_travel_params)
 
         if _emit_ast and stmt is not None:
@@ -881,15 +971,37 @@ class DataFrameReader:
         return table
 
     @publicapi
-    def schema(self, schema: StructType, _emit_ast: bool = True) -> "DataFrameReader":
+    def schema(
+        self, schema: Union[StructType, str], _emit_ast: bool = True
+    ) -> "DataFrameReader":
         """Define the schema for CSV, JSON, Parquet, or XML files that you want to read.
 
         Args:
-            schema: Schema configuration for the file to be read.
+            schema: Schema configuration for the file to be read. A DDL string such as
+                ``"id INT, name STRING"`` is also accepted. It uses Snowflake data types and
+                identifier rules, like the names passed to ``StructField``: a double-quoted name
+                is case-sensitive, and an unquoted name is case-insensitive, except that JSON,
+                Parquet and XML reads match it exactly as written. ``TIMESTAMP`` follows the
+                ``TIMESTAMP_TYPE_MAPPING`` of the session, and ``COMMENT '...'`` after a
+                column is accepted.
+
+                The type names in a DDL string map to Snowpark types as follows:
+
+                - ``INT``, ``INTEGER``: :class:`~snowflake.snowpark.types.IntegerType`
+                - ``SMALLINT``: :class:`~snowflake.snowpark.types.ShortType`
+                - ``TINYINT``, ``BYTEINT``: :class:`~snowflake.snowpark.types.ByteType`
+                - ``BIGINT``: :class:`~snowflake.snowpark.types.LongType`
+                - ``NUMBER``, ``NUMERIC``, ``DECIMAL``, ``DEC``: :class:`~snowflake.snowpark.types.DecimalType`, ``(38, 0)`` by default
+                - ``FLOAT``, ``FLOAT4``: :class:`~snowflake.snowpark.types.FloatType`. Snowflake defines these as 64-bit floating-point numbers, the same as ``DOUBLE``.
+                - ``FLOAT8``, ``DOUBLE``, ``REAL``: :class:`~snowflake.snowpark.types.DoubleType`
+                - ``CHAR``, ``CHARACTER``: :class:`~snowflake.snowpark.types.StringType` of length 1, unless a length is given
+                - ``VARCHAR``, ``STRING``: :class:`~snowflake.snowpark.types.StringType`
 
         Returns:
             a :class:`DataFrameReader` instance with the specified schema configuration for the data to be read.
         """
+        if isinstance(schema, str):
+            schema = DataSourcePartitioner.formatting_custom_schema(schema)
 
         # AST.
         if _emit_ast and self._ast is not None:
@@ -1529,6 +1641,12 @@ class DataFrameReader:
             - ``timestamp``: Specific timestamp for time travel
             - ``timestamp_type``: Type of timestamp interpretation ('NTZ', 'LTZ', or 'TZ').
             - ``stream``: Stream name for time travel.
+            - ``changes``: ``'default'`` or ``'append_only'`` to read the changes of a table with
+              change tracking enabled.
+            - ``end_statement``: Query ID that sets the end of the changes.
+            - ``end_offset``: Seconds to go back in time that set the end of the changes (zero or a negative integer).
+            - ``end_timestamp``: Timestamp that sets the end of the changes.
+            - ``end_timestamp_type``: Type of ``end_timestamp`` interpretation ('NTZ', 'LTZ', or 'TZ').
 
         Special PySpark compatibility option:
             - ``as-of-timestamp``: Automatically sets ``time_travel_mode`` to "at" and uses the
@@ -1926,6 +2044,13 @@ class DataFrameReader:
     def _infer_schema_for_xml(
         self, path: str, string_types_only: bool = False
     ) -> Optional[StructType]:
+        # Imported here because these modules import lxml, which re-enables the GIL on free-threaded builds.
+        from snowflake.snowpark._internal.xml_reader import DEFAULT_CHUNK_SIZE
+        from snowflake.snowpark._internal.xml_schema_inference import (
+            merge_struct_types,
+            canonicalize_type,
+        )
+
         schema_udtf = self._register_xml_udtf(
             XML_SCHEMA_INFERENCE_FILE_PATH,
             "XMLSchemaInference",

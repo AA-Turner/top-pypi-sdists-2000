@@ -3,14 +3,115 @@
 import unittest
 import pytest
 import copy
+import itertools
 import re
 import os
+import random
 import sys
+import time
 import wcmatch.glob as glob
 import wcmatch._wcparse as _wcparse
+import wcmatch._wcmatch as _wcmatch
 import wcmatch.util as util
 import shutil
 import pathlib
+
+
+@pytest.mark.parametrize('root_kind', ['missing', 'file', 'directory'])
+@pytest.mark.parametrize('filename', ['.', '..', '../target.txt'])
+@pytest.mark.parametrize('as_bytes', [False, True])
+def test_realpath_invalid_root(tmp_path, root_kind, filename, as_bytes):
+    """Relative real-path matches require a directory root before resolving dot components."""
+
+    (tmp_path / 'target.txt').touch()
+    root = tmp_path / 'root'
+    if root_kind == 'directory':
+        root.mkdir()
+    elif root_kind == 'file':
+        root.touch()
+    root = os.fsencode(root) if as_bytes else str(root)
+    filename = filename.encode('ascii') if as_bytes else filename
+    expected = root_kind == 'directory'
+
+    assert bool(glob.glob(filename, root_dir=root)) == expected
+    assert glob.globmatch(filename, filename, root_dir=root, flags=glob.REALPATH) == expected
+    assert glob.globfilter([filename], filename, root_dir=root, flags=glob.REALPATH) == (
+        [filename] if expected else []
+    )
+    matcher = glob.compile(filename, flags=glob.REALPATH)
+    assert matcher.match(filename, root_dir=root) == expected
+    assert matcher.filter([filename], root_dir=root) == ([filename] if expected else [])
+
+
+@pytest.mark.parametrize('root_kind', ['missing', 'file'])
+@pytest.mark.parametrize('as_bytes', [False, True])
+def test_realpath_absolute_path_ignores_invalid_root(tmp_path, root_kind, as_bytes):
+    """An absolute filename does not depend on the supplied root directory."""
+
+    target = tmp_path / 'target.txt'
+    target.touch()
+    root = tmp_path / 'root'
+    if root_kind == 'file':
+        root.touch()
+    root = os.fsencode(root) if as_bytes else str(root)
+    filename = os.fsencode(target) if as_bytes else str(target)
+    assert glob.globmatch(filename, glob.escape(filename), root_dir=root, flags=glob.REALPATH)
+
+
+@pytest.mark.parametrize('as_bytes', [False, True])
+def test_realpath_empty_root(tmp_path, monkeypatch, as_bytes):
+    """An empty root continues to mean the current directory."""
+
+    (tmp_path / 'target.txt').touch()
+    monkeypatch.chdir(tmp_path)
+    filename = b'target.txt' if as_bytes else 'target.txt'
+    root = b'' if as_bytes else ''
+    assert glob.globmatch(filename, filename, root_dir=root, flags=glob.REALPATH)
+
+
+@pytest.mark.skipif(not glob.SUPPORT_DIR_FD, reason='Requires directory descriptor support')
+@pytest.mark.parametrize('root_kind', ['missing', 'file', 'directory'])
+def test_realpath_root_relative_to_dir_fd(tmp_path, root_kind):
+    """Resolve the root relative to the descriptor, not the working directory."""
+
+    root = tmp_path / 'root'
+    if root_kind == 'directory':
+        root.mkdir()
+    elif root_kind == 'file':
+        root.touch()
+    dir_fd = os.open(tmp_path, os.O_RDONLY)
+    try:
+        assert glob.globmatch(
+            '..', '..', root_dir='root', dir_fd=dir_fd, flags=glob.REALPATH
+        ) == (root_kind == 'directory')
+    finally:
+        os.close(dir_fd)
+
+
+def test_realpath_filter_checks_root_once(tmp_path, monkeypatch):
+    """The root is the same for every file name, so filtering should only validate it once."""
+
+    for name in ('a.txt', 'b.txt', 'c.txt'):
+        (tmp_path / name).touch()
+
+    calls = []
+    original = _wcmatch.root_is_dir
+
+    def counting_root_is_dir(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(_wcmatch, 'root_is_dir', counting_root_is_dir)
+
+    names = ['a.txt', 'b.txt', 'c.txt', 'missing.txt']
+    assert glob.globfilter(names, '*.txt', root_dir=str(tmp_path), flags=glob.REALPATH) == names[:3]
+    assert len(calls) == 1
+
+    # A single match still validates the root itself.
+    del calls[:]
+    assert glob.globmatch('a.txt', '*.txt', root_dir=str(tmp_path), flags=glob.REALPATH)
+    assert len(calls) == 1
+
 
 # Below is general helper stuff that Python uses in `unittests`.  As these
 # not meant for users, and could change without notice, include them
@@ -199,6 +300,39 @@ def test_symlink_matched_by_non_globstar(tmp_path, as_bytes, pattern):
 
 
 @pytest.mark.parametrize('as_bytes', [False, True])
+@pytest.mark.parametrize(
+    'pattern',
+    ['**/src/**/test/**/*.css', '**/src/**/te?t/**/*.css', '**/@(src)/**/test/**/*.css']
+)
+def test_symlink_matched_by_literal_after_globstar(tmp_path, as_bytes, pattern):
+    """
+    A symlink can be matched by the text between `globstar`s, even if an earlier match leaves it to a `globstar`.
+
+    The first `src` is not the one to use, as the `globstar` after it may not consume the symlink named `src`.
+    """
+
+    real = tmp_path / 'src' / 'real' / 'test'
+    real.mkdir(parents=True)
+    (real / 'app.css').write_text('')
+    try:
+        (tmp_path / 'src' / 'src').symlink_to(tmp_path / 'src' / 'real', target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip('Directory symlinks are unavailable')
+
+    filename = 'src/src/test/app.css'
+    root = str(tmp_path)
+    if as_bytes:
+        pattern = os.fsencode(pattern)
+        filename = os.fsencode(filename)
+        root = os.fsencode(root)
+
+    flags = glob.GLOBSTAR | glob.EXTGLOB
+    assert os.path.normpath(filename) in glob.glob(pattern, root_dir=root, flags=flags)
+    assert glob.globmatch(filename, pattern, root_dir=root, flags=flags | glob.REALPATH)
+    assert glob.globfilter([filename], pattern, root_dir=root, flags=flags | glob.REALPATH) == [filename]
+
+
+@pytest.mark.parametrize('as_bytes', [False, True])
 def test_symlink_not_matched_when_globstar_must_traverse(tmp_path, as_bytes):
     """Trying other ways to split the path must not match a symlink that only a globstar could consume."""
 
@@ -263,6 +397,300 @@ def test_symlinks_consistent_between_glob_and_globmatch(tmp_path):
                 p for p in paths if glob.globmatch(p, pattern, root_dir=root, flags=flags | glob.REALPATH)
             }
             assert matched == expected, (pattern, flags)
+
+
+EMPTY_COMPONENT_CASES = [
+    # A group that can match nothing cannot match an empty path component, as a star does not
+    ('src/*', 'src/', False),
+    ('src/!(a)', 'src/', False),
+    ('src/*(a)', 'src/', False),
+    ('src/?(a)', 'src/', False),
+    ('src/@(a|)', 'src/', False),
+    ('src/@(|a)', 'src/', False),
+    ('src/*(a|b)', 'src/', False),
+    ('src/+(?(a))', 'src/', False),
+    ('src/@(?(a))', 'src/', False),
+    ('src/?(a)?(b)', 'src/', False),
+    ('src/*(*)', 'src/', False),
+    ('src/?(*)', 'src/', False),
+    ('src/*(a)', 'src', False),
+    ('src/*(a)', 'src/a', True),
+    ('src/*(a)', 'src/aa', True),
+    ('src/*(a)', 'src/b', False),
+    ('src/?(a)b', 'src/b', True),
+    ('src/?(a)b', 'src/', False),
+    ('src/a?(b)', 'src/a', True),
+    ('src/*(a)/x', 'src//x', False),
+    ('src/*(a)/x', 'src/x', False),
+    ('src/*(a)/x', 'src/a/x', True),
+    ('src/*(a)/x', 'src/aa/x', True),
+    ('a/?(b)/x', 'a//x', False),
+    ('a/?(b)/x', 'a/b/x', True),
+    ('a/@(b|)/x', 'a//x', False),
+    ('*(a)/x', '/x', False),
+    ('*(a)/x', 'a/x', True),
+    ('?(a)/x', '/x', False),
+    ('?(a)/x', 'x', False),
+    ('*(a)', '/', False),
+    ('**/*(a)', 'ab/', False),
+    ('**/*(a)', 'a/', True),
+    ('**/*(a)', 'x/y/a', True),
+    ('**/*(a)', 'x/y/', False),
+    ('**/?(a)/x', 'q//x', False),
+    ('**/?(a)/x', 'q/a/x', True),
+    ('*/*(a)', 'src/', False),
+    ('*/*(a)', 'src/a', True),
+    ('src/@(!(a))', 'src/', False),
+    ('src/+(!(a)|b)', 'src/', False),
+    ('src/@(!(a))/x', 'src//x', False),
+    ('src/@(!(a))', 'src/b', True),
+    # An empty path can still match a group that can match nothing, as it can for Bash
+    ('@(!(a))', '', True),
+    ('*(a|b|c)', '', True),
+    ('*(a)', '', True),
+    ('?(a)', '', True),
+    ('@(a|)', '', True),
+    ('+(a)', '', False),
+    ('?(a)b', '', False)
+]
+
+
+@pytest.mark.parametrize(('pattern', 'path', 'expected'), EMPTY_COMPONENT_CASES)
+@pytest.mark.parametrize('as_bytes', [False, True])
+@pytest.mark.parametrize('forcewin', [False, True])
+@pytest.mark.parametrize('dotmatch', [False, True])
+def test_group_that_can_match_nothing_empty_component(pattern, path, expected, as_bytes, forcewin, dotmatch):
+    """A group that can match nothing does not match an empty path component, but an empty path can match it."""
+
+    flags = glob.EXTGLOB | glob.GLOBSTAR | (glob.FORCEWIN if forcewin else glob.FORCEUNIX)
+    if dotmatch:
+        flags |= glob.DOTMATCH
+    if forcewin:
+        path = path.replace('/', '\\')
+    if as_bytes:
+        pattern, path = pattern.encode(), path.encode()
+
+    assert glob.globmatch(path, pattern, flags=flags) is expected
+
+
+@pytest.mark.parametrize(('pattern', 'path', 'expected'), EMPTY_COMPONENT_CASES)
+def test_group_that_can_match_nothing_empty_component_translate(pattern, path, expected):
+    """Translated patterns agree, including when the groups are captured."""
+
+    flags = glob.EXTGLOB | glob.GLOBSTAR | glob.FORCEUNIX
+    for extra in (0, glob.CAPTURE):
+        regex = glob.translate(pattern, flags=flags | extra)[0][0]
+        assert bool(re.fullmatch(regex, path)) is expected, (pattern, path, extra)
+
+
+# What Bash matches against an empty path: only a pattern that is a single path component that can match nothing
+EMPTY_PATH_CASES = [
+    ('*', True),
+    ('**', True),
+    ('***', True),
+    ('*****', True),
+    ('', True),
+    ('*(a)', True),
+    ('?(a)', True),
+    ('@(a|)', True),
+    ('@(|a)', True),
+    ('!(a)', True),
+    ('!(*)', False),
+    ('*(a|b)', True),
+    ('?(a)?(b)', True),
+    ('*(*)', True),
+    ('?(*)', True),
+    ('+(?(a))', True),
+    ('@(?(a))', True),
+    ('*?(a)', True),
+    ('*(a)*', True),
+    ('!(a*)', True),
+    ('!(?*)', True),
+    ('!(*a)', True),
+    ('!(*|a)', False),
+    ('!(+(a))', True),
+    ('!(*(a))', False),
+    ('!(?(a))', False),
+    ('@(*)', True),
+    ('+(*)', True),
+    ('@(a|*)', True),
+    ('+(a|*)', True),
+    ('@(*|a)', True),
+    ('@(@(*))', True),
+    ('@(*)*', True),
+    ('!(*)*', False),
+    ('!(a)*', True),
+    ('?', False),
+    ('+(a)', False),
+    ('@(a)', False),
+    ('*.py', False),
+    ('a*', False),
+    ('*a', False),
+    ('?(a)b', False),
+    ('[ab]', False),
+    ('*[ab]', False),
+    ('[!a]*', False),
+    ('.*', False),
+    ('*.', False),
+    ('*(.)', True),
+    # Inverse groups inside other groups
+    ('@(!(a))', True),
+    ('@(!(a)|b)', True),
+    ('+(!(a))', True),
+    ('@(@(!(a)))', True),
+    ('@(!(a)!(b))', True),
+    ('@(!(a*))', True),
+    ('@(!(*))', False),
+    ('@(!(a|))', False),
+    ('!(+(!(a)))', False),
+    ('!(@(!(a)))', False),
+    ('!(!(!()|))', True),
+    ('!(!(!(!()|)))', False),
+    ('!(!(!()|)|!(!()|))', True),
+]
+
+EMPTY_PATH_PATHNAME_CASES = [
+    ('**/*', False),
+    ('**/*(a)', False),
+    ('**/!(a)', False),
+    ('*/x', False),
+    ('x/*', False),
+    ('src/*(a)', False),
+    ('*/*', False),
+    ('*(a)/*(a)', False),
+    ('!(a)/x', False),
+    ('@(*)/x', False),
+    ('/*', False),
+    ('*/', False),
+    ('**/', False),
+    ('**/x', False),
+    ('*/**', False),
+    ('**/@(!(a))', False),
+    ('x/@(!(a))', False),
+    ('@(!(a))/x', False),
+    ('@(!(a))/@(!(a))', False),
+]
+
+
+@pytest.mark.parametrize(('pattern', 'expected'), EMPTY_PATH_CASES + EMPTY_PATH_PATHNAME_CASES)
+@pytest.mark.parametrize('as_bytes', [False, True])
+@pytest.mark.parametrize('dotmatch', [False, True])
+def test_empty_path(pattern, expected, as_bytes, dotmatch):
+    """An empty path matches a pattern the way it does for Bash, which is not true of a path component after a `/`."""
+
+    flags = glob.EXTGLOB | glob.GLOBSTAR | glob.FORCEUNIX
+    if dotmatch:
+        flags |= glob.DOTMATCH
+    path = ''
+    if as_bytes:
+        pattern, path = pattern.encode(), path.encode()
+
+    assert glob.globmatch(path, pattern, flags=flags) is expected
+
+
+@pytest.mark.parametrize(('pattern', 'expected'), EMPTY_PATH_CASES)
+def test_empty_path_matchbase(pattern, expected):
+    """With `MATCHBASE`, an implied `globstar` is before the pattern, so few patterns match an empty path."""
+
+    flags = glob.EXTGLOB | glob.GLOBSTAR | glob.FORCEUNIX | glob.MATCHBASE
+    assert glob.globmatch('', pattern, flags=flags) is (expected and pattern in ('', '**'))
+
+
+@pytest.mark.parametrize(('pattern', 'expected'), EMPTY_PATH_CASES)
+def test_empty_path_translate(pattern, expected):
+    """Translated patterns agree about an empty path, including when the groups are captured."""
+
+    flags = glob.EXTGLOB | glob.GLOBSTAR | glob.FORCEUNIX
+    for extra in (0, glob.CAPTURE):
+        regex = glob.translate(pattern, flags=flags | extra)[0][0]
+        assert bool(re.fullmatch(regex, '')) is expected, (pattern, extra)
+
+
+def test_empty_component_consistent_between_glob_and_globmatch(tmp_path):
+    """`glob` and `globmatch` with `REALPATH` agree when a group that can match nothing ends a pattern."""
+
+    for d in ('src/a', 'src/b', 'src/aa/x', 'ab/a/ab', 'a/a', '.h/a'):
+        (tmp_path / d).mkdir(parents=True)
+    for f in ('src/a/x', 'src/aa/x/y', 'ab/a/ab/z', 'x', 'a/x', 'src/.hid'):
+        (tmp_path / f).write_text('')
+
+    root = str(tmp_path)
+    paths = sorted(
+        os.path.relpath(os.path.join(base, name), root)
+        for base, dirs, files in os.walk(root)
+        for name in dirs + files
+    )
+    patterns = [
+        '**/*(a)', '**/?(a)', '**/@(a|)', '*/*(a)', 'src/*(a)', 'src/?(a)', 'src/@(a|)', '*/?(a)b', '**/*(a|b)',
+        'src/*(a)/x', '?(src)/*(a)', '**/*(a)/x', '*(a)/**/x', '**/+(?(a))', '@(src|ab)/*(a)', '**/*(*)'
+    ]
+    for flags in (glob.GLOBSTAR | glob.EXTGLOB, glob.GLOBSTAR | glob.EXTGLOB | glob.DOTMATCH):
+        for pattern in patterns:
+            expected = {os.path.normpath(p) for p in glob.glob(pattern, root_dir=root, flags=flags)}
+            matched = {
+                p for p in paths if glob.globmatch(p, pattern, root_dir=root, flags=flags | glob.REALPATH)
+            }
+            assert matched == expected, (pattern, flags)
+
+
+def test_symlinks_consistent_between_glob_and_globmatch_literals(tmp_path):
+    """
+    `glob` and `globmatch` with `REALPATH` agree with literals, that are also symlinks, between `globstar`s.
+
+    `glob` finds every way a pattern can match, while a regular expression takes the first way, so this has to match
+    again when a symlink is in the way, without the atomic groups that keep `globstar`s from matching in many ways.
+    """
+
+    for d in ('src/real/test/dist', 'src/other/test', 'src/real/src/test'):
+        (tmp_path / d).mkdir(parents=True)
+    for f in ('src/real/test/app.css', 'src/real/test/dist/x.css', 'src/other/test/y.css', 'src/real/src/test/z.css'):
+        (tmp_path / f).write_text('')
+    try:
+        (tmp_path / 'src' / 'src').symlink_to('real', target_is_directory=True)
+        # A relative target must use the OS separator, or Windows cannot resolve it
+        (tmp_path / 'src' / 'real' / 'test' / 'test').symlink_to(
+            os.path.join('..', '..', 'other', 'test'), target_is_directory=True
+        )
+        (tmp_path / 'src' / 'real' / 'dist').symlink_to(os.path.join('test', 'dist'), target_is_directory=True)
+        (tmp_path / 'top').symlink_to('src', target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip('Directory symlinks are unavailable')
+
+    root = str(tmp_path)
+    paths = sorted(
+        os.path.relpath(os.path.join(base, name), root)
+        for base, dirs, files in os.walk(root, followlinks=True)
+        for name in dirs + files
+    )
+    patterns = [
+        '**/src/**/test/**/*.css', '**/src/**/test/**', '**/src/**/test/**/dist/**/*.css', 'top/**/src/**/*.css',
+        '**/test/**/test/**/*.css', '**/src/**/src/**/test/**/*.css', '**/s?c/**/t[e]st/**', '**/src/**/dist/**/*.css',
+        '**/src/**/dist/**/', '**/*/**/test/**/*.css', '**/src/*/test/**/*.css', '**/*/**/*/**/*.css',
+        '**/s*c/**/te*t/**', '**/@(src|a)/**/@(test|dist)/**/*.css', '**/!(real)/**/test/**/*.css',
+        '**/@(src|.h)/**/test/**'
+    ]
+    for flags in (glob.GLOBSTAR, glob.GLOBSTAR | glob.FOLLOW, glob.GLOBSTAR | glob.GLOBSTARLONG | glob.FOLLOW):
+        for pattern in patterns:
+            expected = {os.path.normpath(p) for p in glob.glob(pattern, root_dir=root, flags=flags)}
+            matched = {
+                p for p in paths if glob.globmatch(p, pattern, root_dir=root, flags=flags | glob.REALPATH)
+            }
+            assert matched == expected, (pattern, flags)
+
+
+def test_realpath_atomic_globstars_removed_when_forbidding_symlinks():
+    """The first match for a path uses atomic `globstar`s, but matching around a symlink does not."""
+
+    regex = _wcparse.compile(
+        ['**/src/**/test/**/*.css'], glob._flag_transform(glob.GLOBSTAR | glob.REALPATH), 1000
+    )._include[0]
+    assert regex.pattern.count('(?>') == 2
+    assert regex.pattern.count(_wcmatch.GSTAR_MARK) == 3
+
+    forbidden = _wcmatch._forbid_globstar_links(regex, ('src/',))
+    assert '(?>' not in forbidden.pattern
+    assert _wcmatch.GSTAR_MARK not in forbidden.pattern
+    assert forbidden.pattern.count(r'(?<!\Asrc/)') == 3
 
 
 @pytest.mark.parametrize('pattern', ['**', '***'])
@@ -371,10 +799,53 @@ def test_globstar_symlink_prefix(tmp_path, monkeypatch, as_bytes, pattern, link)
         root = os.fsencode(root)
         link_path = os.fsencode(link_path)
 
-    monkeypatch.setattr('wcmatch._wcmatch.os.path.islink', lambda path: os.path.normpath(path) == link_path)
+    monkeypatch.setattr('wcmatch.util.is_link', lambda path: os.path.normpath(path) == link_path)
     flags = glob.GLOBSTAR | glob.REALPATH
     assert glob.globmatch(filename, pattern, root_dir=root, flags=flags) == (link == 'outer/link')
     assert glob.globmatch(filename, pattern, root_dir=root, flags=flags | glob.FOLLOW)
+
+
+@pytest.mark.parametrize('as_bytes', [False, True])
+def test_globfilter_checks_each_directory_for_symlinks_once(tmp_path, monkeypatch, as_bytes):
+    """File names that share directories should not cause those directories to be checked again."""
+
+    (tmp_path / 'outer' / 'a' / 'b').mkdir(parents=True)
+    filenames = ['outer/a/b/one.txt', 'outer/a/b/two.txt', 'outer/a/three.txt']
+    for filename in filenames:
+        (tmp_path / filename).touch()
+    root = str(tmp_path)
+    pattern = '**/*.txt'
+    directories = [os.path.normpath(str(tmp_path / d)) for d in ('outer', 'outer/a', 'outer/a/b')]
+    if as_bytes:
+        filenames = [os.fsencode(f) for f in filenames]
+        pattern = os.fsencode(pattern)
+        root = os.fsencode(root)
+        directories = [os.fsencode(d) for d in directories]
+
+    checked = []
+
+    def is_link(path):
+        checked.append(os.path.normpath(path))
+        return False
+
+    monkeypatch.setattr('wcmatch.util.is_link', is_link)
+    assert glob.globfilter(filenames, pattern, root_dir=root, flags=glob.GLOBSTAR | glob.REALPATH) == filenames
+    assert sorted(checked) == directories
+
+
+def test_globfilter_does_not_remember_symlinks_between_calls(tmp_path, monkeypatch):
+    """A directory that becomes a symlink must be noticed by the next call, even with the same matcher."""
+
+    (tmp_path / 'dir').mkdir()
+    (tmp_path / 'dir' / 'file.txt').touch()
+    root = str(tmp_path)
+    matcher = glob.compile('**/*.txt', flags=glob.GLOBSTAR | glob.REALPATH)
+
+    monkeypatch.setattr('wcmatch.util.is_link', lambda path: False)
+    assert matcher.filter(['dir/file.txt'], root_dir=root) == ['dir/file.txt']
+
+    monkeypatch.setattr('wcmatch.util.is_link', lambda path: True)
+    assert matcher.filter(['dir/file.txt'], root_dir=root) == []
 
 
 class _TestGlobmatch(unittest.TestCase):
@@ -1519,7 +1990,7 @@ class TestGlobMatchSpecial(unittest.TestCase):
         flags |= glob.FORCEUNIX
 
         value = (
-            ['^(?s:(?>(?=[^/.])[^/]*?test)[^/]*?[/]*?)$'],
+            ['^(?s:(?>(?=[^/.]|(?<=^)$)[^/]*?test)[^/]*?[/]*?)$'],
             []
         )
         self.assertEqual(
@@ -1605,6 +2076,409 @@ class TestGlobMatchSpecial(unittest.TestCase):
         ):
             with self.subTest(pattern=pattern, path=path):
                 self.assertEqual(glob.globmatch(path, pattern, flags=flags), expected)
+
+    def test_atomic_stars_number_ranges(self):
+        """Test that atomic stars do not cause lost matches with number ranges in paths."""
+
+        flags = self.flags | glob.FORCEUNIX | glob.NUMRANGE
+
+        for pattern, path, expected in (
+            ('*<5->*0', '100', True),
+            ('x/*<5->*0/y', 'x/100/y', True),
+            ('**/*<5->*0', 'a/b/100', True),
+            ('*<5->*0/*<5->*0', '100/100', True),
+            ('*<5->*0', '40', False),
+            ('*<5->*0', '10/0', False)
+        ):
+            with self.subTest(pattern=pattern, path=path):
+                self.assertEqual(glob.globmatch(path, pattern, flags=flags), expected)
+
+    def test_atomic_stars_translate_with_number_ranges(self):
+        """Test that segments with number ranges are atomic, which needs the shortest number to be tried first."""
+
+        flags = self.flags | glob.FORCEUNIX | glob.NUMRANGE
+
+        for pattern in ('*<5->*a*b', '*<->*a*b', '*a<5->*b*c', '*<5-20>*a*b', '*<-20>*a*b'):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(glob.translate(pattern, flags=flags)[0][0].count('(?>'), 2)
+
+        # A range with no upper bound must not be greedy
+        self.assertIn('[1-9][0-9]{1,}?', glob.translate('<5->', flags=flags)[0][0])
+
+    def test_atomic_stars_number_ranges_equivalence(self):
+        """Test patterns with number ranges produce the same results as the unoptimized expression."""
+
+        flags = self.flags | glob.FORCEUNIX | glob.NUMRANGE
+        paths = [''.join(p) for n in range(7) for p in itertools.product('015a', repeat=n)]
+
+        for pattern in (
+            '*<5->*0',
+            '*<->0*0*',
+            '*a<10->1*1',
+            '*<1->?*<->*1',
+            '*0*<5->*0*<5-10>*a',
+            '*<5-100>*0*<-10>?*1'
+        ):
+            with self.subTest(pattern=pattern):
+                regex = glob.translate(pattern, flags=flags)[0][0]
+                atomic = re.compile(regex)
+                plain = re.compile(regex.replace('(?>', '(?:'))
+                self.assertEqual([p for p in paths if bool(atomic.match(p)) != bool(plain.match(p))], [])
+
+    def test_empty_component_guard_translate(self):
+        """Test that a name at the start of a path component requires a character, unless the path is empty."""
+
+        flags = self.flags | glob.FORCEUNIX | glob.EXTGLOB
+        first = '(?=[^/]|(?<=^)$)'
+        other = '(?=[^/])'
+
+        def translate(pattern, extra=0):
+            return glob.translate(pattern, flags=flags | extra)[0][0]
+
+        # The group that starts the first path component can match an empty path
+        for pattern in ('*(a)', '?(a)', '@(a|)', '+(a)', '*(a)/x', '@(a|?(b))', '?(a)?(b)', '+(a)*(b)'):
+            with self.subTest(pattern=pattern):
+                for extra in (0, glob.CAPTURE, glob.DOTMATCH):
+                    regex = translate(pattern, extra)
+                    self.assertEqual(regex.count(first), 1)
+                    self.assertEqual(regex.count(other), 0)
+                win = glob.translate(pattern, flags=self.flags | glob.EXTGLOB | glob.FORCEWIN)[0][0]
+                self.assertEqual(win.count(r'(?=[^\\/]|(?<=^)$)'), 1)
+
+        # A group that starts a later path component cannot, as there is at least a separator before it, and neither
+        # can one after a `globstar`, or one when the pattern is matched against the base name of a path
+        for pattern in ('src/*(a)', 'src/*(a)/x', '**/?(a)', 'a/@(b|)', '**/*(a)/x', '/*(a)'):
+            with self.subTest(pattern=pattern):
+                regex = translate(pattern)
+                self.assertEqual(regex.count(first), 0)
+                self.assertEqual(regex.count(other), 1)
+        regex = translate('*(a)', glob.MATCHBASE)
+        self.assertEqual((regex.count(first), regex.count(other)), (0, 1))
+        regex = translate('*(a)/*(a)')
+        self.assertEqual((regex.count(first), regex.count(other)), (1, 1))
+
+        # Not at the start of a path component, or an inverse group, which is a star
+        for pattern in ('a*(b)', 'src/a?(b)', 'src/!(a)', '**/!(a)'):
+            with self.subTest(pattern=pattern):
+                self.assertNotIn(first, translate(pattern))
+        self.assertIn('(?=[^/.]|(?<=^)$)', translate('!(a)'))
+        self.assertNotIn('(?<=^)$', translate('src/!(a)'))
+
+        # Stars follow the same rules
+        for pattern in ('*', '*.py', '*a*b'):
+            with self.subTest(pattern=pattern):
+                self.assertIn('(?=[^/.]|(?<=^)$)', translate(pattern))
+                self.assertIn('(?=[^/]|(?<=^)$)', translate(pattern, glob.DOTMATCH))
+        for pattern in ('src/*', '**/*', '/*'):
+            with self.subTest(pattern=pattern):
+                self.assertNotIn('(?<=^)$', translate(pattern))
+        self.assertNotIn('(?<=^)$', translate('*', glob.MATCHBASE))
+        self.assertEqual(translate('*/*.py').count('(?<=^)$'), 1)
+
+    def test_atomic_globstars_translate(self):
+        """Test that a `globstar` followed by another `globstar` is atomic along with the text between them."""
+
+        flags = self.flags | glob.FORCEUNIX
+
+        def count(pattern, extra=0):
+            return glob.translate(pattern, flags=flags | extra)[0][0].count('(?>')
+
+        # The last `globstar` is never atomic, as what follows it may need it to match more.
+        self.assertEqual(count('**/src/**/test/**/*.py'), 2)
+        self.assertEqual(count('**/src/**/test/**'), 2)
+        self.assertEqual(count('**/src/**/test/**/dist/**/*.js'), 3)
+        self.assertEqual(count('src/**/test/**/*.py'), 1)
+        self.assertEqual(count('**/src/**/*.py'), 1)
+        self.assertEqual(count('**/s?c/**/t[e]st/**/*'), 2)
+        self.assertEqual(count('a/**/b'), 0)
+        self.assertEqual(count('**/src/'), 0)
+        self.assertEqual(count('**/src/**/**/test'), 1)
+
+        # Stars and number ranges only match within a path component, so the text between `globstar`s can be atomic.
+        self.assertEqual(count('**/src/*/test/**/*.py'), 1)
+        self.assertEqual(count('**/src/**/te*st/**/*.py'), 2)
+        self.assertEqual(count('**/*/**/*/**'), 2)
+        self.assertEqual(count('**/*/**/*/**/*.py'), 2)
+        self.assertEqual(count('**/<1-9>/**/x', glob.NUMRANGE), 1)
+        self.assertEqual(count('**/a<1-9>b/**/<1-9>/**/x', glob.NUMRANGE), 2)
+        self.assertEqual(count('**/<1-9>/**/x'), 1)
+
+        # So do extended glob groups, as they cannot match a path separator.
+        self.assertEqual(count('**/@(a|b)/**/c'), 1)
+        self.assertEqual(count('**/a/**/@(b|c)'), 1)
+        self.assertEqual(count('**/!(a)/**/c'), 1)
+        self.assertEqual(count('**/+(a|b)*/**/?(c)/**/d'), 2)
+        self.assertEqual(count('**/@(a|[.]b)/**/c'), 1)
+
+        # A `globstar` cannot absorb a hidden name, so it cannot be atomic if what follows it can match one, as a group
+        # can with an alternative that starts with a dot. This includes a dot that is escaped, or in a group.
+        self.assertEqual(count('**/@(a|.h)/**/x'), 0)
+        self.assertEqual(count('**/?(.)a/**/x'), 0)
+        self.assertEqual(count('**/@(a|\\.h)/**/x'), 0)
+        self.assertEqual(count('**/@(a|@(b|.h))/**/x'), 0)
+        self.assertEqual(count('**/a/**/@(b|.c)/**/d/**/x'), 2)
+        self.assertEqual(count('**/@(a|b)/**/@(c|.d)/**/x'), 1)
+
+        # With `DOTMATCH` a `globstar` can absorb a hidden name, but not `.` or `..`, which a component of dots followed
+        # by a wildcard can match, such as `.*`.
+        self.assertEqual(count('**/.*/**/x'), 1)
+        self.assertEqual(count('**/.*/**/x', glob.DOTMATCH), 0)
+        self.assertEqual(count('**/.?/**/x', glob.DOTMATCH), 0)
+        self.assertEqual(count('**/..*/**/x', glob.DOTMATCH), 0)
+        self.assertEqual(count('**/\\.*/**/x', glob.DOTMATCH), 0)
+        self.assertEqual(count('**/.[a.]/**/x', glob.DOTMATCH), 0)
+        self.assertEqual(count('**/.?(a)/**/x', glob.DOTMATCH), 0)
+        self.assertEqual(count('**/.a*/**/x', glob.DOTMATCH), 1)
+        self.assertEqual(count('**/.a/**/x', glob.DOTMATCH), 1)
+        self.assertEqual(count('**/..a/**/x', glob.DOTMATCH), 1)
+        self.assertEqual(count('**/[.]*/**/x', glob.DOTMATCH), 1)
+        self.assertEqual(count('**/a.*/**/x', glob.DOTMATCH), 1)
+        self.assertEqual(count('**/*.*/**/x', glob.DOTMATCH), 2)  # The first star is atomic as well
+
+        # With `NODOTDIR`, a wildcard cannot match `.` or `..` either, so a `globstar` can absorb all that it matches.
+        nodot = glob.DOTMATCH | glob.NODOTDIR
+        for pattern in (
+            '**/.*/**/x', '**/.?/**/x', '**/..*/**/x', '**/\\.*/**/x', '**/.[a.]/**/x', '**/.?(a)/**/x', '**/.a*/**/x'
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(count(pattern, nodot), 1)
+                self.assertEqual(count(pattern, glob.NODOTDIR), 1)
+
+        # A group with an alternative that starts with a dot can be atomic when `DOTMATCH` lets a `globstar` absorb the
+        # hidden names it matches, and `NODOTDIR` stops it from matching `.` and `..`.
+        for pattern in (
+            '**/@(a|.h)/**/x', '**/?(.)a/**/x', '**/@(a|\\.h)/**/x', '**/@(a|@(b|.h))/**/x', '**/@(b|.*)/**/x'
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(count(pattern, nodot), 1)
+                self.assertEqual(count(pattern, glob.NODOTDIR), 0)
+                self.assertEqual(count(pattern, glob.DOTMATCH), 0)
+        self.assertEqual(count('**/a/**/@(b|.c)/**/d/**/x', nodot), 3)
+        self.assertEqual(count('**/@(a|b)/**/@(c|.d)/**/x', nodot), 2)
+
+        # Without `DOTMATCH`, a dot after only groups that can match nothing can start a hidden name, while the same
+        # component can match a name that a `globstar` can absorb.
+        for pattern in (
+            '**/?(a).b/**/x', '**/*(a).b/**/x', '**/?(a)?(b).c/**/x', '**/?(a|b)\\.c/**/x', '**/?(?(a)).b/**/x',
+            '**/*(?).b/**/x', '**/c/?(a).b/**/x'
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(count(pattern), 0)
+                self.assertEqual(count(pattern, glob.NODOTDIR), 0)
+                self.assertEqual(count(pattern, glob.DOTMATCH), 1)
+
+        # A dot that cannot start a name, or that follows a group that has to match something, does not matter.
+        for pattern in (
+            '**/a?(b).c/**/x', '**/?(a)b.c/**/x', '**/@(a).b/**/x', '**/+(a).b/**/x', '**/?(a)[.]b/**/x',
+            '**/?(a)/.b/**/x', '**/?(a)b/**/.c/**/x'
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(count(pattern), pattern.count('**') - 1)
+
+        # An escaped dot is a dot, so a component of dots is still tracked.
+        for pattern in ('**/.\\.*/**/x', '**/\\.\\.*/**/x', '**/.\\.?(a)/**/x', '**/.\\.@(a|)/**/x'):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(count(pattern, glob.DOTMATCH), 0)
+                self.assertEqual(count(pattern, nodot), 1)
+                self.assertEqual(count(pattern), 1)
+
+        # The `globstar`s that are atomic do not wrap the pieces of the text that follows the last one.
+        regex = glob.translate('**/src/**/test/**/*.py', flags=flags)[0][0]
+        self.assertTrue(regex.endswith('(?:^|[/]+)(?=[^/.])[^/]*?\\.py[/]*?)$'))
+        self.assertEqual(regex.count('(?>'), 2)
+
+    def test_atomic_globstars_equivalence(self):
+        """Test that atomic `globstar`s match what the same expression without atomic groups does."""
+
+        rng = random.Random(7)
+        parts = [
+            '**', '**', '**', '***', 'src', 'test', 'a', 's?c', '[!b]st', '.hidden', '*', '*.py', '@(src|a)', 'a*',
+            '*a*', '<1-10>', 'a<0-9>', '?*', '+(a/)b', '@(a|.h)', '?(.)a', '+(a|b)', '!(a)*', '!(.h)', '@(a*|b)*', '.*',
+            '.?', '..*', '\\.*', '.a*'
+        ]
+        names = [
+            'src', 'test', 'a', 'b.py', '.hidden', 'Src', 'test.py', 'src.x', 'xsrc', '..', '.', 'x', '1', '10', '03',
+            '11', 'a5', 'ba', 'ab'
+        ]
+        patterns = [
+            '**/src/**/test/**/*.py',
+            '**/src/**/test/**/dist/**/*.js',
+            '**/src/**/**/test/**',
+            '***/src/**/test/**/*',
+            '**/src/***/test/**/*.py',
+            '**/*/**/*/**',
+            '**/*/**/*/**/*.py',
+            '**/src/*/test/**/*.py',
+            '**/<1-10>/**/<1-10>/**/x',
+            '**/@(src|a)/**/@(test|x.js)/**/*.py',
+            '**/@(a|.hidden)/**/x',
+            '**/!(a)/**/!(src)/**/x'
+        ]
+        while len(patterns) < 60:
+            patterns.append('/'.join(rng.choice(parts) for _ in range(rng.randint(2, 7))))
+
+        base = glob.GLOBSTAR | glob.EXTGLOB | glob.FORCEUNIX | glob.NUMRANGE
+        for flags in (
+            base,
+            base | glob.DOTMATCH,
+            base | glob.NODOTDIR,
+            base | glob.DOTMATCH | glob.NODOTDIR,
+            base | glob.IGNORECASE,
+            base | glob.MATCHBASE,
+            base | glob.GLOBSTARLONG | glob.FOLLOW,
+            base | glob.REALPATH,
+            glob.GLOBSTAR | glob.EXTGLOB | glob.FORCEWIN
+        ):
+            for pattern in patterns:
+                regex = glob.translate(pattern, flags=flags)[0][0]
+                atomic = re.compile(regex)
+                plain = re.compile(regex.replace('(?>', '(?:'))
+                for _ in range(40):
+                    path = '/'.join(rng.choice(names) for _ in range(rng.randint(1, 9)))
+                    if flags & glob.FORCEWIN:
+                        path = path.replace('/', rng.choice(['/', '\\']))
+                    with self.subTest(pattern=pattern, path=path, flags=flags):
+                        a, b = atomic.match(path), plain.match(path)
+                        self.assertEqual(bool(a), bool(b))
+                        if a and b:
+                            self.assertEqual(a.groups(), b.groups())
+
+    def test_atomic_globstars_equivalence_with_dots(self):
+        """Test every short path against patterns where a component may or may not start with a dot."""
+
+        names = ['a', 'b', '.', '..', '.a', 'a.a', '..a', 'x']
+        paths = ['/'.join(p) for n in range(2, 5) for p in itertools.product(names, repeat=n)]
+        base = self.flags | glob.FORCEUNIX | glob.EXTGLOB
+
+        for flags in (base, base | glob.DOTMATCH, base | glob.NODOTDIR, base | glob.DOTMATCH | glob.NODOTDIR):
+            for pattern in (
+                '**/?(a).a/**',
+                '**/*(a).a/**/x',
+                '**/?(a|b)\\.a/**/x',
+                '**/?(a)?(b).?/**/x',
+                '**/.\\.*/**',
+                '**/\\.\\.*/**/x',
+                '**/.\\.?(a)/**/x'
+            ):
+                with self.subTest(pattern=pattern, flags=flags):
+                    regex = glob.translate(pattern, flags=flags)[0][0]
+                    atomic = re.compile(regex)
+                    plain = re.compile(regex.replace('(?>', '(?:'))
+                    self.assertEqual([p for p in paths if bool(atomic.match(p)) != bool(plain.match(p))], [])
+
+    def test_atomic_globstars_matches(self):
+        """Test that the text between `globstar`s can repeat in a path, and that the match is still found."""
+
+        flags = self.flags | glob.FORCEUNIX
+
+        for pattern, path, expected in (
+            ('**/src/**/test/**/*.py', 'src/src/test/test/a.py', True),
+            ('**/src/**/test/**/*.py', 'a/src/b/src/c/test/d/test/e/f.py', True),
+            ('**/src/**/test/**/*.py', 'test/src/a.py', False),
+            ('**/src/**/test/**/*.py', 'src/test/a.txt', False),
+            ('**/src/**/test/**/*.py', 'xsrc/test/a.py', False),
+            ('**/src/**/test/**/*.py', 'src/xtest/a.py', False),
+            ('**/src/**/test/**/*.py', 'src/test/.hidden/a.py', False),
+            ('**/src/**/test/**/*.py', 'src/.hidden/test/a.py', False),
+            ('**/src/**/test/**/*.py', 'src/.hidden/src/test/a.py', False),
+            ('**/src/**/test/**/*.py', 'src/test/src/test/a.py', True),
+            ('src/**/test/**/*.py', 'src/a/test/b/c.py', True),
+            ('**/s?c/**/t[e]st/**', 'a/src/b/test/c', True),
+            ('**/src/**/**/test/**/x', 'src/a/b/test/c/x', True),
+            ('**/*/**/*/**', 'a/b/c', True),
+            ('**/*/**/*/**', 'a/b', False),
+            ('**/*/**/*/**', 'a', False),
+            ('**/*/**/*/**', '.a/b/c', False),
+            ('**/*/**/*/**', 'a/b/c/d', True),
+            ('**/*/**/*/**', 'a/.b/c/d', False),
+            ('**/*/**/*/**/*.py', 'a/b/c/d.py', True),
+            ('**/*/**/*/**/*.py', 'a/b/c/d.txt', False),
+            ('**/src/*/test/**/*.py', 'x/src/a/test/b.py', True),
+            ('**/src/*/test/**/*.py', 'src/src/src/test/test/b.py', True),
+            ('**/src/*/test/**/*.py', 'src/test/b.py', False),
+            ('**/src/*/test/**/*.py', 'src/a/b/test/c.py', False),
+            ('**/src/*/test/**/*.py', 'src/.a/test/c.py', False),
+            ('**/te*st/**/*x/**/y', 'a/test/b/ax/c/y', True),
+            ('**/te*st/**/*x/**/y', 'a/tesst/b/ax/c/tesst/y', True),
+            ('**/te*st/**/*x/**/y', 'a/tesst/b/ax/c/tesst/z', False),
+            ('**/te*st/**/*x/**/y', 'a/tesst/test/x/y', True),
+            ('**/<1-10>/**/<20-30>/**/x', 'a/05/b/25/c/x', True),
+            ('**/<1-10>/**/<20-30>/**/x', 'a/11/b/25/c/x', False),
+            ('**/<1-10>/**/<20-30>/**/x', 'a/1/1/10/b/30/x', True),
+            ('**/<1-10>/**/<20-30>/**/x', '25/1/x', False),
+            ('**/@(src|a)/**/@(test|x)/**/y', 'b/a/src/c/x/y', True),
+            ('**/@(src|a)/**/@(test|x)/**/y', 'b/a/src/c/z/y', False),
+            ('**/@(a|.h)/**/x', 'a/.h/x', True),
+            ('**/@(a|.h)/**/x', 'a/b/.h/x', True),
+            ('**/@(a|.h)/**/x', 'a/.i/x', False),
+            ('**/?(.)a/**/x', 'a/.a/x', True),
+            ('**/?(.)a/**/x', 'b/a/x', True),
+            ('**/?(.)a/**/x', 'b/.b/a/x', False),
+            ('**/+(.|a)b/**/x', 'a/.b/x', True),
+            ('**/?(a).git/**/x', 'a.git/.git/x', True),
+            ('**/*(a).git/**/x', 'a.git/.git/x', True),
+            ('**/?(a|b)?(c)\\.git/**/x', 'a.git/.git/x', True),
+            ('**/?(a).git/**/x', '.git/a/x', True),
+            ('**/?(a).git/**/x', '.a/.git/x', False),
+            ('**/@(a|[.]h)/**/x', 'a/.h/x', False),
+            ('**/!(a)/**/!(b)/**/x', 'c/d/x', True),
+            ('**/!(a)/**/!(b)/**/x', 'a/b/x', False),
+            ('**/!(a)/**/!(b)/**/x', 'a/c/b/x', False),
+            ('**/!(a)/**/!(b)/**/x', 'a/c/d/x', True)
+        ):
+            with self.subTest(pattern=pattern, path=path):
+                self.assertEqual(glob.globmatch(path, pattern, flags=flags | glob.NUMRANGE), expected)
+
+        self.assertTrue(glob.globmatch('src/.hidden/test/a.py', '**/src/**/test/**/*.py', flags=flags | glob.DOTMATCH))
+
+        # With `DOTMATCH`, `.*` can match `.` and `..`, which a `globstar` cannot, and hidden names, which it can.
+        for pattern, path, expected in (
+            ('**/.*/**/x', '.a/./x', True),
+            ('**/.*/**/x', '.a/../x', True),
+            ('**/.*/**/x', '.a/.b/x', True),
+            ('**/.*/**/x', 'a/./x', True),
+            ('**/.*/**/x', 'a/b/x', False),
+            ('**/.?/**/x', '.a/../x', True),
+            ('**/..*/**/x', '.a/../x', True),
+            ('**/\\.*/**/x', '.a/./x', True),
+            ('**/.\\.*/**/x', '..a/../x', True),
+            ('**/\\.\\.*/**/x', '..a/../x', True),
+            ('**/.\\.?(a)/**/x', '..a/../x', True),
+            ('**/.?(a)/**/x', '.a/./x', True),
+            ('**/.a*/**/x', '.ab/./x', False),
+            ('**/.a*/**/x', 'a/.ab/x', True),
+            ('**/[.]*/**/x', 'a/.b/x', True),
+            ('**/@(a|.h)/**/x', 'a/.h/x', True),
+            ('**/@(a|.h)/**/x', 'a/./x', False)
+        ):
+            with self.subTest(pattern=pattern, path=path, dotmatch=True):
+                self.assertEqual(glob.globmatch(path, pattern, flags=flags | glob.DOTMATCH), expected)
+
+        # With `NODOTDIR`, wildcards cannot match `.` and `..`, but they still match hidden names a `globstar` absorbs,
+        # and a literal `..` still matches.
+        for pattern, path, expected in (
+            ('**/.*/**/x', '.a/./x', False),
+            ('**/.*/**/x', '.a/../x', False),
+            ('**/.*/**/x', 'a/./x', False),
+            ('**/.*/**/x', './.a/x', False),
+            ('**/.*/**/x', '.a/.b/x', True),
+            ('**/.*/**/x', '.a/.b/.c/x', True),
+            ('**/.*/**/x', 'a/b/x', False),
+            ('**/.?/**/x', '.a/../x', False),
+            ('**/..*/**/x', '.a/../x', False),
+            ('**/\\.*/**/x', '.a/./x', False),
+            ('**/.?(a)/**/x', '.a/./x', False),
+            ('**/.a*/**/x', 'a/.ab/x', True),
+            ('**/@(a|.h)/**/x', 'a/.h/x', True),
+            ('**/@(a|.h)/**/x', 'a/./x', False),
+            ('**/@(b|.*)/**/x', 'a/../x', False),
+            ('**/@(b|.*)/**/x', '.a/.b/x', True),
+            ('**/../**/x', 'a/../x', True)
+        ):
+            with self.subTest(pattern=pattern, path=path, nodotdir=True):
+                self.assertEqual(
+                    glob.globmatch(path, pattern, flags=flags | glob.DOTMATCH | glob.NODOTDIR), expected
+                )
 
     def test_glob_parsing_nix(self):
         """Test wildcard parsing."""
@@ -2467,10 +3341,76 @@ class TestPerformance(unittest.TestCase):
 
         self.assertTrue(glob.globmatch('@(' * 900, "@(" * 900, flags=glob.E))
 
+    def test_performance_consecutive_globstars(self):
+        """Test performance of multiple globstars separated by literals in a path that is not matched."""
+
+        flags = glob.GLOBSTAR | glob.FORCEUNIX
+        path = ('src/test/dist/' * 300)[:2876] + 'x.txt'
+
+        for pattern in (
+            '**/src/**/test/**/*.py',
+            '**/src/**/test/**/dist/**/*.js',
+            '**/src/**/test/**/dist/**/**/*.js'
+        ):
+            start = time.perf_counter()
+            self.assertFalse(glob.globmatch(path, pattern, flags=flags))
+            self.assertLess(time.perf_counter() - start, 2)
+
+        self.assertTrue(glob.globmatch(path[:-5] + 'x.js', '**/src/**/test/**/dist/**/*.js', flags=flags))
+
+    def test_performance_globstars_with_stars_and_number_ranges(self):
+        """Test performance of multiple globstars separated by stars or number ranges in a path that is not matched."""
+
+        flags = glob.GLOBSTAR | glob.FORCEUNIX | glob.NUMRANGE
+        path = ('src/12/test/' * 300)[:2876] + 'x.txt'
+
+        for pattern in (
+            '**/*/**/*/**/*.py',
+            '**/*/**/*/**/*/**/*.py',
+            '**/src/*/test/**/dist/**/*.js',
+            '**/<1-20>/**/<1-20>/**/<1-20>/**/*.py',
+            '**/s*c/**/t*t/**/<1-20>/**/*.py',
+            '**/@(src|lib)/**/@(test|spec)/**/@(12|13)/**/*.py',
+            '**/+(s|r)*/**/!(xyz)/**/?(1)2/**/*.py'
+        ):
+            start = time.perf_counter()
+            self.assertFalse(glob.globmatch(path, pattern, flags=flags))
+            self.assertLess(time.perf_counter() - start, 2)
+
+    def test_performance_globstars_with_dot_wildcards_and_nodotdir(self):
+        """Test performance of multiple globstars separated by wildcards that start with a dot with `NODOTDIR`."""
+
+        flags = glob.GLOBSTAR | glob.EXTGLOB | glob.DOTMATCH | glob.NODOTDIR | glob.FORCEUNIX
+        path = ('.a/' * 1000)[:2876] + 'x.txt'
+
+        for pattern in (
+            '**/.*/**/.*/**/*.py',
+            '**/.*/**/.*/**/.*/**/*.py',
+            '**/.?/**/.[a-z]/**/.*/**/*.py',
+            '**/@(.a|src)/**/@(.a|lib)/**/@(.a|test)/**/*.py'
+        ):
+            start = time.perf_counter()
+            self.assertFalse(glob.globmatch(path, pattern, flags=flags))
+            self.assertLess(time.perf_counter() - start, 2)
+
+        self.assertTrue(glob.globmatch(path[:-5] + 'x.py', '**/.*/**/.*/**/*.py', flags=flags))
+
     def test_performance_consecutive_stars(self):
         """Test performance of multiple stars separated by literals."""
 
         self.assertTrue(glob.globmatch('_' * 1000 + '.csv', '*_*_*_*_*.csv', flags=glob.FORCEUNIX))
+
+    def test_performance_consecutive_stars_with_number_ranges(self):
+        """Test performance of multiple stars separated by number ranges with no upper bound."""
+
+        flags = glob.FORCEUNIX | glob.NUMRANGE
+        pattern = '*_<1->*_<1->*_<1->*_<1->*.csv'
+
+        # This takes many seconds if the stars can backtrack into each other
+        start = time.perf_counter()
+        self.assertFalse(glob.globmatch('_1' * 500 + '.log', pattern, flags=flags))
+        self.assertLess(time.perf_counter() - start, 2)
+        self.assertTrue(glob.globmatch('_1' * 500 + '.csv', pattern, flags=flags))
 
 
 @pytest.mark.parametrize('pattern', ['?(a)*', '*(a)?hidden', '@(a|)[.]hidden', '+(a|)*'])

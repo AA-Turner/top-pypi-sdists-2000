@@ -11,7 +11,7 @@ celestial-to-terrestrial coordinate transformations
 
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Self
 from urllib.parse import urlparse
 from warnings import warn
@@ -785,20 +785,19 @@ class IERS_Auto(IERS_A):
 
     @classmethod
     def open(cls):
-        """If the configuration setting ``astropy.utils.iers.conf.auto_download``
-        is set to True (default), then open a recent version of the IERS-A
-        table with predictions for UT1-UTC and polar motion out to
-        approximately one year from now.  If the available version of this file
-        is older than ``astropy.utils.iers.conf.auto_max_age`` days old
-        (or non-existent) then it will be downloaded over the network and cached.
+        """
+        This reads in the bundled IERS_A table (or the version of the file in
+        the current working directory, if present - see `IERS_A.read`).
+
+        Subsequently, if values are requested which are more recent than the
+        range of validity of the bundled table, an updated version of the table
+        will be downloaded if the configuration setting
+        ``astropy.utils.iers.conf.auto_download`` is set to True (default) and
+        if the available version of this file is older than
+        ``astropy.utils.iers.conf.auto_max_age`` days old.
 
         If the configuration setting ``astropy.utils.iers.conf.auto_download``
-        is set to False then the bundled IERS-A table will be used rather than
-        any downloaded version of the IERS-A table.
-
-        On the first call in a session, the table will be memoized (in the
-        ``iers_table`` class attribute), and further calls to ``open`` will
-        return this stored table.
+        is set to False then the bundled IERS-A table will always be used.
 
         Returns
         -------
@@ -806,47 +805,8 @@ class IERS_Auto(IERS_A):
             With IERS (Earth rotation) data columns
 
         """
-        if not conf.auto_download:
-            # If auto_download is changed to False mid-session, iers_table may have already been
-            # made from non-bundled files, so it should be remade from bundled files
-            if not hasattr(cls, "_iers_table_bundled"):
-                cls._iers_table_bundled = cls.read()
-            cls.iers_table = cls._iers_table_bundled
-            return cls.iers_table
-
-        all_urls = (conf.iers_auto_url, conf.iers_auto_url_mirror)
-
-        if cls.iers_table is not None:
-            # If the URL has changed, we need to redownload the file, so we
-            # should ignore the internally cached version.
-
-            if cls.iers_table.meta.get("data_url") in all_urls:
-                return cls.iers_table
-
-        for url in all_urls:
-            try:
-                filename = download_file(url, cache=True)
-            except Exception as err:
-                warn(f"failed to download {url}: {err}", IERSWarning)
-                continue
-
-            try:
-                cls.iers_table = cls.read(file=filename)
-            except Exception as err:
-                warn(f"malformed IERS table from {url}: {err}", IERSWarning)
-                continue
-            cls.iers_table.meta["data_url"] = url
-            break
-
-        else:
-            # Issue a warning here, perhaps user is offline.  An exception
-            # will be raised downstream if actually trying to interpolate
-            # predictive values.
-            warn(
-                "unable to download valid IERS file, using bundled IERS-A", IERSWarning
-            )
+        if cls.iers_table is None:
             cls.iers_table = cls.read()
-
         return cls.iers_table
 
     def _check_interpolate_indices(self, indices_orig, indices_clipped, max_input_mjd):
@@ -926,7 +886,26 @@ class IERS_Auto(IERS_A):
                 )
                 return
 
-            new_table = self.__class__.read(file=filename)
+            try:
+                new_table = self.__class__.read(file=filename)
+            except Exception as err:
+                # The download succeeded but the content could not be parsed as
+                # an IERS table (e.g. the server returned an error page).  Keep
+                # using the existing table; an exception will be raised
+                # downstream when actually trying to interpolate predictive
+                # values.
+                warn(
+                    AstropyWarning(
+                        "malformed IERS table downloaded from"
+                        f" {' and '.join(all_urls)}: {err}.\nA coordinate or"
+                        " time-related calculation might be compromised or fail"
+                        " because the dates are not covered by the available IERS"
+                        ' file.  See the "IERS data access" section of the astropy'
+                        " documentation for additional information on working"
+                        " offline."
+                    )
+                )
+                return
             new_table.meta["data_url"] = str(all_urls[0])
 
             # New table has new values?
@@ -1053,10 +1032,17 @@ class LeapSeconds(QTable):
     of ``leap-seconds.list`` for use with ``ntp`` (e.g., on Debian/Ubuntu
     systems, ``/usr/share/zoneinfo/leap-seconds.list``).
 
-    To prevent querying internet resources if the available local leap second
-    file(s) are out of date, set ``iers.conf.auto_download = False``. This
-    must be done prior to performing any ``Time`` scale transformations related
-    to UTC (e.g. converting from UTC to TAI).
+    Leap seconds have been discontinued: under Resolution 5 of the 28th CGPM
+    (2026), UTC is continuous from 2027 May 20, and IERS Bulletin C 72 had
+    already ruled out a leap second before 2027 June 28.  The table built into
+    ERFA, which `~astropy.time.Time` uses, already includes the last leap
+    second (2017 January 1, TAI-UTC = 37 s), so `~astropy.time.Time` no longer
+    checks for or loads newer tables, and the expiration date of a table no
+    longer matters.
+
+    To prevent `~astropy.utils.iers.LeapSeconds.auto_open` from querying
+    internet resources if the available local leap second file(s) are out of
+    date, set ``iers.conf.auto_download = False``.
     """
 
     # Note: Time instances in this class should use scale='tai' to avoid
@@ -1308,11 +1294,26 @@ class LeapSeconds(QTable):
             with erfa.
         """
         current = cls(erfa.leap_seconds.get())
+        # Leap seconds were discontinued (CGPM 2026, Resolution 5), so the leap-second
+        # table built into ERFA is final and cannot expire.  pyerfa versions that
+        # include liberfa/pyerfa#359 report this themselves; for older ones, which
+        # consider the table expired 180 days after the last leap second, set the same
+        # expiration as pyerfa#359 (180 days ahead) so erfa.leap_seconds.expired is
+        # False either way.
+        if erfa.leap_seconds.expired:
+            # Setting this private module attribute is equivalent to the previous
+            # auto-update machinery. This code can be removed when #359 is required
+            # by astropy.
+            erfa.leap_seconds._expires = datetime.now().replace(
+                hour=0, minute=0, second=0, microsecond=0
+            ) + timedelta(180)
+
         expires = erfa.leap_seconds.expires
         current._expires = Time(
             f"{expires.year:04d}-{expires.month:02d}-{expires.day:02d}",
             scale="tai",
         )
+
         if not built_in:
             return current
 

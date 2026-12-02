@@ -1,12 +1,15 @@
 import shlex
 from unittest.mock import MagicMock
 
+import pytest
+
 from pipenv.patched.pip._internal.index.package_finder import CandidateEvaluator
 from pipenv.patched.pip._internal.models.candidate import InstallationCandidate
 from pipenv.patched.pip._internal.models.release_control import ReleaseControl
 from pipenv.patched.pip._internal.resolution.resolvelib.requirements import (
     SpecifierRequirement,
 )
+from pipenv.patched.pip._vendor.packaging.markers import Marker
 from pipenv.patched.pip._vendor.packaging.specifiers import (
     SpecifierSet as PipSpecifierSet,
 )
@@ -19,6 +22,7 @@ from pipenv.utils.dependencies import (
     parse_metadata_file,
     parse_pkginfo_file,
     prepare_constraint_file,
+    translate_markers,
 )
 from pipenv.vendor.packaging.specifiers import SpecifierSet
 
@@ -1304,3 +1308,61 @@ def test_prepare_constraint_file_drops_cache_dir_value(tmp_path):
     assert not any("build-isolation" in line for line in lines)
     for line in lines:
         shlex.split(line)
+
+
+def test_translate_markers_strips_extra_clause_and_preserves_sibling_conditions():
+    entry = {
+        "version": "==1.0.0",
+        "markers": "sys_platform == 'win32' and extra == 'socks'",
+    }
+
+    assert translate_markers(entry) == {
+        "version": "==1.0.0",
+        "markers": "sys_platform == 'win32'",
+    }
+
+
+def test_translate_markers_preserves_non_extra_marker_literal_containing_extra():
+    entry = {
+        "version": "==1.0.0",
+        "markers": "platform_release != '5.15-extra'",
+    }
+
+    assert translate_markers(entry) == {
+        "version": "==1.0.0",
+        "markers": "platform_release != '5.15-extra'",
+    }
+
+
+def test_translate_markers_omits_bare_extra_clause():
+    entry = {"version": "==1.0.0", "markers": "extra == 'socks'"}
+
+    assert translate_markers(entry) == {"version": "==1.0.0"}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {
+            "version": "*",
+            "markers": "sys_platform == 'linux' or sys_platform == 'darwin'",
+            "python_version": ">= '3.12'",
+        },
+        {
+            "version": "*",
+            "markers": "(sys_platform == 'linux' or sys_platform == 'darwin')",
+            "python_version": ">= '3.12'",
+        },
+    ],
+)
+def test_translate_markers_groups_or_before_joining_shorthand_keys(entry):
+    marker = Marker(translate_markers(entry)["markers"])
+
+    def matches(platform, python):
+        return marker.evaluate({"sys_platform": platform, "python_version": python})
+
+    assert not matches("linux", "3.11")
+    assert not matches("darwin", "3.11")
+    assert matches("linux", "3.12")
+    assert matches("darwin", "3.12")
+    assert not matches("win32", "3.12")

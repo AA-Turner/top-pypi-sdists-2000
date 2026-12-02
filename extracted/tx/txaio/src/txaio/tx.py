@@ -28,7 +28,6 @@ import io
 import os
 import sys
 import weakref
-import inspect
 
 from functools import partial
 from typing import cast
@@ -43,7 +42,7 @@ from zope.interface import provider
 from txaio.interfaces import IFailedFuture, ILogger, log_levels
 from txaio._iotype import guess_stream_needs_encoding
 from txaio import _Config
-from txaio._common import _BatchedTimer
+from txaio._common import _BatchedTimer, _caller_namespace
 from txaio import _util
 from twisted.logger import Logger as _Logger, formatEvent, ILogObserver
 from twisted.logger import globalLogBeginner, formatTime, LogLevel
@@ -98,7 +97,7 @@ def with_config(loop=None):
 # descriptor.  So, we override __get__ to just return ``self`` which
 # means ``log_source`` will be wrong, but we don't document that as a
 # key that you can depend on anyway :/
-class Logger(object):
+class Logger:
     def __init__(self, level=None, logger=None, namespace=None, observer=None):
         assert logger, "Should not be instantiated directly."
 
@@ -190,23 +189,13 @@ def make_logger(level=None, logger=_Logger, observer=None):
     # we want the namespace to be the calling context of "make_logger"
     # -- so we *have* to pass namespace kwarg to Logger (or else it
     # will always say the context is "make_logger")
-    cf = inspect.currentframe().f_back
-    if "self" in cf.f_locals:
-        # We're probably in a class init or method
-        cls = cf.f_locals["self"].__class__
-        namespace = "{0}.{1}".format(cls.__module__, cls.__name__)
-    else:
-        namespace = cf.f_globals["__name__"]
-        if cf.f_code.co_name != "<module>":
-            # If it's not the module, and not in a class instance, add the code
-            # object's name.
-            namespace = namespace + "." + cf.f_code.co_name
+    namespace = _caller_namespace()
     logger = Logger(level=level, namespace=namespace, logger=logger, observer=observer)
     return logger
 
 
 @provider(ILogObserver)
-class _LogObserver(object):
+class _LogObserver:
     """
     Internal helper.
 
@@ -244,10 +233,9 @@ class _LogObserver(object):
         # "Unhandled error in Deferred" -- perhaps this is a Twisted
         # bug?
         if event["log_format"] is None:
-            msg = "{0} {1}{2}".format(
-                formatTime(event["log_time"]),
-                failure_format_traceback(event["log_failure"]),
-                os.linesep,
+            msg = (
+                f"{formatTime(event['log_time'])} "
+                f"{failure_format_traceback(event['log_failure'])}{os.linesep}"
             )
             if self._encode:
                 msg = msg.encode("utf8")
@@ -256,10 +244,8 @@ class _LogObserver(object):
             # although Logger will already have filtered out unwanted
             # levels, bare Logger instances from Twisted code won't have.
             if "log_level" in event and self._acceptable_level(event["log_level"]):
-                msg = "{0} {1}{2}".format(
-                    formatTime(event["log_time"]),
-                    formatEvent(event),
-                    os.linesep,
+                msg = (
+                    f"{formatTime(event['log_time'])} {formatEvent(event)}{os.linesep}"
                 )
                 if self._encode:
                     msg = msg.encode("utf8")
@@ -276,9 +262,7 @@ def start_logging(out=_stdout, level="info"):
 
     if level not in log_levels:
         raise RuntimeError(
-            "Invalid log level '{0}'; valid are: {1}".format(
-                level, ", ".join(log_levels)
-            )
+            f"Invalid log level '{level}'; valid are: {', '.join(log_levels)}"
         )
 
     if _started_logging:
@@ -297,14 +281,14 @@ def start_logging(out=_stdout, level="info"):
     # globalLogBeginner.beginLoggingTo(observers: Iterable[ILogObserver]).
     _observers: list[ILogObserver] = []
     if _observer:
-        _observers.append(cast(ILogObserver, _observer))
+        _observers.append(cast("ILogObserver", _observer))
     globalLogBeginner.beginLoggingTo(_observers)
 
 
 _unspecified = object()
 
 
-class _TxApi(object):
+class _TxApi:
     def __init__(self, config):
         self._config = config
 
@@ -314,12 +298,9 @@ class _TxApi(object):
         returns a unicode error-message
         """
         try:
-            return "{0}: {1}".format(
-                fail.value.__class__.__name__,
-                fail.getErrorMessage(),
-            )
+            return f"{fail.value.__class__.__name__}: {fail.getErrorMessage()}"
         except Exception:
-            return 'Failed to produce failure message for "{0}"'.format(fail)
+            return f'Failed to produce failure message for "{fail}"'
 
     def failure_traceback(self, fail):
         """
@@ -338,7 +319,7 @@ class _TxApi(object):
             fail.printTraceback(file=f)
             return f.getvalue()
         except Exception:
-            return "Failed to format failure traceback for '{0}'".format(fail)
+            return f"Failed to format failure traceback for '{fail}'"
 
     def create_future(self, result=_unspecified, error=_unspecified, canceller=None):
         if result is not _unspecified and error is not _unspecified:

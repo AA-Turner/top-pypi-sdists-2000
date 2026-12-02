@@ -16,7 +16,6 @@ import modal.cloud_bucket_mount
 import modal.cls
 import modal.image
 import modal.mount
-import modal.network_file_system
 import modal.object
 import modal.parallel_map
 import modal.proxy
@@ -107,9 +106,6 @@ class Function(
         schedule: typing.Optional[modal.schedule.Schedule] = None,
         is_generator: bool = False,
         gpu: typing.Union[str, list[str], None] = None,
-        network_file_systems: dict[
-            typing.Union[str, pathlib.PurePosixPath], modal.network_file_system.NetworkFileSystem
-        ] = {},
         volumes: dict[
             typing.Union[str, pathlib.PurePosixPath],
             typing.Union[modal.volume.Volume, modal.cloud_bucket_mount.CloudBucketMount],
@@ -149,7 +145,9 @@ class Function(
         ephemeral_disk: typing.Optional[int] = None,
         include_source: bool = True,
         experimental_options: typing.Optional[dict[str, str]] = None,
+        localized: typing.Optional[modal_proto.api_pb2.LocalizedConfig] = None,
         restrict_output: bool = False,
+        allow_pickle: bool = True,
         http_config: typing.Optional[modal_proto.api_pb2.HTTPConfig] = None,
         include_client_mounts: bool = True,
     ) -> Function:
@@ -322,7 +320,7 @@ class Function(
         time it is actually used.
 
         If the ID belongs to a Cls, the Function only supports the following APIs:
-        `.logs`, `.metrics`, `.info()`, `.stats()`, `.get_current_stats()`,
+        `.name`, `.logs`, `.metrics`, `.info()`, `.stats()`, `.get_current_stats()`,
         `.get_web_url()`, `.autoscaler` and `.update_autoscaler()`. Use `modal.Cls.from_name(...)`
         to invoke all other methods.
 
@@ -432,6 +430,20 @@ class Function(
         ...
 
     def _initialize_from_empty(self): ...
+    @property
+    def name(self) -> typing.Optional[str]:
+        """Name of the Function object.
+
+        For Functions referenced with `Function.from_id()`, this is None until the Function is hydrated.
+
+        Examples:
+            ```python
+            f = modal.Function.from_name("my-app", "my-function")
+            print(f.name)
+            ```
+        """
+        ...
+
     def _hydrate_metadata(self, metadata: typing.Optional[google.protobuf.message.Message]): ...
     def _get_metadata(self): ...
     def _check_no_web_url(self, fn_name: str): ...

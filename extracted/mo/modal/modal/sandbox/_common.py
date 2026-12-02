@@ -13,21 +13,28 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iter
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+from google.protobuf.message import Message
 from grpclib import Status
 
 from modal_proto import api_pb2, task_command_router_pb2 as sr_pb2
 
+from .._experimental_outbound_policy import (
+    _OutboundPolicy as _ExperimentalOutboundPolicy,
+    _validate_compatible_network_access,
+)
 from .._image import _Image
 from .._load_context import LoadContext
 from .._object import _Object
-from .._outbound_policy import _OutboundPolicy, _validate_compatible_network_access
+from .._outbound_policy import _OutboundPolicy, _validate_outbound_policy_compatibility
 from .._output.pty import get_pty_info
 from .._resolver import Resolver
 from .._resources import convert_fn_config_to_resources_config
 from .._tunnel import Tunnel
 from .._utils.async_utils import TaskContext
+from .._utils.deprecation import deprecation_warning
+from .._utils.function_utils import parse_gpu_config
 from .._utils.grpc_utils import Retry
-from .._utils.mount_utils import validate_network_file_systems, validate_volumes, validate_volumes_by_object_id
+from .._utils.mount_utils import validate_volumes, validate_volumes_by_object_id
 from .._utils.name_utils import check_object_name
 from ..client import _Client
 from ..cloud_bucket_mount import _CloudBucketMount
@@ -47,7 +54,6 @@ from ..exception import (
 )
 from ..io_streams import StreamReader, StreamWriter
 from ..mount import _Mount
-from ..network_file_system import _NetworkFileSystem, network_file_system_mount_protos
 from ..proxy import _Proxy
 from ..secret import _resolvable_secrets, _Secret, _secret_sources
 from ..stream_type import StreamType
@@ -126,6 +132,29 @@ def _validate_sandbox_env(env: dict[str, str]) -> None:
             )
 
 
+def _warn_deprecated_network_params(a: "SandboxCreateArgs") -> None:
+    """Warn about the outbound network parameters that `outbound_policy` replaces."""
+    if a.outbound_cidr_allowlist is not None:
+        deprecation_warning(
+            (2026, 11, 16),
+            "`outbound_cidr_allowlist` is deprecated and will be removed in a future release. "
+            "Use `outbound_policy` instead, with a `modal.OutboundRoute.ip(cidrs=...)` route.",
+        )
+    if a.outbound_domain_allowlist is not None:
+        deprecation_warning(
+            (2026, 11, 16),
+            "`outbound_domain_allowlist` is deprecated and will be removed in a future release. "
+            "Use `outbound_policy` instead, with a `modal.OutboundRoute.tls(domains=...)` route, or a "
+            "`modal.OutboundRoute.https(domains=...)` route for HTTPS-specific features.",
+        )
+    if a.experimental_outbound_policy is not None:
+        deprecation_warning(
+            (2026, 11, 16),
+            "`_experimental_outbound_policy` is deprecated and will be removed in modal 1.8.0. "
+            "Use `outbound_policy` instead, with `modal.OutboundRoute.https(..., header_replacements=...)` routes.",
+        )
+
+
 def _validate_sandbox_runtime(runtime: SandboxRuntime | None) -> None:
     runtimes = typing.get_args(SandboxRuntime)
     if runtime is not None and runtime not in runtimes:
@@ -201,6 +230,10 @@ def _is_v1_sandbox_id(sandbox_id: str) -> bool:
         and len(suffix) == 22
         and all(ch in _V1_SANDBOX_ID_ALPHABET for ch in suffix)
     )
+
+
+def _is_persistent_sandbox_id(sandbox_id: str) -> bool:
+    return sandbox_id.startswith("sx-")
 
 
 def _get_sandbox_version(sandbox_id: str) -> SandboxVersion:
@@ -326,6 +359,12 @@ _EXIT_SNAPSHOT_POLL_DEADLINE_MARGIN = 5.0
 # How long to wait between task ID lookups.
 _TASK_ID_POLL_INTERVAL: float = 0.5
 
+# How long `Sandbox.set_outbound_policy` keeps trying while the Sandbox is still starting, which the server and
+# the worker report as UNAVAILABLE, and how long it waits between tries. Other errors get the client's usual few
+# retries, so a failure on a running Sandbox surfaces within seconds.
+_SET_OUTBOUND_POLICY_STARTING_TIMEOUT: float = 60.0
+_SET_OUTBOUND_POLICY_STARTING_INTERVAL: float = 1.0
+
 
 def absolute_path_bytes(path: PurePosixPath | str, what: str) -> bytes:
     posix_path = PurePosixPath(path)
@@ -389,16 +428,16 @@ class SandboxCreateArgs:
     timeout: int | None = 300
     idle_timeout: int | None = None
     workdir: str | None = None
-    gpu: str | None = None
+    gpu: str | list[str] | None = None
     cloud: str | None = None
     region: str | Sequence[str] | None = None
     cpu: float | tuple[float, float] | None = None
     memory: int | tuple[int, int] | None = None
     mounts: Sequence[_Mount] = ()
-    network_file_systems: Mapping[str | PurePosixPath, _NetworkFileSystem] = dataclasses.field(default_factory=dict)
     block_network: bool = False
     outbound_cidr_allowlist: Sequence[str] | None = None
     outbound_domain_allowlist: Sequence[str] | None = None
+    experimental_outbound_policy: _ExperimentalOutboundPolicy | None = None
     outbound_policy: _OutboundPolicy | None = None
     inbound_cidr_allowlist: Sequence[str] | None = None
     i6pn: bool = False
@@ -418,6 +457,7 @@ class SandboxCreateArgs:
     include_oidc_identity_token: bool = False
     runtime: SandboxRuntime | None = None
     persistent: bool = False
+    drain_timeout: int | None = None
 
 
 class SandboxCreateCommon:
@@ -431,34 +471,57 @@ class SandboxCreateCommon:
         a = create_args
         if a.timeout is None:
             raise InvalidError("`timeout=None` is only supported for experimental persistent Sandboxes.")
+        if a.drain_timeout is not None and not a.persistent:
+            raise InvalidError(
+                '`experimental_options["drain_timeout_secs"]` is only supported for experimental persistent Sandboxes.'
+            )
         _validate_exec_args(a.args)
         if a.name is not None:
             check_object_name(a.name, "Sandbox")
         if a.workdir is not None and not a.workdir.startswith("/"):
             raise InvalidError(f"workdir must be an absolute path, got: {a.workdir}")
         _validate_sandbox_runtime(a.runtime)
-        if isinstance(a.gpu, list):
-            raise InvalidError(
-                "Sandboxes do not support configuring a list of GPUs. "
-                "Specify a single GPU configuration, e.g. gpu='a10g'"
-            )
+        gpus = a.gpu if isinstance(a.gpu, list) else [a.gpu]
+        if a.gpu is not None and not all(isinstance(gpu, str) for gpu in gpus):
+            raise InvalidError(f"`gpu` must be a string or a list of strings, got: {a.gpu!r}")
+        if a.gpu == []:
+            raise InvalidError("`gpu` must name at least one GPU type when it is a list.")
 
         if a.block_network and (a.encrypted_ports or a.h2_ports or a.unencrypted_ports):
             raise InvalidError("Cannot specify open ports when `block_network` is enabled")
+        if a.experimental_outbound_policy is not None:
+            check_experimental_outbound_policy_type(
+                a.experimental_outbound_policy,
+                "_experimental_outbound_policy",
+                use_instead="pass it as `outbound_policy` instead",
+            )
+        if a.outbound_policy is not None:
+            check_outbound_policy_type(a.outbound_policy)
+        if a.experimental_outbound_policy is not None:
+            a.experimental_outbound_policy._validate()
+        _validate_compatible_network_access(
+            a.experimental_outbound_policy, a.block_network, a.outbound_domain_allowlist
+        )
         if a.outbound_policy is not None:
             a.outbound_policy._validate()
-        _validate_compatible_network_access(a.outbound_policy, a.block_network, a.outbound_domain_allowlist)
+        _validate_outbound_policy_compatibility(
+            a.outbound_policy,
+            block_network=a.block_network,
+            outbound_cidr_allowlist=a.outbound_cidr_allowlist,
+            outbound_domain_allowlist=a.outbound_domain_allowlist,
+            experimental_outbound_policy=a.experimental_outbound_policy,
+        )
         network_access = _build_outbound_network_access(
             a.block_network, a.outbound_cidr_allowlist, a.outbound_domain_allowlist
         )
         if a.block_network and a.inbound_cidr_allowlist is not None:
             raise InvalidError("`inbound_cidr_allowlist` cannot be used when `block_network` is enabled")
+        _warn_deprecated_network_params(a)
 
         self.create_args = a
         self.timeout = a.timeout
         self.secrets = secrets
         self.image = a.image or _default_image
-        self.network_file_systems = validate_network_file_systems(a.network_file_systems)
         self.volumes, self.cloud_bucket_mounts = split_volumes(a.volumes)
         self.network_access = network_access
         self.open_ports = open_port_specs(a.encrypted_ports, a.unencrypted_ports, a.h2_ports)
@@ -480,9 +543,10 @@ class SandboxCreateCommon:
             deps.append(self.image)
         deps.extend(a.mounts)
         deps.extend(self.secrets)
+        if a.experimental_outbound_policy:
+            deps.extend(a.experimental_outbound_policy._secrets())
         if a.outbound_policy:
             deps.extend(a.outbound_policy._secrets())
-        deps.extend(nfs for _, nfs in self.network_file_systems)
         deps.extend(volume for _, volume in self.volumes)
         for _, cloud_bucket_mount in self.cloud_bucket_mounts:
             secret = cloud_bucket_mount.secret
@@ -500,15 +564,20 @@ class SandboxCreateCommon:
         """Build the definition of the Sandbox once its dependencies are loaded."""
         a = self.create_args
         image = self.image
+        gpus = a.gpu if isinstance(a.gpu, list) else [a.gpu]
         return api_pb2.Sandbox(
             entrypoint_args=a.args,
             image_id=image.object_id,
             mount_ids=[mount.object_id for mount in a.mounts] + [mount.object_id for mount in image._mount_layers],
             secret_ids=[secret.object_id for secret in self.secrets],
             # Ephemeral disk requests are not supported on Sandboxes.
-            resources=convert_fn_config_to_resources_config(cpu=a.cpu, memory=a.memory, gpu=a.gpu, ephemeral_disk=None),
+            resources=convert_fn_config_to_resources_config(
+                cpu=a.cpu, memory=a.memory, gpu=gpus[0], ephemeral_disk=None
+            ),
+            ranked_gpus=[parse_gpu_config(gpu) for gpu in gpus] if isinstance(a.gpu, list) else None,
             timeout_secs=self.timeout,
             idle_timeout_secs=a.idle_timeout,
+            drain_timeout_secs=a.drain_timeout,
             workdir=a.workdir,
             cloud_provider_str=a.cloud if a.cloud else None,  # pyright: ignore[reportArgumentType]
             runtime=a.runtime or config.get("function_runtime"),
@@ -518,7 +587,10 @@ class SandboxCreateCommon:
             worker_id=config.get("worker_id"),
             open_ports=api_pb2.PortSpecs(ports=self.open_ports),
             network_access=self.network_access,
-            experimental_outbound_policy=a.outbound_policy._to_proto() if a.outbound_policy else None,
+            experimental_outbound_policy=(
+                a.experimental_outbound_policy._to_proto() if a.experimental_outbound_policy else None
+            ),
+            outbound_policy=a.outbound_policy._to_proto() if a.outbound_policy else None,
             proxy_id=(a.proxy.object_id if a.proxy else None),
             readiness_probe=(a.readiness_probe._to_proto() if a.readiness_probe else None),
             enable_snapshot=a.enable_snapshot,
@@ -529,10 +601,10 @@ class SandboxCreateCommon:
             ),
             custom_domain=a.custom_domain,  # pyright: ignore[reportArgumentType]
             include_oidc_identity_token=a.include_oidc_identity_token,
+            oidc_subject_version=api_pb2.OIDC_SUBJECT_VERSION_V2,
             inbound_cidr_allowlist=(list(a.inbound_cidr_allowlist) if a.inbound_cidr_allowlist is not None else []),
             # Relies on dicts being ordered (true as of Python 3.6).
             volume_mounts=[_volume_to_mount_proto(path, volume) for path, volume in self.volumes],
-            nfs_mounts=network_file_system_mount_protos(self.network_file_systems),
             cloud_bucket_mounts=cloud_bucket_mounts,
             i6pn_enabled=a.i6pn,
         )
@@ -623,21 +695,42 @@ class SandboxImpl(Protocol):
     from the Sandbox type when the handle is created or looked up.
     """
 
-    client: _Client
+    client: _Client | None
     sandbox_id: str
     # The Sandbox's final result once known; `None` while it is running.
     result: api_pb2.GenericResult | None
+    app_id: str
 
-    def __init__(self, client: _Client, sandbox_id: str, *, result: api_pb2.GenericResult | None = None) -> None: ...
+    @property
+    def is_hydrated(self) -> bool: ...
+
+    async def hydrate(self, client: _Client | None = None) -> None: ...
+
+    async def _get_client(self) -> _Client: ...
+
+    async def get_app_id(self) -> str: ...
+
+    def _get_object_metadata(self) -> Message | None: ...
+
+    @classmethod
+    def _from_object_metadata(cls, client: _Client, sandbox_id: str, metadata: Message | None) -> "SandboxImpl": ...
+
+    def __init__(
+        self,
+        client: _Client | None,
+        sandbox_id: str,
+        *,
+        result: api_pb2.GenericResult | None = None,
+        app_id: str = "",
+    ) -> None: ...
 
     @classmethod
     async def create(
         cls, create_args: SandboxCreateArgs, *, app: "modal.app._App | None", client: _Client | None
-    ) -> "tuple[SandboxImpl, api_pb2.SandboxHandleMetadata]":
+    ) -> "SandboxImpl":
         """Create the Sandbox described by `create_args`.
 
-        Returns the implementation backing the new Sandbox, holding its initial state, and the handle
-        metadata the backend returned; `_Sandbox._from_impl` turns them into a handle.
+        Returns the implementation backing the new Sandbox, holding its initial state.
         """
         ...
 
@@ -651,7 +744,9 @@ class SandboxImpl(Protocol):
     ) -> api_pb2.SandboxGetFromNameResponse: ...
 
     @classmethod
-    async def lookup_by_id(cls, client: _Client, sandbox_id: str) -> api_pb2.SandboxWaitResponse: ...
+    async def lookup_by_id(cls, client: _Client, sandbox_id: str) -> "SandboxImpl":
+        """Look up the Sandbox with the given ID, returning an implementation holding its handle metadata."""
+        ...
 
     @classmethod
     async def list_page(cls, client: _Client, req: api_pb2.SandboxListRequest) -> api_pb2.SandboxListResponse: ...
@@ -664,7 +759,7 @@ class SandboxImpl(Protocol):
         *,
         override_type: "api_pb2.SandboxRestoreRequest.SandboxNameOverrideType.ValueType",
         name_override: str | None,
-    ) -> "tuple[SandboxImpl, api_pb2.SandboxHandleMetadata]": ...
+    ) -> "SandboxImpl": ...
 
     def make_stdio(self, check_open: Callable[[], None]) -> tuple[StreamReader[str], StreamReader[str], StreamWriter]:
         """Create the stdout, stderr and stdin streams of the Sandbox entrypoint."""
@@ -682,12 +777,16 @@ class SandboxImpl(Protocol):
 
     async def terminate(self) -> None: ...
 
-    async def pause(self) -> None: ...
+    async def pause(self, drain_timeout: int | None) -> None: ...
 
     async def resume(self) -> None: ...
 
     async def close(self) -> None:
         """Release connections held for the Sandbox once in-flight operations complete."""
+        ...
+
+    def ensure_attached(self) -> None:
+        """Raise `ClientClosed` once `close` has been called."""
         ...
 
     async def wait(self, raise_on_termination: bool) -> None:
@@ -720,7 +819,9 @@ class SandboxImpl(Protocol):
 
     async def set_network_access(self, network_access: api_pb2.NetworkAccess) -> None: ...
 
-    async def update_outbound_policy(self, outbound_policy: _OutboundPolicy) -> None: ...
+    async def set_outbound_policy(self, outbound_policy: _OutboundPolicy) -> None: ...
+
+    async def update_experimental_outbound_policy(self, outbound_policy: _ExperimentalOutboundPolicy) -> None: ...
 
     async def snapshot_filesystem(self, timeout: int, *, ttl: int | None, container_id: str = "") -> _Image: ...
 
@@ -764,16 +865,6 @@ class SandboxImpl(Protocol):
         container_id: str | None,
     ) -> _ContainerProcess[bytes] | _ContainerProcess[str]: ...
 
-    def validate_sidecar_create(
-        self,
-        *,
-        cloud_bucket_mounts: Sequence[tuple[str, _CloudBucketMount]],
-        has_proxy: bool,
-        include_oidc_identity_token: bool,
-    ) -> None:
-        """Reject sidecar options that `create_sidecar` cannot provide for this Sandbox."""
-        ...
-
     async def create_sidecar(
         self,
         *args: str,
@@ -790,10 +881,7 @@ class SandboxImpl(Protocol):
         pty_info: api_pb2.PTYInfo | None,
         memory_reserve_consume_mib: int | None,
     ) -> tuple[str, str]:
-        """Create a sidecar container and return its ID and name.
-
-        Options rejected by `validate_sidecar_create` are ignored here.
-        """
+        """Create a sidecar container and return its ID and name."""
         ...
 
     async def get_sidecar(self, name: str, include_terminated: bool) -> sr_pb2.TaskContainerInfo: ...
@@ -823,6 +911,12 @@ def wait_poll_request(sandbox_id: str) -> tuple[api_pb2.SandboxWaitRequest, Retr
     """Build one `Sandbox.wait` long poll and the retry policy that bounds it."""
     req = api_pb2.SandboxWaitRequest(sandbox_id=sandbox_id, timeout=_WAIT_LONG_POLL_TIMEOUT)
     return req, Retry(attempt_timeout=_WAIT_LONG_POLL_TIMEOUT + _WAIT_POLL_DEADLINE_MARGIN)
+
+
+def apply_wait_response(impl: SandboxImpl, resp: api_pb2.SandboxWaitResponse) -> None:
+    impl.app_id = resp.metadata.app_id or impl.app_id
+    if resp.result.status:
+        impl.result = resp.result
 
 
 def raise_for_wait_result(sandbox_id: str, result: api_pb2.GenericResult, raise_on_termination: bool) -> None:
@@ -871,6 +965,9 @@ def new_snapshot_handle(
 
 
 async def command_router(impl: SandboxImpl) -> tuple[str, TaskCommandRouterClient]:
+    # Checked before waiting for the task ID, so a closed Sandbox fails fast instead of polling
+    # for a task that may not be scheduled yet.
+    impl.ensure_attached()
     task_id = await impl.get_task_id()
     return task_id, await impl.get_command_router_client(task_id)
 
@@ -893,7 +990,9 @@ async def set_network_access_via_tcr(impl: SandboxImpl, network_access: api_pb2.
     await command_router_client.set_network_access(req)
 
 
-async def update_outbound_policy_via_tcr(impl: SandboxImpl, client: _Client, outbound_policy: _OutboundPolicy) -> None:
+async def update_experimental_outbound_policy_via_tcr(
+    impl: SandboxImpl, client: _Client, outbound_policy: _ExperimentalOutboundPolicy
+) -> None:
     async def hydrate_policy_secrets() -> None:
         await TaskContext.gather(*(secret.hydrate(client=client) for secret in outbound_policy._secrets()))
 
@@ -901,7 +1000,54 @@ async def update_outbound_policy_via_tcr(impl: SandboxImpl, client: _Client, out
     req = sr_pb2.TaskSetExperimentalOutboundPolicyRequest(
         task_id=task_id, experimental_outbound_policy=outbound_policy._to_proto()
     )
-    await command_router_client.set_outbound_policy(req)
+    await command_router_client.set_experimental_outbound_policy(req)
+
+
+# Both policy classes are named `OutboundPolicy`, so passing one where the other belongs is an easy mistake. These
+# checks name it.
+
+
+def check_outbound_policy_type(outbound_policy: object) -> None:
+    """Raise unless `outbound_policy` is a `modal.OutboundPolicy`."""
+    if isinstance(outbound_policy, _ExperimentalOutboundPolicy):
+        raise InvalidError(
+            "`outbound_policy` got a `modal.experimental.OutboundPolicy`, which is deprecated; build a "
+            "`modal.OutboundPolicy` with `modal.OutboundRoute.https` routes that set `header_replacements` instead"
+        )
+    if not isinstance(outbound_policy, _OutboundPolicy):
+        raise InvalidError(f"`outbound_policy` must be a `modal.OutboundPolicy`, got {type(outbound_policy).__name__}")
+
+
+def check_experimental_outbound_policy_type(outbound_policy: object, arg_name: str, *, use_instead: str) -> None:
+    """Raise unless `outbound_policy` is a `modal.experimental.OutboundPolicy`. `use_instead` says what to do with a
+    `modal.OutboundPolicy`."""
+    if isinstance(outbound_policy, _OutboundPolicy):
+        raise InvalidError(f"`{arg_name}` got a `modal.OutboundPolicy`; {use_instead}")
+    if not isinstance(outbound_policy, _ExperimentalOutboundPolicy):
+        raise InvalidError(
+            f"`{arg_name}` must be a `modal.experimental.OutboundPolicy`, got {type(outbound_policy).__name__}"
+        )
+
+
+async def retry_while_starting(set_policy: Callable[[], Awaitable[object]]) -> None:
+    """Call `set_policy` again while it fails because the Sandbox is still starting, for up to a minute."""
+    deadline = time.monotonic() + _SET_OUTBOUND_POLICY_STARTING_TIMEOUT
+    while True:
+        try:
+            await set_policy()
+            return
+        except ServiceError as exc:
+            if exc._grpc_status != Status.UNAVAILABLE or time.monotonic() >= deadline:
+                raise
+        await asyncio.sleep(_SET_OUTBOUND_POLICY_STARTING_INTERVAL)
+
+
+async def set_outbound_policy_request(
+    client: _Client, sandbox_id: str, outbound_policy: _OutboundPolicy
+) -> api_pb2.SandboxSetOutboundPolicyRequest:
+    """Build the request that replaces a Sandbox's outbound policy, once the policy's Secrets are loaded."""
+    await TaskContext.gather(*(secret.hydrate(client=client) for secret in outbound_policy._secrets()))
+    return api_pb2.SandboxSetOutboundPolicyRequest(sandbox_id=sandbox_id, outbound_policy=outbound_policy._to_proto())
 
 
 async def snapshot_filesystem_via_tcr(
@@ -1065,41 +1211,6 @@ async def exec_via_tcr(
         by_line=bufsize == 1,
         exec_deadline=time.monotonic() + int(timeout) if timeout else None,
     )
-
-
-async def create_sidecar_via_tcr(
-    impl: SandboxImpl,
-    *args: str,
-    name: str,
-    image_id: str,
-    secret_sources: Sequence[api_pb2.SecretSource],
-    workdir: str | None,
-    volume_mounts: Sequence[api_pb2.VolumeMount],
-    network_access: api_pb2.NetworkAccess,
-    pty_info: api_pb2.PTYInfo | None,
-    memory_reserve_consume_mib: int | None,
-) -> tuple[str, str]:
-    """Create a sidecar container through the task command router and return its ID and name.
-
-    Cloud bucket mounts, proxies and OIDC identity tokens are not supported on this path;
-    `validate_sidecar_create` rejects them before creation.
-    """
-    task_id, command_router_client = await command_router(impl)
-    create_resp = await command_router_client.container_create(
-        sr_pb2.TaskContainerCreateRequest(
-            task_id=task_id,
-            container_name=name,
-            image_id=image_id,
-            args=list(args),
-            workdir=workdir or "",
-            secret_sources=secret_sources,
-            volume_mounts=volume_mounts,
-            network_access=network_access,
-            pty_info=pty_info,
-            memory_reserve_consume_mib=memory_reserve_consume_mib,
-        )
-    )
-    return create_resp.container_id, create_resp.container_name or name
 
 
 async def get_sidecar_via_tcr(impl: SandboxImpl, name: str, include_terminated: bool) -> sr_pb2.TaskContainerInfo:

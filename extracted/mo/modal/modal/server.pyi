@@ -42,6 +42,20 @@ class Server:
     def _get_app(self) -> modal.app.App: ...
     def _get_service_function(self) -> modal.functions.Function: ...
     @property
+    def name(self) -> typing.Optional[str]:
+        """Name of the Server object.
+
+        For Servers referenced with `Server.from_id()`, this is None until the Server is hydrated.
+
+        Examples:
+            ```python notest
+            server = modal.Server.from_name("my-app", "MyServer")
+            print(server.name)
+            ```
+        """
+        ...
+
+    @property
     def object_id(self) -> str:
         """Modal's internal ID for this Server instance."""
         ...
@@ -293,7 +307,7 @@ class Server:
     @classmethod
     def _new_from_function(
         cls, object_id: str, client: modal.client.Client, metadata: modal_proto.api_pb2.FunctionHandleMetadata
-    ) -> typing_extensions.Self:
+    ) -> typing.Self:
         """mdmd:hidden
 
         Callers which already have handle metadata for a Server service function can use this method to

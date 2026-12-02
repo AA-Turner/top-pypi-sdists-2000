@@ -1,9 +1,7 @@
-import os
 from typing import List
 
 import numpy as np
 import onnxruntime as ort
-import pooch
 from PIL import Image
 from PIL.Image import Image as PILImage
 
@@ -76,11 +74,7 @@ class U2netCustomSession(BaseSession):
         Returns:
             str: The absolute path to the model files.
         """
-        model_path = kwargs.get("model_path")
-        if model_path is None:
-            return
-
-        return os.path.abspath(os.path.expanduser(model_path))
+        return cls.validate_model_path(*args, **kwargs)
 
     @classmethod
     def name(cls, *args, **kwargs):

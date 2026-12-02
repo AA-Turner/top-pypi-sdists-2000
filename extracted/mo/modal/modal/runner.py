@@ -263,8 +263,8 @@ async def _stop_and_wait_for_containers(
 
     try:
         await asyncio.wait_for(poll_until_stopped(), timeout=WAIT_FOR_CONTAINER_STOP_TIMEOUT)
-    except asyncio.TimeoutError:
-        raise asyncio.TimeoutError(f"Containers did not terminate in under {WAIT_FOR_CONTAINER_STOP_TIMEOUT} seconds.")
+    except TimeoutError:
+        raise TimeoutError(f"Containers did not terminate in under {WAIT_FOR_CONTAINER_STOP_TIMEOUT} seconds.")
 
 
 def _validate_deployment_strategy(strategy: str) -> DEPLOYMENT_STRATEGY_TYPE:
@@ -513,7 +513,7 @@ async def _run_app(
                 if logs_loop:
                     try:
                         await asyncio.wait_for(logs_loop, timeout=logs_timeout)
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         logger.warning("Timed out waiting for final app logs.")
 
                 output_mgr.step_completed(
@@ -539,7 +539,7 @@ async def _run_app(
         if logs_loop:
             try:
                 await asyncio.wait_for(logs_loop, timeout=logs_timeout)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.warning("Timed out waiting for final app logs.")
 
     # Print completion message if output is still enabled (it may have been disabled during PTY mode)
@@ -760,13 +760,12 @@ async def _interactive_shell(
         # Temporarily enable output to show image build logs during sandbox creation
         output_mgr.set_quiet_mode(False)
         if v2:
-            for option in ("gpu", "network_file_systems"):
-                if kwargs.pop(option, None):
-                    raise InvalidError(f"`{option}` is not supported for V2 sandboxes")
+            if kwargs.pop("gpu", None):
+                raise InvalidError("`gpu` is not supported for V2 sandboxes")
         create_args = SandboxCreateArgs(args=("sleep", "100000"), secrets=secrets, **kwargs)
         impl_cls = SandboxImplV2 if v2 else impl_class_for_create_args(create_args)
-        impl, metadata = await impl_cls.create(create_args, app=_app, client=None)
-        sandbox = _Sandbox._from_impl(impl, metadata)
+        impl = await impl_cls.create(create_args, app=_app, client=None)
+        sandbox = _Sandbox._from_impl(impl)
 
         # Re-enable quiet mode before starting the interactive session
         output_mgr.set_quiet_mode(True)

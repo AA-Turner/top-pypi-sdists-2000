@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: fastcore
-Version: 2.3.12
+Version: 2.3.13
 Summary: Python supercharged for fastai development
 Author-email: Jeremy Howard and Sylvain Gugger <infos@fast.ai>
 License-Expression: Apache-2.0
@@ -17,7 +17,6 @@ Description-Content-Type: text/markdown
 License-File: LICENSE
 Provides-Extra: dev
 Requires-Dist: numpy; extra == "dev"
-Requires-Dist: nbdev[exec]>=3.3.36; extra == "dev"
 Requires-Dist: matplotlib; extra == "dev"
 Requires-Dist: pillow; extra == "dev"
 Requires-Dist: torch; extra == "dev"
@@ -25,6 +24,7 @@ Requires-Dist: pandas; extra == "dev"
 Requires-Dist: nbclassic; extra == "dev"
 Requires-Dist: plum-dispatch; extra == "dev"
 Requires-Dist: remold; extra == "dev"
+Requires-Dist: fastship; extra == "dev"
 Dynamic: license-file
 
 # Welcome to fastcore

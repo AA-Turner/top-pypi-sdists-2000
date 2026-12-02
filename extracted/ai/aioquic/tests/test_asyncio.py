@@ -1,20 +1,30 @@
 import asyncio
-import binascii
 import contextlib
 import random
 import socket
 import weakref
-from typing import AsyncGenerator, Optional
-from unittest import TestCase, skipIf
-from unittest.mock import patch
+from array import array
+from collections.abc import AsyncGenerator, Callable
+from typing import Any
+from unittest import skipIf
+from unittest.mock import MagicMock, patch
 
 from aioquic.asyncio.client import connect
-from aioquic.asyncio.protocol import QuicConnectionProtocol
+from aioquic.asyncio.protocol import QuicConnectionProtocol, QuicStreamHandler
 from aioquic.asyncio.server import serve
 from aioquic.quic.configuration import QuicConfiguration
-from aioquic.quic.events import ConnectionTerminated, QuicEvent
+from aioquic.quic.connection import NetworkAddress, QuicConnection
+from aioquic.quic.events import (
+    ConnectionTerminated,
+    DatagramFrameReceived,
+    QuicEvent,
+    StopSendingReceived,
+    StreamDataReceived,
+)
 from aioquic.quic.logger import QuicLogger
 from aioquic.quic.packet import QuicErrorCode, encode_quic_version_negotiation
+from aioquic.tls import SessionTicket
+from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
 from .utils import (
@@ -23,11 +33,14 @@ from .utils import (
     SERVER_COMBINEDFILE,
     SERVER_KEYFILE,
     SKIP_TESTS,
+    CertificatePrivateKey,
+    TestCase,
     asynctest,
     generate_ec_certificate,
     generate_ed448_certificate,
     generate_ed25519_certificate,
     generate_rsa_certificate,
+    load_cert_chain,
 )
 
 real_sendto = socket.socket.sendto
@@ -36,7 +49,9 @@ real_sendto = socket.socket.sendto
 dropped_sockets: weakref.WeakSet[socket.socket] = weakref.WeakSet()
 
 
-def sendto_with_loss(self, data, addr=None):
+def sendto_with_loss(
+    self: socket.socket, data: bytes, addr: NetworkAddress | None = None
+) -> None:
     """
     Simulate 25% packet loss, without dropping two datagrams in a row from the
     same socket.
@@ -53,18 +68,18 @@ def sendto_with_loss(self, data, addr=None):
 
 
 class SessionTicketStore:
-    def __init__(self):
-        self.tickets = {}
+    def __init__(self) -> None:
+        self.tickets: dict[bytes, SessionTicket] = {}
 
-    def add(self, ticket):
+    def add(self, ticket: SessionTicket) -> None:
         self.tickets[ticket.ticket] = ticket
 
-    def pop(self, label):
+    def pop(self, label: bytes) -> SessionTicket | None:
         return self.tickets.pop(label, None)
 
 
-def handle_stream(reader, writer):
-    async def serve():
+def handle_stream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    async def serve() -> None:
         data = await reader.read()
         writer.write(bytes(reversed(data)))
         writer.write_eof()
@@ -73,7 +88,7 @@ def handle_stream(reader, writer):
 
 
 class HighLevelTest(TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.bogus_port = 1024
         self.server_host = "localhost"
 
@@ -81,12 +96,12 @@ class HighLevelTest(TestCase):
         self,
         *,
         port: int,
-        host=None,
-        cadata=None,
-        cafile=SERVER_CACERTFILE,
-        configuration=None,
-        request=b"ping",
-        **kwargs,
+        host: str | None = None,
+        cadata: bytes | None = None,
+        cafile: str | None = SERVER_CACERTFILE,
+        configuration: QuicConfiguration | None = None,
+        request: bytes | bytearray | memoryview = b"ping",
+        **kwargs: Any,
     ) -> bytes:
         if host is None:
             host = self.server_host
@@ -115,16 +130,42 @@ class HighLevelTest(TestCase):
         return response
 
     @contextlib.asynccontextmanager
+    async def run_client_and_server(
+        self, stream_handler: QuicStreamHandler | None = None
+    ) -> AsyncGenerator[tuple[QuicConnectionProtocol, QuicConnectionProtocol], None]:
+        """
+        Yield a connected client and the server's protocol for the connection.
+        """
+        server_protocols: list[QuicConnectionProtocol] = []
+
+        def create_protocol(
+            quic: QuicConnection, stream_handler: QuicStreamHandler | None = None
+        ) -> QuicConnectionProtocol:
+            protocol = QuicConnectionProtocol(quic, stream_handler=stream_handler)
+            server_protocols.append(protocol)
+            return protocol
+
+        async with self.run_server(
+            create_protocol=create_protocol, stream_handler=stream_handler
+        ) as server_port:
+            configuration = QuicConfiguration(is_client=True)
+            configuration.load_verify_locations(cafile=SERVER_CACERTFILE)
+            async with connect(
+                self.server_host, server_port, configuration=configuration
+            ) as client:
+                yield client, server_protocols[0]
+
+    @contextlib.asynccontextmanager
     async def run_server(
         self,
-        configuration: Optional[QuicConfiguration] = None,
-        host="::",
-        stream_handler=handle_stream,
-        **kwargs,
+        configuration: QuicConfiguration | None = None,
+        host: str = "::",
+        stream_handler: QuicStreamHandler | None = handle_stream,
+        **kwargs: Any,
     ) -> AsyncGenerator[int, None]:
         if configuration is None:
             configuration = QuicConfiguration(is_client=False)
-            configuration.load_cert_chain(SERVER_CERTFILE, SERVER_KEYFILE)
+            load_cert_chain(configuration, SERVER_CERTFILE, SERVER_KEYFILE)
         server = await serve(
             host=host,
             port=0,
@@ -187,7 +228,7 @@ class HighLevelTest(TestCase):
             self.assertEqual(response, b"gnip")
 
     async def _test_connect_and_serve_with_certificate(
-        self, certificate, private_key
+        self, certificate: x509.Certificate, private_key: CertificatePrivateKey
     ) -> None:
         async with self.run_server(
             configuration=QuicConfiguration(
@@ -204,7 +245,7 @@ class HighLevelTest(TestCase):
             self.assertEqual(response, b"gnip")
 
     @asynctest
-    async def test_connect_and_serve_with_ec_certificate(self):
+    async def test_connect_and_serve_with_ec_certificate(self) -> None:
         await self._test_connect_and_serve_with_certificate(
             *generate_ec_certificate(
                 alternative_names=["localhost"], common_name="localhost"
@@ -212,7 +253,7 @@ class HighLevelTest(TestCase):
         )
 
     @asynctest
-    async def test_connect_and_serve_with_ed25519_certificate(self):
+    async def test_connect_and_serve_with_ed25519_certificate(self) -> None:
         await self._test_connect_and_serve_with_certificate(
             *generate_ed25519_certificate(
                 alternative_names=["localhost"], common_name="localhost"
@@ -221,7 +262,7 @@ class HighLevelTest(TestCase):
 
     @skipIf("ed448" in SKIP_TESTS, "Skipping ed448 tests")
     @asynctest
-    async def test_connect_and_serve_with_ed448_certificate(self):
+    async def test_connect_and_serve_with_ed448_certificate(self) -> None:
         await self._test_connect_and_serve_with_certificate(
             *generate_ed448_certificate(
                 alternative_names=["localhost"], common_name="localhost"
@@ -229,7 +270,7 @@ class HighLevelTest(TestCase):
         )
 
     @asynctest
-    async def test_connect_and_serve_with_rsa_certificate(self):
+    async def test_connect_and_serve_with_rsa_certificate(self) -> None:
         await self._test_connect_and_serve_with_certificate(
             *generate_rsa_certificate(
                 alternative_names=["localhost"], common_name="localhost"
@@ -237,7 +278,7 @@ class HighLevelTest(TestCase):
         )
 
     @asynctest
-    async def test_connect_and_serve_large(self):
+    async def test_connect_and_serve_large(self) -> None:
         """
         Transfer enough data to require raising MAX_DATA and MAX_STREAM_DATA.
         """
@@ -247,14 +288,24 @@ class HighLevelTest(TestCase):
             self.assertEqual(response, data)
 
     @asynctest
-    async def test_connect_and_serve_without_client_configuration(self):
+    async def test_connect_and_serve_memoryview(self) -> None:
+        """
+        Write a memoryview whose items are wider than one byte.
+        """
+        data = array("H", [1, 2, 3])
+        async with self.run_server() as server_port:
+            response = await self.run_client(port=server_port, request=memoryview(data))
+            self.assertEqual(response, bytes(reversed(data.tobytes())))
+
+    @asynctest
+    async def test_connect_and_serve_without_client_configuration(self) -> None:
         async with self.run_server() as server_port:
             with self.assertRaises(ConnectionError):
                 async with connect(self.server_host, server_port) as client:
                     await client.ping()
 
     @asynctest
-    async def test_connect_and_serve_writelines(self):
+    async def test_connect_and_serve_writelines(self) -> None:
         async with self.run_server() as server_port:
             configuration = QuicConfiguration(is_client=True)
             configuration.load_verify_locations(cafile=SERVER_CACERTFILE)
@@ -276,8 +327,10 @@ class HighLevelTest(TestCase):
             asyncio.get_running_loop().create_future()
         )
 
-        def handle_unidirectional_stream(reader, writer):
-            async def serve():
+        def handle_unidirectional_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            async def serve() -> None:
                 # the stream is receive-only, closing it must not send a FIN
                 self.assertEqual(writer.can_write_eof(), False)
                 self.assertEqual(await reader.read(), b"ping")
@@ -305,7 +358,9 @@ class HighLevelTest(TestCase):
     @skipIf("loss" in SKIP_TESTS, "Skipping loss tests")
     @patch("socket.socket.sendto", new_callable=lambda: sendto_with_loss)
     @asynctest
-    async def test_connect_and_serve_with_packet_loss(self, mock_sendto) -> None:
+    async def test_connect_and_serve_with_packet_loss(
+        self, mock_sendto: Callable[..., None]
+    ) -> None:
         """
         This test ensures handshake success and stream data is successfully sent
         and received in the presence of packet loss (randomized 25% in each direction).
@@ -315,7 +370,7 @@ class HighLevelTest(TestCase):
         server_configuration = QuicConfiguration(
             is_client=False, quic_logger=QuicLogger()
         )
-        server_configuration.load_cert_chain(SERVER_CERTFILE, SERVER_KEYFILE)
+        load_cert_chain(server_configuration, SERVER_CERTFILE, SERVER_KEYFILE)
         async with self.run_server(configuration=server_configuration) as server_port:
             response = await self.run_client(
                 configuration=QuicConfiguration(
@@ -327,11 +382,11 @@ class HighLevelTest(TestCase):
         self.assertEqual(response, data)
 
     @asynctest
-    async def test_connect_and_serve_with_session_ticket(self):
+    async def test_connect_and_serve_with_session_ticket(self) -> None:
         client_ticket = None
         store = SessionTicketStore()
 
-        def save_ticket(t):
+        def save_ticket(t: SessionTicket) -> None:
             nonlocal client_ticket
             client_ticket = t
 
@@ -356,7 +411,7 @@ class HighLevelTest(TestCase):
             self.assertEqual(response, b"gnip")
 
     @asynctest
-    async def test_connect_and_serve_with_retry(self):
+    async def test_connect_and_serve_with_retry(self) -> None:
         async with self.run_server(retry=True) as server_port:
             response = await self.run_client(port=server_port)
             self.assertEqual(response, b"gnip")
@@ -364,14 +419,16 @@ class HighLevelTest(TestCase):
     @asynctest
     async def test_connect_and_serve_with_retry_bad_original_destination_connection_id(
         self,
-    ):
+    ) -> None:
         """
         If the server's transport parameters do not have the correct
         original_destination_connection_id the connection must fail.
         """
 
-        def create_protocol(*args, **kwargs):
-            protocol = QuicConnectionProtocol(*args, **kwargs)
+        def create_protocol(
+            quic: QuicConnection, stream_handler: QuicStreamHandler | None = None
+        ) -> QuicConnectionProtocol:
+            protocol = QuicConnectionProtocol(quic, stream_handler=stream_handler)
             protocol._quic._original_destination_connection_id = None
             return protocol
 
@@ -382,14 +439,18 @@ class HighLevelTest(TestCase):
                 await self.run_client(port=server_port)
 
     @asynctest
-    async def test_connect_and_serve_with_retry_bad_retry_source_connection_id(self):
+    async def test_connect_and_serve_with_retry_bad_retry_source_connection_id(
+        self,
+    ) -> None:
         """
         If the server's transport parameters do not have the correct
         retry_source_connection_id the connection must fail.
         """
 
-        def create_protocol(*args, **kwargs):
-            protocol = QuicConnectionProtocol(*args, **kwargs)
+        def create_protocol(
+            quic: QuicConnection, stream_handler: QuicStreamHandler | None = None
+        ) -> QuicConnectionProtocol:
+            protocol = QuicConnectionProtocol(quic, stream_handler=stream_handler)
             protocol._quic._retry_source_connection_id = None
             return protocol
 
@@ -401,7 +462,9 @@ class HighLevelTest(TestCase):
 
     @patch("aioquic.quic.retry.QuicRetryTokenHandler.validate_token")
     @asynctest
-    async def test_connect_and_serve_with_retry_bad_token(self, mock_validate) -> None:
+    async def test_connect_and_serve_with_retry_bad_token(
+        self, mock_validate: MagicMock
+    ) -> None:
         """
         If the retry token is invalid, the server must close the connection
         with INVALID_TOKEN.
@@ -517,15 +580,26 @@ class HighLevelTest(TestCase):
                 await asyncio.gather(*coros)
 
     @asynctest
+    async def test_quic_connection(self) -> None:
+        async with self.run_server() as server_port:
+            configuration = QuicConfiguration(is_client=True)
+            configuration.load_verify_locations(cafile=SERVER_CACERTFILE)
+            async with connect(
+                self.server_host, server_port, configuration=configuration
+            ) as client:
+                self.assertIsInstance(client.quic_connection, QuicConnection)
+                self.assertIs(client.quic_connection.configuration, configuration)
+
+    @asynctest
     async def test_server_receives_garbage(self) -> None:
         configuration = QuicConfiguration(is_client=False)
-        configuration.load_cert_chain(SERVER_CERTFILE, SERVER_KEYFILE)
+        load_cert_chain(configuration, SERVER_CERTFILE, SERVER_KEYFILE)
         server = await serve(
             host=self.server_host,
             port=0,
             configuration=configuration,
         )
-        server.datagram_received(binascii.unhexlify("c00000000080"), ("1.2.3.4", 1234))
+        server.datagram_received(bytes.fromhex("c00000000080"), ("1.2.3.4", 1234))
         server.close()
 
     @asynctest
@@ -538,7 +612,7 @@ class HighLevelTest(TestCase):
         servers with spoofed source addresses could loop forever.
         """
         configuration = QuicConfiguration(is_client=False)
-        configuration.load_cert_chain(SERVER_CERTFILE, SERVER_KEYFILE)
+        load_cert_chain(configuration, SERVER_CERTFILE, SERVER_KEYFILE)
         server = await serve(
             host=self.server_host,
             port=0,
@@ -555,6 +629,813 @@ class HighLevelTest(TestCase):
         server.close()
 
     @asynctest
+    async def test_stream_abort(self) -> None:
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter]
+        ] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            server_reader, server_writer = await server_streams.get()
+
+            server_writer.transport.abort()
+            self.assertEqual(server_writer.is_closing(), True)
+
+            # Aborting again before the client answers sends nothing more.
+            with (
+                patch.object(server._quic, "reset_stream") as mock_reset_stream,
+                patch.object(server._quic, "stop_stream") as mock_stop_stream,
+            ):
+                server_writer.transport.abort()
+            mock_reset_stream.assert_not_called()
+            mock_stop_stream.assert_not_called()
+
+            await asyncio.wait_for(server_writer.wait_closed(), 1)
+            self.assertEqual(await server_reader.read(), b"ping")
+
+            # The server ignores data sent before the client learns of the abort.
+            client_writer.write(b"more")
+
+            with self.assertRaisesMessage(
+                ConnectionResetError, "Stream 0 reset by peer with error code 0"
+            ):
+                await asyncio.wait_for(client_reader.read(), 1)
+            message = "Stream 0 stopped by peer with error code 0"
+            with self.assertRaisesMessage(ConnectionResetError, message):
+                await asyncio.wait_for(client_writer.wait_closed(), 1)
+
+            # As on TCP, writes are discarded and drain() tells why.
+            client_writer.write(b"again")
+            with self.assertRaisesMessage(ConnectionResetError, message):
+                await client_writer.drain()
+
+            await client.ping()
+            self.assertEqual(server_streams.qsize(), 0)
+            self.assertEqual(client._adapters, {})
+            self.assertEqual(server._adapters, {})
+
+            # Aborting again or ending the stream has no effect.
+            server_writer.transport.abort()
+            server_writer.write_eof()
+
+    @asynctest
+    async def test_stream_abort_half_closed(self) -> None:
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter]
+        ] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            # A stream the server can only read from is only stopped.
+            client_reader, client_writer = await client.create_stream(
+                is_unidirectional=True
+            )
+            client_writer.write(b"ping")
+            server_reader, server_writer = await server_streams.get()
+            server_writer.transport.abort()
+            with self.assertRaisesMessage(
+                ConnectionResetError, "Stream 2 stopped by peer with error code 0"
+            ):
+                await asyncio.wait_for(client_writer.wait_closed(), 1)
+
+            # A stream the client finished is only reset.
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            client_writer.write_eof()
+            server_reader, server_writer = await server_streams.get()
+            self.assertEqual(await server_reader.read(), b"ping")
+            server_writer.transport.abort()
+            self.assertNotIn(0, server._adapters)
+            with self.assertRaisesMessage(
+                ConnectionResetError, "Stream 0 reset by peer with error code 0"
+            ):
+                await asyncio.wait_for(client_reader.read(), 1)
+
+            # A stream the server finished is still stopped.
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            server_reader, server_writer = await server_streams.get()
+            server_writer.write_eof()
+            server_writer.transport.abort()
+            with self.assertRaisesMessage(
+                ConnectionResetError, "Stream 4 stopped by peer with error code 0"
+            ):
+                await asyncio.wait_for(client_writer.wait_closed(), 1)
+
+            await client.ping()
+            self.assertEqual(client._adapters, {})
+            self.assertEqual(server._adapters, {})
+
+    @asynctest
+    async def test_stream_connection_closed(self) -> None:
+        server_streams: list[tuple[asyncio.StreamReader, asyncio.StreamWriter]] = []
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.append((reader, writer))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            aborted_client_reader, aborted_client_writer = await client.create_stream()
+            aborted_client_writer.write(b"ping")
+            aborted_client_writer.transport.abort()
+            await client.ping()
+
+            client.close()
+            await client.wait_closed()
+
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await client_reader.read()
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await asyncio.wait_for(client_writer.wait_closed(), 1)
+
+            # As on TCP, writes are discarded and drain() tells why.
+            client_writer.write(b"more")
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await client_writer.drain()
+            client_writer.close()
+            client_writer.transport.abort()
+
+            # The stream aborted before the connection closed just ends.
+            self.assertEqual(await aborted_client_reader.read(), b"")
+
+    @asynctest
+    async def test_stream_connection_closing(self) -> None:
+        async with self.run_client_and_server() as (client, server):
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            client.close()
+
+            # Until the connection is closed, writes are discarded and drain()
+            # tells why, as on TCP.
+            self.assertEqual(client_writer.is_closing(), True)
+            client_writer.write(b"more")
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await client_writer.drain()
+
+            # Closing the stream cannot succeed either, and writing after
+            # closing it is still a mistake.
+            client_writer.close()
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await asyncio.wait_for(client_writer.wait_closed(), 1)
+            with self.assertRaisesMessage(
+                RuntimeError, "Cannot write to a closed stream"
+            ):
+                client_writer.write(b"again")
+
+            await client.wait_closed()
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await client_reader.read()
+
+    @asynctest
+    async def test_stream_create_after_close(self) -> None:
+        async with self.run_client_and_server() as (client, server):
+            client.close()
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await client.create_stream()
+
+            await client.wait_closed()
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await client.create_stream()
+            self.assertEqual(client._adapters, {})
+
+    @asynctest
+    async def test_stream_create_reserves_id(self) -> None:
+        async with self.run_client_and_server() as (client, server):
+            first_reader, first_writer = await client.create_stream()
+            second_reader, second_writer = await client.create_stream()
+            self.assertEqual(first_writer.get_extra_info("stream_id"), 0)
+            self.assertEqual(second_writer.get_extra_info("stream_id"), 4)
+            self.assertEqual(list(client._adapters), [0, 4])
+
+            # Aborting one stream leaves the other alone.
+            first_writer.transport.abort()
+            self.assertEqual(second_writer.is_closing(), False)
+            first_writer.close()
+            second_writer.close()
+
+    @asynctest
+    async def test_stream_extra_info(self) -> None:
+        async with self.run_client_and_server() as (client, server):
+            client_reader, client_writer = await client.create_stream()
+            self.assertEqual(client_writer.get_extra_info("stream_id"), 0)
+            self.assertEqual(client_writer.get_extra_info("peername", "none"), "none")
+            client_writer.close()
+
+    @asynctest
+    async def test_stream_handled_by_subclass(self) -> None:
+        server_protocols: list[QuicConnectionProtocol] = []
+
+        class EchoProtocol(QuicConnectionProtocol):
+            """
+            Reply to streams without a stream handler, passing events on to the
+            base class.
+            """
+
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                super().__init__(*args, **kwargs)
+                self._received: dict[int, bytes] = {}
+                server_protocols.append(self)
+
+            def quic_event_received(self, event: QuicEvent) -> None:
+                super().quic_event_received(event)
+                if isinstance(event, StreamDataReceived):
+                    data = self._received.get(event.stream_id, b"") + event.data
+                    self._received[event.stream_id] = data
+                    if event.end_stream:
+                        self.quic_connection.send_stream_data(
+                            event.stream_id, bytes(reversed(data)), end_stream=True
+                        )
+
+        # The base class leaves the streams alone, so the subclass's reply is
+        # neither cut short nor refused.
+        request = bytes(range(256)) * 100
+        async with self.run_server(
+            create_protocol=EchoProtocol, stream_handler=None
+        ) as server_port:
+            configuration = QuicConfiguration(is_client=True)
+            configuration.load_verify_locations(cafile=SERVER_CACERTFILE)
+            async with connect(
+                self.server_host, server_port, configuration=configuration
+            ) as client:
+                client_reader, client_writer = await client.create_stream()
+                client_writer.write(request)
+                client_writer.write_eof()
+                self.assertEqual(await client_reader.read(), bytes(reversed(request)))
+                self.assertEqual(server_protocols[0]._adapters, {})
+
+    @asynctest
+    async def test_stream_handler_not_called_for_own_streams(self) -> None:
+        client_streams: list[tuple[asyncio.StreamReader, asyncio.StreamWriter]] = []
+
+        def handle_client_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            client_streams.append((reader, writer))
+
+        server_tasks: list[asyncio.Task[None]] = []
+
+        def handle_server_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            async def serve() -> None:
+                writer.write(await reader.read())
+                writer.close()
+
+            server_tasks.append(asyncio.create_task(serve()))
+
+        async with self.run_server(stream_handler=handle_server_stream) as server_port:
+            configuration = QuicConfiguration(is_client=True)
+            configuration.load_verify_locations(cafile=SERVER_CACERTFILE)
+            async with connect(
+                self.server_host,
+                server_port,
+                configuration=configuration,
+                stream_handler=handle_client_stream,
+            ) as client:
+                # The client opens a stream without the asyncio stream API, and
+                # the server's reply does not reach the client's handler.
+                quic = client.quic_connection
+                stream_id = quic.get_next_available_stream_id()
+                quic.send_stream_data(stream_id, b"ping", end_stream=True)
+                client.transmit()
+                await asyncio.gather(*server_tasks)
+                await client.ping()
+                self.assertEqual(len(server_tasks), 1)
+                self.assertEqual(client_streams, [])
+                self.assertEqual(client._adapters, {})
+
+    @asynctest
+    async def test_stream_receive_only_writer(self) -> None:
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter, bool]
+        ] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer, writer.is_closing()))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            client_reader, client_writer = await client.create_stream(
+                is_unidirectional=True
+            )
+            client_writer.write(b"ping")
+            client_writer.write_eof()
+            server_reader, server_writer, closing = await server_streams.get()
+
+            # Nothing can be sent on the stream, so the writer starts closed.
+            self.assertEqual(closing, True)
+            await asyncio.wait_for(server_writer.wait_closed(), 1)
+            server_writer.write_eof()
+            server_writer.close()
+            with self.assertRaisesMessage(
+                RuntimeError, "Cannot write to a closed stream"
+            ):
+                server_writer.write(b"pong")
+            self.assertEqual(await server_reader.read(), b"ping")
+            self.assertEqual(server._adapters, {})
+
+    @asynctest
+    async def test_stream_released_after_both_parts_end(self) -> None:
+        server_tasks: list[asyncio.Task[None]] = []
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            async def serve() -> None:
+                data = await reader.read()
+                if writer.can_write_eof():
+                    writer.write(bytes(reversed(data)))
+                writer.close()
+
+            server_tasks.append(asyncio.create_task(serve()))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            client_writer.write_eof()
+            self.assertEqual(await client_reader.read(), b"gnip")
+
+            client_reader, client_writer = await client.create_stream(
+                is_unidirectional=True
+            )
+            client_writer.write(b"ping")
+            client_writer.write_eof()
+
+            await asyncio.gather(*server_tasks)
+            await client.ping()
+            self.assertEqual(len(server_tasks), 2)
+            self.assertEqual(client._adapters, {})
+            self.assertEqual(server._adapters, {})
+
+    @asynctest
+    async def test_stream_reset_before_data(self) -> None:
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter]
+        ] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            # The client resets a stream without sending any data on it.
+            quic = client.quic_connection
+            stream_id = quic.get_next_available_stream_id()
+            quic.reset_stream(stream_id=stream_id, error_code=7)
+            client.transmit()
+
+            # The handler still gets the stream, so the server can end its part.
+            server_reader, server_writer = await asyncio.wait_for(
+                server_streams.get(), 1
+            )
+            with self.assertRaisesMessage(
+                ConnectionResetError, "Stream 0 reset by peer with error code 7"
+            ):
+                await server_reader.read()
+            server_writer.write(b"pong")
+            server_writer.write_eof()
+            await server.ping()
+            await client.ping()
+            self.assertEqual(server._adapters, {})
+            self.assertNotIn(stream_id, server.quic_connection._streams)
+
+    @asynctest
+    async def test_stream_reset_by_peer(self) -> None:
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter]
+        ] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            server_reader, server_writer = await server_streams.get()
+
+            client._quic.reset_stream(stream_id=0, error_code=7)
+            client.transmit()
+            with self.assertRaisesMessage(
+                ConnectionResetError, "Stream 0 reset by peer with error code 7"
+            ):
+                await asyncio.wait_for(server_reader.read(), 1)
+
+            # The server can still reply.
+            server_writer.write(b"pong")
+            await server_writer.drain()
+            server_writer.write_eof()
+            self.assertEqual(await client_reader.read(), b"pong")
+            await server.ping()
+            self.assertEqual(server._adapters, {})
+
+    @asynctest
+    async def test_stream_stopped_after_closing(self) -> None:
+        """
+        A stop which arrives with an event whose handler closes the connection and
+        the stream does not change the error the stream reports.
+        """
+        stopped = asyncio.get_running_loop().create_future()
+        server_streams: list[tuple[asyncio.StreamReader, asyncio.StreamWriter]] = []
+
+        class ClosingProtocol(QuicConnectionProtocol):
+            """
+            Close the connection, then the stream, when a datagram arrives.
+            """
+
+            def quic_event_received(self, event: QuicEvent) -> None:
+                super().quic_event_received(event)
+                if isinstance(event, DatagramFrameReceived):
+                    self.close()
+                    server_streams[0][1].write_eof()
+                elif isinstance(event, StopSendingReceived):
+                    stopped.set_result(None)
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.append((reader, writer))
+
+        server_configuration = QuicConfiguration(
+            is_client=False, max_datagram_frame_size=65536
+        )
+        load_cert_chain(server_configuration, SERVER_CERTFILE, SERVER_KEYFILE)
+        async with self.run_server(
+            configuration=server_configuration,
+            create_protocol=ClosingProtocol,
+            stream_handler=handle_stream,
+        ) as server_port:
+            configuration = QuicConfiguration(
+                is_client=True, max_datagram_frame_size=65536
+            )
+            configuration.load_verify_locations(cafile=SERVER_CACERTFILE)
+            async with connect(
+                self.server_host, server_port, configuration=configuration
+            ) as client:
+                client_reader, client_writer = await client.create_stream()
+                client_writer.write(b"ping")
+                await client.ping()
+                server_reader, server_writer = server_streams[0]
+
+                # QUIC sends the datagram before the STOP_SENDING, so the server
+                # closes the stream before it handles the stop.
+                client.quic_connection.send_datagram_frame(b"close")
+                client.quic_connection.stop_stream(stream_id=0, error_code=5)
+                client.transmit()
+                await asyncio.wait_for(stopped, 1)
+
+                with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                    await server_writer.drain()
+                with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                    await server_writer.wait_closed()
+
+    @asynctest
+    async def test_stream_stopped_after_finished(self) -> None:
+        """
+        A stream stopped once both its parts ended is not passed to the stream
+        handler again.
+        """
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter]
+        ] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            client_writer.write_eof()
+            server_reader, server_writer = await server_streams.get()
+            self.assertEqual(await server_reader.read(), b"ping")
+
+            # The server ends its part of the stream, which releases the stream,
+            # but QUIC still has to send the data and the end of the stream.
+            server_writer.write(b"pong")
+            server_writer.write_eof()
+            self.assertEqual(server._adapters, {})
+
+            # The client stops the stream before the server's data arrives.
+            client.quic_connection.stop_stream(stream_id=0, error_code=5)
+            client.transmit()
+            await server.ping()
+            self.assertEqual(server_streams.empty(), True)
+            self.assertEqual(server._adapters, {})
+
+    @asynctest
+    async def test_stream_stopped_before_data(self) -> None:
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter]
+        ] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer))
+            # The stop is already known, so the data is discarded.
+            writer.write(b"banner")
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            # QUIC sends STOP_SENDING before the stream's first data, so the
+            # server learns of the stream through the stop.
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            client.quic_connection.stop_stream(stream_id=0, error_code=5)
+            client.transmit()
+            server_reader, server_writer = await server_streams.get()
+
+            message = "Stream 0 stopped by peer with error code 5"
+            server_writer.write(b"pong")
+            with self.assertRaisesMessage(ConnectionResetError, message):
+                await server_writer.drain()
+            with self.assertRaisesMessage(ConnectionResetError, message):
+                await asyncio.wait_for(server_writer.wait_closed(), 1)
+            self.assertEqual(server_writer.is_closing(), True)
+            server_writer.close()
+
+            # The server can still read the client's data.
+            client_writer.write_eof()
+            self.assertEqual(await server_reader.read(), b"ping")
+            await server.ping()
+            self.assertEqual(server._adapters, {})
+
+    @asynctest
+    async def test_stream_stopped_before_data_and_finished(self) -> None:
+        """
+        A stream stopped before its first data is still reported as stopped when
+        QUIC discards it before its data reaches the server.
+        """
+        server_protocols: list[QuicConnectionProtocol] = []
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter]
+        ] = asyncio.Queue()
+
+        class DatagramEchoProtocol(QuicConnectionProtocol):
+            """
+            Echo datagrams, transmitting straight away.
+            """
+
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                super().__init__(*args, **kwargs)
+                server_protocols.append(self)
+
+            def quic_event_received(self, event: QuicEvent) -> None:
+                super().quic_event_received(event)
+                if isinstance(event, DatagramFrameReceived):
+                    self.quic_connection.send_datagram_frame(event.data)
+                    self.transmit()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer))
+
+        server_configuration = QuicConfiguration(
+            is_client=False, max_datagram_frame_size=65536
+        )
+        load_cert_chain(server_configuration, SERVER_CERTFILE, SERVER_KEYFILE)
+        async with self.run_server(
+            configuration=server_configuration,
+            create_protocol=DatagramEchoProtocol,
+            stream_handler=handle_stream,
+        ) as server_port:
+            configuration = QuicConfiguration(
+                is_client=True, max_datagram_frame_size=65536
+            )
+            configuration.load_verify_locations(cafile=SERVER_CACERTFILE)
+            async with connect(
+                self.server_host, server_port, configuration=configuration
+            ) as client:
+                server = server_protocols[0]
+
+                # The client stops the stream before sending any data.
+                client_reader, client_writer = await client.create_stream()
+                client.quic_connection.send_stream_data(0, b"")
+                client.quic_connection.stop_stream(stream_id=0, error_code=5)
+                client.transmit()
+
+                # Once the client acknowledges the reset, its data and the end of
+                # the stream finish the stream. A datagram sent with them is
+                # handled first, and its echo makes QUIC discard the stream
+                # before its data reaches the server.
+                await server.ping()
+                client_writer.write(b"ping")
+                client_writer.write_eof()
+                client.quic_connection.send_datagram_frame(b"hello")
+                client.transmit()
+                server_reader, server_writer = await server_streams.get()
+
+                message = "Stream 0 stopped by peer with error code 5"
+                server_writer.write(b"pong")
+                with self.assertRaisesMessage(ConnectionResetError, message):
+                    await server_writer.drain()
+                with self.assertRaisesMessage(ConnectionResetError, message):
+                    await asyncio.wait_for(server_writer.wait_closed(), 1)
+                self.assertEqual(server_writer.is_closing(), True)
+                server_writer.close()
+
+                # The server can still read the client's data.
+                self.assertEqual(await server_reader.read(), b"ping")
+                self.assertEqual(server._adapters, {})
+
+    @asynctest
+    async def test_stream_stopped_by_peer(self) -> None:
+        server_streams: asyncio.Queue[
+            tuple[asyncio.StreamReader, asyncio.StreamWriter]
+        ] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_streams.put_nowait((reader, writer))
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            server_reader, server_writer = await server_streams.get()
+
+            server._quic.stop_stream(stream_id=0, error_code=9)
+            server.transmit()
+            message = "Stream 0 stopped by peer with error code 9"
+            with self.assertRaisesMessage(ConnectionResetError, message):
+                await asyncio.wait_for(client_writer.wait_closed(), 1)
+            self.assertEqual(client_writer.is_closing(), True)
+
+            # As on TCP, writes are discarded and drain() tells why.
+            client_writer.write(b"more")
+            with self.assertRaisesMessage(ConnectionResetError, message):
+                await client_writer.drain()
+            client_writer.write_eof()
+            client_writer.close()
+
+            # The client can still read the server's reply.
+            server_writer.write(b"pong")
+            server_writer.write_eof()
+            self.assertEqual(await client_reader.read(), b"pong")
+
+            # Once the client has ended the stream, a stop changes nothing.
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            client_writer.write_eof()
+            server_reader, server_writer = await server_streams.get()
+            server._quic.stop_stream(stream_id=4, error_code=9)
+            server.transmit()
+            await server.ping()
+            client_writer.write_eof()
+
+            server_writer.write(b"pong")
+            server_writer.write_eof()
+            self.assertEqual(await client_reader.read(), b"pong")
+            await client.ping()
+            self.assertEqual(client._adapters, {})
+
+    @asynctest
+    async def test_stream_unidirectional_read(self) -> None:
+        async with self.run_client_and_server() as (client, server):
+            client_reader, client_writer = await client.create_stream(
+                is_unidirectional=True
+            )
+
+            # Nothing is ever received on a stream the client can only send on.
+            self.assertEqual(await asyncio.wait_for(client_reader.read(), 1), b"")
+            self.assertEqual(client_reader.at_eof(), True)
+            client_writer.close()
+
+    @asynctest
+    async def test_stream_wait_closed(self) -> None:
+        server_writers: asyncio.Queue[asyncio.StreamWriter] = asyncio.Queue()
+
+        def handle_stream(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            server_writers.put_nowait(writer)
+
+        async with self.run_client_and_server(stream_handler=handle_stream) as (
+            client,
+            server,
+        ):
+            # Closing a stream we can write to.
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            client_writer.close()
+            await asyncio.wait_for(client_writer.wait_closed(), 1)
+
+            # Closing a stream we can only read from.
+            client_reader, client_writer = await client.create_stream(
+                is_unidirectional=True
+            )
+            client_writer.write(b"ping")
+            client_writer.close()
+            (await server_writers.get()).close()  # The first stream.
+            server_writer = await server_writers.get()
+            self.assertEqual(server_writer.can_write_eof(), False)
+            server_writer.close()
+            await asyncio.wait_for(server_writer.wait_closed(), 1)
+
+            # Leaving a stream open until the connection ends.
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            server_writer = await server_writers.get()
+            client.close()
+            await client.wait_closed()
+            with self.assertRaisesMessage(ConnectionError, "Connection closed"):
+                await asyncio.wait_for(client_writer.wait_closed(), 1)
+            self.assertEqual(client_writer.is_closing(), True)
+            server_writer.close()
+
+    @asynctest
+    async def test_stream_without_stream_handler(self) -> None:
+        async with self.run_client_and_server() as (client, server):
+            for is_unidirectional in (False, True):
+                client_reader, client_writer = await client.create_stream(
+                    is_unidirectional=is_unidirectional
+                )
+                client_writer.write(b"ping")
+                client_writer.write_eof()
+
+            # Resetting or stopping a stream the server ignores.
+            client_reader, client_writer = await client.create_stream()
+            client_writer.write(b"ping")
+            await client.ping()
+            client._quic.stop_stream(stream_id=4, error_code=7)
+            client._quic.reset_stream(stream_id=4, error_code=7)
+            client.transmit()
+            await client.ping()
+
+            # The server ignores the streams, and does not keep their data.
+            self.assertEqual(server._adapters, {})
+
+    @asynctest
+    async def test_stream_write_after_close(self) -> None:
+        async with self.run_client_and_server() as (client, server):
+            closers: dict[str, Callable[[asyncio.StreamWriter], None]] = {
+                "abort": lambda writer: writer.transport.abort(),
+                "close": lambda writer: writer.close(),
+                "write_eof": lambda writer: writer.write_eof(),
+            }
+            for name, close in closers.items():
+                with self.subTest(name=name):
+                    client_reader, client_writer = await client.create_stream()
+                    client_writer.write(b"ping")
+                    close(client_writer)
+                    with self.assertRaisesMessage(
+                        RuntimeError, "Cannot write to a closed stream"
+                    ):
+                        client_writer.write(b"more")
+                    with self.assertRaisesMessage(
+                        RuntimeError, "Cannot write to a closed stream"
+                    ):
+                        client_writer.writelines([b"more"])
+
+    @asynctest
     async def test_wait_connected_twice(self) -> None:
         configuration = QuicConfiguration(is_client=True, idle_timeout=5)
         configuration.load_verify_locations(cafile=SERVER_CACERTFILE)
@@ -567,9 +1448,8 @@ class HighLevelTest(TestCase):
             waiter = asyncio.ensure_future(client.wait_connected())
             await asyncio.sleep(0)
 
-            with self.assertRaises(RuntimeError) as cm:
+            with self.assertRaisesMessage(RuntimeError, "Already awaiting connected"):
                 await client.wait_connected()
-            self.assertEqual(str(cm.exception), "Already awaiting connected")
 
             waiter.cancel()
 

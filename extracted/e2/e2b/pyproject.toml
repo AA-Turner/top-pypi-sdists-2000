@@ -1,6 +1,6 @@
 [project]
 name = "e2b"
-version = "2.67.0"
+version = "2.67.1"
 description = "E2B SDK that give agents cloud environments"
 license = "MIT"
 readme = "README.md"
@@ -16,7 +16,7 @@ dependencies = [
     "typing-extensions>=4.10.0",
     "rich>=14.0.0",
     "connectrpc>=0.12.1,<0.13",
-    "pyqwest>=0.12.0,<0.13",
+    "pyqwest>=0.15.0,<0.16",
     "e2b-dockerfile-utils>=0.1.0,<0.2",
 ]
 

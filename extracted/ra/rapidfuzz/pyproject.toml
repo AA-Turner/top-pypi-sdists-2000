@@ -20,6 +20,7 @@ classifiers=[
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
 ]
 
 [project.urls]
@@ -131,7 +132,7 @@ disable = [
 ]
 
 [tool.ruff]
-target-version = "py39"
+target-version = "py311"
 src = ["src"]
 exclude = []
 
@@ -166,6 +167,8 @@ extend-ignore = [
   "E501",   # Line too long
   "PTH123", # use pathlib instead of builtin open
   "ISC001", # conflicts with ruff formatter
+  "PLC0415", # lazy imports are intentional (optional deps like numpy)
+  "PLW1641", # __hash__ not needed for these mutable/compare-only classes
 ]
 unfixable = [
   "T20",  # Removes print statements
@@ -174,6 +177,7 @@ unfixable = [
 flake8-unused-arguments.ignore-variadic-names = true
 isort.required-imports = ["from __future__ import annotations"]
 isort.combine-as-imports = true
+isort.known-first-party = ["rapidfuzz"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["T20"]

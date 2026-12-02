@@ -11,11 +11,10 @@ use serde::Deserialize;
 use target_lexicon::{Architecture, HOST, OperatingSystem};
 use tracing::{debug, trace, warn};
 
-use crate::archive;
 use crate::checksum::Sha256Digest;
 use crate::fs::LockedFile;
 use crate::git;
-use crate::http::{REQWEST_CLIENT, download_artifact};
+use crate::http::{download_artifact, reqwest_client};
 use crate::languages::golang::GoRequest;
 use crate::languages::golang::golang::bin_dir;
 use crate::languages::golang::version::GoVersion;
@@ -226,24 +225,22 @@ impl GoInstaller {
         .await
         .context("Failed to download go")?;
 
-        let extracted = archive::extract_archive(download.path())
-            .await
-            .context("Failed to extract go")?;
+        let extracted = download.extract().await.context("Failed to extract go")?;
 
         if target.exists() {
             debug!(target = %target.display(), "Removing existing go");
             fs_err::tokio::remove_dir_all(&target).await?;
         }
 
-        debug!(?extracted, target = %target.display(), "Moving go to target");
-        crate::fs::rename_with_retry(&extracted, &target).await?;
+        debug!(extracted = ?extracted.path(), target = %target.display(), "Moving go to target");
+        crate::fs::rename_with_retry(extracted.path(), &target).await?;
 
         Ok(GoResult::from_dir(&target, version.clone()))
     }
 
     async fn fetch_checksum(version: &str, filename: &str) -> Result<Option<Sha256Digest>> {
         let url = "https://go.dev/dl/?mode=json&include=all";
-        let response = REQWEST_CLIENT
+        let response = reqwest_client()?
             .get(url)
             .send()
             .await

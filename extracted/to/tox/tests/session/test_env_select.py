@@ -247,6 +247,63 @@ def test_factor_select(
     outcome.assert_out_err("{}\n".format("\n".join(expect_envs)), "")
 
 
+@pytest.mark.parametrize("command", ["l", "r"])
+def test_factor_unknown_fails(tox_project: ToxProjectCreator, command: str) -> None:
+    ini = """
+        [tox]
+        env_list = py3{10,9}-{django20,django21}{-cov,}
+        [testenv]
+        package = skip
+        """
+    outcome = tox_project({"tox.ini": ini}).run(command, "-f", "djano20", "nothing")
+    outcome.assert_failed(code=-2)
+    assert (
+        "provided factors not found in any environment name:\ndjano20 - did you mean django20?\nnothing" in outcome.out
+    )
+
+
+def test_factor_unknown_via_env_var_fails(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("TOX_FACTORS", "py39,unknown")
+    ini = """
+        [tox]
+        env_list = py3{10,9}-{django20,django21}
+        """
+    outcome = tox_project({"tox.ini": ini}).run("l", "--no-desc")
+    outcome.assert_failed(code=-2)
+    assert "provided factors not found in any environment name:\nunknown" in outcome.out
+
+
+@pytest.mark.parametrize(
+    ("factor", "reported"),
+    [
+        pytest.param("py39-", "py39- - did you mean py39?", id="trailing-dash"),
+        pytest.param("py39--django20", "py39--django20 - did you mean py39-django20?", id="double-dash"),
+        pytest.param("-", "-", id="only-dash"),
+        pytest.param("py313-", "py313 - did you mean py310?\npy313-", id="unknown-without-dash"),
+        pytest.param("py39--nothing", "nothing\npy39--nothing", id="partly-unknown-without-dash"),
+    ],
+)
+def test_factor_stray_dash_fails(tox_project: ToxProjectCreator, factor: str, reported: str) -> None:
+    ini = """
+        [tox]
+        env_list = py3{10,9}-{django20,django21}
+        """
+    outcome = tox_project({"tox.ini": ini}).run("l", "--no-desc", "-f", factor, "-f", factor)
+    outcome.assert_failed(code=-2)
+    assert outcome.out.endswith(f"provided factors not found in any environment name:\n{reported}\n")
+
+
+def test_factor_known_but_no_match_selects_nothing(tox_project: ToxProjectCreator) -> None:
+    # each factor exists, only their combination does not: that is not an unknown factor
+    ini = """
+        [tox]
+        env_list = py310-django20, py39-django21
+        """
+    outcome = tox_project({"tox.ini": ini}).run("l", "--no-desc", "-f", "py310", "django21")
+    outcome.assert_success()
+    outcome.assert_out_err("", "")
+
+
 @pytest.mark.parametrize(
     ("env_value", "expect_envs"),
     [
@@ -472,8 +529,6 @@ _MINOR: Final[int] = sys.version_info.minor
     [
         pytest.param(f"3.{_MINOR}", id="f-quote-3-dot-open-underscore-minor-close-quote"),
         pytest.param(f"3.{_MINOR}-cov", id="f-quote-3-dot-open-underscore-minor-close-dash-cov-quote"),
-        pytest.param("3-cov", id="3-dash-cov"),
-        pytest.param("3", id="3"),
         pytest.param(f"py3.{_MINOR}", id="f-quote-py3-dot-open-underscore-minor-close-quote"),
         pytest.param(f"py3{_MINOR}-cov", id="f-quote-py3-open-underscore-minor-close-dash-cov-quote"),
         pytest.param(f"py3.{_MINOR}-cov", id="f-quote-py3-dot-open-underscore-minor-close-dash-cov-quote"),
@@ -508,6 +563,10 @@ def lint_only_project(tox_project: ToxProjectCreator) -> ToxProject:
     [
         pytest.param("cpython313", "cpython313", id="cpython"),
         pytest.param("cpython-3.13", "3.13", id="cpython-dash-version"),
+        pytest.param("py3.12", "py3.12", id="dotted-minor-version"),
+        pytest.param("py3.12.1", "py3.12.1", id="dotted-patch-version"),
+        pytest.param("cpython-3.12.1t", "3.12.1t", id="prefixed-patch-version-free-threaded"),
+        pytest.param("py3.11.4-lint", "py3.11.4", id="patch-version-with-declared-factor"),
         pytest.param("graalpy311", "graalpy311", id="graalpy"),
         pytest.param("jython2.7", "jython2.7", id="jython"),
         pytest.param("rustpython3", "rustpython3", id="rustpython"),
@@ -530,6 +589,31 @@ def test_undeclared_cython_env_rejected(lint_only_project: ToxProject) -> None:
 
     outcome.assert_failed(code=-2)
     assert "provided environments not found in configuration file:\ncython313" in outcome.out
+
+
+@pytest.mark.parametrize(
+    "env_name",
+    [
+        "3.12.1",
+        "3.12.0t",
+        "lint-3.12.1",
+        "py312-3.12.1",
+        "py3121",
+        "py312.1",
+        "py31234",
+        "py3.123",
+        "312",
+        "4.1",
+        "7",
+        "3",
+        "3-lint",
+    ],
+)
+def test_undeclared_unreadable_version_env_rejected(lint_only_project: ToxProject, env_name: str) -> None:
+    outcome = lint_only_project.run("c", "-e", env_name)
+
+    outcome.assert_failed(code=-2)
+    assert f"provided environments not found in configuration file:\n{env_name}" in outcome.out
 
 
 @pytest.mark.parametrize(

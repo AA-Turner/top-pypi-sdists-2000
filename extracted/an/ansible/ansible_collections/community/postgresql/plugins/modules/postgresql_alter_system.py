@@ -74,6 +74,17 @@ attributes:
         and reports changed=true.
       - For all other values, the module compares the desired value against the current
         setting in C(pg_catalog.pg_settings) and reports changed=false when they match.
+      - When the parameter waits for a restart (C(pending_restart=true)), the module compares
+        the desired value against the last entry in C(pg_catalog.pg_file_settings) instead,
+        because C(pg_catalog.pg_settings) still shows the running value.
+        If the session cannot read C(pg_catalog.pg_file_settings), the module uses the
+        running value and can report changed=true until PostgreSQL is restarted.
+      - When the parameter is set for the role or the database the module connects to,
+        for all roles, for the connection or for the session, C(pg_catalog.pg_settings) shows that value.
+        The module then compares the desired value against the last entry in
+        C(pg_catalog.pg_file_settings), or against the default value if there is none.
+        If the session cannot read C(pg_catalog.pg_file_settings), the module warns and
+        uses the value C(pg_catalog.pg_settings) shows.
 
 seealso:
 - module: community.postgresql.postgresql_info
@@ -122,6 +133,7 @@ attrs:
     'unit': 'kB',
     'context': 'user',
     'vartype': 'integer',
+    'enumvals': null,
     'min_val': 64,
     'max_val': 2147483647,
     'boot_val': 4096,
@@ -147,13 +159,15 @@ diff:
 
 executed_queries:
   description:
-  - List of executed queries except SELECTs.
-  - In the check mode, returns a query that
+  - List of executed queries that change the configuration,
+    followed by C(SELECT pg_reload_conf()) that applies it.
+  - Queries that only read parameter information are not included.
+  - In the check mode, returns the queries that
     would be supposed to get executed in the real mode.
   returned: success
   type: list
   elements: str
-  sample: ["ALTER SYSTEM SET \"shared_preload_libraries\" = ''"]
+  sample: ["ALTER SYSTEM SET \"work_mem\" = '8MB'", "SELECT pg_reload_conf()"]
 
 restart_required:
   description:
@@ -184,9 +198,24 @@ PG_SUPPORTED_VER = 140000
 
 # GUC_LIST_QUOTE parameters list for each version where they changed (from PG_REQ_VER).
 # It is a tuple of tuples as we need to iterate it in order.
+# Reference: variable_is_guc_list_quote() in PostgreSQL src/bin/pg_dump/dumputils.c.
+# output_plugin_libraries exists since minor releases 14.24, 15.19, 16.15, 17.11
+# and 18.6: listing it for the whole major version is harmless, as the module
+# fails earlier for a parameter the server does not have.
 PARAMETERS_GUC_LIST_QUOTE = (
+    (180000, (
+        'local_preload_libraries',
+        'oauth_validator_libraries',
+        'output_plugin_libraries',
+        'search_path',
+        'session_preload_libraries',
+        'shared_preload_libraries',
+        'temp_tablespaces',
+        'unix_socket_directories'
+    )),
     (140000, (
         'local_preload_libraries',
+        'output_plugin_libraries',
         'search_path',
         'session_preload_libraries',
         'shared_preload_libraries',
@@ -321,19 +350,33 @@ class ValueEnum():
         self.normalized = self.__normalize(value)
 
     def __normalize(self, value):
-        return normalize_bool_val(value)
+        # YAML booleans such as on/off reach the module as "True" and "False",
+        # as the value option is a string
+        if value in ("True", "False"):
+            return normalize_bool_val(value)
+        # PostgreSQL matches enum values case-insensitively and
+        # pg_catalog.pg_settings shows them in lower case. Boolean prefixes
+        # such as "t" are not valid enum values: ALTER SYSTEM rejects them
+        return value.lower()
 
 
 def normalize_bool_val(value):
-    # No idea why Ansible converts on/off passed as string
-    # to "True" and "False". However, there are represented
-    # as "on" and "off" in pg_catalog.pg_settings.
-    if value == "True":
-        return "on"
-    elif value == "False":
-        return "off"
-    else:
+    """Return "on" or "off" for any boolean spelling PostgreSQL accepts.
+
+    PostgreSQL accepts, case-insensitively, true, false, yes, no, on, off, 1, 0
+    and unique prefixes of them, e.g. "t" or "of", without surrounding spaces.
+    pg_catalog.pg_settings shows booleans as "on" and "off". YAML booleans such
+    as on/off reach the module as "True" and "False", as the value option is
+    a string. Any other value is returned unchanged, so ALTER SYSTEM rejects it.
+    """
+    lowered = value.lower()
+    if not lowered:
         return value
+    if 'true'.startswith(lowered) or 'yes'.startswith(lowered) or lowered in ('on', '1'):
+        return "on"
+    if 'false'.startswith(lowered) or 'no'.startswith(lowered) or lowered in ('of', 'off', '0'):
+        return "off"
+    return value
 
 
 class ValueReal():
@@ -352,20 +395,35 @@ class ValueReal():
         if len(value) > 2 and value[-2:].isalpha():
             value = value[:-2]
 
-        return float(value) if str_contains_float(value) else to_int(self.module, value)
+        # pg_settings shows real values with 6 significant digits (C format %g),
+        # e.g. 1e-05 for 0.00001, so compare them with the same precision
+        return float('%g' % to_float(self.module, value))
 
 
 class ValueTime():
-    """Represents a time-related parameter."""
+    """Represents a time-related parameter.
+
+    Parameters of type real, such as vacuum_cost_delay, accept fractional values.
+    """
 
     VALID_UNITS = {"us", "ms", "s", "min", "h", "d"}
 
-    def __init__(self, module, param_name, value, default_unit, pg_ver=None):
+    UNIT_TO_MICROSECONDS = {
+        "us": 1,
+        "ms": 1000,
+        "s": 1000000,
+        "min": 60 * 1000000,
+        "h": 60 * 60 * 1000000,
+        "d": 24 * 60 * 60 * 1000000,
+    }
+
+    def __init__(self, module, param_name, value, default_unit, pg_ver=None, is_real=False):
         # We do not use all the parameters in every class
         # like default_unit, etc., but we need them to instantiate
         # classes in a standard manner
         self.module = module
         self.default_unit = default_unit
+        self.is_real = is_real
         self.num_value, self.passed_unit = self.__set(param_name, value)
         self.normalized = self.__normalize(self.num_value, self.passed_unit)
 
@@ -389,6 +447,13 @@ class ValueTime():
         elif passed_unit == "d":
             value_in_microsecs = num_value * 24 * 60 * 60 * 1000000
 
+        if self.is_real and num_value != -1:
+            # pg_settings shows real values in the unit of the parameter
+            # with 6 significant digits, so compare them with the same precision
+            unit_in_microsecs = ValueTime.UNIT_TO_MICROSECONDS[self.default_unit]
+            value_in_unit = float('%g' % (value_in_microsecs / unit_in_microsecs))
+            value_in_microsecs = value_in_unit * unit_in_microsecs
+
         return value_in_microsecs
 
     def __set(self, param_name, value):
@@ -397,27 +462,28 @@ class ValueTime():
     def __validate(self, param_name, value):
         int_part = None
         unit_part = None
+        to_number = to_float if self.is_real else to_int
 
         # When the value is like 1min
         if len(value) > 3 and value[-3:].isalpha():
-            int_part = to_int(self.module, value[:-3])
+            int_part = to_number(self.module, value[:-3])
             unit_part = value[-3:]
 
         # When the value is like 1ms
         elif len(value) > 2 and value[-2:].isalpha():
-            int_part = to_int(self.module, value[:-2])
+            int_part = to_number(self.module, value[:-2])
             unit_part = value[-2:]
 
         # When the value is like 1s
         elif len(value) > 1 and value[-1].isalpha():
-            int_part = to_int(self.module, value[:-1])
+            int_part = to_number(self.module, value[:-1])
             unit_part = value[-1]
 
         # When it doesn't contain a unit part
         # we set it as the unit defined for this
         # parameter in pg_catalog.pg_settings
         else:
-            int_part = to_int(self.module, value)
+            int_part = to_number(self.module, value)
             unit_part = self.default_unit
 
         if unit_part not in ValueTime.VALID_UNITS:
@@ -495,6 +561,17 @@ class ValueMem():
         return (int_part, unit_part)
 
 
+def to_float(module, value):
+    """Tries to convert the value to float and
+    fail gracefully when no success.
+    """
+    try:
+        return float(value)
+    except Exception:
+        val_err_msg = "Value %s cannot be converted to float" % value
+        module.fail_json(msg=val_err_msg)
+
+
 def to_int(module, value):
     """Tries to convert the value to int and
     fail gracefully when no success.
@@ -504,6 +581,17 @@ def to_int(module, value):
     except Exception:
         val_err_msg = "Value %s cannot be converted to int" % value
         module.fail_json(msg=val_err_msg)
+
+
+# Values of pg_catalog.pg_settings.source for a setting that applies to the
+# current session only: ALTER ROLE/DATABASE ... SET (also ALL), connection options or SET.
+# Such a setting overrides the one in the configuration files that ALTER SYSTEM changes.
+SESSION_SOURCES = ('global', 'database', 'user', 'database user', 'client', 'session')
+
+# Last entry for a parameter in the configuration files, the one that applies.
+# Reading pg_catalog.pg_file_settings requires superuser by default.
+FILE_SETTING_QUERY = ("SELECT setting FROM pg_catalog.pg_file_settings "
+                      "WHERE name = %s ORDER BY seqno DESC LIMIT 1")
 
 
 # Run "SELECT DISTINCT unit FROM pg_catalog.pg_settings;"
@@ -528,7 +616,7 @@ def build_value_class(module, param_name, value, unit, vartype, pg_ver):
     elif unit in TIME_PARAM_UNITS:
         # It can be of type integer or real, that's why
         # we don't have them under vartype == "integer"
-        return ValueTime(module, param_name, value, unit)
+        return ValueTime(module, param_name, value, unit, is_real=(vartype == "real"))
 
     elif vartype == "integer":
         if unit in MEM_PARAM_UNITS:
@@ -627,10 +715,23 @@ class PgParam():
         # for some service restart is required
         self.__check_param_context(self.attrs["context"])
 
+        # When a parameter waits for a restart, pg_settings still shows
+        # the running value, so compare with the value that will be applied
+        # after the restart instead. Otherwise every run reports changed=true
+        current_value = self.attrs["setting"]
+        if self.attrs["pending_restart"]:
+            pending_value = self.get_pending_value()
+            if pending_value is not None:
+                current_value = pending_value
+
+        elif self.attrs["source"] in SESSION_SOURCES:
+            current_value = self.get_system_value(
+                "it is set for the current role or database, for all roles or for the session (source: %s)" % self.attrs["source"])
+
         # Return a proper value class based on vartype and unit
         # from a pg_catalog.pg_settings entry for a specific parameter
         self.init_value = build_value_class(self.module, self.name,
-                                            self.attrs["setting"],
+                                            current_value,
                                             self.attrs["unit"],
                                             self.attrs["vartype"],
                                             self.pg_ver)
@@ -672,7 +773,7 @@ class PgParam():
 
     def get_attrs(self):
         query = ("SELECT setting, unit, context, vartype, enumvals, "
-                 "boot_val, min_val, max_val, pending_restart "
+                 "boot_val, min_val, max_val, pending_restart, source "
                  "FROM pg_catalog.pg_settings where name = %s")
         res = self.__exec_sql(query, (self.name,))
         # You can uncomment the line below while debugging
@@ -682,6 +783,44 @@ class PgParam():
             self.module.fail_json(msg="Parameter %s does not exist" % self.name)
 
         return res[0]
+
+    def get_pending_value(self):
+        # The last entry in the configuration files wins.
+        # Reading pg_catalog.pg_file_settings requires superuser
+        # by default, so return None if it is not possible
+        try:
+            self.cursor.execute(FILE_SETTING_QUERY, (self.name,))
+            res = self.cursor.fetchall()
+        except Exception:
+            return None
+
+        if not res:
+            return None
+
+        return res[0]["setting"]
+
+    def get_system_value(self, reason):
+        """Return the server value of a parameter when pg_catalog.pg_settings does not show it.
+
+        It is the last entry in the configuration files, or the default value
+        if no file sets the parameter. If pg_catalog.pg_file_settings cannot be
+        read, warn with the reason why pg_settings is not used and return the
+        value pg_settings shows.
+        """
+        try:
+            self.cursor.execute(FILE_SETTING_QUERY, (self.name,))
+            res = self.cursor.fetchall()
+        except Exception:
+            self.module.warn("pg_catalog.pg_settings does not show the server value of %s: %s. "
+                             "pg_catalog.pg_file_settings cannot be read, so the desired value is "
+                             "compared with the value pg_catalog.pg_settings shows."
+                             % (self.name, reason))
+            return self.attrs["setting"]
+
+        if not res:
+            return self.attrs["boot_val"]
+
+        return res[0]["setting"]
 
     def __construct_alter_system_query(self, value):
         if isinstance(value, str) and ',' in value and \

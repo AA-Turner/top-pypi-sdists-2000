@@ -404,6 +404,10 @@ class ModalClientBase(abc.ABC):
         pass
 
     @abc.abstractmethod
+    async def FunctionBlobCreate(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.BlobCreateRequest, modal_proto.api_pb2.BlobCreateResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
     async def FunctionBlobGet(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.BlobGetRequest, modal_proto.api_pb2.BlobGetResponse]') -> None:
         pass
 
@@ -608,6 +612,10 @@ class ModalClientBase(abc.ABC):
         pass
 
     @abc.abstractmethod
+    async def PersistentSandboxCreateConnectToken(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.PersistentSandboxCreateConnectTokenRequest, modal_proto.api_pb2.PersistentSandboxCreateConnectTokenResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
     async def PersistentSandboxGet(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.PersistentSandboxGetRequest, modal_proto.api_pb2.PersistentSandboxGetResponse]') -> None:
         pass
 
@@ -637,10 +645,6 @@ class ModalClientBase(abc.ABC):
 
     @abc.abstractmethod
     async def ProxyGet(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.ProxyGetRequest, modal_proto.api_pb2.ProxyGetResponse]') -> None:
-        pass
-
-    @abc.abstractmethod
-    async def ProxyGetOrCreate(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.ProxyGetOrCreateRequest, modal_proto.api_pb2.ProxyGetOrCreateResponse]') -> None:
         pass
 
     @abc.abstractmethod
@@ -748,6 +752,10 @@ class ModalClientBase(abc.ABC):
         pass
 
     @abc.abstractmethod
+    async def SandboxGetStatus(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SandboxGetStatusRequest, modal_proto.api_pb2.SandboxGetStatusResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
     async def SandboxGetTaskId(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SandboxGetTaskIdRequest, modal_proto.api_pb2.SandboxGetTaskIdResponse]') -> None:
         pass
 
@@ -797,6 +805,10 @@ class ModalClientBase(abc.ABC):
 
     @abc.abstractmethod
     async def SandboxSnapshot(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SandboxSnapshotRequest, modal_proto.api_pb2.SandboxSnapshotResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
+    async def SandboxSnapshotDelete(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SandboxSnapshotDeleteRequest, google.protobuf.empty_pb2.Empty]') -> None:
         pass
 
     @abc.abstractmethod
@@ -912,6 +924,10 @@ class ModalClientBase(abc.ABC):
         pass
 
     @abc.abstractmethod
+    async def ServiceUserRotate(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.ServiceUserRotateRequest, modal_proto.api_pb2.ServiceUserRotateResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
     async def SharedVolumeDelete(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SharedVolumeDeleteRequest, google.protobuf.empty_pb2.Empty]') -> None:
         pass
 
@@ -948,6 +964,34 @@ class ModalClientBase(abc.ABC):
         pass
 
     @abc.abstractmethod
+    async def SxSandboxCreate(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SxSandboxCreateRequest, modal_proto.api_pb2.SxSandboxCreateResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
+    async def SxSandboxCreateConnectToken(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SxSandboxCreateConnectTokenRequest, modal_proto.api_pb2.SxSandboxCreateConnectTokenResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
+    async def SxSandboxGet(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SxSandboxGetRequest, modal_proto.api_pb2.SxSandboxGetResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
+    async def SxSandboxPause(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SxSandboxPauseRequest, modal_proto.api_pb2.SxSandboxPauseResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
+    async def SxSandboxResume(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SxSandboxResumeRequest, modal_proto.api_pb2.SxSandboxResumeResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
+    async def SxSandboxTerminate(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SxSandboxTerminateRequest, modal_proto.api_pb2.SxSandboxTerminateResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
+    async def SxSandboxTunnelsList(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.SxSandboxTunnelsListRequest, modal_proto.api_pb2.SxSandboxTunnelsListResponse]') -> None:
+        pass
+
+    @abc.abstractmethod
     async def TaskClusterHello(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.TaskClusterHelloRequest, modal_proto.api_pb2.TaskClusterHelloResponse]') -> None:
         pass
 
@@ -976,7 +1020,7 @@ class ModalClientBase(abc.ABC):
         pass
 
     @abc.abstractmethod
-    async def TokenDelete(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.TokenDeleteRequest, google.protobuf.empty_pb2.Empty]') -> None:
+    async def TokenDelete(self, stream: 'grpclib.server.Stream[modal_proto.api_pb2.TokenDeleteRequest, modal_proto.api_pb2.TokenDeleteResponse]') -> None:
         pass
 
     @abc.abstractmethod
@@ -1737,6 +1781,12 @@ class ModalClientBase(abc.ABC):
                 modal_proto.api_pb2.FunctionBindParamsRequest,
                 modal_proto.api_pb2.FunctionBindParamsResponse,
             ),
+            '/modal.client.ModalClient/FunctionBlobCreate': grpclib.const.Handler(
+                self.FunctionBlobCreate,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.BlobCreateRequest,
+                modal_proto.api_pb2.BlobCreateResponse,
+            ),
             '/modal.client.ModalClient/FunctionBlobGet': grpclib.const.Handler(
                 self.FunctionBlobGet,
                 grpclib.const.Cardinality.UNARY_UNARY,
@@ -2043,6 +2093,12 @@ class ModalClientBase(abc.ABC):
                 modal_proto.api_pb2.PersistentSandboxCreateRequest,
                 modal_proto.api_pb2.PersistentSandboxCreateResponse,
             ),
+            '/modal.client.ModalClient/PersistentSandboxCreateConnectToken': grpclib.const.Handler(
+                self.PersistentSandboxCreateConnectToken,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.PersistentSandboxCreateConnectTokenRequest,
+                modal_proto.api_pb2.PersistentSandboxCreateConnectTokenResponse,
+            ),
             '/modal.client.ModalClient/PersistentSandboxGet': grpclib.const.Handler(
                 self.PersistentSandboxGet,
                 grpclib.const.Cardinality.UNARY_UNARY,
@@ -2090,12 +2146,6 @@ class ModalClientBase(abc.ABC):
                 grpclib.const.Cardinality.UNARY_UNARY,
                 modal_proto.api_pb2.ProxyGetRequest,
                 modal_proto.api_pb2.ProxyGetResponse,
-            ),
-            '/modal.client.ModalClient/ProxyGetOrCreate': grpclib.const.Handler(
-                self.ProxyGetOrCreate,
-                grpclib.const.Cardinality.UNARY_UNARY,
-                modal_proto.api_pb2.ProxyGetOrCreateRequest,
-                modal_proto.api_pb2.ProxyGetOrCreateResponse,
             ),
             '/modal.client.ModalClient/ProxyList': grpclib.const.Handler(
                 self.ProxyList,
@@ -2253,6 +2303,12 @@ class ModalClientBase(abc.ABC):
                 modal_proto.api_pb2.SandboxGetStatsRequest,
                 modal_proto.api_pb2.SandboxGetStatsResponse,
             ),
+            '/modal.client.ModalClient/SandboxGetStatus': grpclib.const.Handler(
+                self.SandboxGetStatus,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SandboxGetStatusRequest,
+                modal_proto.api_pb2.SandboxGetStatusResponse,
+            ),
             '/modal.client.ModalClient/SandboxGetTaskId': grpclib.const.Handler(
                 self.SandboxGetTaskId,
                 grpclib.const.Cardinality.UNARY_UNARY,
@@ -2330,6 +2386,12 @@ class ModalClientBase(abc.ABC):
                 grpclib.const.Cardinality.UNARY_UNARY,
                 modal_proto.api_pb2.SandboxSnapshotRequest,
                 modal_proto.api_pb2.SandboxSnapshotResponse,
+            ),
+            '/modal.client.ModalClient/SandboxSnapshotDelete': grpclib.const.Handler(
+                self.SandboxSnapshotDelete,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SandboxSnapshotDeleteRequest,
+                google.protobuf.empty_pb2.Empty,
             ),
             '/modal.client.ModalClient/SandboxSnapshotFs': grpclib.const.Handler(
                 self.SandboxSnapshotFs,
@@ -2499,6 +2561,12 @@ class ModalClientBase(abc.ABC):
                 google.protobuf.empty_pb2.Empty,
                 modal_proto.api_pb2.ServiceUserListResponse,
             ),
+            '/modal.client.ModalClient/ServiceUserRotate': grpclib.const.Handler(
+                self.ServiceUserRotate,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.ServiceUserRotateRequest,
+                modal_proto.api_pb2.ServiceUserRotateResponse,
+            ),
             '/modal.client.ModalClient/SharedVolumeDelete': grpclib.const.Handler(
                 self.SharedVolumeDelete,
                 grpclib.const.Cardinality.UNARY_UNARY,
@@ -2553,6 +2621,48 @@ class ModalClientBase(abc.ABC):
                 modal_proto.api_pb2.SharedVolumeRemoveFileRequest,
                 google.protobuf.empty_pb2.Empty,
             ),
+            '/modal.client.ModalClient/SxSandboxCreate': grpclib.const.Handler(
+                self.SxSandboxCreate,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SxSandboxCreateRequest,
+                modal_proto.api_pb2.SxSandboxCreateResponse,
+            ),
+            '/modal.client.ModalClient/SxSandboxCreateConnectToken': grpclib.const.Handler(
+                self.SxSandboxCreateConnectToken,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SxSandboxCreateConnectTokenRequest,
+                modal_proto.api_pb2.SxSandboxCreateConnectTokenResponse,
+            ),
+            '/modal.client.ModalClient/SxSandboxGet': grpclib.const.Handler(
+                self.SxSandboxGet,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SxSandboxGetRequest,
+                modal_proto.api_pb2.SxSandboxGetResponse,
+            ),
+            '/modal.client.ModalClient/SxSandboxPause': grpclib.const.Handler(
+                self.SxSandboxPause,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SxSandboxPauseRequest,
+                modal_proto.api_pb2.SxSandboxPauseResponse,
+            ),
+            '/modal.client.ModalClient/SxSandboxResume': grpclib.const.Handler(
+                self.SxSandboxResume,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SxSandboxResumeRequest,
+                modal_proto.api_pb2.SxSandboxResumeResponse,
+            ),
+            '/modal.client.ModalClient/SxSandboxTerminate': grpclib.const.Handler(
+                self.SxSandboxTerminate,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SxSandboxTerminateRequest,
+                modal_proto.api_pb2.SxSandboxTerminateResponse,
+            ),
+            '/modal.client.ModalClient/SxSandboxTunnelsList': grpclib.const.Handler(
+                self.SxSandboxTunnelsList,
+                grpclib.const.Cardinality.UNARY_UNARY,
+                modal_proto.api_pb2.SxSandboxTunnelsListRequest,
+                modal_proto.api_pb2.SxSandboxTunnelsListResponse,
+            ),
             '/modal.client.ModalClient/TaskClusterHello': grpclib.const.Handler(
                 self.TaskClusterHello,
                 grpclib.const.Cardinality.UNARY_UNARY,
@@ -2599,7 +2709,7 @@ class ModalClientBase(abc.ABC):
                 self.TokenDelete,
                 grpclib.const.Cardinality.UNARY_UNARY,
                 modal_proto.api_pb2.TokenDeleteRequest,
-                google.protobuf.empty_pb2.Empty,
+                modal_proto.api_pb2.TokenDeleteResponse,
             ),
             '/modal.client.ModalClient/TokenDisable': grpclib.const.Handler(
                 self.TokenDisable,
@@ -3453,6 +3563,12 @@ class ModalClientStub:
             modal_proto.api_pb2.FunctionBindParamsRequest,
             modal_proto.api_pb2.FunctionBindParamsResponse,
         )
+        self.FunctionBlobCreate = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/FunctionBlobCreate',
+            modal_proto.api_pb2.BlobCreateRequest,
+            modal_proto.api_pb2.BlobCreateResponse,
+        )
         self.FunctionBlobGet = grpclib.client.UnaryUnaryMethod(
             channel,
             '/modal.client.ModalClient/FunctionBlobGet',
@@ -3759,6 +3875,12 @@ class ModalClientStub:
             modal_proto.api_pb2.PersistentSandboxCreateRequest,
             modal_proto.api_pb2.PersistentSandboxCreateResponse,
         )
+        self.PersistentSandboxCreateConnectToken = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/PersistentSandboxCreateConnectToken',
+            modal_proto.api_pb2.PersistentSandboxCreateConnectTokenRequest,
+            modal_proto.api_pb2.PersistentSandboxCreateConnectTokenResponse,
+        )
         self.PersistentSandboxGet = grpclib.client.UnaryUnaryMethod(
             channel,
             '/modal.client.ModalClient/PersistentSandboxGet',
@@ -3806,12 +3928,6 @@ class ModalClientStub:
             '/modal.client.ModalClient/ProxyGet',
             modal_proto.api_pb2.ProxyGetRequest,
             modal_proto.api_pb2.ProxyGetResponse,
-        )
-        self.ProxyGetOrCreate = grpclib.client.UnaryUnaryMethod(
-            channel,
-            '/modal.client.ModalClient/ProxyGetOrCreate',
-            modal_proto.api_pb2.ProxyGetOrCreateRequest,
-            modal_proto.api_pb2.ProxyGetOrCreateResponse,
         )
         self.ProxyList = grpclib.client.UnaryUnaryMethod(
             channel,
@@ -3969,6 +4085,12 @@ class ModalClientStub:
             modal_proto.api_pb2.SandboxGetStatsRequest,
             modal_proto.api_pb2.SandboxGetStatsResponse,
         )
+        self.SandboxGetStatus = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SandboxGetStatus',
+            modal_proto.api_pb2.SandboxGetStatusRequest,
+            modal_proto.api_pb2.SandboxGetStatusResponse,
+        )
         self.SandboxGetTaskId = grpclib.client.UnaryUnaryMethod(
             channel,
             '/modal.client.ModalClient/SandboxGetTaskId',
@@ -4046,6 +4168,12 @@ class ModalClientStub:
             '/modal.client.ModalClient/SandboxSnapshot',
             modal_proto.api_pb2.SandboxSnapshotRequest,
             modal_proto.api_pb2.SandboxSnapshotResponse,
+        )
+        self.SandboxSnapshotDelete = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SandboxSnapshotDelete',
+            modal_proto.api_pb2.SandboxSnapshotDeleteRequest,
+            google.protobuf.empty_pb2.Empty,
         )
         self.SandboxSnapshotFs = grpclib.client.UnaryUnaryMethod(
             channel,
@@ -4215,6 +4343,12 @@ class ModalClientStub:
             google.protobuf.empty_pb2.Empty,
             modal_proto.api_pb2.ServiceUserListResponse,
         )
+        self.ServiceUserRotate = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/ServiceUserRotate',
+            modal_proto.api_pb2.ServiceUserRotateRequest,
+            modal_proto.api_pb2.ServiceUserRotateResponse,
+        )
         self.SharedVolumeDelete = grpclib.client.UnaryUnaryMethod(
             channel,
             '/modal.client.ModalClient/SharedVolumeDelete',
@@ -4269,6 +4403,48 @@ class ModalClientStub:
             modal_proto.api_pb2.SharedVolumeRemoveFileRequest,
             google.protobuf.empty_pb2.Empty,
         )
+        self.SxSandboxCreate = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SxSandboxCreate',
+            modal_proto.api_pb2.SxSandboxCreateRequest,
+            modal_proto.api_pb2.SxSandboxCreateResponse,
+        )
+        self.SxSandboxCreateConnectToken = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SxSandboxCreateConnectToken',
+            modal_proto.api_pb2.SxSandboxCreateConnectTokenRequest,
+            modal_proto.api_pb2.SxSandboxCreateConnectTokenResponse,
+        )
+        self.SxSandboxGet = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SxSandboxGet',
+            modal_proto.api_pb2.SxSandboxGetRequest,
+            modal_proto.api_pb2.SxSandboxGetResponse,
+        )
+        self.SxSandboxPause = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SxSandboxPause',
+            modal_proto.api_pb2.SxSandboxPauseRequest,
+            modal_proto.api_pb2.SxSandboxPauseResponse,
+        )
+        self.SxSandboxResume = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SxSandboxResume',
+            modal_proto.api_pb2.SxSandboxResumeRequest,
+            modal_proto.api_pb2.SxSandboxResumeResponse,
+        )
+        self.SxSandboxTerminate = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SxSandboxTerminate',
+            modal_proto.api_pb2.SxSandboxTerminateRequest,
+            modal_proto.api_pb2.SxSandboxTerminateResponse,
+        )
+        self.SxSandboxTunnelsList = grpclib.client.UnaryUnaryMethod(
+            channel,
+            '/modal.client.ModalClient/SxSandboxTunnelsList',
+            modal_proto.api_pb2.SxSandboxTunnelsListRequest,
+            modal_proto.api_pb2.SxSandboxTunnelsListResponse,
+        )
         self.TaskClusterHello = grpclib.client.UnaryUnaryMethod(
             channel,
             '/modal.client.ModalClient/TaskClusterHello',
@@ -4315,7 +4491,7 @@ class ModalClientStub:
             channel,
             '/modal.client.ModalClient/TokenDelete',
             modal_proto.api_pb2.TokenDeleteRequest,
-            google.protobuf.empty_pb2.Empty,
+            modal_proto.api_pb2.TokenDeleteResponse,
         )
         self.TokenDisable = grpclib.client.UnaryUnaryMethod(
             channel,

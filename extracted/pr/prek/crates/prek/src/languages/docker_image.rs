@@ -8,6 +8,7 @@ use crate::cli::reporter::HookInstallReporter;
 use crate::cli::run::HookRunReporter;
 use crate::concurrency::run_by_batch;
 use crate::hook::{Hook, InstallInfo, InstalledHook};
+use crate::hooks::HookOutput;
 use crate::languages::LanguageBackend;
 use crate::languages::docker::Docker;
 use crate::store::Store;
@@ -37,7 +38,7 @@ impl LanguageBackend for DockerImage {
         hook: &InstalledHook,
         filenames: &[&Path],
         reporter: &HookRunReporter,
-    ) -> Result<(i32, Vec<u8>)> {
+    ) -> Result<HookOutput> {
         let progress = reporter.on_run_start(hook, filenames.len());
 
         // Pass environment variables on the command line (they will appear in ps output).
@@ -47,13 +48,13 @@ impl LanguageBackend for DockerImage {
             .flat_map(|(key, value)| ["-e".to_owned(), format!("{key}={value}")])
             .collect();
 
-        let entry = hook.entry.expect_argv_entry().split()?;
+        let entry = hook.entry.argv()?;
         let run = async |batch: &[&Path]| {
             let mut cmd = Docker::docker_run_cmd(hook.work_dir());
             let output = cmd
                 .current_dir(hook.work_dir())
                 .args(&env_args)
-                .args(&entry[..])
+                .args(entry)
                 .args(&hook.args)
                 .file_args(batch)
                 .check(false)
@@ -66,7 +67,7 @@ impl LanguageBackend for DockerImage {
             anyhow::Ok(output)
         };
 
-        let output = run_by_batch(hook, filenames, &entry, run).await?;
+        let output = run_by_batch(hook, filenames, entry, run).await?;
 
         reporter.on_run_complete(progress);
 

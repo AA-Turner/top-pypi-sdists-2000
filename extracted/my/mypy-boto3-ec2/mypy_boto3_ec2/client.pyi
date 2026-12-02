@@ -1370,6 +1370,8 @@ from .type_defs import (
     ExportTransitGatewayRoutesResultTypeDef,
     ExportVerifiedAccessInstanceClientConfigurationRequestTypeDef,
     ExportVerifiedAccessInstanceClientConfigurationResultTypeDef,
+    FailoverVolumesRequestTypeDef,
+    FailoverVolumesResultTypeDef,
     GetActiveVpnTunnelStatusRequestTypeDef,
     GetActiveVpnTunnelStatusResultTypeDef,
     GetAllowedImagesSettingsRequestTypeDef,
@@ -8105,6 +8107,18 @@ class EC2Client(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/export_verified_access_instance_client_configuration.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#export_verified_access_instance_client_configuration)
+        """
+
+    def failover_volumes(
+        self, **kwargs: Unpack[FailoverVolumesRequestTypeDef]
+    ) -> FailoverVolumesResultTypeDef:
+        """
+        Initiates a failover for a single Multi-Availability Zone (Multi-AZ) EBS
+        volume, or fails over all Multi-AZ volumes that are attached to an instance and
+        have their active replica in the instance's Availability Zone.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/failover_volumes.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#failover_volumes)
         """
 
     def get_active_vpn_tunnel_status(

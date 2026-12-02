@@ -25,6 +25,7 @@ __all__ = (
     "AccessAdvisorUsageGranularityTypeType",
     "AssertionEncryptionModeTypeType",
     "AssignmentStatusTypeType",
+    "AttachmentTypeType",
     "ContextKeyTypeEnumType",
     "DeletionTaskStatusTypeType",
     "EncodingTypeType",
@@ -66,12 +67,15 @@ __all__ = (
     "ListUserTagsPaginatorName",
     "ListUsersPaginatorName",
     "ListVirtualMFADevicesPaginatorName",
+    "ManagedByTypeTypeType",
     "PaginatorName",
+    "ParameterTypeTypeType",
     "PermissionCheckResultTypeType",
     "PermissionCheckStatusTypeType",
     "PermissionsBoundaryAttachmentTypeType",
     "PolicyEvaluationDecisionTypeType",
     "PolicyExistsWaiterName",
+    "PolicyIdentifierPolicyTypeType",
     "PolicyOwnerEntityTypeType",
     "PolicyParameterTypeEnumType",
     "PolicyScopeTypeType",
@@ -97,6 +101,7 @@ __all__ = (
 AccessAdvisorUsageGranularityTypeType = Literal["ACTION_LEVEL", "SERVICE_LEVEL"]
 AssertionEncryptionModeTypeType = Literal["Allowed", "Required"]
 AssignmentStatusTypeType = Literal["Any", "Assigned", "Unassigned"]
+AttachmentTypeType = Literal["group", "role", "user"]
 ContextKeyTypeEnumType = Literal[
     "binary",
     "binaryList",
@@ -150,11 +155,16 @@ ListUserPoliciesPaginatorName = Literal["list_user_policies"]
 ListUserTagsPaginatorName = Literal["list_user_tags"]
 ListUsersPaginatorName = Literal["list_users"]
 ListVirtualMFADevicesPaginatorName = Literal["list_virtual_mfa_devices"]
+ManagedByTypeTypeType = Literal["Service"]
+ParameterTypeTypeType = Literal["Arn", "ArnList", "Number", "NumberList", "String", "StringList"]
 PermissionCheckResultTypeType = Literal["ALLOWED", "DENIED", "UNSURE"]
 PermissionCheckStatusTypeType = Literal["COMPLETE", "FAILED", "IN_PROGRESS"]
 PermissionsBoundaryAttachmentTypeType = Literal["PermissionsBoundaryPolicy"]
 PolicyEvaluationDecisionTypeType = Literal["allowed", "explicitDeny", "implicitDeny"]
 PolicyExistsWaiterName = Literal["policy_exists"]
+PolicyIdentifierPolicyTypeType = Literal[
+    "aws-managed", "inline", "permission-boundary", "rcp", "scp", "user-managed"
+]
 PolicyOwnerEntityTypeType = Literal["GROUP", "ROLE", "USER"]
 PolicyParameterTypeEnumType = Literal["string", "stringList"]
 PolicyScopeTypeType = Literal["AWS", "All", "Local"]
@@ -218,10 +228,15 @@ SummaryStateTypeType = Literal["AVAILABLE", "FAILED", "NOT_AVAILABLE", "NOT_SUPP
 UserExistsWaiterName = Literal["user_exists"]
 IAMServiceName = Literal["iam"]
 ServiceName = Literal[
+    "abuse-signal",
     "accessanalyzer",
     "account",
+    "account-access",
+    "account-access-runtime",
     "acm",
     "acm-pca",
+    "agent-registry",
+    "agent-registry-control",
     "aiops",
     "amp",
     "amplify",
@@ -294,6 +309,7 @@ ServiceName = Literal[
     "cloudtrail",
     "cloudtrail-data",
     "cloudwatch",
+    "cloudwatchomni",
     "codeartifact",
     "codebuild",
     "codecatalyst",
@@ -321,6 +337,8 @@ ServiceName = Literal[
     "connectcases",
     "connecthealth",
     "connectparticipant",
+    "connectscheduling",
+    "continuum",
     "controlcatalog",
     "controltower",
     "cost-optimization-hub",
@@ -366,12 +384,12 @@ ServiceName = Literal[
     "emr",
     "emr-containers",
     "emr-serverless",
+    "endusermessaging",
     "entityresolution",
     "es",
+    "eventbridgev2",
     "events",
     "evs",
-    "finspace",
-    "finspace-data",
     "firehose",
     "fis",
     "fms",
@@ -396,6 +414,7 @@ ServiceName = Literal[
     "health",
     "healthlake",
     "iam",
+    "iam-toolbox",
     "identitystore",
     "imagebuilder",
     "importexport",
@@ -410,8 +429,6 @@ ServiceName = Literal[
     "iot-jobs-data",
     "iot-managed-integrations",
     "iotdeviceadvisor",
-    "iotevents",
-    "iotevents-data",
     "iotfleetwise",
     "iotsecuretunneling",
     "iotsitewise",
@@ -438,6 +455,9 @@ ServiceName = Literal[
     "kms",
     "lakeformation",
     "lambda",
+    "lambda-core",
+    "lambda-microvms",
+    "lambda-web",
     "launch-wizard",
     "lex-models",
     "lex-runtime",
@@ -490,6 +510,7 @@ ServiceName = Literal[
     "neptune-graph",
     "neptunedata",
     "network-firewall",
+    "network-security-manager",
     "networkflowmonitor",
     "networkmanager",
     "networkmonitor",
@@ -501,14 +522,16 @@ ServiceName = Literal[
     "odb",
     "omics",
     "opensearch",
+    "opensearchmemory",
     "opensearchserverless",
     "organizations",
     "osis",
     "outposts",
-    "panorama",
     "partnercentral-account",
     "partnercentral-benefits",
     "partnercentral-channel",
+    "partnercentral-marketing",
+    "partnercentral-revenue-measurement",
     "partnercentral-selling",
     "payment-cryptography",
     "payment-cryptography-data",
@@ -526,6 +549,7 @@ ServiceName = Literal[
     "pipes",
     "polly",
     "pricing",
+    "pricing-plan-manager",
     "proton",
     "qapps",
     "qbusiness",
@@ -541,6 +565,7 @@ ServiceName = Literal[
     "rekognition",
     "repostspace",
     "resiliencehub",
+    "resiliencehubv2",
     "resource-explorer-2",
     "resource-groups",
     "resourcegroupstaggingapi",
@@ -566,8 +591,11 @@ ServiceName = Literal[
     "sagemaker-edge",
     "sagemaker-featurestore-runtime",
     "sagemaker-geospatial",
+    "sagemaker-inference-router-runtime",
     "sagemaker-metrics",
     "sagemaker-runtime",
+    "sagemakerjobruntime",
+    "sagemakertrainingsessionruntime",
     "savingsplans",
     "scheduler",
     "schemas",
@@ -589,7 +617,6 @@ ServiceName = Literal[
     "signer-data",
     "signin",
     "simpledbv2",
-    "simspaceweaver",
     "snow-device-management",
     "snowball",
     "sns",
@@ -610,6 +637,7 @@ ServiceName = Literal[
     "supplychain",
     "support",
     "support-app",
+    "supportauthz",
     "sustainability",
     "swf",
     "synthetics",
@@ -618,7 +646,6 @@ ServiceName = Literal[
     "timestream-influxdb",
     "timestream-query",
     "timestream-write",
-    "tnb",
     "transcribe",
     "transfer",
     "translate",

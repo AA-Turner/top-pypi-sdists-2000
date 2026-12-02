@@ -17,7 +17,6 @@ Development Status :: 5 - Production/Stable
 Intended Audience :: Developers
 Programming Language :: Python
 Programming Language :: Python :: 3
-Programming Language :: Python :: 3.9
 Programming Language :: Python :: 3.10
 Programming Language :: Python :: 3.11
 Programming Language :: Python :: 3.12
@@ -33,6 +32,7 @@ extras_require = {
     "code_syntax_highlighting": ["pygments>=2.7.3"],
     "wavedrom": ["wavedrom"],
     "latex": ['latex2mathml; python_version>="3.8.1"'],
+    "emojis": ["emoji"]
 }
 # nested listcomp to combine all optional extras into convenient "all" option
 extras_require["all"] = [i for v in tuple(extras_require.values()) for i in v]
@@ -49,14 +49,13 @@ setup(
     platforms=["any"],
     py_modules=["markdown2"],
     package_dir={"": "lib"},
-    data_files=[("testing", ["tox.ini"])],
     entry_points={
         "console_scripts": [
             "markdown2 = markdown2:main"
         ]
     },
     description="A fast and complete Python implementation of Markdown",
-    python_requires=">=3.9, <4",
+    python_requires=">=3.10, <4",
     extras_require=extras_require,
     classifiers=classifiers.strip().split("\n"),
     long_description="""markdown2: A fast and complete Python implementation of Markdown.

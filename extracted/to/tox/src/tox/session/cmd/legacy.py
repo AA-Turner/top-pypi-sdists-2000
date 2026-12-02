@@ -50,11 +50,17 @@ def tox_add_option(parser: ToxParser) -> None:
 
     """
     our = parser.add_command("legacy", ["le"], "legacy entry-point command", legacy)
-    our.add_argument("--help-ini", "--hi", action="store_true", help="show live configuration", dest="show_config")
+    our.add_argument(
+        "--help-ini",
+        "--hi",
+        action="store_true",
+        help="show live configuration (by default env_list, with -a all env, specific via TOXENV/-e)",
+        dest="show_config",
+    )
     our.add_argument(
         "--showconfig",
         action="store_true",
-        help="show live configuration (by default all env, with -l only default targets, specific via TOXENV/-e)",
+        help="show live configuration (by default env_list, with -a all env, specific via TOXENV/-e)",
         dest="show_config",
     )
     our.add_argument(
@@ -82,7 +88,8 @@ def tox_add_option(parser: ToxParser) -> None:
     )
     register_env_select_flags(our, default=CliEnv())
     env_run_create_flags(our, mode="legacy")
-    parallel_flags(our, default_parallel=OFF_VALUE, no_args=True)
+    # a text default makes TOX_PARALLEL and the user config read as text and parsed like -p, as for tox p
+    parallel_flags(our, default_parallel=str(OFF_VALUE), no_args=True)
     our.add_argument(
         "--pre",
         action="store_true",
@@ -126,6 +133,8 @@ def legacy(state: State) -> int:
         option.show_core = not bool(option.env)
         option.config_format = "ini"
         option.output_file = None
+        if option.list_envs_all and not (option.env or option.labels or option.factors):
+            option.env = CliEnv(["ALL"])
     if option.list_envs or option.list_envs_all:
         state.envs.on_empty_fallback_py = False
         option.list_no_description = option.verbosity <= DEFAULT_VERBOSITY

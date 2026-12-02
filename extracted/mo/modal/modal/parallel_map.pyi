@@ -105,16 +105,12 @@ class SyncInputPumper(InputPumper):
         client: modal.client._Client,
         *,
         input_queue: asyncio.queues.Queue,
-        retry_queue: modal._utils.async_utils.TimestampPriorityQueue,
         function: modal._functions._Function,
-        function_call_jwt: str,
         function_call_id: str,
         map_items_manager: _MapItemsManager,
     ):
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
-
-    def retry_inputs(self): ...
 
 class AsyncInputPumper(InputPumper):
     """Reads inputs from a queue of FunctionPutInputsItems, and sends them to the server."""
@@ -362,12 +358,10 @@ def _starmap_sync(
 class _MapItemState(enum.Enum):
     # The input is being sent the server with a PutInputs request, but the response has not been received yet.
     SENDING = 1
-    # A call to either PutInputs or FunctionRetry has completed, and we are waiting to receive the output.
+    # A call to either PutInputs or MapStartOrContinue has completed, and we are waiting to receive the output.
     WAITING_FOR_OUTPUT = 2
     # The input is on the retry queue, and waiting for its delay to expire.
     WAITING_TO_RETRY = 3
-    # The input is being sent to the server with a FunctionRetry request, but the response has not been received yet.
-    RETRYING = 4
     # The output has been received and was either successful, or failed with no more retries remaining.
     COMPLETE = 5
 
@@ -383,7 +377,8 @@ class _MapItemContext:
     state: _MapItemState
     input: modal_proto.api_pb2.FunctionInput
     retry_manager: modal.retries.RetryManager
-    sync_client_retries_enabled: bool
+    retry_count: int
+    internal_failure_count: int
     input_id: asyncio.Future
     input_jwt: asyncio.Future
     previous_input_jwt: typing.Optional[str]
@@ -393,7 +388,6 @@ class _MapItemContext:
         self,
         input: modal_proto.api_pb2.FunctionInput,
         retry_manager: modal.retries.RetryManager,
-        sync_client_retries_enabled: bool,
         is_input_plane_instance: bool = False,
     ):
         """Initialize self.  See help(type(self)) for accurate signature."""
@@ -414,9 +408,7 @@ class _MapItemContext:
         """
         ...
 
-    async def prepare_item_for_retry(self) -> modal_proto.api_pb2.FunctionRetryInputsItem: ...
     def set_retry_policy(self, retry_policy: modal_proto.api_pb2.FunctionRetryPolicy): ...
-    def handle_retry_response(self, input_jwt: str): ...
     async def create_map_start_or_continue_item(self, idx: int) -> modal_proto.api_pb2.MapStartOrContinueItem: ...
 
 class _MapItemsManager:
@@ -425,7 +417,6 @@ class _MapItemsManager:
         retry_policy: modal_proto.api_pb2.FunctionRetryPolicy,
         function_call_invocation_type: int,
         retry_queue: modal._utils.async_utils.TimestampPriorityQueue,
-        sync_client_retries_enabled: bool,
         max_inputs_outstanding: int,
         is_input_plane_instance: bool = False,
     ):
@@ -435,24 +426,16 @@ class _MapItemsManager:
     def set_retry_policy(self, retry_policy: modal_proto.api_pb2.FunctionRetryPolicy): ...
     async def add_items(self, items: list[modal_proto.api_pb2.FunctionPutInputsItem]): ...
     async def add_items_inputplane(self, items: list[modal_proto.api_pb2.MapStartOrContinueItem]): ...
-    async def prepare_items_for_retry(
-        self, retriable_idxs: list[int]
-    ) -> list[modal_proto.api_pb2.FunctionRetryInputsItem]: ...
     def update_items_retry_policy(self, retry_policy: modal_proto.api_pb2.FunctionRetryPolicy): ...
     def get_input_jwts_waiting_for_output(self) -> list[str]:
         """Returns a list of input_jwts for inputs that are waiting for output."""
         ...
 
-    def get_input_idxs_waiting_for_output(self) -> list[tuple[int, str]]:
-        """Returns a list of input_idxs for inputs that are waiting for output."""
-        ...
-
+    def get_attempts_waiting_for_output(self) -> list[tuple[int, int, str]]: ...
     def _remove_item(self, item_idx: int): ...
-    def get_item_context(self, item_idx: int) -> _MapItemContext: ...
+    def get_item_context(self, item_idx: int) -> typing.Optional[_MapItemContext]: ...
     def handle_put_continue_response(self, items: list[tuple[int, str]]): ...
     def handle_put_inputs_response(self, items: list[modal_proto.api_pb2.FunctionPutInputsResponseItem]): ...
-    def handle_retry_response(self, input_jwts: list[str]): ...
-    async def handle_check_inputs_response(self, response: list[tuple[int, bool]]): ...
     async def handle_get_outputs_response(
         self, item: modal_proto.api_pb2.FunctionGetOutputsItem, now_seconds: int
     ) -> _OutputType: ...

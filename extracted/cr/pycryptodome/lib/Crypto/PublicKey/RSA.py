@@ -594,11 +594,12 @@ def generate(bits: int, randfunc: Optional[RNG] = None, e: Int = 65537) -> RsaKe
         Function that returns random bytes.
         The default is :func:`Crypto.Random.get_random_bytes`.
       e (integer):
-        Public RSA exponent. It must be an odd positive integer.
+        Public RSA exponent. It must be an odd integer, larger than 2
+        and smaller than :math:`2^{256}`.
         It is typically a small number with very few ones in its
         binary representation.
-        The FIPS standard requires the public exponent to be
-        at least 65537 (the default).
+        FIPS 186 requires :math:`2^{16} < e < 2^{256}`: the default (65537) complies,
+        but a smaller exponent (such as 3), while accepted, does not.
 
     Returns: an RSA key object (:class:`RsaKey`, with private key).
 
@@ -611,6 +612,10 @@ def generate(bits: int, randfunc: Optional[RNG] = None, e: Int = 65537) -> RsaKe
         raise ValueError("RSA modulus length must be <= %d" % MAX_MODULUS_BITS)
     if e % 2 == 0 or e < 3:
         raise ValueError("RSA public exponent must be a positive, odd integer larger than 2.")
+    # FIPS 186: e < 2^256. A larger e makes all public-key operations slower,
+    # and could be larger than the modulus, which construct() and import_key() reject
+    if e >= 2**256:
+        raise ValueError("RSA public exponent must be smaller than 2^256")
 
     if randfunc is None:
         randfunc = Random.get_random_bytes
@@ -783,11 +788,10 @@ def construct(
             raise ValueError("RSA modulus is not odd")
 
         if key.has_private():
-            # Modulus and private exponent must be coprime
+            # d need not be coprime to n: the conditions below are
+            # sufficient for the key to work
             if d <= 1 or d >= n:
                 raise ValueError("Invalid RSA private exponent")
-            if Integer(n).gcd(d) != 1:
-                raise ValueError("RSA private exponent is not coprime to modulus")
             # Modulus must be product of 2 primes
             if p * q != n:
                 raise ValueError("RSA factors do not match modulus")
@@ -827,7 +831,16 @@ def _import_pkcs1_private(encoded, *kwargs):
     der = DerSequence().decode(encoded, nr_elements=9, only_ints_expected=True)
     if der[0] != 0:
         raise ValueError("No PKCS#1 encoding of an RSA private key")
-    return construct(der[1:6] + [Integer(der[4]).inverse(der[5])])
+    key = construct(der[1:6] + [Integer(der[4]).inverse(der[5])])
+
+    # The CRT values are not used (the key computes its own from p, q and d),
+    # but they must be consistent with the key, as other software relies on them.
+    # They are compared with the (constant-time) Integers of the key:
+    # only the result of the comparisons leaks.
+    exponent1, exponent2, coefficient = der[6:9]
+    if key._dp != exponent1 or key._dq != exponent2 or key._q.inverse(key._p) != coefficient:
+        raise ValueError("Inconsistent CRT components in the RSA private key")
+    return key
 
 
 def _import_pkcs1_public(encoded, *kwargs):
@@ -860,6 +873,9 @@ def _import_pkcs8(encoded, passphrase, max_iteration_count=None, threads=1, max_
 
     k = PKCS8.unwrap(encoded, passphrase, max_iteration_count, threads=threads, max_memory=max_memory)
     if k[0] not in oids:
+        raise ValueError("No PKCS#8 encoded RSA key")
+    # The parameters of rsaEncryption are NULL (RFC 8017, Appendix C)
+    if k[0] == oid and k[2] is not None:
         raise ValueError("No PKCS#8 encoded RSA key")
     # The private key inside PKCS#8 is an RSAPrivateKey (RFC 8017),
     # and never another (possibly encrypted) container
@@ -935,6 +951,9 @@ def import_key(
           encoding)
         - `PKCS#1`_ ``RSAPublicKey`` DER SEQUENCE (binary or PEM encoding)
         - An OpenSSH line (e.g. the content of ``~/.ssh/id_ecdsa``, ASCII)
+        - An OpenSSH certificate line (e.g. the content of ``~/.ssh/id_rsa-cert.pub``, ASCII).
+          Only the certified public key is returned: the certificate is **not** verified
+          (neither its signature, nor its validity period or principals).
 
         The following formats are supported for an RSA **private key**:
 
@@ -1003,6 +1022,13 @@ def import_key(
     if passphrase is not None:
         passphrase = tobytes(passphrase)
 
+    # OpenSSH certificate: only the certified public key is used
+    space = extern_key.find(b" ")
+    if space > 0 and extern_key.endswith(b"-cert-v01@openssh.com", 0, space):
+        from ._openssh import openssh_certificate_to_public_key
+
+        extern_key = openssh_certificate_to_public_key(extern_key)
+
     if extern_key.startswith(b"-----BEGIN OPENSSH PRIVATE KEY"):
         text_encoded = extern_key.decode("latin-1")
         openssh_encoded, _marker, enc_flag = PEM.decode(text_encoded, passphrase)
@@ -1024,6 +1050,8 @@ def import_key(
             length = struct.unpack(">I", keystring[:4])[0]
             keyparts.append(keystring[4 : 4 + length])
             keystring = keystring[4 + length :]
+        if len(keyparts) < 3:
+            raise ValueError("Invalid OpenSSH RSA public key: missing components")
         e = Integer.from_bytes(keyparts[1])
         n = Integer.from_bytes(keyparts[2])
         return construct([n, e])

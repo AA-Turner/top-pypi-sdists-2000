@@ -254,8 +254,7 @@ class AppSession:
         self._stop_config_listener: Callable[[], None] | None = None
         self._stop_pages_listener: Callable[[], None] | None = None
 
-        if config.get_option("server.fileWatcherType") != "none":
-            self.register_file_watchers()
+        self.register_file_watchers()
 
         self._run_on_save = config.get_option("server.runOnSave")
 
@@ -335,10 +334,13 @@ class AppSession:
           - project and user-level config.toml files
           - the project-level secrets.toml files
 
-        This method is called automatically on AppSession construction, but it may be
-        called again in the case when a session is disconnected and is being reconnect
-        to.
+        AppSession calls this on construction, and WebsocketSessionManager calls it
+        again when a disconnected session reconnects. Does nothing when
+        ``server.fileWatcherType`` is ``"none"``.
         """
+        if config.get_option("server.fileWatcherType") == "none":
+            return
+
         if self._local_sources_watcher is None:
             self._local_sources_watcher = LocalSourcesWatcher(self._pages_manager)
 
@@ -543,8 +545,10 @@ class AppSession:
     def _enqueue_forward_msg(self, msg: ForwardMsg) -> None:
         """Enqueue a new ForwardMsg to our browser queue.
 
-        This can be called on both the main thread and a ScriptRunner
-        run thread.
+        Call this only on this session's event loop (``self._event_loop``).
+        ForwardMsgQueue is not thread-safe, so callers on other threads, such
+        as ScriptRunner or file-watcher threads, must schedule the call with
+        ``_call_soon_on_event_loop``.
 
         Parameters
         ----------

@@ -40,7 +40,7 @@ class HookConfig:
     """Where the app serves a lifecycle hook, as ``POST`` on ``path``.
 
     Without ``port`` the hook is served on the serving port. With ``port`` it's served on that port by a
-    separate listener on 127.0.0.1 in the same process, which needs ``app.run()``.
+    separate listener in the same process, on the serving host, which needs ``app.run()``.
 
     See https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-lifecycle-hooks.html
 
@@ -95,10 +95,14 @@ REQUEST_ID_HEADER = "X-Amzn-Bedrock-AgentCore-Runtime-Request-Id"
 ACCESS_TOKEN_HEADER = "WorkloadAccessToken"  # nosec
 IDENTITY_WAT_HEADER = "X-Amz-Bedrock-AgentCore-Identity-WAT"  # nosec
 OAUTH2_CALLBACK_URL_HEADER = "OAuth2CallbackUrl"
+WORKLOAD_IDENTITY_CONTEXT_HEADER = "X-Amzn-Bedrock-AgentCore-Runtime-Encrypted-Workload-Identity-Context"  # nosec
 AUTHORIZATION_HEADER = "Authorization"
 CUSTOM_HEADER_PREFIX = "X-Amzn-Bedrock-AgentCore-Runtime-Custom-"
 WARMUP_TYPE_HEADER = "X-Amzn-Bedrock-AgentCore-Runtime-Warmup-Type"
 AGENTCORE_RUNTIME_URL_ENV = "AGENTCORE_RUNTIME_URL"
+
+# Value of AWS_EXECUTION_ENV inside an AgentCore Runtime container.
+AGENTCORE_RUNTIME_EXECUTION_ENV = "AWS_BedrockAgentCore_Runtime"
 
 # Headers that cannot be forwarded to agent code.
 # Source: https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-header-allowlist.html

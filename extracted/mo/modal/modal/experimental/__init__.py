@@ -1,6 +1,6 @@
 # Copyright Modal Labs 2025
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from modal_proto import api_pb2
@@ -9,6 +9,7 @@ from .._cluster import (
     ClusterContext as ClusterInfo,
     get_current_cluster_context as _get_current_cluster_context,
 )
+from .._experimental_outbound_policy import OutboundPolicy as OutboundPolicy
 from .._functions import _Function
 from .._image import (
     DockerfileSpec as DockerfileSpec,
@@ -17,7 +18,6 @@ from .._image import (
     _ImageRegistryConfig as _ImageRegistryConfig,
 )
 from .._object import _get_environment_name
-from .._outbound_policy import OutboundPolicy as OutboundPolicy
 from .._runtime.container_io_manager import _ContainerIOManager
 from .._utils.async_utils import synchronizer
 from .._utils.deprecation import deprecation_warning
@@ -25,26 +25,8 @@ from ..app import _App
 from ..client import _Client
 from ..cls import _Cls
 from ..exception import InvalidError as InvalidError
-from ..partial_function import clustered as _public_clustered
+from ..partial_function import clustered as _public_clustered, localized as localized
 from ..secret import _Secret as _Secret
-from .flash import (  # noqa: F401
-    flash_forward,
-    flash_get_containers,
-    http_server,
-)
-from .flash_server import (  # noqa: F401
-    ServerManager,
-    server_forward,
-)
-from .stream import (
-    AppendResult as AppendResult,
-    Entry as Entry,
-    IdempotencyConflict as IdempotencyConflict,
-    Stream as Stream,
-    StreamInfo as StreamInfo,
-    StreamToken as StreamToken,
-    StreamWriter as StreamWriter,
-)
 
 
 @synchronizer.create_blocking
@@ -219,7 +201,7 @@ class AppLifecycle:
 
 def _timestamp_to_datetime(ts: float) -> datetime | None:
     # Unset timestamps come back from the server as 0.
-    return datetime.fromtimestamp(ts, timezone.utc) if ts else None
+    return datetime.fromtimestamp(ts, UTC) if ts else None
 
 
 @synchronizer.create_blocking
@@ -237,7 +219,7 @@ async def get_app_lifecycle(app_id: str, *, client: _Client | None = None) -> Ap
     lifecycle = resp.lifecycle
     return AppLifecycle(
         version=lifecycle.version or None,
-        created_at=datetime.fromtimestamp(lifecycle.created_at, timezone.utc),
+        created_at=datetime.fromtimestamp(lifecycle.created_at, UTC),
         created_by=lifecycle.created_by,
         deployed_at=_timestamp_to_datetime(lifecycle.deployed_at),
         deployed_by=lifecycle.deployed_by or None,
@@ -315,19 +297,10 @@ async def image_delete(
 ) -> None:
     """Delete an Image by its ID.
 
-    Deletion is irreversible and will prevent Functions/Sandboxes from using
-    the Image.
-
-    This is an experimental interface for a feature that we will be adding to
-    the main Image class. The stable form of this interface may look different.
-
-    Note: When building an Image, each chained method call will create an
-    intermediate Image layer, each with its own ID. Deleting an Image will not
-    delete any of its intermediate layers, only the image identified by the
-    provided ID.
+    Deprecated: use `modal.Image.objects.delete(image_id)` instead.
     """
-    if client is None:
-        client = await _Client.from_env()
-
-    req = api_pb2.ImageDeleteRequest(image_id=image_id)
-    await client._stub.ImageDelete(req)
+    deprecation_warning(
+        (2026, 11, 24),
+        "`modal.experimental.image_delete` is deprecated; use `modal.Image.objects.delete(image_id)` instead.",
+    )
+    await _Image.objects.delete(image_id, client=client)

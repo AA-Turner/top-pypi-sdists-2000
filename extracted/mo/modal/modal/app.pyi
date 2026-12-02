@@ -13,7 +13,6 @@ import modal.cloud_bucket_mount
 import modal.cls
 import modal.functions
 import modal.image
-import modal.network_file_system
 import modal.partial_function
 import modal.proxy
 import modal.retries
@@ -438,7 +437,7 @@ class _App:
         tag: str = "",
         client: typing.Optional[modal.client._Client] = None,
         strategy: str = "rolling",
-    ) -> typing_extensions.Self:
+    ) -> typing.Self:
         """Deploy the App so that it is available persistently.
 
         Deployed Apps will be available for lookup or web-based invocations until they are stopped.
@@ -619,9 +618,6 @@ class _App:
         secrets: typing.Optional[collections.abc.Collection[modal.secret._Secret]] = None,
         gpu: typing.Union[str, list[str], None] = None,
         serialized: bool = False,
-        network_file_systems: dict[
-            typing.Union[str, pathlib.PurePosixPath], modal.network_file_system._NetworkFileSystem
-        ] = {},
         volumes: dict[
             typing.Union[str, pathlib.PurePosixPath],
             typing.Union[modal.volume._Volume, modal.cloud_bucket_mount._CloudBucketMount],
@@ -646,6 +642,7 @@ class _App:
         enable_memory_snapshot: bool = False,
         block_network: bool = False,
         restrict_modal_access: bool = False,
+        allow_pickle: bool = True,
         single_use_containers: bool = False,
         i6pn: typing.Optional[bool] = None,
         include_source: typing.Optional[bool] = None,
@@ -662,7 +659,6 @@ class _App:
             secrets: Secrets to inject into the container as environment variables.
             gpu: GPU request; either a single GPU type or a list of types.
             serialized: Whether to send the function over using cloudpickle.
-            network_file_systems: Mountpoints for Modal NetworkFileSystems.
             volumes: Mount points for Modal Volumes & CloudBucketMounts.
             cpu:
                 Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
@@ -690,13 +686,21 @@ class _App:
             enable_memory_snapshot: Enable memory checkpointing for faster cold starts.
             block_network: Whether to block network access.
             restrict_modal_access: Whether to allow this function access to other Modal resources.
+            allow_pickle:
+                When False, the Function never accepts or returns pickled payloads. Inputs sent as pickle are
+                rejected, return values are never pickled, and exceptions are returned as their string
+                representation and traceback. Arguments and return values must be basic types such as `None`,
+                `bool`, `int`, `float`, `str`, `bytes`, lists and dicts. The Function's containers also turn off the
+                `allow_pickle` setting, so Function calls its code makes don't serialize their inputs with pickle. Not
+                supported for web functions, generators or batched functions. The Function's own code is still pickled
+                when `serialized=True` or when it's defined in a Jupyter notebook.
             single_use_containers: When True, containers will shut down after handling a single input.
             i6pn: Whether to enable IPv6 container networking within the region.
             include_source:
                 Whether the file or directory containing the Function's source should automatically be included in the
                 container. When unset, falls back to the App-level configuration, or is otherwise True by default.
             experimental_options: Experimental options for the function.
-            _experimental_restrict_output: Experimental; do not use pickle for return values.
+            _experimental_restrict_output: Deprecated; replaced with `allow_pickle=False`.
             max_inputs: Deprecated; replaced with `single_use_containers`.
 
         Returns:
@@ -716,9 +720,6 @@ class _App:
         secrets: typing.Optional[collections.abc.Collection[modal.secret._Secret]] = None,
         gpu: typing.Union[str, list[str], None] = None,
         serialized: bool = False,
-        network_file_systems: dict[
-            typing.Union[str, pathlib.PurePosixPath], modal.network_file_system._NetworkFileSystem
-        ] = {},
         volumes: dict[
             typing.Union[str, pathlib.PurePosixPath],
             typing.Union[modal.volume._Volume, modal.cloud_bucket_mount._CloudBucketMount],
@@ -746,6 +747,7 @@ class _App:
         include_source: typing.Optional[bool] = None,
         experimental_options: typing.Optional[dict[str, typing.Any]] = None,
         _experimental_restrict_output: bool = False,
+        allow_pickle: bool = True,
         max_inputs: typing.Optional[int] = None,
     ) -> collections.abc.Callable[
         [typing.Union[CLS_T, modal._partial_function._PartialFunction[..., typing.Any, typing.Any]]], CLS_T
@@ -758,7 +760,6 @@ class _App:
             secrets: Secrets to inject into the container as environment variables.
             gpu: GPU request; either a single GPU type or a list of types.
             serialized: Whether to send the class over using cloudpickle.
-            network_file_systems: Mountpoints for Modal NetworkFileSystems.
             volumes: Mount points for Modal Volumes & CloudBucketMounts.
             cpu:
                 Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
@@ -787,7 +788,15 @@ class _App:
             i6pn: Whether to enable IPv6 container networking within the region.
             include_source: When ``False``, don't automatically add the App source to the container.
             experimental_options: Experimental options for the class service.
-            _experimental_restrict_output: Experimental; do not use pickle for return values.
+            _experimental_restrict_output: Deprecated; replaced with `allow_pickle=False`.
+            allow_pickle:
+                When False, no method accepts or returns pickled payloads, and constructor parameters are never
+                pickled. Inputs sent as pickle are rejected, return values are never pickled, and exceptions are
+                returned as their string representation and traceback. Arguments and return values must be basic
+                types such as `None`, `bool`, `int`, `float`, `str`, `bytes`, lists and dicts. The class's containers
+                also turn off the `allow_pickle` setting, so Function calls its code makes don't serialize their inputs
+                with pickle. Not supported for classes with web, generator or batched methods. The class's own code
+                is still pickled when `serialized=True` or when it's defined in a Jupyter notebook.
             max_inputs: Deprecated; replaced with `single_use_containers`.
 
         Returns:
@@ -901,7 +910,7 @@ class _App:
         """
         ...
 
-    def include(self, /, other_app: _App, inherit_tags: bool = True) -> typing_extensions.Self:
+    def include(self, /, other_app: _App, inherit_tags: bool = True) -> typing.Self:
         """Include another App's objects in this one.
 
         Useful for splitting up Modal Apps across different self-contained files.
@@ -1836,9 +1845,6 @@ class App:
         secrets: typing.Optional[collections.abc.Collection[modal.secret.Secret]] = None,
         gpu: typing.Union[str, list[str], None] = None,
         serialized: bool = False,
-        network_file_systems: dict[
-            typing.Union[str, pathlib.PurePosixPath], modal.network_file_system.NetworkFileSystem
-        ] = {},
         volumes: dict[
             typing.Union[str, pathlib.PurePosixPath],
             typing.Union[modal.volume.Volume, modal.cloud_bucket_mount.CloudBucketMount],
@@ -1863,6 +1869,7 @@ class App:
         enable_memory_snapshot: bool = False,
         block_network: bool = False,
         restrict_modal_access: bool = False,
+        allow_pickle: bool = True,
         single_use_containers: bool = False,
         i6pn: typing.Optional[bool] = None,
         include_source: typing.Optional[bool] = None,
@@ -1879,7 +1886,6 @@ class App:
             secrets: Secrets to inject into the container as environment variables.
             gpu: GPU request; either a single GPU type or a list of types.
             serialized: Whether to send the function over using cloudpickle.
-            network_file_systems: Mountpoints for Modal NetworkFileSystems.
             volumes: Mount points for Modal Volumes & CloudBucketMounts.
             cpu:
                 Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
@@ -1907,13 +1913,21 @@ class App:
             enable_memory_snapshot: Enable memory checkpointing for faster cold starts.
             block_network: Whether to block network access.
             restrict_modal_access: Whether to allow this function access to other Modal resources.
+            allow_pickle:
+                When False, the Function never accepts or returns pickled payloads. Inputs sent as pickle are
+                rejected, return values are never pickled, and exceptions are returned as their string
+                representation and traceback. Arguments and return values must be basic types such as `None`,
+                `bool`, `int`, `float`, `str`, `bytes`, lists and dicts. The Function's containers also turn off the
+                `allow_pickle` setting, so Function calls its code makes don't serialize their inputs with pickle. Not
+                supported for web functions, generators or batched functions. The Function's own code is still pickled
+                when `serialized=True` or when it's defined in a Jupyter notebook.
             single_use_containers: When True, containers will shut down after handling a single input.
             i6pn: Whether to enable IPv6 container networking within the region.
             include_source:
                 Whether the file or directory containing the Function's source should automatically be included in the
                 container. When unset, falls back to the App-level configuration, or is otherwise True by default.
             experimental_options: Experimental options for the function.
-            _experimental_restrict_output: Experimental; do not use pickle for return values.
+            _experimental_restrict_output: Deprecated; replaced with `allow_pickle=False`.
             max_inputs: Deprecated; replaced with `single_use_containers`.
 
         Returns:
@@ -1933,9 +1947,6 @@ class App:
         secrets: typing.Optional[collections.abc.Collection[modal.secret.Secret]] = None,
         gpu: typing.Union[str, list[str], None] = None,
         serialized: bool = False,
-        network_file_systems: dict[
-            typing.Union[str, pathlib.PurePosixPath], modal.network_file_system.NetworkFileSystem
-        ] = {},
         volumes: dict[
             typing.Union[str, pathlib.PurePosixPath],
             typing.Union[modal.volume.Volume, modal.cloud_bucket_mount.CloudBucketMount],
@@ -1963,6 +1974,7 @@ class App:
         include_source: typing.Optional[bool] = None,
         experimental_options: typing.Optional[dict[str, typing.Any]] = None,
         _experimental_restrict_output: bool = False,
+        allow_pickle: bool = True,
         max_inputs: typing.Optional[int] = None,
     ) -> collections.abc.Callable[
         [typing.Union[CLS_T, modal.partial_function.PartialFunction[..., typing.Any, typing.Any]]], CLS_T
@@ -1975,7 +1987,6 @@ class App:
             secrets: Secrets to inject into the container as environment variables.
             gpu: GPU request; either a single GPU type or a list of types.
             serialized: Whether to send the class over using cloudpickle.
-            network_file_systems: Mountpoints for Modal NetworkFileSystems.
             volumes: Mount points for Modal Volumes & CloudBucketMounts.
             cpu:
                 Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to
@@ -2004,7 +2015,15 @@ class App:
             i6pn: Whether to enable IPv6 container networking within the region.
             include_source: When ``False``, don't automatically add the App source to the container.
             experimental_options: Experimental options for the class service.
-            _experimental_restrict_output: Experimental; do not use pickle for return values.
+            _experimental_restrict_output: Deprecated; replaced with `allow_pickle=False`.
+            allow_pickle:
+                When False, no method accepts or returns pickled payloads, and constructor parameters are never
+                pickled. Inputs sent as pickle are rejected, return values are never pickled, and exceptions are
+                returned as their string representation and traceback. Arguments and return values must be basic
+                types such as `None`, `bool`, `int`, `float`, `str`, `bytes`, lists and dicts. The class's containers
+                also turn off the `allow_pickle` setting, so Function calls its code makes don't serialize their inputs
+                with pickle. Not supported for classes with web, generator or batched methods. The class's own code
+                is still pickled when `serialized=True` or when it's defined in a Jupyter notebook.
             max_inputs: Deprecated; replaced with `single_use_containers`.
 
         Returns:
@@ -2118,7 +2137,7 @@ class App:
         """
         ...
 
-    def include(self, /, other_app: App, inherit_tags: bool = True) -> typing_extensions.Self:
+    def include(self, /, other_app: App, inherit_tags: bool = True) -> typing.Self:
         """Include another App's objects in this one.
 
         Useful for splitting up Modal Apps across different self-contained files.

@@ -19,10 +19,11 @@ import logging
 import os
 import random
 import sys
+import threading
 from argparse import SUPPRESS, Action, ArgumentDefaultsHelpFormatter, ArgumentError, ArgumentParser, Namespace
 from pathlib import Path
 from types import GenericAlias, UnionType
-from typing import TYPE_CHECKING, Any, Literal, Self, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn, Self, TypeVar, cast, overload
 from weakref import WeakKeyDictionary
 
 from colorama import Fore
@@ -135,13 +136,19 @@ class ArgumentParserWithEnvAndConfig(ArgumentParser):  # simplint: ignore[missin
     ) -> _N:
         res, argv = self.parse_known_args(list(args) if args is not None else None, namespace)
         if argv:
-            self.error(
+            # masked per argument, as masking the joined message would hide the hint after a secret inline flag
+            super().error(
                 f"unrecognized arguments: {' '.join(redact_argv(argv))}\n"
                 "hint: if you tried to pass arguments to a command use -- to separate them from tox ones",
             )
         if getattr(res, "no_capture", False) and getattr(res, "result_json", None):
             self.error("argument -i/--no-capture: not allowed with argument --result-json")
         return cast("_N", res)
+
+    @override
+    def error(self, message: str) -> NoReturn:
+        # argparse quotes the rejected argument as given, and hands over only the formatted message
+        super().error(redact_argv([message])[0])
 
 
 def _infer_type(action: Action) -> type | UnionType:
@@ -363,12 +370,13 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
             str, Any  # simplint: ignore[imprecise-annotation]  # argparse option values of any type
         ],
     ) -> None:
+        max_hash_seed: Final[int] = 4294967295  # CPython aborts at startup on a larger PYTHONHASHSEED
         # Python treats an empty PYTHONHASHSEED as unset
         if (hashseed := os.environ.get("PYTHONHASHSEED", "")) not in {"", "random"}:
             hashseed_default = int(hashseed)
         else:
             # hash seed needs no cryptographic randomness
-            hashseed_default = random.randint(1, 1024 if sys.platform == "win32" else 4294967295)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
+            hashseed_default = random.randint(1, 1024 if sys.platform == "win32" else max_hash_seed)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
 
         if ENV not in sub_parser.inherit:
             defaults.update(
@@ -413,12 +421,20 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
                 else:
                     try:
                         result = int(cast("str", values))
-                        if result <= 0:
-                            msg = "must be greater than zero"
-                            raise ValueError(msg)  # ruff:ignore[raise-within-try]  # maps error in try
                     except ValueError as exc:
                         raise ArgumentError(self, str(exc)) from exc
+                    if not 0 < result <= max_hash_seed:
+                        msg = "must be greater than zero" if result <= 0 else f"must be at most {max_hash_seed}"
+                        raise ArgumentError(self, msg)
                 setattr(namespace, self.dest, result)
+
+            @staticmethod
+            def normalize_default(value: int) -> int:
+                if 0 < value <= max_hash_seed:
+                    return value
+                # an unusable environment variable or config file value is ignored, as one that fails conversion
+                logging.warning("hash_seed %d is outside [1, %d], ignoring it", value, max_hash_seed)
+                return hashseed_default
 
         sub_parser.add_argument(
             "--hashseed",
@@ -562,6 +578,7 @@ def _add_core_arguments(parser: ArgumentParser) -> None:
         metavar="seconds",
         default=0,
         type=int,
+        action=_DumpAfterAction,
         help="dump tox threads after n seconds and exit the app - useful to debug when tox hangs, 0 means disabled",
     )
     parser.add_argument(
@@ -639,6 +656,33 @@ def _add_verbosity_flags(parser: ArgumentParser) -> None:
         default=DEFAULT_VERBOSITY,
     )
     verbosity.add_argument("-q", "--quiet", action="count", dest="quiet", help="decrease verbosity", default=0)
+
+
+class _DumpAfterAction(Action):
+    # faulthandler raises OverflowError past the thread timeout limit, about 49 days on Windows
+    _MAXIMUM: Final[int] = int(threading.TIMEOUT_MAX)
+    _warned: ClassVar[set[int]] = set()  # every sub-command parser holds a copy of this action
+
+    @override
+    def __call__(
+        self,
+        parser: ArgumentParser,
+        namespace: Namespace,
+        values: str | Sequence[Any] | None,
+        option_string: str | None = None,
+    ) -> None:
+        if not 0 <= cast("int", values) <= self._MAXIMUM:
+            raise ArgumentError(self, f"must be between 0 and {self._MAXIMUM}")
+        setattr(namespace, self.dest, values)
+
+    def normalize_default(self, value: int) -> int:
+        if 0 <= value <= self._MAXIMUM:
+            return value
+        # an unusable environment variable or config file value is ignored, as one that fails conversion
+        if value not in self._warned:
+            self._warned.add(value)
+            logging.warning("%s %d is outside [0, %d], ignoring it", self.dest, value, self._MAXIMUM)
+        return 0
 
 
 class HelpFormatter(ArgumentDefaultsHelpFormatter):

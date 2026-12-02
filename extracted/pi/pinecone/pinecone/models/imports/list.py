@@ -29,7 +29,8 @@ class ImportList:
                 print(operation.id, operation.status, operation.percent_complete)
 
     .. seealso::
-       :doc:`/guides/bulk-ingest` — starting and monitoring imports.
+       `Bulk importing vectors <https://sdk.pinecone.io/python/how-to/vectors/bulk-import.html>`__
+       — starting and monitoring imports.
     """
 
     def __init__(

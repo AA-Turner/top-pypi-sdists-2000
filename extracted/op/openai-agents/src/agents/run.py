@@ -63,7 +63,6 @@ from .run_error_handlers import RunErrorHandlers
 from .run_internal.agent_bindings import bind_public_agent
 from .run_internal.agent_runner_helpers import (
     append_model_response_if_new,
-    apply_resumed_conversation_settings,
     attach_usage_to_span,
     build_interruption_result,
     build_resumed_stream_debug_extra,
@@ -74,6 +73,7 @@ from .run_internal.agent_runner_helpers import (
     reject_unrecoverable_terminal_state,
     resolve_processed_response,
     resolve_resumed_context,
+    resolve_resumed_conversation_settings,
     resolve_trace_settings,
     save_final_turn_items_after_guardrails,
     save_turn_items_if_needed,
@@ -126,6 +126,7 @@ from .run_internal.run_loop import (
     cleanup_models_after_run,
     finalize_max_turns_handler_output,
     get_output_schema,
+    handoff_input_check,
     preserve_tool_task_cancellation,
     resolve_interrupted_turn,
     run_input_guardrails,
@@ -312,7 +313,8 @@ class Runner:
              e.g. InputGuardrailTripwireTriggered or OutputGuardrailTripwireTriggered.
 
         Note:
-            Only the first agent's input guardrails are run.
+            By default, handoffs skip the destination's input guardrails. Set
+            ``RunConfig.run_handoff_input_guardrails`` to run them before its first model call.
 
         Args:
             starting_agent: The starting agent to run.
@@ -422,7 +424,8 @@ class Runner:
              e.g. InputGuardrailTripwireTriggered or OutputGuardrailTripwireTriggered.
 
         Note:
-            Only the first agent's input guardrails are run.
+            By default, handoffs skip the destination's input guardrails. Set
+            ``RunConfig.run_handoff_input_guardrails`` to run them before its first model call.
 
         Args:
             starting_agent: The starting agent to run.
@@ -523,7 +526,8 @@ class Runner:
              e.g. InputGuardrailTripwireTriggered or OutputGuardrailTripwireTriggered.
 
         Note:
-            Only the first agent's input guardrails are run.
+            By default, handoffs skip the destination's input guardrails. Set
+            ``RunConfig.run_handoff_input_guardrails`` to run them before its first model call.
 
         Args:
             starting_agent: The starting agent to run.
@@ -585,6 +589,8 @@ class AgentRunner:
         with contextlib.ExitStack() as trace_stack:
             try:
                 try:
+                    if isinstance(input, RunState):
+                        input._validate_handoff_guardrails(run_config.run_handoff_input_guardrails)
                     if run_config.tracing_disabled:
                         workflow_name, trace_id, group_id, metadata, tracing = (
                             resolve_trace_settings(
@@ -675,7 +681,7 @@ class AgentRunner:
                 conversation_id,
                 previous_response_id,
                 auto_previous_response_id,
-            ) = apply_resumed_conversation_settings(
+            ) = resolve_resumed_conversation_settings(
                 run_state=run_state,
                 conversation_id=conversation_id,
                 previous_response_id=previous_response_id,
@@ -683,6 +689,7 @@ class AgentRunner:
             )
             validate_session_conversation_settings(
                 session,
+                run_config=run_config,
                 conversation_id=conversation_id,
                 previous_response_id=previous_response_id,
                 auto_previous_response_id=auto_previous_response_id,
@@ -707,6 +714,7 @@ class AgentRunner:
 
             validate_session_conversation_settings(
                 session,
+                run_config=run_config,
                 conversation_id=conversation_id,
                 previous_response_id=previous_response_id,
                 auto_previous_response_id=auto_previous_response_id,
@@ -855,6 +863,7 @@ class AgentRunner:
                 run_state._reasoning_item_id_policy = resolved_reasoning_item_id_policy
                 run_state.set_trace(get_current_trace())
 
+            run_state._requires_handoff_input_guardrails = run_config.run_handoff_input_guardrails
             use_task_and_turn_spans = include_task_and_turn_spans(run_config.tracing)
             current_task_span: Span[TaskSpanData] | None = (
                 task_span(name=trace_workflow_name) if use_task_and_turn_spans else None
@@ -915,6 +924,12 @@ class AgentRunner:
                         )
                         finalized_result._pending_input_for_state = run_state.pending_input
                         finalized_result._current_step_for_state = run_state._current_step
+                        finalized_result._requires_handoff_input_guardrails = (
+                            run_state._requires_handoff_input_guardrails
+                        )
+                        finalized_result._handoff_guardrails_pending = (
+                            run_state._handoff_guardrails_pending
+                        )
                         finalized_result._nested_history_owned_session_item_refs = list(
                             run_state._nested_history_owned_session_item_refs
                         )
@@ -1043,6 +1058,12 @@ class AgentRunner:
                         previous_response_id=previous_response_id,
                         auto_previous_response_id=auto_previous_response_id,
                     )
+                    if is_resumed_state and run_state is not None:
+                        (
+                            run_state._conversation_id,
+                            run_state._previous_response_id,
+                            run_state._auto_previous_response_id,
+                        ) = conversation_id, previous_response_id, auto_previous_response_id
                     if TYPE_CHECKING:
                         # Keep loop-carried types explicit to bound Pyright's flow analysis.
                         original_input = cast(  # type: ignore[redundant-cast]
@@ -1747,6 +1768,16 @@ class AgentRunner:
                         else generated_items
                     )
 
+                    check_input = handoff_input_check(
+                        run_state=run_state,
+                        agent=current_agent,
+                        context_wrapper=context_wrapper,
+                        results=input_guardrail_results,
+                        server_manages_conversation=server_conversation_tracker is not None,
+                        original_input=original_input,
+                        run_items=session_items,
+                        reasoning_item_id_policy=resolved_reasoning_item_id_policy,
+                    )
                     turn_usage_start = snapshot_usage(context_wrapper.usage)
                     current_turn_span = (
                         turn_span(
@@ -1800,6 +1831,7 @@ class AgentRunner:
                                         context_wrapper=context_wrapper,
                                         run_config=run_config,
                                         should_run_agent_start_hooks=should_run_agent_start_hooks,
+                                        check_input=check_input,
                                         tool_use_tracker=tool_use_tracker,
                                         server_conversation_tracker=server_conversation_tracker,
                                         session=session,
@@ -1918,6 +1950,7 @@ class AgentRunner:
                                 context_wrapper=context_wrapper,
                                 run_config=run_config,
                                 should_run_agent_start_hooks=should_run_agent_start_hooks,
+                                check_input=check_input,
                                 tool_use_tracker=tool_use_tracker,
                                 server_conversation_tracker=server_conversation_tracker,
                                 session=session,
@@ -2651,6 +2684,9 @@ class AgentRunner:
 
         run_config, owns_model_provider = _normalize_run_config_for_runner(run_config)
 
+        if isinstance(input, RunState):
+            input._validate_handoff_guardrails(run_config.run_handoff_input_guardrails)
+
         # Synchronous setup can invoke application providers before the task starts.
         # Restore caller context before creating the independently masked background task.
         with (
@@ -2677,7 +2713,7 @@ class AgentRunner:
                     conversation_id,
                     previous_response_id,
                     auto_previous_response_id,
-                ) = apply_resumed_conversation_settings(
+                ) = resolve_resumed_conversation_settings(
                     run_state=run_state,
                     conversation_id=conversation_id,
                     previous_response_id=previous_response_id,
@@ -2685,6 +2721,7 @@ class AgentRunner:
                 )
                 validate_session_conversation_settings(
                     session,
+                    run_config=run_config,
                     conversation_id=conversation_id,
                     previous_response_id=previous_response_id,
                     auto_previous_response_id=auto_previous_response_id,
@@ -2729,6 +2766,7 @@ class AgentRunner:
                 input_for_result = cast(str | list[TResponseInputItem], input)
                 validate_session_conversation_settings(
                     session,
+                    run_config=run_config,
                     conversation_id=conversation_id,
                     previous_response_id=previous_response_id,
                     auto_previous_response_id=auto_previous_response_id,
@@ -2755,6 +2793,9 @@ class AgentRunner:
             )
             if run_state is not None:
                 run_state._reasoning_item_id_policy = resolved_reasoning_item_id_policy
+                run_state._requires_handoff_input_guardrails = (
+                    run_config.run_handoff_input_guardrails
+                )
 
             schema_agent = (
                 run_state._current_agent
@@ -2768,6 +2809,13 @@ class AgentRunner:
                 previous_response_id=previous_response_id,
                 auto_previous_response_id=auto_previous_response_id,
             )
+
+            if is_resumed_state and run_state is not None:
+                (
+                    run_state._conversation_id,
+                    run_state._previous_response_id,
+                    run_state._auto_previous_response_id,
+                ) = conversation_id, previous_response_id, auto_previous_response_id
 
             (
                 trace_workflow_name,

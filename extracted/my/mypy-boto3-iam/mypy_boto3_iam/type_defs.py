@@ -17,7 +17,7 @@ Usage::
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Union
 
@@ -25,6 +25,7 @@ from .literals import (
     AccessAdvisorUsageGranularityTypeType,
     AssertionEncryptionModeTypeType,
     AssignmentStatusTypeType,
+    AttachmentTypeType,
     ContextKeyTypeEnumType,
     DeletionTaskStatusTypeType,
     EncodingTypeType,
@@ -32,9 +33,11 @@ from .literals import (
     FeatureTypeType,
     GlobalEndpointTokenVersionType,
     JobStatusTypeType,
+    ParameterTypeTypeType,
     PermissionCheckResultTypeType,
     PermissionCheckStatusTypeType,
     PolicyEvaluationDecisionTypeType,
+    PolicyIdentifierPolicyTypeType,
     PolicyOwnerEntityTypeType,
     PolicyParameterTypeEnumType,
     PolicyScopeTypeType,
@@ -61,6 +64,8 @@ __all__ = (
     "AccessKeyLastUsedTypeDef",
     "AccessKeyMetadataTypeDef",
     "AccessKeyTypeDef",
+    "AcquireRoleRequestTypeDef",
+    "AcquireRoleResponseTypeDef",
     "AddClientIDToOpenIDConnectProviderRequestTypeDef",
     "AddRoleToInstanceProfileRequestInstanceProfileAddRoleTypeDef",
     "AddRoleToInstanceProfileRequestTypeDef",
@@ -82,6 +87,10 @@ __all__ = (
     "ChangePasswordRequestServiceResourceChangePasswordTypeDef",
     "ChangePasswordRequestTypeDef",
     "ContextEntryTypeDef",
+    "ContextProviderKeyDefinitionTypeDef",
+    "ContextProviderOutputTypeDef",
+    "ContextProviderTypeDef",
+    "ContextProviderUnionTypeDef",
     "CreateAccessKeyRequestTypeDef",
     "CreateAccessKeyResponseTypeDef",
     "CreateAccountAliasRequestServiceResourceCreateAccountAliasTypeDef",
@@ -186,6 +195,7 @@ __all__ = (
     "GetAccountAuthorizationDetailsRequestTypeDef",
     "GetAccountAuthorizationDetailsResponseTypeDef",
     "GetAccountPasswordPolicyResponseTypeDef",
+    "GetAccountPropertiesResponseTypeDef",
     "GetAccountSummaryResponseTypeDef",
     "GetContextKeysForCustomPolicyRequestTypeDef",
     "GetContextKeysForPolicyResponseTypeDef",
@@ -222,6 +232,8 @@ __all__ = (
     "GetRoleRequestTypeDef",
     "GetRoleRequestWaitTypeDef",
     "GetRoleResponseTypeDef",
+    "GetRoleTemplateVersionRequestTypeDef",
+    "GetRoleTemplateVersionResponseTypeDef",
     "GetSAMLProviderRequestTypeDef",
     "GetSAMLProviderResponseTypeDef",
     "GetSSHPublicKeyRequestTypeDef",
@@ -241,6 +253,8 @@ __all__ = (
     "GetUserResponseTypeDef",
     "GroupDetailTypeDef",
     "GroupTypeDef",
+    "InlinePolicyIdentifierTypeTypeDef",
+    "InlinePolicyTypeDef",
     "InstanceProfileTypeDef",
     "ListAccessKeysRequestPaginateTypeDef",
     "ListAccessKeysRequestTypeDef",
@@ -346,8 +360,10 @@ __all__ = (
     "MFADeviceTypeDef",
     "ManagedPolicyDetailTypeDef",
     "OpenIDConnectProviderListEntryTypeDef",
+    "OrderedOrganizationPolicyTypeTypeDef",
     "OrganizationsDecisionDetailTypeDef",
     "PaginatorConfigTypeDef",
+    "ParameterDefinitionTypeDef",
     "PasswordPolicyTypeDef",
     "PermissionsBoundaryDecisionDetailTypeDef",
     "PolicyDetailTypeDef",
@@ -356,6 +372,7 @@ __all__ = (
     "PolicyDocumentTypeDef",
     "PolicyGrantingServiceAccessTypeDef",
     "PolicyGroupTypeDef",
+    "PolicyIdentifierTypeDef",
     "PolicyParameterOutputTypeDef",
     "PolicyParameterTypeDef",
     "PolicyRoleTypeDef",
@@ -363,6 +380,7 @@ __all__ = (
     "PolicyUserTypeDef",
     "PolicyVersionTypeDef",
     "PositionTypeDef",
+    "PutAccountPropertiesRequestTypeDef",
     "PutGroupPolicyRequestGroupCreatePolicyTypeDef",
     "PutGroupPolicyRequestGroupPolicyPutTypeDef",
     "PutGroupPolicyRequestTypeDef",
@@ -380,6 +398,7 @@ __all__ = (
     "RemoveUserFromGroupRequestGroupRemoveUserTypeDef",
     "RemoveUserFromGroupRequestTypeDef",
     "RemoveUserFromGroupRequestUserRemoveGroupTypeDef",
+    "ReplacementValueEntryTypeDef",
     "ResetServiceSpecificCredentialRequestTypeDef",
     "ResetServiceSpecificCredentialResponseTypeDef",
     "ResourceSpecificResultTypeDef",
@@ -388,8 +407,10 @@ __all__ = (
     "ResyncMFADeviceRequestTypeDef",
     "RoleDetailTypeDef",
     "RoleLastUsedTypeDef",
+    "RoleTemplateVersionTypeDef",
     "RoleTypeDef",
     "RoleUsageTypeTypeDef",
+    "SAMLKeyHashEntryTypeDef",
     "SAMLPrivateKeyTypeDef",
     "SAMLProviderListEntryTypeDef",
     "SSHPublicKeyMetadataTypeDef",
@@ -408,6 +429,7 @@ __all__ = (
     "SimulatePolicyResponseTypeDef",
     "SimulatePrincipalPolicyRequestPaginateTypeDef",
     "SimulatePrincipalPolicyRequestTypeDef",
+    "SourceRoleTemplateTypeDef",
     "StatementTypeDef",
     "TagInstanceProfileRequestTypeDef",
     "TagMFADeviceRequestTypeDef",
@@ -416,6 +438,7 @@ __all__ = (
     "TagRoleRequestTypeDef",
     "TagSAMLProviderRequestTypeDef",
     "TagServerCertificateRequestTypeDef",
+    "TagTemplateTypeDef",
     "TagTypeDef",
     "TagUserRequestTypeDef",
     "TrackedActionLastAccessedTypeDef",
@@ -442,6 +465,7 @@ __all__ = (
     "UpdateGroupRequestTypeDef",
     "UpdateLoginProfileRequestLoginProfileUpdateTypeDef",
     "UpdateLoginProfileRequestTypeDef",
+    "UpdateOpenIDConnectProviderRequestTypeDef",
     "UpdateOpenIDConnectProviderThumbprintRequestTypeDef",
     "UpdateRoleDescriptionRequestTypeDef",
     "UpdateRoleDescriptionResponseTypeDef",
@@ -511,6 +535,18 @@ class AccessKeyTypeDef(TypedDict):
     Status: StatusTypeType
     SecretAccessKey: str
     CreateDate: NotRequired[datetime]
+
+
+class ReplacementValueEntryTypeDef(TypedDict):
+    Values: Sequence[str]
+
+
+class ResponseMetadataTypeDef(TypedDict):
+    RequestId: str
+    HTTPStatusCode: int
+    HTTPHeaders: dict[str, str]
+    RetryAttempts: int
+    HostId: NotRequired[str]
 
 
 class AddClientIDToOpenIDConnectProviderRequestTypeDef(TypedDict):
@@ -609,16 +645,13 @@ class ContextEntryTypeDef(TypedDict):
     ContextKeyType: NotRequired[ContextKeyTypeEnumType]
 
 
+class ContextProviderKeyDefinitionTypeDef(TypedDict):
+    SourceKey: str
+    TargetKey: NotRequired[str]
+
+
 class CreateAccessKeyRequestTypeDef(TypedDict):
     UserName: NotRequired[str]
-
-
-class ResponseMetadataTypeDef(TypedDict):
-    RequestId: str
-    HTTPStatusCode: int
-    HTTPHeaders: dict[str, str]
-    RetryAttempts: int
-    HostId: NotRequired[str]
 
 
 class CreateAccountAliasRequestServiceResourceCreateAccountAliasTypeDef(TypedDict):
@@ -659,23 +692,27 @@ class TagTypeDef(TypedDict):
 class CreateLoginProfileRequestLoginProfileCreateTypeDef(TypedDict):
     Password: NotRequired[str]
     PasswordResetRequired: NotRequired[bool]
+    MaxSigninSessionDuration: NotRequired[int]
 
 
 class CreateLoginProfileRequestTypeDef(TypedDict):
     UserName: NotRequired[str]
     Password: NotRequired[str]
     PasswordResetRequired: NotRequired[bool]
+    MaxSigninSessionDuration: NotRequired[int]
 
 
 class CreateLoginProfileRequestUserCreateLoginProfileTypeDef(TypedDict):
     Password: NotRequired[str]
     PasswordResetRequired: NotRequired[bool]
+    MaxSigninSessionDuration: NotRequired[int]
 
 
 class LoginProfileTypeDef(TypedDict):
     UserName: str
     CreateDate: datetime
     PasswordResetRequired: NotRequired[bool]
+    MaxSigninSessionDuration: NotRequired[int]
 
 
 class CreatePolicyVersionRequestPolicyCreateVersionTypeDef(TypedDict):
@@ -1042,8 +1079,18 @@ class GetRoleRequestTypeDef(TypedDict):
     RoleName: str
 
 
+class GetRoleTemplateVersionRequestTypeDef(TypedDict):
+    TemplateArn: str
+    MinorVersion: NotRequired[int]
+
+
 class GetSAMLProviderRequestTypeDef(TypedDict):
     SAMLProviderArn: str
+
+
+class SAMLKeyHashEntryTypeDef(TypedDict):
+    IssuerURL: NotRequired[str]
+    KeyHashes: NotRequired[list[str]]
 
 
 class SAMLPrivateKeyTypeDef(TypedDict):
@@ -1094,6 +1141,12 @@ class GetUserPolicyRequestTypeDef(TypedDict):
 
 class GetUserRequestTypeDef(TypedDict):
     UserName: NotRequired[str]
+
+
+class InlinePolicyIdentifierTypeTypeDef(TypedDict):
+    PolicyName: str
+    AttachmentType: AttachmentTypeType
+    AttachmentName: str
 
 
 class ListAccessKeysRequestTypeDef(TypedDict):
@@ -1220,6 +1273,7 @@ class ListOpenIDConnectProviderTagsRequestTypeDef(TypedDict):
 
 class OpenIDConnectProviderListEntryTypeDef(TypedDict):
     Arn: NotRequired[str]
+    IsTrustedIdentityPropagationEnabled: NotRequired[bool]
 
 
 class PolicyGrantingServiceAccessTypeDef(TypedDict):
@@ -1285,6 +1339,7 @@ class SAMLProviderListEntryTypeDef(TypedDict):
     Arn: NotRequired[str]
     ValidUntil: NotRequired[datetime]
     CreateDate: NotRequired[datetime]
+    IsTrustedIdentityPropagationEnabled: NotRequired[bool]
 
 
 class ListSSHPublicKeysRequestTypeDef(TypedDict):
@@ -1384,6 +1439,24 @@ class ListVirtualMFADevicesRequestTypeDef(TypedDict):
     MaxItems: NotRequired[int]
 
 
+class OrderedOrganizationPolicyTypeTypeDef(TypedDict):
+    ServiceControlPolicyInputList: NotRequired[Sequence[str]]
+
+
+ParameterDefinitionTypeDef = TypedDict(
+    "ParameterDefinitionTypeDef",
+    {
+        "Name": str,
+        "Type": ParameterTypeTypeType,
+        "SubType": NotRequired[str],
+        "Description": NotRequired[str],
+        "IsRequired": NotRequired[bool],
+        "DefaultValue": NotRequired[str],
+        "Immutable": NotRequired[bool],
+    },
+)
+
+
 class PolicyDocumentStatementTypeDef(TypedDict):
     Effect: str
     Resource: str | list[str]
@@ -1394,6 +1467,10 @@ class PolicyDocumentStatementTypeDef(TypedDict):
 class PositionTypeDef(TypedDict):
     Line: NotRequired[int]
     Column: NotRequired[int]
+
+
+class PutAccountPropertiesRequestTypeDef(TypedDict):
+    Properties: Mapping[str, str]
 
 
 class PutGroupPolicyRequestGroupCreatePolicyTypeDef(TypedDict):
@@ -1498,6 +1575,16 @@ class ResyncMFADeviceRequestTypeDef(TypedDict):
 class RoleLastUsedTypeDef(TypedDict):
     LastUsedDate: NotRequired[datetime]
     Region: NotRequired[str]
+
+
+class TagTemplateTypeDef(TypedDict):
+    Key: str
+    Value: str
+
+
+class SourceRoleTemplateTypeDef(TypedDict):
+    TemplateArn: str
+    TemplateMinorVersion: int
 
 
 class SendDelegationTokenRequestTypeDef(TypedDict):
@@ -1648,12 +1735,16 @@ class UpdateGroupRequestTypeDef(TypedDict):
 class UpdateLoginProfileRequestLoginProfileUpdateTypeDef(TypedDict):
     Password: NotRequired[str]
     PasswordResetRequired: NotRequired[bool]
+    MaxSigninSessionDuration: NotRequired[int]
+    ResetMaxSigninSessionDuration: NotRequired[bool]
 
 
 class UpdateLoginProfileRequestTypeDef(TypedDict):
     UserName: str
     Password: NotRequired[str]
     PasswordResetRequired: NotRequired[bool]
+    MaxSigninSessionDuration: NotRequired[int]
+    ResetMaxSigninSessionDuration: NotRequired[bool]
 
 
 class UpdateOpenIDConnectProviderThumbprintRequestTypeDef(TypedDict):
@@ -1670,21 +1761,8 @@ class UpdateRoleRequestTypeDef(TypedDict):
     RoleName: str
     Description: NotRequired[str]
     MaxSessionDuration: NotRequired[int]
-
-
-class UpdateSAMLProviderRequestSamlProviderUpdateTypeDef(TypedDict):
-    SAMLMetadataDocument: NotRequired[str]
-    AssertionEncryptionMode: NotRequired[AssertionEncryptionModeTypeType]
-    AddPrivateKey: NotRequired[str]
-    RemovePrivateKey: NotRequired[str]
-
-
-class UpdateSAMLProviderRequestTypeDef(TypedDict):
-    SAMLProviderArn: str
-    SAMLMetadataDocument: NotRequired[str]
-    AssertionEncryptionMode: NotRequired[AssertionEncryptionModeTypeType]
-    AddPrivateKey: NotRequired[str]
-    RemovePrivateKey: NotRequired[str]
+    MaxSigninSessionDuration: NotRequired[int]
+    ResetMaxSigninSessionDuration: NotRequired[bool]
 
 
 class UpdateSSHPublicKeyRequestTypeDef(TypedDict):
@@ -1750,33 +1828,10 @@ class UploadSigningCertificateRequestTypeDef(TypedDict):
     UserName: NotRequired[str]
 
 
-class SimulateCustomPolicyRequestTypeDef(TypedDict):
-    PolicyInputList: Sequence[str]
-    ActionNames: Sequence[str]
-    PermissionsBoundaryPolicyInputList: NotRequired[Sequence[str]]
-    ResourceArns: NotRequired[Sequence[str]]
-    ResourcePolicy: NotRequired[str]
-    ResourceOwner: NotRequired[str]
-    CallerArn: NotRequired[str]
-    ContextEntries: NotRequired[Sequence[ContextEntryTypeDef]]
-    ResourceHandlingOption: NotRequired[str]
-    MaxItems: NotRequired[int]
-    Marker: NotRequired[str]
-
-
-class SimulatePrincipalPolicyRequestTypeDef(TypedDict):
-    PolicySourceArn: str
-    ActionNames: Sequence[str]
-    PolicyInputList: NotRequired[Sequence[str]]
-    PermissionsBoundaryPolicyInputList: NotRequired[Sequence[str]]
-    ResourceArns: NotRequired[Sequence[str]]
-    ResourcePolicy: NotRequired[str]
-    ResourceOwner: NotRequired[str]
-    CallerArn: NotRequired[str]
-    ContextEntries: NotRequired[Sequence[ContextEntryTypeDef]]
-    ResourceHandlingOption: NotRequired[str]
-    MaxItems: NotRequired[int]
-    Marker: NotRequired[str]
+class AcquireRoleRequestTypeDef(TypedDict):
+    TemplateArn: str
+    TemplateMinorVersion: NotRequired[int]
+    ReplacementValues: NotRequired[Mapping[str, ReplacementValueEntryTypeDef]]
 
 
 class CreateAccessKeyResponseTypeDef(TypedDict):
@@ -1850,6 +1905,11 @@ class GetAccessKeyLastUsedResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 
+class GetAccountPropertiesResponseTypeDef(TypedDict):
+    Properties: dict[str, str]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
 class GetAccountSummaryResponseTypeDef(TypedDict):
     SummaryMap: dict[SummaryKeyTypeType, int]
     ResponseMetadata: ResponseMetadataTypeDef
@@ -1902,27 +1962,6 @@ class ListAccountAliasesResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 
-class ListAttachedGroupPoliciesResponseTypeDef(TypedDict):
-    AttachedPolicies: list[AttachedPolicyTypeDef]
-    IsTruncated: bool
-    Marker: str
-    ResponseMetadata: ResponseMetadataTypeDef
-
-
-class ListAttachedRolePoliciesResponseTypeDef(TypedDict):
-    AttachedPolicies: list[AttachedPolicyTypeDef]
-    IsTruncated: bool
-    Marker: str
-    ResponseMetadata: ResponseMetadataTypeDef
-
-
-class ListAttachedUserPoliciesResponseTypeDef(TypedDict):
-    AttachedPolicies: list[AttachedPolicyTypeDef]
-    IsTruncated: bool
-    Marker: str
-    ResponseMetadata: ResponseMetadataTypeDef
-
-
 class ListGroupPoliciesResponseTypeDef(TypedDict):
     PolicyNames: list[str]
     IsTruncated: bool
@@ -1953,6 +1992,41 @@ class ListUserPoliciesResponseTypeDef(TypedDict):
 class UpdateSAMLProviderResponseTypeDef(TypedDict):
     SAMLProviderArn: str
     ResponseMetadata: ResponseMetadataTypeDef
+
+
+class ListAttachedGroupPoliciesResponseTypeDef(TypedDict):
+    AttachedPolicies: list[AttachedPolicyTypeDef]
+    IsTruncated: bool
+    Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class ListAttachedRolePoliciesResponseTypeDef(TypedDict):
+    AttachedPolicies: list[AttachedPolicyTypeDef]
+    IsTruncated: bool
+    Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class ListAttachedUserPoliciesResponseTypeDef(TypedDict):
+    AttachedPolicies: list[AttachedPolicyTypeDef]
+    IsTruncated: bool
+    Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class ContextProviderOutputTypeDef(TypedDict):
+    SubjectSourceKey: str
+    KeyDefinitionList: NotRequired[list[ContextProviderKeyDefinitionTypeDef]]
+    SubjectTypeValue: NotRequired[str]
+    SubjectTypeSourceKey: NotRequired[str]
+
+
+class ContextProviderTypeDef(TypedDict):
+    SubjectSourceKey: str
+    KeyDefinitionList: NotRequired[Sequence[ContextProviderKeyDefinitionTypeDef]]
+    SubjectTypeValue: NotRequired[str]
+    SubjectTypeSourceKey: NotRequired[str]
 
 
 class CreateGroupResponseTypeDef(TypedDict):
@@ -1986,13 +2060,6 @@ class CreateInstanceProfileRequestTypeDef(TypedDict):
     Tags: NotRequired[Sequence[TagTypeDef]]
 
 
-class CreateOpenIDConnectProviderRequestTypeDef(TypedDict):
-    Url: str
-    ClientIDList: NotRequired[Sequence[str]]
-    ThumbprintList: NotRequired[Sequence[str]]
-    Tags: NotRequired[Sequence[TagTypeDef]]
-
-
 class CreateOpenIDConnectProviderResponseTypeDef(TypedDict):
     OpenIDConnectProviderArn: str
     Tags: list[TagTypeDef]
@@ -2021,6 +2088,7 @@ class CreateRoleRequestServiceResourceCreateRoleTypeDef(TypedDict):
     Path: NotRequired[str]
     Description: NotRequired[str]
     MaxSessionDuration: NotRequired[int]
+    MaxSigninSessionDuration: NotRequired[int]
     PermissionsBoundary: NotRequired[str]
     Tags: NotRequired[Sequence[TagTypeDef]]
 
@@ -2031,24 +2099,9 @@ class CreateRoleRequestTypeDef(TypedDict):
     Path: NotRequired[str]
     Description: NotRequired[str]
     MaxSessionDuration: NotRequired[int]
+    MaxSigninSessionDuration: NotRequired[int]
     PermissionsBoundary: NotRequired[str]
     Tags: NotRequired[Sequence[TagTypeDef]]
-
-
-class CreateSAMLProviderRequestServiceResourceCreateSamlProviderTypeDef(TypedDict):
-    SAMLMetadataDocument: str
-    Name: str
-    Tags: NotRequired[Sequence[TagTypeDef]]
-    AssertionEncryptionMode: NotRequired[AssertionEncryptionModeTypeType]
-    AddPrivateKey: NotRequired[str]
-
-
-class CreateSAMLProviderRequestTypeDef(TypedDict):
-    SAMLMetadataDocument: str
-    Name: str
-    Tags: NotRequired[Sequence[TagTypeDef]]
-    AssertionEncryptionMode: NotRequired[AssertionEncryptionModeTypeType]
-    AddPrivateKey: NotRequired[str]
 
 
 class CreateSAMLProviderResponseTypeDef(TypedDict):
@@ -2087,15 +2140,6 @@ class CreateVirtualMFADeviceRequestTypeDef(TypedDict):
     VirtualMFADeviceName: str
     Path: NotRequired[str]
     Tags: NotRequired[Sequence[TagTypeDef]]
-
-
-class GetOpenIDConnectProviderResponseTypeDef(TypedDict):
-    Url: str
-    ClientIDList: list[str]
-    ThumbprintList: list[str]
-    CreateDate: datetime
-    Tags: list[TagTypeDef]
-    ResponseMetadata: ResponseMetadataTypeDef
 
 
 class ListInstanceProfileTagsResponseTypeDef(TypedDict):
@@ -2459,33 +2503,6 @@ class ListVirtualMFADevicesRequestPaginateTypeDef(TypedDict):
     PaginationConfig: NotRequired[PaginatorConfigTypeDef]
 
 
-class SimulateCustomPolicyRequestPaginateTypeDef(TypedDict):
-    PolicyInputList: Sequence[str]
-    ActionNames: Sequence[str]
-    PermissionsBoundaryPolicyInputList: NotRequired[Sequence[str]]
-    ResourceArns: NotRequired[Sequence[str]]
-    ResourcePolicy: NotRequired[str]
-    ResourceOwner: NotRequired[str]
-    CallerArn: NotRequired[str]
-    ContextEntries: NotRequired[Sequence[ContextEntryTypeDef]]
-    ResourceHandlingOption: NotRequired[str]
-    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
-
-
-class SimulatePrincipalPolicyRequestPaginateTypeDef(TypedDict):
-    PolicySourceArn: str
-    ActionNames: Sequence[str]
-    PolicyInputList: NotRequired[Sequence[str]]
-    PermissionsBoundaryPolicyInputList: NotRequired[Sequence[str]]
-    ResourceArns: NotRequired[Sequence[str]]
-    ResourcePolicy: NotRequired[str]
-    ResourceOwner: NotRequired[str]
-    CallerArn: NotRequired[str]
-    ContextEntries: NotRequired[Sequence[ContextEntryTypeDef]]
-    ResourceHandlingOption: NotRequired[str]
-    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
-
-
 class GetAccountPasswordPolicyResponseTypeDef(TypedDict):
     PasswordPolicy: PasswordPolicyTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
@@ -2511,17 +2528,6 @@ class GetUserRequestWaitTypeDef(TypedDict):
     WaiterConfig: NotRequired[WaiterConfigTypeDef]
 
 
-class GetSAMLProviderResponseTypeDef(TypedDict):
-    SAMLProviderUUID: str
-    SAMLMetadataDocument: str
-    CreateDate: datetime
-    ValidUntil: datetime
-    Tags: list[TagTypeDef]
-    AssertionEncryptionMode: AssertionEncryptionModeTypeType
-    PrivateKeyList: list[SAMLPrivateKeyTypeDef]
-    ResponseMetadata: ResponseMetadataTypeDef
-
-
 class GetSSHPublicKeyResponseTypeDef(TypedDict):
     SSHPublicKey: SSHPublicKeyTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
@@ -2530,6 +2536,12 @@ class GetSSHPublicKeyResponseTypeDef(TypedDict):
 class UploadSSHPublicKeyResponseTypeDef(TypedDict):
     SSHPublicKey: SSHPublicKeyTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
+
+
+class PolicyIdentifierTypeDef(TypedDict):
+    PolicyType: NotRequired[PolicyIdentifierPolicyTypeType]
+    PolicyArn: NotRequired[str]
+    InlinePolicyIdentifier: NotRequired[InlinePolicyIdentifierTypeTypeDef]
 
 
 class ListEntitiesForPolicyResponseTypeDef(TypedDict):
@@ -2609,6 +2621,35 @@ class UploadSigningCertificateResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 
+class SimulateCustomPolicyRequestPaginateTypeDef(TypedDict):
+    PolicyInputList: Sequence[str]
+    ActionNames: Sequence[str]
+    PermissionsBoundaryPolicyInputList: NotRequired[Sequence[str]]
+    OrderedOrganizationPolicyInputList: NotRequired[Sequence[OrderedOrganizationPolicyTypeTypeDef]]
+    ResourceArns: NotRequired[Sequence[str]]
+    ResourcePolicy: NotRequired[str]
+    ResourceOwner: NotRequired[str]
+    CallerArn: NotRequired[str]
+    ContextEntries: NotRequired[Sequence[ContextEntryTypeDef]]
+    ResourceHandlingOption: NotRequired[str]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class SimulateCustomPolicyRequestTypeDef(TypedDict):
+    PolicyInputList: Sequence[str]
+    ActionNames: Sequence[str]
+    PermissionsBoundaryPolicyInputList: NotRequired[Sequence[str]]
+    OrderedOrganizationPolicyInputList: NotRequired[Sequence[OrderedOrganizationPolicyTypeTypeDef]]
+    ResourceArns: NotRequired[Sequence[str]]
+    ResourcePolicy: NotRequired[str]
+    ResourceOwner: NotRequired[str]
+    CallerArn: NotRequired[str]
+    ContextEntries: NotRequired[Sequence[ContextEntryTypeDef]]
+    ResourceHandlingOption: NotRequired[str]
+    MaxItems: NotRequired[int]
+    Marker: NotRequired[str]
+
+
 class PolicyDocumentDictTypeDef(TypedDict):
     Version: str
     Statement: list[PolicyDocumentStatementTypeDef]
@@ -2633,6 +2674,36 @@ ServiceLastAccessedTypeDef = TypedDict(
         "TrackedActionsLastAccessed": NotRequired[list[TrackedActionLastAccessedTypeDef]],
     },
 )
+
+
+class GetOpenIDConnectProviderResponseTypeDef(TypedDict):
+    Url: str
+    ClientIDList: list[str]
+    ThumbprintList: list[str]
+    CreateDate: datetime
+    Tags: list[TagTypeDef]
+    ContextProvider: ContextProviderOutputTypeDef
+    IdentityCenterInstanceArn: str
+    IdentityStoreArn: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class GetSAMLProviderResponseTypeDef(TypedDict):
+    SAMLProviderUUID: str
+    SAMLMetadataDocument: str
+    ContextProvider: ContextProviderOutputTypeDef
+    SAMLKeyHashes: list[SAMLKeyHashEntryTypeDef]
+    CreateDate: datetime
+    ValidUntil: datetime
+    Tags: list[TagTypeDef]
+    AssertionEncryptionMode: AssertionEncryptionModeTypeType
+    PrivateKeyList: list[SAMLPrivateKeyTypeDef]
+    IdentityCenterInstanceArn: str
+    IdentityStoreArn: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+ContextProviderUnionTypeDef = Union[ContextProviderTypeDef, ContextProviderOutputTypeDef]
 
 
 class CreatePolicyResponseTypeDef(TypedDict):
@@ -2731,6 +2802,37 @@ class GetServiceLastAccessedDetailsWithEntitiesResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 
+class SimulatePrincipalPolicyRequestPaginateTypeDef(TypedDict):
+    PolicySourceArn: str
+    ActionNames: Sequence[str]
+    PolicyInputList: NotRequired[Sequence[str]]
+    PermissionsBoundaryPolicyInputList: NotRequired[Sequence[str]]
+    PolicyExclusionList: NotRequired[Sequence[PolicyIdentifierTypeDef]]
+    ResourceArns: NotRequired[Sequence[str]]
+    ResourcePolicy: NotRequired[str]
+    ResourceOwner: NotRequired[str]
+    CallerArn: NotRequired[str]
+    ContextEntries: NotRequired[Sequence[ContextEntryTypeDef]]
+    ResourceHandlingOption: NotRequired[str]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class SimulatePrincipalPolicyRequestTypeDef(TypedDict):
+    PolicySourceArn: str
+    ActionNames: Sequence[str]
+    PolicyInputList: NotRequired[Sequence[str]]
+    PermissionsBoundaryPolicyInputList: NotRequired[Sequence[str]]
+    PolicyExclusionList: NotRequired[Sequence[PolicyIdentifierTypeDef]]
+    ResourceArns: NotRequired[Sequence[str]]
+    ResourcePolicy: NotRequired[str]
+    ResourceOwner: NotRequired[str]
+    CallerArn: NotRequired[str]
+    ContextEntries: NotRequired[Sequence[ContextEntryTypeDef]]
+    ResourceHandlingOption: NotRequired[str]
+    MaxItems: NotRequired[int]
+    Marker: NotRequired[str]
+
+
 class ListPoliciesGrantingServiceAccessResponseTypeDef(TypedDict):
     PoliciesGrantingServiceAccess: list[ListPoliciesGrantingServiceAccessEntryTypeDef]
     IsTruncated: bool
@@ -2765,6 +2867,66 @@ class GetServiceLastAccessedDetailsResponseTypeDef(TypedDict):
     Marker: str
     Error: ErrorDetailsTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
+
+
+class CreateOpenIDConnectProviderRequestTypeDef(TypedDict):
+    Url: str
+    ClientIDList: NotRequired[Sequence[str]]
+    ThumbprintList: NotRequired[Sequence[str]]
+    Tags: NotRequired[Sequence[TagTypeDef]]
+    ContextProvider: NotRequired[ContextProviderUnionTypeDef]
+    IdentityCenterInstanceArn: NotRequired[str]
+
+
+class CreateSAMLProviderRequestServiceResourceCreateSamlProviderTypeDef(TypedDict):
+    SAMLMetadataDocument: str
+    Name: str
+    Tags: NotRequired[Sequence[TagTypeDef]]
+    AssertionEncryptionMode: NotRequired[AssertionEncryptionModeTypeType]
+    AddPrivateKey: NotRequired[str]
+    ContextProvider: NotRequired[ContextProviderUnionTypeDef]
+    IdentityCenterInstanceArn: NotRequired[str]
+
+
+class CreateSAMLProviderRequestTypeDef(TypedDict):
+    SAMLMetadataDocument: str
+    Name: str
+    Tags: NotRequired[Sequence[TagTypeDef]]
+    AssertionEncryptionMode: NotRequired[AssertionEncryptionModeTypeType]
+    AddPrivateKey: NotRequired[str]
+    ContextProvider: NotRequired[ContextProviderUnionTypeDef]
+    IdentityCenterInstanceArn: NotRequired[str]
+
+
+class UpdateOpenIDConnectProviderRequestTypeDef(TypedDict):
+    OpenIDConnectProviderArn: str
+    ContextProvider: NotRequired[ContextProviderUnionTypeDef]
+    IdentityCenterInstanceArn: NotRequired[str]
+    RemoveContextProvider: NotRequired[bool]
+    RemoveIdentityCenterInstance: NotRequired[bool]
+
+
+class UpdateSAMLProviderRequestSamlProviderUpdateTypeDef(TypedDict):
+    SAMLMetadataDocument: NotRequired[str]
+    AssertionEncryptionMode: NotRequired[AssertionEncryptionModeTypeType]
+    AddPrivateKey: NotRequired[str]
+    RemovePrivateKey: NotRequired[str]
+    ContextProvider: NotRequired[ContextProviderUnionTypeDef]
+    IdentityCenterInstanceArn: NotRequired[str]
+    RemoveContextProvider: NotRequired[bool]
+    RemoveIdentityCenterInstance: NotRequired[bool]
+
+
+class UpdateSAMLProviderRequestTypeDef(TypedDict):
+    SAMLProviderArn: str
+    SAMLMetadataDocument: NotRequired[str]
+    AssertionEncryptionMode: NotRequired[AssertionEncryptionModeTypeType]
+    AddPrivateKey: NotRequired[str]
+    RemovePrivateKey: NotRequired[str]
+    ContextProvider: NotRequired[ContextProviderUnionTypeDef]
+    IdentityCenterInstanceArn: NotRequired[str]
+    RemoveContextProvider: NotRequired[bool]
+    RemoveIdentityCenterInstance: NotRequired[bool]
 
 
 class CreateVirtualMFADeviceResponseTypeDef(TypedDict):
@@ -2826,6 +2988,11 @@ class GetUserPolicyResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 
+class InlinePolicyTypeDef(TypedDict):
+    PolicyName: str
+    PolicyDocument: PolicyDocumentTypeDef
+
+
 class PolicyDetailTypeDef(TypedDict):
     PolicyName: NotRequired[str]
     PolicyDocument: NotRequired[PolicyDocumentTypeDef]
@@ -2847,9 +3014,11 @@ class RoleTypeDef(TypedDict):
     AssumeRolePolicyDocument: NotRequired[PolicyDocumentTypeDef]
     Description: NotRequired[str]
     MaxSessionDuration: NotRequired[int]
+    MaxSigninSessionDuration: NotRequired[int]
     PermissionsBoundary: NotRequired[AttachedPermissionsBoundaryTypeDef]
     Tags: NotRequired[list[TagTypeDef]]
     RoleLastUsed: NotRequired[RoleLastUsedTypeDef]
+    SourceRoleTemplate: NotRequired[SourceRoleTemplateTypeDef]
 
 
 class EvaluationResultTypeDef(TypedDict):
@@ -2862,6 +3031,32 @@ class EvaluationResultTypeDef(TypedDict):
     PermissionsBoundaryDecisionDetail: NotRequired[PermissionsBoundaryDecisionDetailTypeDef]
     EvalDecisionDetails: NotRequired[dict[str, PolicyEvaluationDecisionTypeType]]
     ResourceSpecificResults: NotRequired[list[ResourceSpecificResultTypeDef]]
+
+
+class RoleTemplateVersionTypeDef(TypedDict):
+    TemplateArn: NotRequired[str]
+    TemplateName: NotRequired[str]
+    TemplateVersionId: NotRequired[str]
+    Description: NotRequired[str]
+    MajorVersion: NotRequired[int]
+    DefaultMinorVersion: NotRequired[int]
+    ManagedByType: NotRequired[Literal["Service"]]
+    ManagedByValue: NotRequired[str]
+    Enabled: NotRequired[bool]
+    MinorVersion: NotRequired[int]
+    RoleNamePattern: NotRequired[str]
+    RolePathPattern: NotRequired[str]
+    RoleDescriptionPattern: NotRequired[str]
+    AssumeRolePolicyDocumentTemplate: NotRequired[PolicyDocumentTypeDef]
+    InlinePolicyTemplates: NotRequired[list[InlinePolicyTypeDef]]
+    ManagedPolicyArns: NotRequired[list[str]]
+    PermissionBoundaryArn: NotRequired[str]
+    ParametersDefinition: NotRequired[list[ParameterDefinitionTypeDef]]
+    RoleTagsTemplate: NotRequired[list[TagTemplateTypeDef]]
+    MaxSessionDuration: NotRequired[int]
+    VersionEnabled: NotRequired[bool]
+    CreateTimestamp: NotRequired[datetime]
+    UpdateTimestamp: NotRequired[datetime]
 
 
 class GroupDetailTypeDef(TypedDict):
@@ -2919,6 +3114,11 @@ class ManagedPolicyDetailTypeDef(TypedDict):
     PolicyVersionList: NotRequired[list[PolicyVersionTypeDef]]
 
 
+class AcquireRoleResponseTypeDef(TypedDict):
+    Role: RoleTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
 class CreateRoleResponseTypeDef(TypedDict):
     Role: RoleTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
@@ -2960,6 +3160,11 @@ class SimulatePolicyResponseTypeDef(TypedDict):
     EvaluationResults: list[EvaluationResultTypeDef]
     IsTruncated: bool
     Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class GetRoleTemplateVersionResponseTypeDef(TypedDict):
+    RoleTemplateVersion: RoleTemplateVersionTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
 
 

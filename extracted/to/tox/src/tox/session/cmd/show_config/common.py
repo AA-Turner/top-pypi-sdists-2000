@@ -3,6 +3,8 @@ from __future__ import annotations  # simplint: ignore[catch-all-module]  # shar
 __lazy_modules__ = [
     "pathlib",
     "tox.config.loader.native",
+    "tox.report",
+    "tox.util.redact",
 ]
 
 import os
@@ -10,6 +12,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tox.config.loader.native import to_native
+from tox.report import HandledError
+from tox.util.redact import redact_exception
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -63,24 +67,11 @@ def _collect_conf(conf: ConfigSet, keys: list[str]) -> tuple[dict[str, JsonValue
         except Exception as exception:
             if os.environ.get("_TOX_SHOW_CONFIG_RAISE"):  # pragma: no branch  # other outcome untested
                 raise  # pragma: no cover  # untested error path
-            data[key] = {"error": format_config_error(exception)}
+            data[key] = {"error": redact_exception(exception)}
             has_exception = True
     if (unused := conf.unused()) and not keys:
         data["unused"] = sorted(unused)
     return data, has_exception
-
-
-def format_config_error(exception: Exception) -> str:
-    """Describe an error raised while loading a configuration value.
-
-    :param exception: the error
-
-    :returns: the description of the error
-
-    """
-    if isinstance(exception, UnicodeDecodeError):
-        return f"UnicodeDecodeError at byte {exception.start}"
-    return repr(exception)
 
 
 def write_output(
@@ -109,14 +100,19 @@ def write_output_file(output_file: Path, output: str) -> None:
     :param output_file: the file to write to
     :param output: the text to write
 
+    :raises tox.report.HandledError: when the file cannot be written
+
     """
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    output_file.write_text(f"{output}\n", encoding="utf-8")
+    try:
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+        output_file.write_text(f"{output}\n", encoding="utf-8")
+    except OSError as exception:
+        msg = f"could not write the configuration to {output_file}: {exception}"
+        raise HandledError(msg) from exception
 
 
 __all__ = [
     "build_structured_result",
-    "format_config_error",
     "write_output",
     "write_output_file",
 ]

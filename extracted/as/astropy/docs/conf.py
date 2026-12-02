@@ -236,7 +236,25 @@ html_theme_options = {
     },
     "github_url": "https://github.com/astropy/astropy",
     "use_edit_page_button": True,
+    # Prune sibling branches in the sidebar toctree so each page only renders
+    # its own ancestry. Pydata defaults this to False; astropy's docs have
+    # 1400+ pages reachable from a single top-level section, so without this
+    # every page's sidebar would contain the entire user guide.
+    "collapse_navigation": True,
 }
+
+# If we are on RTD, and it's not a PR build we don't want to collapse
+# the navigation as it's nice to have the full nav tree on our actual
+# published docs, but it's a waste of time everywhere else.
+if rtd_version := os.environ.get("READTHEDOCS_VERSION"):
+    is_pr = False
+    try:
+        int(rtd_version)
+        is_pr = True
+    except Exception:
+        pass
+    if not is_pr:
+        html_theme_options["collapse_navigation"] = False
 
 # The name for this set of Sphinx documents.  If None, it defaults to
 # "<project> v<release> documentation".
@@ -369,6 +387,11 @@ for line in open("nitpick-exceptions"):
     dtype, target = line.split(None, 1)
     nitpick_ignore.append((dtype, target.strip()))
 
+# NumPy frequently relocates its private typing namespace between releases
+# (e.g. numpy._typing.ArrayLike -> numpy._typing._array_like.ArrayLike), so
+# match the whole private namespace rather than tracking individual paths.
+nitpick_ignore_regex = [("py:obj", r"numpy\._typing\..*")]
+
 suppress_warnings = [
     "config.cache",  # our rebuild is okay
 ]
@@ -383,6 +406,7 @@ linkcheck_ignore = [
     "http://data.astropy.org",
     "https://astropy-dei.orgmycology.com/",  # 403 Client Error: Forbidden
     "https://doi.org/",  # CI blocked by service provider
+    "https://codata.org/",  # CI blocked by service provider
     "https://zenodo.org/",  # 403 Client Error: Forbidden
     "https://ui.adsabs.harvard.edu",  # CI blocked by service provider
     "https://hst-docs.stsci.edu",  # CI blocked by service provider
@@ -538,7 +562,6 @@ links_to_become_substitutions: dict[str, str] = {
     "miniconda": "https://docs.conda.io/en/latest/miniconda.html",
     # pytest
     "pytest": "https://pytest.org/en/latest/index.html",
-    "pytest-astropy": "https://github.com/astropy/pytest-astropy",
     "pytest-doctestplus": "https://github.com/astropy/pytest-doctestplus",
     "pytest-remotedata": "https://github.com/astropy/pytest-remotedata",
     # fsspec

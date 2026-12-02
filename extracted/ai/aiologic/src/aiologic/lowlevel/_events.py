@@ -3,748 +3,919 @@
 # SPDX-FileCopyrightText: 2024 Ilya Egorov <0x42005e1f@gmail.com>
 # SPDX-License-Identifier: ISC
 
+from __future__ import annotations
+
+import sys
+
 from abc import ABC, abstractmethod
+from typing import Any, Final, Literal, NoReturn, Protocol, final
 
-from ._checkpoints import checkpoint, green_checkpoint
-from ._libraries import current_async_library, current_green_library
-from ._thread import allocate_lock
-from ._threads import once
+from aiologic.meta import copies, generator
+
+from ._checkpoints import async_checkpoint, green_checkpoint
+from ._locks import ThreadOnceLock
+from ._waiters import create_async_waiter, create_green_waiter
+
+try:
+    from sys import _is_gil_enabled
+except ImportError:
+    __GIL_ENABLED: Final[bool] = True
+else:
+    __GIL_ENABLED: Final[bool] = _is_gil_enabled()
+
+_USE_DELATTR: Final[bool] = (
+    __GIL_ENABLED or sys.version_info >= (3, 14)  # see python/cpython#146270
+)
 
 
-class Event(ABC):
+class Event(Protocol):
+    """..."""
+
+    __slots__ = ()
+
+    def __bool__(self, /) -> bool:
+        """..."""
+
+    def set(self, /) -> bool:
+        """..."""
+
+    def is_set(self, /) -> bool:
+        """..."""
+
+    def cancelled(self, /) -> bool:
+        """..."""
+
+    @property
+    def shield(self, /) -> bool:
+        """..."""
+
+    @shield.setter
+    def shield(self, /, value: bool) -> None: ...
+
+    @property
+    def force(self, /) -> bool:
+        """..."""
+
+    @force.setter
+    def force(self, /, value: bool) -> None: ...
+
+
+class GreenEvent(ABC, Event):
+    """
+    The return type of :func:`create_green_waiter`.
+    """
+
     __slots__ = ()
 
     @abstractmethod
-    def __bool__(self, /):
+    def wait(self, /, timeout: float | None = None) -> bool:
+        """
+        Block (put to sleep) the task until :meth:`set` is called from any
+        thread, and then return :data:`True`.
+
+        It must be called exactly once (or never) during the object's lifetime,
+        even if the first call was cancelled due to a timeout. Otherwise, a
+        :exc:`RuntimeError` is raised.
+
+        If the event is already in the set state (and the method has not yet
+        been called), this is equivalent to :func:`green_checkpoint`.
+
+        Args:
+          timeout:
+            If set to a non-negative number, the method will block at most
+            *timeout* seconds and return :data:`False` if there were no calls
+            to :meth:`set` within that time. For zero: if no such calls were
+            serialized.
+        """
+
+        raise NotImplementedError
+
+    @abstractmethod
+    def __bool__(self, /) -> bool:
+        """
+        Return :data:`True` if the :meth:`set` method was successfully called,
+        :data:`False` otherwise. Mutually exclusive with :meth:`cancelled`.
+
+        It is reliable only after the task has been rescheduled (that is,
+        primarily for checks on the task's own side). Attempts at parallel
+        checks from notifiers may return false values (situations where the
+        :meth:`set` method has already been called by someone else, but both
+        :meth:`is_set` and :meth:`cancelled` return :data:`False`; the same
+        applies to races between the task and one notifier when the former is
+        cancelled).
+
+        Used by the standard :ref:`truth testing procedure <truth>`.
+        """
+
         return self.is_set()
 
     @abstractmethod
-    def set(self, /):
+    def set(self, /) -> bool:
+        """
+        Put the event into the set state, and return :data:`True` if this was
+        the first successful attempt (no one preempted it, and the call to the
+        :meth:`wait` method was not cancelled), :data:`False` otherwise.
+
+        If the task is already blocked, it is rescheduled. Otherwise, the
+        subsequent call will behave only as a checkpoint (no actual waiting).
+        """
+
         raise NotImplementedError
 
     @abstractmethod
-    def cancel(self, /):
+    def is_set(self, /) -> bool:
+        """
+        Return :data:`True` if the :meth:`set` method was successfully called,
+        :data:`False` otherwise. Mutually exclusive with :meth:`cancelled`.
+
+        It is reliable only after the task has been rescheduled (that is,
+        primarily for checks on the task's own side). Attempts at parallel
+        checks from notifiers may return false values (situations where the
+        :meth:`set` method has already been called by someone else, but both
+        :meth:`is_set` and :meth:`cancelled` return :data:`False`; the same
+        applies to races between the task and one notifier when the former is
+        cancelled).
+        """
+
         raise NotImplementedError
 
     @abstractmethod
-    def is_set(self, /):
+    def cancelled(self, /) -> bool:
+        """
+        Return :data:`True` if the call was cancelled (interrupted by a timeout
+        or any exception), :data:`False` otherwise. Mutually exclusive with
+        :meth:`is_set`.
+
+        It is reliable only after the task has been rescheduled (that is,
+        primarily for checks on the task's own side). Attempts at parallel
+        checks from notifiers may return false values (situations where the
+        :meth:`set` method has already been called by someone else, but both
+        :meth:`is_set` and :meth:`cancelled` return :data:`False`; the same
+        applies to races between the task and one notifier when the former is
+        cancelled).
+        """
+
         raise NotImplementedError
 
+    @property
     @abstractmethod
-    def is_cancelled(self, /):
+    def shield(self, /) -> bool:
+        """
+        A boolean that is :data:`True` if the :meth:`wait` call will be
+        shielded from external cancellation, :data:`False` otherwise.
+
+        The effect is mostly equivalent to applying the :func:`shield`
+        universal decorator to the method, but it is more efficient. Also, any
+        non-negative timeout passed to the method will be ignored.
+
+        It can be rewritten, but any changes will only take effect until the
+        call.
+        """
+
+        raise NotImplementedError
+
+    @shield.setter
+    @abstractmethod
+    def shield(self, /, value: bool) -> None:
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def force(self, /) -> bool:
+        """
+        A boolean that is :data:`True` if the :meth:`wait` call will have a
+        forced checkpoint (that is, the call is guaranteed to switch to the
+        event loop and check for cancellation), :data:`False` otherwise.
+
+        The effect is mostly equivalent to applying the
+        :func:`enable_checkpoints` universal decorator to the method, but it is
+        more efficient.
+
+        It can be rewritten, but any changes will only take effect until the
+        call.
+        """
+
+        raise NotImplementedError
+
+    @force.setter
+    @abstractmethod
+    def force(self, /, value: bool) -> None:
         raise NotImplementedError
 
 
-class DummyEvent(Event):
+class AsyncEvent(ABC, Event):
+    """
+    The return type of :func:`create_async_waiter`.
+    """
+
     __slots__ = ()
 
-    def __new__(cls, /):
-        return DUMMY_EVENT
+    @abstractmethod
+    @generator
+    async def __await__(self, /, timeout: float | None = None) -> bool:
+        """
+        Block (put to sleep) the task until :meth:`set` is called from any
+        thread, and then return :data:`True`.
 
-    def __init_subclass__(cls, /, **kwargs):
-        msg = "type 'DummyEvent' is not an acceptable base type"
+        It must be called exactly once (or never) during the object's lifetime,
+        even if the first call was cancelled due to a timeout. Otherwise, a
+        :exc:`RuntimeError` is raised.
+
+        If the event is already in the set state (and the method has not yet
+        been called), this is equivalent to :func:`async_checkpoint`.
+
+        Args:
+          timeout:
+            If set to a non-negative number, the method will block at most
+            *timeout* seconds and return :data:`False` if there were no calls
+            to :meth:`set` within that time. For zero: if no such calls were
+            serialized.
+        """
+
+        raise NotImplementedError
+
+    @abstractmethod
+    async def with_(self, /, timeout: float | None = None) -> bool:
+        """
+        Block (put to sleep) the task until :meth:`set` is called from any
+        thread, and then return :data:`True`.
+
+        It must be called exactly once (or never) during the object's lifetime,
+        even if the first call was cancelled due to a timeout. Otherwise, a
+        :exc:`RuntimeError` is raised.
+
+        If the event is already in the set state (and the method has not yet
+        been called), this is equivalent to :func:`async_checkpoint`.
+
+        Args:
+          timeout:
+            If set to a non-negative number, the method will block at most
+            *timeout* seconds and return :data:`False` if there were no calls
+            to :meth:`set` within that time. For zero: if no such calls were
+            serialized.
+        """
+
+        raise NotImplementedError
+
+    @abstractmethod
+    def __bool__(self, /) -> bool:
+        """
+        Return :data:`True` if the :meth:`set` method was successfully called,
+        :data:`False` otherwise. Mutually exclusive with :meth:`cancelled`.
+
+        It is reliable only after the task has been rescheduled (that is,
+        primarily for checks on the task's own side). Attempts at parallel
+        checks from notifiers may return false values (situations where the
+        :meth:`set` method has already been called by someone else, but both
+        :meth:`is_set` and :meth:`cancelled` return :data:`False`; the same
+        applies to races between the task and one notifier when the former is
+        cancelled).
+
+        Used by the standard :ref:`truth testing procedure <truth>`.
+        """
+
+        return self.is_set()
+
+    @abstractmethod
+    def set(self, /) -> bool:
+        """
+        Put the event into the set state, and return :data:`True` if this was
+        the first successful attempt (no one preempted it, and the call to the
+        :meth:`__await__`/:meth:`with_` method was not cancelled),
+        :data:`False` otherwise.
+
+        If the task is already blocked, it is rescheduled. Otherwise, the
+        subsequent call will behave only as a checkpoint (no actual waiting).
+        """
+
+        raise NotImplementedError
+
+    @abstractmethod
+    def is_set(self, /) -> bool:
+        """
+        Return :data:`True` if the :meth:`set` method was successfully called,
+        :data:`False` otherwise. Mutually exclusive with :meth:`cancelled`.
+
+        It is reliable only after the task has been rescheduled (that is,
+        primarily for checks on the task's own side). Attempts at parallel
+        checks from notifiers may return false values (situations where the
+        :meth:`set` method has already been called by someone else, but both
+        :meth:`is_set` and :meth:`cancelled` return :data:`False`; the same
+        applies to races between the task and one notifier when the former is
+        cancelled).
+        """
+
+        raise NotImplementedError
+
+    @abstractmethod
+    def cancelled(self, /) -> bool:
+        """
+        Return :data:`True` if the call was cancelled (interrupted by a timeout
+        or any exception), :data:`False` otherwise. Mutually exclusive with
+        :meth:`is_set`.
+
+        It is reliable only after the task has been rescheduled (that is,
+        primarily for checks on the task's own side). Attempts at parallel
+        checks from notifiers may return false values (situations where the
+        :meth:`set` method has already been called by someone else, but both
+        :meth:`is_set` and :meth:`cancelled` return :data:`False`; the same
+        applies to races between the task and one notifier when the former is
+        cancelled).
+        """
+
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def shield(self, /) -> bool:
+        """
+        A boolean that is :data:`True` if the :meth:`__await__`/:meth:`with_`
+        call will be shielded from external cancellation, :data:`False`
+        otherwise.
+
+        The effect is mostly equivalent to applying the :func:`shield`
+        universal decorator to the primitive/method, but it is more efficient.
+        Also, any non-negative timeout passed to the method will be ignored.
+
+        It can be rewritten, but any changes will only take effect until the
+        call.
+        """
+
+        raise NotImplementedError
+
+    @shield.setter
+    @abstractmethod
+    def shield(self, /, value: bool) -> None:
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def force(self, /) -> bool:
+        """
+        A boolean that is :data:`True` if the :meth:`__await__`/:meth:`with_`
+        call will have a forced checkpoint (that is, the call is guaranteed to
+        switch to the event loop and check for cancellation), :data:`False`
+        otherwise.
+
+        The effect is mostly equivalent to applying the
+        :func:`enable_checkpoints` universal decorator to the primitive/method,
+        but it is more efficient.
+
+        It can be rewritten, but any changes will only take effect until the
+        call.
+        """
+
+        raise NotImplementedError
+
+    @force.setter
+    @abstractmethod
+    def force(self, /, value: bool) -> None:
+        raise NotImplementedError
+
+
+@final
+class SetEvent(GreenEvent, AsyncEvent):
+    """
+    The singleton type for :data:`SET_EVENT`.
+    """
+
+    __slots__ = ()
+
+    def __new__(cls, /) -> SetEvent:
+        return SET_EVENT
+
+    def __init_subclass__(cls, /, **kwargs: Any) -> NoReturn:
+        bcs = SetEvent
+        bcs_repr = f"{bcs.__module__}.{bcs.__qualname__}"
+
+        msg = f"type '{bcs_repr}' is not an acceptable base type"
         raise TypeError(msg)
 
-    def __reduce__(self, /):
-        return "DUMMY_EVENT"
+    def __reduce__(self, /) -> str:
+        return "SET_EVENT"
 
-    def __repr__(self, /):
-        return "DUMMY_EVENT"
+    def __copy__(self, /) -> SetEvent:
+        return SET_EVENT
 
-    def __bool__(self, /):
+    def __repr__(self, /) -> str:
+        return f"{self.__class__.__module__}.SET_EVENT"
+
+    def __bool__(self, /) -> Literal[True]:
         return True
 
-    def __await__(self, /):
-        yield from checkpoint().__await__()
+    async def __await(self, /, timeout: float | None = None) -> Literal[True]:
+        await async_checkpoint()
 
         return True
 
-    def wait(self, /, timeout=None):
+    @generator
+    @copies(__await)
+    async def __await__(
+        self,
+        /,
+        timeout: float | None = None,
+    ) -> Literal[True]:
+        return await self.__await(timeout)
+
+    @copies(__await)
+    async def with_(self, /, timeout: float | None = None) -> Literal[True]:
+        return await self.__await(timeout)
+
+    def wait(self, /, timeout: float | None = None) -> Literal[True]:
         green_checkpoint()
 
         return True
 
-    def set(self, /):
+    def set(self, /) -> Literal[False]:
         return False
 
-    def cancel(self, /):
-        return False
-
-    def is_set(self, /):
+    def is_set(self, /) -> Literal[True]:
         return True
 
-    def is_cancelled(self, /):
+    def cancelled(self, /) -> Literal[False]:
         return False
 
+    @property
+    def shield(self, /) -> bool:
+        return False
 
-DUMMY_EVENT = object.__new__(DummyEvent)
+    @shield.setter
+    def shield(self, /, value: bool) -> NoReturn:
+        cls = self.__class__
+        cls_repr = f"{cls.__module__}.{cls.__qualname__}"
+
+        msg = f"'{cls_repr}' object attribute 'shield' is read-only"
+        raise AttributeError(msg)
+
+    @property
+    def force(self, /) -> bool:
+        return False
+
+    @force.setter
+    def force(self, /, value: bool) -> NoReturn:
+        cls = self.__class__
+        cls_repr = f"{cls.__module__}.{cls.__qualname__}"
+
+        msg = f"'{cls_repr}' object attribute 'force' is read-only"
+        raise AttributeError(msg)
 
 
-class _BaseEvent(Event):
+@final
+class DummyEvent(GreenEvent, AsyncEvent):
+    """
+    The singleton type for :data:`DUMMY_EVENT`.
+    """
+
+    __slots__ = ()
+
+    def __new__(cls, /) -> DummyEvent:
+        return DUMMY_EVENT
+
+    def __init_subclass__(cls, /, **kwargs: Any) -> NoReturn:
+        bcs = DummyEvent
+        bcs_repr = f"{bcs.__module__}.{bcs.__qualname__}"
+
+        msg = f"type '{bcs_repr}' is not an acceptable base type"
+        raise TypeError(msg)
+
+    def __reduce__(self, /) -> str:
+        return "DUMMY_EVENT"
+
+    def __copy__(self, /) -> DummyEvent:
+        return DUMMY_EVENT
+
+    def __repr__(self, /) -> str:
+        return f"{self.__class__.__module__}.DUMMY_EVENT"
+
+    def __bool__(self, /) -> Literal[True]:
+        return True
+
+    async def __await(self, /, timeout: float | None = None) -> Literal[True]:
+        await async_checkpoint()
+
+        return True
+
+    @generator
+    @copies(__await)
+    async def __await__(
+        self,
+        /,
+        timeout: float | None = None,
+    ) -> Literal[True]:
+        return await self.__await(timeout)
+
+    @copies(__await)
+    async def with_(self, /, timeout: float | None = None) -> Literal[True]:
+        return await self.__await(timeout)
+
+    def wait(self, /, timeout: float | None = None) -> Literal[True]:
+        green_checkpoint()
+
+        return True
+
+    def set(self, /) -> Literal[False]:
+        return False
+
+    def is_set(self, /) -> Literal[True]:
+        return True
+
+    def cancelled(self, /) -> Literal[False]:
+        return False
+
+    @property
+    def shield(self, /) -> bool:
+        return False
+
+    @shield.setter
+    def shield(self, /, value: bool) -> NoReturn:
+        cls = self.__class__
+        cls_repr = f"{cls.__module__}.{cls.__qualname__}"
+
+        msg = f"'{cls_repr}' object attribute 'shield' is read-only"
+        raise AttributeError(msg)
+
+    @property
+    def force(self, /) -> bool:
+        return False
+
+    @force.setter
+    def force(self, /, value: bool) -> NoReturn:
+        cls = self.__class__
+        cls_repr = f"{cls.__module__}.{cls.__qualname__}"
+
+        msg = f"'{cls_repr}' object attribute 'force' is read-only"
+        raise AttributeError(msg)
+
+
+@final
+class CancelledEvent(GreenEvent, AsyncEvent):
+    """
+    The singleton type for :data:`CANCELLED_EVENT`.
+    """
+
+    __slots__ = ()
+
+    def __new__(cls, /) -> CancelledEvent:
+        return CANCELLED_EVENT
+
+    def __init_subclass__(cls, /, **kwargs: Any) -> NoReturn:
+        bcs = CancelledEvent
+        bcs_repr = f"{bcs.__module__}.{bcs.__qualname__}"
+
+        msg = f"type '{bcs_repr}' is not an acceptable base type"
+        raise TypeError(msg)
+
+    def __reduce__(self, /) -> str:
+        return "CANCELLED_EVENT"
+
+    def __copy__(self, /) -> CancelledEvent:
+        return CANCELLED_EVENT
+
+    def __repr__(self, /) -> str:
+        return f"{self.__class__.__module__}.CANCELLED_EVENT"
+
+    def __bool__(self, /) -> Literal[False]:
+        return False
+
+    async def __await(self, /, timeout: float | None = None) -> Literal[False]:
+        await async_checkpoint()
+
+        return False
+
+    @generator
+    @copies(__await)
+    async def __await__(
+        self,
+        /,
+        timeout: float | None = None,
+    ) -> Literal[False]:
+        return await self.__await(timeout)
+
+    @copies(__await)
+    async def with_(self, /, timeout: float | None = None) -> Literal[False]:
+        return await self.__await(timeout)
+
+    def wait(self, /, timeout: float | None = None) -> Literal[False]:
+        green_checkpoint()
+
+        return False
+
+    def set(self, /) -> Literal[False]:
+        return False
+
+    def is_set(self, /) -> Literal[False]:
+        return False
+
+    def cancelled(self, /) -> Literal[True]:
+        return True
+
+    @property
+    def shield(self, /) -> bool:
+        return False
+
+    @shield.setter
+    def shield(self, /, value: bool) -> NoReturn:
+        cls = self.__class__
+        cls_repr = f"{cls.__module__}.{cls.__qualname__}"
+
+        msg = f"'{cls_repr}' object attribute 'shield' is read-only"
+        raise AttributeError(msg)
+
+    @property
+    def force(self, /) -> bool:
+        return False
+
+    @force.setter
+    def force(self, /, value: bool) -> NoReturn:
+        cls = self.__class__
+        cls_repr = f"{cls.__module__}.{cls.__qualname__}"
+
+        msg = f"'{cls_repr}' object attribute 'force' is read-only"
+        raise AttributeError(msg)
+
+
+SET_EVENT: Final[SetEvent] = object.__new__(SetEvent)
+DUMMY_EVENT: Final[DummyEvent] = object.__new__(DummyEvent)
+CANCELLED_EVENT: Final[CancelledEvent] = object.__new__(CancelledEvent)
+
+
+class _BaseEvent(ABC, Event):
     __slots__ = (
         "_is_cancelled",
+        "_is_pending",
+        "_is_set",
         "_is_unset",
+        "_waiter",
+        "force",
+        "shield",
     )
 
-    def __new__(cls, /):
-        self = super().__new__(cls)
+    force: bool
+    shield: bool
 
-        self._is_unset = [True]
+    def __init__(self, /, shield: bool = False, force: bool = False) -> None:
         self._is_cancelled = False
 
-        return self
+        if _USE_DELATTR:
+            self._is_pending = True
+        else:
+            self._is_pending = [True]
 
-    def __bool__(self, /):
-        return not self._is_unset
+        self._is_set = False
 
-    def cancel(self, /):
-        cancelled = self._is_cancelled
+        if _USE_DELATTR:
+            self._is_unset = True
+        else:
+            self._is_unset = [True]
 
-        if not cancelled and (is_unset := self._is_unset):
-            try:
-                is_unset.pop()
-            except IndexError:
-                pass
+        self._waiter = None
+
+        self.force = force
+        self.shield = shield
+
+    def __bool__(self, /) -> bool:
+        return self._is_set
+
+    def set(self, /) -> bool:
+        if self._is_set or self._is_cancelled:
+            return False
+
+        try:
+            if _USE_DELATTR:
+                del self._is_unset
             else:
-                self._is_cancelled = cancelled = True
+                self._is_unset.pop()
+        except (AttributeError, IndexError):
+            return False
 
-        return cancelled
+        self._is_set = True
 
-    def is_set(self, /):
-        return not self._is_unset
+        if (waiter := self._waiter) is not None:
+            waiter.wake()
 
-    def is_cancelled(self, /):
+        return True
+
+    def is_set(self, /) -> bool:
+        return self._is_set
+
+    def cancelled(self, /) -> bool:
         return self._is_cancelled
 
 
-class GreenEvent(_BaseEvent):
+class _GreenEventImpl(_BaseEvent, GreenEvent):
     __slots__ = ()
 
-    def __new__(cls, /):
-        if cls is GreenEvent:
-            library = current_green_library()
+    __new__ = _BaseEvent.__new__
 
-            if library == "threading":
-                self = _ThreadingEvent.__new__(_ThreadingEvent)
-            elif library == "eventlet":
-                self = _EventletEvent.__new__(_EventletEvent)
-            elif library == "gevent":
-                self = _GeventEvent.__new__(_GeventEvent)
-            else:
-                msg = f"unsupported green library {library!r}"
-                raise RuntimeError(msg)
-        else:
-            self = super().__new__(cls)
-
-        return self
-
-    @abstractmethod
-    def wait(self, /, timeout=None):
-        raise NotImplementedError
-
-
-@once
-def get_eventlet_event_class():
-    global _EventletEvent
-
-    from eventlet.hubs import get_hub as get_eventlet_hub
-    from greenlet import getcurrent as current_greenlet
-
-    from . import _patcher
-
-    try:
-        from eventlet.hubs import _threadlocal as eventlet_hubs
-    except ImportError:
-        current_eventlet_hub = get_eventlet_hub
-    else:
-
-        def current_eventlet_hub():
-            try:
-                hub = eventlet_hubs.hub
-            except AttributeError:
-                hub = None
-
-            return hub
-
-    _patcher.patch_eventlet()
-
-    class _EventletEvent(GreenEvent):
-        __slots__ = (
-            "__greenlet",
-            "__hub",
-        )
-
-        def __new__(cls, /):
-            self = _BaseEvent.__new__(cls)
-
-            self.__hub = get_eventlet_hub()
-            self.__greenlet = None
-
-            return self
-
-        def __init_subclass__(cls, /, **kwargs):
-            msg = "type 'EventletEvent' is not an acceptable base type"
-            raise TypeError(msg)
-
-        def __reduce__(self, /):
-            msg = f"cannot reduce {self!r}"
-            raise TypeError(msg)
-
-        def wait(self, /, timeout=None):
-            success = True
-
-            if self._is_unset:
-                self.__greenlet = current_greenlet()
-
-                try:
-                    hub = self.__hub
-
-                    if timeout is None:
-                        timer = None
-                    elif timeout > 0:
-                        timer = hub.schedule_call_local(
-                            timeout,
-                            self.__set,
-                            False,
-                        )
-                    else:
-                        timer = hub.schedule_call_local(
-                            0,
-                            self.__set,
-                            False,
-                        )
-
-                    try:
-                        success = hub.switch()
-                    finally:
-                        if timer is not None:
-                            timer.cancel()
-                except BaseException:
-                    self.cancel()
-                    raise
-                finally:
-                    self.__greenlet = None
-            else:
-                green_checkpoint()
-
-            return success
-
-        def __set(self, /, success):
-            if (greenlet := self.__greenlet) is not None:
-                greenlet.switch(success)
-
-        def set(self, /):
-            success = True
-
-            if is_unset := self._is_unset:
-                try:
-                    is_unset.pop()
-                except IndexError:
-                    success = False
-                else:
-                    hub = current_eventlet_hub()
-
-                    if hub is self.__hub:
-                        hub.schedule_call_global(
-                            0,
-                            self.__set,
-                            True,
-                        )
-                    else:
-                        self.__hub.schedule_call_threadsafe(
-                            0,
-                            self.__set,
-                            True,
-                        )
-            else:
-                success = False
-
-            return success
-
-    return _EventletEvent
-
-
-@once
-def get_gevent_event_class():
-    global _GeventEvent
-
-    from gevent import get_hub as get_gevent_hub
-    from gevent.event import Event as GeventPEvent
-
-    try:
-        from gevent._hub_local import get_hub_if_exists as current_gevent_hub
-    except ImportError:
-        current_gevent_hub = get_gevent_hub
-
-    class _GeventEvent(GreenEvent):
-        __slots__ = (
-            "__event",
-            "__hub",
-        )
-
-        def __new__(cls, /):
-            self = _BaseEvent.__new__(cls)
-
-            self.__hub = get_gevent_hub()
-            self.__event = None
-
-            return self
-
-        def __init_subclass__(cls, /, **kwargs):
-            msg = "type 'GeventEvent' is not an acceptable base type"
-            raise TypeError(msg)
-
-        def __reduce__(self, /):
-            msg = f"cannot reduce {self!r}"
-            raise TypeError(msg)
-
-        def wait(self, /, timeout=None):
-            success = True
-
-            if self._is_unset:
-                self.__event = GeventPEvent()
-
-                try:
-                    hub = self.__hub
-
-                    if not hasattr(hub, "_aiologic_watcher_count"):
-                        hub._aiologic_watcher_count = 0
-                        hub._aiologic_watcher = hub.loop.async_()
-
-                        # suppress LoopExit
-                        hub._aiologic_watcher.start(lambda: None)
-
-                    hub._aiologic_watcher_count += 1
-
-                    try:
-                        if timeout is None:
-                            success = self.__event.wait()
-                        elif timeout > 0:
-                            success = self.__event.wait(timeout)
-                        else:
-                            success = self.__event.wait(0)
-                    finally:
-                        hub._aiologic_watcher_count -= 1
-
-                        if not hub._aiologic_watcher_count:
-                            hub._aiologic_watcher.close()
-
-                            del hub._aiologic_watcher
-                            del hub._aiologic_watcher_count
-                except BaseException:
-                    self.cancel()
-                    raise
-                finally:
-                    self.__event = None
-            else:
-                green_checkpoint()
-
-            return success
-
-        def __set(self, /):
-            if (event := self.__event) is not None:
-                event.set()
-
-        def set(self, /):
-            success = True
-
-            if is_unset := self._is_unset:
-                try:
-                    is_unset.pop()
-                except IndexError:
-                    success = False
-                else:
-                    hub = current_gevent_hub()
-
-                    if hub is self.__hub:
-                        self.__set()
-                    else:
-                        if (loop := self.__hub.loop) is not None:
-                            try:
-                                loop.run_callback_threadsafe(self.__set)
-                            except ValueError:  # event loop is destroyed
-                                pass
-            else:
-                success = False
-
-            return success
-
-    return _GeventEvent
-
-
-class _ThreadingEvent(GreenEvent):
-    __slots__ = ("__lock",)
-
-    def __new__(cls, /):
-        self = _BaseEvent.__new__(cls)
-
-        self.__lock = allocate_lock()
-        self.__lock.acquire()
-
-        return self
-
-    def __init_subclass__(cls, /, **kwargs):
-        msg = "type 'ThreadingEvent' is not an acceptable base type"
-        raise TypeError(msg)
-
-    def __reduce__(self, /):
+    def __reduce__(self, /) -> NoReturn:
         msg = f"cannot reduce {self!r}"
         raise TypeError(msg)
 
-    def wait(self, /, timeout=None):
-        success = True
+    def __repr__(self, /) -> str:
+        cls_repr = f"{GreenEvent.__module__}.GreenEvent"
 
-        if self._is_unset:
-            if timeout is None:
-                success = self.__lock.acquire()
-            elif timeout > 0:
-                success = self.__lock.acquire(timeout=timeout)
-            else:
-                success = self.__lock.acquire(blocking=False)
+        if self._is_set:
+            state = "set"
+        elif self._is_cancelled:
+            state = "cancelled"
         else:
-            green_checkpoint()
+            state = "unset"
 
-        return success
+        return f"<{cls_repr} object at {id(self):#x}: {state}>"
 
-    def set(self, /):
-        success = True
+    def wait(self, /, timeout: float | None = None) -> bool:
+        if self._is_set:
+            green_checkpoint(force=self.force)
 
-        if is_unset := self._is_unset:
+            return True
+
+        if self._is_cancelled:
+            green_checkpoint(force=self.force)
+
+            return False
+
+        try:
+            if _USE_DELATTR:
+                del self._is_pending
+            else:
+                self._is_pending.pop()
+        except (AttributeError, IndexError):
+            msg = "this event is already in use"
+            raise RuntimeError(msg) from None
+
+        self._waiter = create_green_waiter(shield=self.shield)
+
+        try:
+            if self._is_set:
+                green_checkpoint(force=self.force)
+
+                return True
+
             try:
-                is_unset.pop()
-            except IndexError:
-                success = False
-            else:
-                self.__lock.release()
-        else:
-            success = False
-
-        return success
-
-
-class _EventletEvent(GreenEvent):
-    __slots__ = ()
-
-    def __new__(cls, /):
-        try:
-            cls = get_eventlet_event_class()  # noqa: PLW0642
-        except ImportError:
-            raise NotImplementedError from None
-        else:
-            self = cls.__new__(cls)
-
-        return self
-
-
-class _GeventEvent(GreenEvent):
-    __slots__ = ()
-
-    def __new__(cls, /):
-        try:
-            cls = get_gevent_event_class()  # noqa: PLW0642
-        except ImportError:
-            raise NotImplementedError from None
-        else:
-            self = cls.__new__(cls)
-
-        return self
-
-
-class AsyncEvent(_BaseEvent):
-    __slots__ = ()
-
-    def __new__(cls, /):
-        if cls is AsyncEvent:
-            library = current_async_library()
-
-            if library == "asyncio":
-                self = _AsyncioEvent.__new__(_AsyncioEvent)
-            elif library == "curio":
-                self = _CurioEvent.__new__(_CurioEvent)
-            elif library == "trio":
-                self = _TrioEvent.__new__(_TrioEvent)
-            else:
-                msg = f"unsupported async library {library!r}"
-                raise RuntimeError(msg)
-        else:
-            self = super().__new__(cls)
-
-        return self
-
-    @abstractmethod
-    def __await__(self, /):
-        raise NotImplementedError
-
-
-@once
-def get_asyncio_event_class():
-    global _AsyncioEvent
-
-    from asyncio import get_running_loop as get_running_asyncio_loop
-    from asyncio.exceptions import InvalidStateError
-
-    class _AsyncioEvent(AsyncEvent):
-        __slots__ = (
-            "__future",
-            "__loop",
-        )
-
-        def __new__(cls, /):
-            self = _BaseEvent.__new__(cls)
-
-            self.__loop = get_running_asyncio_loop()
-            self.__future = None
-
-            return self
-
-        def __init_subclass__(cls, /, **kwargs):
-            msg = "type 'AsyncioEvent' is not an acceptable base type"
-            raise TypeError(msg)
-
-        def __reduce__(self, /):
-            msg = f"cannot reduce {self!r}"
-            raise TypeError(msg)
-
-        def __await__(self, /):
-            if self._is_unset:
-                self.__future = self.__loop.create_future()
-
-                try:
-                    yield from self.__future.__await__()
-                except BaseException:
-                    self.cancel()
-                    raise
-                finally:
-                    self.__future = None
-            else:
-                yield from checkpoint().__await__()
-
-            return True
-
-        def __set(self, /):
-            if (future := self.__future) is not None:
-                try:
-                    future.set_result(True)
-                except InvalidStateError:  # future is cancelled
-                    pass
-
-        def set(self, /):
-            success = True
-
-            if is_unset := self._is_unset:
-                try:
-                    is_unset.pop()
-                except IndexError:
-                    success = False
-                else:
+                return self._waiter.wait(timeout)
+            finally:
+                if not self._is_set:
                     try:
-                        loop = get_running_asyncio_loop()
-                    except RuntimeError:  # no running event loop
-                        loop = None
-
-                    if loop is self.__loop:
-                        self.__set()
+                        if _USE_DELATTR:
+                            del self._is_unset
+                        else:
+                            self._is_unset.pop()
+                    except (AttributeError, IndexError):
+                        self._is_set = True
                     else:
-                        try:
-                            self.__loop.call_soon_threadsafe(self.__set)
-                        except RuntimeError:  # event loop is closed
-                            pass
-            else:
-                success = False
-
-            return success
-
-    return _AsyncioEvent
+                        self._is_cancelled = True
+        finally:
+            self._waiter = None
 
 
-@once
-def get_curio_event_class():
-    global _CurioEvent
+class _AsyncEventImpl(_BaseEvent, AsyncEvent):
+    __slots__ = ()
 
-    from concurrent.futures import Future, InvalidStateError
+    __new__ = _BaseEvent.__new__
 
-    from curio.traps import _future_wait
+    def __reduce__(self, /) -> NoReturn:
+        msg = f"cannot reduce {self!r}"
+        raise TypeError(msg)
 
-    class _CurioEvent(AsyncEvent):
-        __slots__ = ("__future",)
+    def __repr__(self, /) -> str:
+        cls_repr = f"{AsyncEvent.__module__}.AsyncEvent"
 
-        def __new__(cls, /):
-            self = _BaseEvent.__new__(cls)
+        if self._is_set:
+            state = "set"
+        elif self._is_cancelled:
+            state = "cancelled"
+        else:
+            state = "unset"
 
-            self.__future = None
+        return f"<{cls_repr} object at {id(self):#x}: {state}>"
 
-            return self
-
-        def __init_subclass__(cls, /, **kwargs):
-            msg = "type 'CurioEvent' is not an acceptable base type"
-            raise TypeError(msg)
-
-        def __reduce__(self, /):
-            msg = f"cannot reduce {self!r}"
-            raise TypeError(msg)
-
-        def __await__(self, /):
-            if self._is_unset:
-                self.__future = Future()
-
-                try:
-                    yield from _future_wait(self.__future).__await__()
-                except BaseException:
-                    self.cancel()
-                    raise
-                finally:
-                    self.__future = None
-            else:
-                yield from checkpoint().__await__()
+    async def __await(self, /, timeout: float | None = None) -> bool:
+        if self._is_set:
+            await async_checkpoint(force=self.force)
 
             return True
 
-        def set(self, /):
-            success = True
+        if self._is_cancelled:
+            await async_checkpoint(force=self.force)
 
-            if is_unset := self._is_unset:
-                try:
-                    is_unset.pop()
-                except IndexError:
-                    success = False
-                else:
-                    if (future := self.__future) is not None:
-                        try:
-                            future.set_result(True)
-                        except InvalidStateError:  # future is cancelled
-                            pass
+            return False
+
+        try:
+            if _USE_DELATTR:
+                del self._is_pending
             else:
-                success = False
+                self._is_pending.pop()
+        except (AttributeError, IndexError):
+            msg = "this event is already in use"
+            raise RuntimeError(msg) from None
 
-            return success
+        self._waiter = create_async_waiter(shield=self.shield)
 
-    return _CurioEvent
+        try:
+            if self._is_set:
+                await async_checkpoint(force=self.force)
+
+                return True
+
+            try:
+                return await self._waiter.with_(timeout)
+            finally:
+                if not self._is_set:
+                    try:
+                        if _USE_DELATTR:
+                            del self._is_unset
+                        else:
+                            self._is_unset.pop()
+                    except (AttributeError, IndexError):
+                        self._is_set = True
+                    else:
+                        self._is_cancelled = True
+        finally:
+            self._waiter = None
+
+    @generator
+    @copies(__await)
+    async def __await__(self, /, timeout: float | None = None) -> bool:
+        return await self.__await(timeout)
+
+    @copies(__await)
+    async def with_(self, /, timeout: float | None = None) -> bool:
+        return await self.__await(timeout)
 
 
-@once
-def get_trio_event_class():
-    global _TrioEvent
-
-    from trio import RunFinishedError
-    from trio.lowlevel import (
-        Abort,
-        current_task as current_trio_task,
-        current_trio_token,
-        reschedule as reschedule_trio_task,
-        wait_task_rescheduled as wait_trio_task_rescheduled,
+class __LockingGreenEventImpl(_GreenEventImpl):
+    __slots__ = tuple(
+        name for name in ThreadOnceLock.__slots__ if name != "__weakref__"
     )
 
-    class _TrioEvent(AsyncEvent):
-        __slots__ = (
-            "__task",
-            "__token",
-        )
 
-        def __new__(cls, /):
-            self = _BaseEvent.__new__(cls)
-
-            self.__token = current_trio_token()
-            self.__task = None
-
-            return self
-
-        def __init_subclass__(cls, /, **kwargs):
-            msg = "type 'TrioEvent' is not an acceptable base type"
-            raise TypeError(msg)
-
-        def __reduce__(self, /):
-            msg = f"cannot reduce {self!r}"
-            raise TypeError(msg)
-
-        def __await__(self, /):
-            if self._is_unset:
-                self.__task = current_trio_task()
-
-                yield from wait_trio_task_rescheduled(self.__abort).__await__()
-
-                self.__task = None
-            else:
-                yield from checkpoint().__await__()
-
-            return True
-
-        def __abort(self, /, raise_cancel):
-            self.__task = None
-
-            self.cancel()
-
-            return Abort.SUCCEEDED
-
-        def __set(self, /):
-            if (task := self.__task) is not None:
-                reschedule_trio_task(task)
-
-        def set(self, /):
-            success = True
-
-            if is_unset := self._is_unset:
-                try:
-                    is_unset.pop()
-                except IndexError:
-                    success = False
-                else:
-                    try:
-                        token = current_trio_token()
-                    except RuntimeError:  # no called trio.run
-                        token = None
-
-                    if token is self.__token:
-                        self.__set()
-                    else:
-                        try:
-                            self.__token.run_sync_soon(self.__set)
-                        except RunFinishedError:
-                            pass
-            else:
-                success = False
-
-            return success
-
-    return _TrioEvent
+class __LockingAsyncEventImpl(_AsyncEventImpl):
+    __slots__ = tuple(
+        name for name in ThreadOnceLock.__slots__ if name != "__weakref__"
+    )
 
 
-class _AsyncioEvent(AsyncEvent):
-    __slots__ = ()
+def create_green_event(
+    *,
+    locking: bool = False,
+    shield: bool = False,
+    force: bool = False,
+) -> GreenEvent:
+    """
+    Create a new instance for a blocking green call (with state).
 
-    def __new__(cls, /):
-        try:
-            cls = get_asyncio_event_class()  # noqa: PLW0642
-        except ImportError:
-            raise NotImplementedError from None
-        else:
-            self = cls.__new__(cls)
+    Args:
+      locking:
+        If set to :data:`True`, the instance will also include the slots of
+        :class:`ThreadOnceLock`, allowing the latter's methods to be used with
+        the returned object. This can be used when one-time synchronization on
+        the event is required, but having a separate :class:`ThreadOnceLock`
+        instance is expensive in terms of memory.
+      shield:
+        See the :attr:`~GreenEvent.shield` property.
+      force:
+        See the :attr:`~GreenEvent.force` property.
+    """
 
-        return self
+    if locking:
+        event = __LockingGreenEventImpl(shield, force)
+    else:
+        event = _GreenEventImpl(shield, force)
+
+    if locking:
+        ThreadOnceLock.__init__(event)
+
+    return event
 
 
-class _CurioEvent(AsyncEvent):
-    __slots__ = ()
+def create_async_event(
+    *,
+    locking: bool = False,
+    shield: bool = False,
+    force: bool = False,
+) -> AsyncEvent:
+    """
+    Create a new instance for a blocking async call (with state).
 
-    def __new__(cls, /):
-        try:
-            cls = get_curio_event_class()  # noqa: PLW0642
-        except ImportError:
-            raise NotImplementedError from None
-        else:
-            self = cls.__new__(cls)
+    Args:
+      locking:
+        If set to :data:`True`, the instance will also include the slots of
+        :class:`ThreadOnceLock`, allowing the latter's methods to be used with
+        the returned object. This can be used when one-time synchronization on
+        the event is required, but having a separate :class:`ThreadOnceLock`
+        instance is expensive in terms of memory.
+      shield:
+        See the :attr:`~AsyncEvent.shield` property.
+      force:
+        See the :attr:`~AsyncEvent.force` property.
+    """
 
-        return self
+    if locking:
+        event = __LockingAsyncEventImpl(shield, force)
+    else:
+        event = _AsyncEventImpl(shield, force)
 
+    if locking:
+        ThreadOnceLock.__init__(event)
 
-class _TrioEvent(AsyncEvent):
-    __slots__ = ()
-
-    def __new__(cls, /):
-        try:
-            cls = get_trio_event_class()  # noqa: PLW0642
-        except ImportError:
-            raise NotImplementedError from None
-        else:
-            self = cls.__new__(cls)
-
-        return self
+    return event

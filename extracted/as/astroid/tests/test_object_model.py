@@ -9,8 +9,7 @@ import pytest
 
 import astroid
 from astroid import bases, builder, nodes, objects, util
-from astroid.const import PY311_PLUS
-from astroid.exceptions import InferenceError
+from astroid.exceptions import AttributeInferenceError, InferenceError
 
 try:
     import six  # type: ignore[import]  # pylint: disable=unused-import
@@ -54,6 +53,34 @@ class InstanceModelTest(unittest.TestCase):
         attr = next(dunder_dict.getitem(nodes.Const("a")).infer())
         self.assertIsInstance(attr, nodes.Const)
         self.assertEqual(attr.value, 42)
+
+    def test_instance_dunder_new_accepts_explicit_class(self) -> None:
+        """``__new__`` is a static method: the class is passed explicitly.
+
+        Regression test for https://github.com/pylint-dev/pylint/issues/8325
+        """
+        ast_nodes = builder.extract_node("""
+        class A:
+            def clone(self):
+                return self.__new__(type(self))
+
+        a = A()
+        a.__new__ #@
+        a.clone() #@
+        """)
+        assert isinstance(ast_nodes, list)
+        dunder_new = next(ast_nodes[0].infer())
+        self.assertIsInstance(dunder_new, astroid.BoundMethod)
+        self.assertEqual(dunder_new.implicit_parameters(), 0)
+        # The first parameter is the class, the others absorb whatever a
+        # ``__new__`` we can't model precisely is called with.
+        self.assertEqual(dunder_new.argnames(), ["cls", "args", "kwargs"])
+        self.assertIsNotNone(dunder_new.args.vararg)
+        self.assertIsNotNone(dunder_new.args.kwarg)
+
+        inferred = next(ast_nodes[1].infer())
+        self.assertIsInstance(inferred, astroid.Instance)
+        self.assertEqual(inferred.name, "A")
 
     @pytest.mark.xfail(reason="Instance lookup cannot override object model")
     def test_instance_local_attributes_overrides_object_model(self):
@@ -175,6 +202,42 @@ class ClassModelTest(unittest.TestCase):
         inferred = next(ast_node.infer())
         self.assertIsInstance(inferred, nodes.Const)
         self.assertEqual(inferred.value, "first")
+
+    def test_class_dunder_new_with_unknown_ancestor(self) -> None:
+        """``super().__new__(cls)`` falls back to the object model when an
+        ancestor cannot be inferred; the explicit class must fill the first
+        parameter and extra arguments must be accepted.
+
+        Regression test for https://github.com/pylint-dev/pylint/issues/8325
+        """
+        ast_nodes = builder.extract_node("""
+        from missing import Base
+
+        class A(Base):
+            def __new__(cls, value):
+                super().__new__ #@
+                return super().__new__(cls)
+
+        class B(Base):
+            @classmethod
+            def make(cls):
+                return cls.__new__(cls)
+
+        B.__new__ #@
+        A(1) #@
+        B.make() #@
+        """)
+        assert isinstance(ast_nodes, list)
+        for node in ast_nodes[:2]:
+            dunder_new = next(node.infer())
+            self.assertIsInstance(dunder_new, astroid.BoundMethod)
+            self.assertEqual(dunder_new.implicit_parameters(), 0)
+            self.assertEqual(dunder_new.argnames(), ["cls", "args", "kwargs"])
+
+        for node, name in zip(ast_nodes[2:], ["A", "B"]):
+            inferred = next(node.infer())
+            self.assertIsInstance(inferred, astroid.Instance)
+            self.assertEqual(inferred.name, name)
 
     def test_class_model_correct_mro_subclasses_proxied(self) -> None:
         ast_nodes = builder.extract_node("""
@@ -645,7 +708,7 @@ class TestContextManagerModel:
         # Test that the method is correctly bound
         assert isinstance(enter.bound, bases.Generator)
         assert enter.bound._proxied.qname() == "builtins.generator"
-        # Test that thet FunctionDef accepts no arguments except self
+        # Test that the FunctionDef accepts no arguments except self
         # NOTE: This probably shouldn't be double proxied, but this is a
         # quirck of the current model implementations.
         assert isinstance(enter._proxied._proxied, nodes.FunctionDef)
@@ -654,7 +717,7 @@ class TestContextManagerModel:
 
         exit_node = next(ast_nodes[1].infer())
         assert isinstance(exit_node, astroid.BoundMethod)
-        # Test that the FunctionDef accepts the arguments as defiend in the ObjectModel
+        # Test that the FunctionDef accepts the arguments as defined in the ObjectModel
         assert isinstance(exit_node._proxied._proxied, nodes.FunctionDef)
         assert len(exit_node._proxied._proxied.args.args) == 4
         assert exit_node._proxied._proxied.args.args[0].name == "self"
@@ -704,6 +767,21 @@ class GeneratorModelTest(unittest.TestCase):
         assert isinstance(exit_node, astroid.BoundMethod)
 
 
+@pytest.mark.parametrize("func_def", ["def", "async def"])
+def test_generator_has_no_descriptor_get(func_def: str) -> None:
+    node = builder.extract_node(f"""
+    {func_def} func():
+        yield
+    func() #@
+    """)
+    generator = next(node.infer())
+    assert isinstance(generator, bases.Generator)
+    with pytest.raises(AttributeInferenceError):
+        generator.getattr("__get__")
+    with pytest.raises(InferenceError):
+        list(generator.igetattr("__get__"))
+
+
 class ExceptionModelTest(unittest.TestCase):
     @staticmethod
     def test_valueerror_py3() -> None:
@@ -721,17 +799,11 @@ class ExceptionModelTest(unittest.TestCase):
         assert isinstance(args, astroid.Instance)
         assert args.qname() == "builtins.tuple"
         tb = next(ast_nodes[1].infer())
-        # Python 3.11: If 'contextlib' is loaded, '__traceback__'
-        # could be set inside '__exit__' method in
-        # which case 'err.__traceback__' will be 'Uninferable'
-        try:
+        # If 'contextlib' is loaded, '__traceback__' could be set inside
+        # '__exit__' method in which case 'err.__traceback__' will be 'Uninferable'
+        if tb is not util.Uninferable:
             assert isinstance(tb, astroid.Instance)
             assert tb.name == "traceback"
-        except AssertionError:
-            if PY311_PLUS:
-                assert tb == util.Uninferable
-            else:
-                raise
 
         with pytest.raises(InferenceError):
             next(ast_nodes[2].infer())
@@ -901,7 +973,7 @@ def test_lru_cache(parentheses) -> None:
 
 
 def test_class_annotations() -> None:
-    """Test that the `__annotations__` attribute is avaiable in the class scope"""
+    """Test that the `__annotations__` attribute is available in the class scope"""
     annotations, klass_attribute = builder.extract_node("""
         class Test:
             __annotations__  #@

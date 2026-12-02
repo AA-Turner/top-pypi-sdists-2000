@@ -22,6 +22,14 @@ import typing_extensions
 
 T = typing.TypeVar("T")
 
+def _get_annotations(user_cls: type) -> dict[str, typing.Any]:
+    """Annotations of `user_cls` and its bases, without failing on unresolvable forward references."""
+    ...
+
+def _get_parameters(user_cls: type) -> dict[str, _Parameter]:
+    """Effective modal.parameter() declarations of `user_cls` and its bases."""
+    ...
+
 def _use_annotation_parameters(user_cls: type) -> bool: ...
 def _get_class_constructor_signature(user_cls: type) -> inspect.Signature: ...
 def _bind_instance_method(cls: _Cls, service_function: modal._functions._Function, method_name: str):

@@ -2,22 +2,15 @@ import datetime
 import ipaddress
 import logging
 import os
+import re
 import ssl
 import struct
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
 from functools import partial
-from typing import (
-    Any,
-    Callable,
-    Generator,
-    Optional,
-    Sequence,
-    TypeVar,
-    Union,
-    cast,
-)
+from typing import Any, TypeVar, cast
 
 import certifi
 import service_identity
@@ -30,6 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import (
     ec,
     ed448,
     ed25519,
+    mlkem,
     padding,
     rsa,
     x448,
@@ -47,12 +41,18 @@ from .buffer import Buffer, BufferReadError
 
 TLS_VERSION_1_2 = 0x0303
 TLS_VERSION_1_3 = 0x0304
-TLS_VERSION_1_3_DRAFT_28 = 0x7F1C
-TLS_VERSION_1_3_DRAFT_27 = 0x7F1B
-TLS_VERSION_1_3_DRAFT_26 = 0x7F1A
+
+# A HelloRetryRequest is a ServerHello with this random (RFC 9846 section 4.2.3).
+HELLO_RETRY_REQUEST_RANDOM = bytes.fromhex(
+    "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c"
+)
 
 CLIENT_CONTEXT_STRING = b"TLS 1.3, client CertificateVerify"
 SERVER_CONTEXT_STRING = b"TLS 1.3, server CertificateVerify"
+
+# TLS allows handshake messages of up to 16 MiB, but handshakes need far less, so
+# we refuse to buffer larger ones.
+MAX_HANDSHAKE_MESSAGE_SIZE = 65536
 
 T = TypeVar("T")
 
@@ -144,6 +144,10 @@ class AlertUnsupportedCertificate(Alert):
     description = AlertDescription.unsupported_certificate
 
 
+class AlertUnsupportedExtension(Alert):
+    description = AlertDescription.unsupported_extension
+
+
 class Direction(Enum):
     DECRYPT = 0
     ENCRYPT = 1
@@ -205,43 +209,63 @@ def hkdf_extract(
     return h.finalize()
 
 
-def load_pem_private_key(
-    data: bytes, password: Optional[bytes] = None
-) -> PrivateKeyTypes:
+def _load_cert_chain(
+    certfile: str | os.PathLike,
+    keyfile: str | os.PathLike | None = None,
+    password: bytes | str | None = None,
+) -> tuple[x509.Certificate, list[x509.Certificate], PrivateKeyTypes]:
     """
-    Load a PEM-encoded private key.
+    Load a certificate, its intermediate certificates and its private key.
     """
-    return serialization.load_pem_private_key(data, password=password)
+    if isinstance(password, str):
+        password = password.encode("utf8")
 
+    with open(certfile, "rb") as fp:
+        data = fp.read()
+    certificates = x509.load_pem_x509_certificates(data)
 
-def load_pem_x509_certificates(data: bytes) -> list[x509.Certificate]:
-    """
-    Load a chain of PEM-encoded X509 certificates.
-    """
-    boundary = b"-----END CERTIFICATE-----\n"
-    certificates = []
-    for chunk in data.split(boundary):
-        if chunk:
-            certificates.append(x509.load_pem_x509_certificate(chunk + boundary))
-    return certificates
+    if keyfile is not None:
+        with open(keyfile, "rb") as fp:
+            private_key = serialization.load_pem_private_key(
+                fp.read(), password=password
+            )
+    else:
+        # Find a PEM-encoded private key, either in PKCS#8 format ("PRIVATE KEY"
+        # or "ENCRYPTED PRIVATE KEY") or in a traditional format such as
+        # "RSA PRIVATE KEY".
+        match = re.search(
+            rb"-----BEGIN ([A-Z ]*)PRIVATE KEY-----.*?-----END \1PRIVATE KEY-----",
+            data,
+            re.DOTALL,
+        )
+        if match is None:
+            raise ValueError("Certificate file does not contain a private key")
+        private_key = serialization.load_pem_private_key(
+            match.group(0), password=password
+        )
+
+    if private_key.public_key() != certificates[0].public_key():
+        raise ValueError("Private key does not match the certificate")
+
+    return certificates[0], certificates[1:], private_key
 
 
 def verify_certificate(
     certificate: x509.Certificate,
     chain: list[x509.Certificate] = [],
-    server_name: Optional[str] = None,
-    cadata: Optional[bytes] = None,
-    cafile: Optional[str] = None,
-    capath: Optional[str] = None,
+    server_name: str | None = None,
+    cadata: bytes | None = None,
+    cafile: str | None = None,
+    capath: str | None = None,
 ) -> None:
-    # verify dates
+    # Verify the validity period.
     now = utcnow()
     if now < certificate.not_valid_before_utc:
         raise AlertCertificateExpired("Certificate is not valid yet")
     if now > certificate.not_valid_after_utc:
         raise AlertCertificateExpired("Certificate is no longer valid")
 
-    # verify subject
+    # Verify the subject.
     if server_name is not None:
         try:
             ipaddress.ip_address(server_name)
@@ -260,16 +284,15 @@ def verify_certificate(
                     certificate, server_name
                 )
 
-        except ValueError as exc:
-            # The certificate's extensions are only parsed when accessed.
-            raise AlertBadCertificate(
-                "Certificate extensions could not be parsed"
-            ) from exc
         except (
             service_identity.CertificateError,
             service_identity.VerificationError,
         ) as exc:
-            patterns = service_identity.cryptography.extract_patterns(certificate)
+            try:
+                patterns = service_identity.cryptography.extract_patterns(certificate)
+            except service_identity.CertificateError:
+                # The certificate has an invalid pattern, which exc describes.
+                patterns = []
             if len(patterns) == 0:
                 errmsg = str(exc)
             elif len(patterns) == 1:
@@ -281,8 +304,14 @@ def verify_certificate(
                 )
 
             raise AlertBadCertificate(errmsg) from exc
+        except Exception as exc:
+            # The certificate's extensions are only parsed when accessed, and
+            # cryptography has no common class for its parsing errors.
+            raise AlertBadCertificate(
+                "Certificate extensions could not be parsed"
+            ) from exc
 
-    # load CAs
+    # Load the trusted CAs.
     store = crypto.X509Store()
 
     if cadata is None and cafile is None and capath is None:
@@ -290,35 +319,51 @@ def verify_certificate(
         store.load_locations(certifi.where())
 
     if cadata is not None:
-        for cert in load_pem_x509_certificates(cadata):
+        for cert in x509.load_pem_x509_certificates(cadata):
             store.add_cert(crypto.X509.from_cryptography(cert))
 
     if cafile is not None or capath is not None:
         store.load_locations(cafile, capath)
 
-    # verify certificate chain
-    store_ctx = crypto.X509StoreContext(
-        store,
-        crypto.X509.from_cryptography(certificate),
-        [crypto.X509.from_cryptography(cert) for cert in chain],
-    )
+    # Verify the certificate chain.
     try:
+        # OpenSSL parses certificates more strictly than cryptography.
+        store_ctx = crypto.X509StoreContext(
+            store,
+            crypto.X509.from_cryptography(certificate),
+            [crypto.X509.from_cryptography(cert) for cert in chain],
+        )
         store_ctx.verify_certificate()
+    except crypto.Error as exc:
+        raise AlertBadCertificate("Certificate could not be parsed") from exc
     except crypto.X509StoreContextError as exc:
         raise AlertBadCertificate(exc.args[0])
 
 
 class CipherSuite(IntEnum):
-    AES_128_GCM_SHA256 = 0x1301
-    AES_256_GCM_SHA384 = 0x1302
-    CHACHA20_POLY1305_SHA256 = 0x1303
-    EMPTY_RENEGOTIATION_INFO_SCSV = 0x00FF
+    """
+    A TLS cipher suite.
+    """
+
+    TLS_AES_128_GCM_SHA256 = 0x1301
+    TLS_AES_256_GCM_SHA384 = 0x1302
+    TLS_CHACHA20_POLY1305_SHA256 = 0x1303
+    TLS_EMPTY_RENEGOTIATION_INFO_SCSV = 0x00FF
+
+    # Names used before the TLS_ prefix was added, kept for compatibility.
+    # Defined after the new names, they are aliases and never a member's name.
+    AES_128_GCM_SHA256 = TLS_AES_128_GCM_SHA256
+    AES_256_GCM_SHA384 = TLS_AES_256_GCM_SHA384
+    CHACHA20_POLY1305_SHA256 = TLS_CHACHA20_POLY1305_SHA256
+    EMPTY_RENEGOTIATION_INFO_SCSV = TLS_EMPTY_RENEGOTIATION_INFO_SCSV
 
 
 class CompressionMethod(IntEnum):
     NULL = 0
 
 
+# Members are the extensions we recognize, which a ServerHello or
+# EncryptedExtensions must not carry unless allowed there (RFC 9846 section 4.3).
 class ExtensionType(IntEnum):
     SERVER_NAME = 0
     STATUS_REQUEST = 5
@@ -333,8 +378,6 @@ class ExtensionType(IntEnum):
     PSK_KEY_EXCHANGE_MODES = 45
     KEY_SHARE = 51
     QUIC_TRANSPORT_PARAMETERS = 0x0039
-    QUIC_TRANSPORT_PARAMETERS_DRAFT = 0xFFA5
-    ENCRYPTED_SERVER_NAME = 65486
 
 
 class Group(IntEnum):
@@ -343,6 +386,7 @@ class Group(IntEnum):
     SECP521R1 = 0x0019
     X25519 = 0x001D
     X448 = 0x001E
+    X25519MLKEM768 = 0x11EC
     GREASE = 0xAAAA
 
 
@@ -471,6 +515,27 @@ def push_opaque(buf: Buffer, capacity: int, value: bytes) -> None:
     """
     with push_block(buf, capacity):
         buf.push_bytes(value)
+
+
+def pull_extensions(buf: Buffer, func: Callable[[int, int], None]) -> None:
+    """
+    Pull a list of extensions, calling `func` with the type and length of each.
+    """
+    extension_types: set[int] = set()
+
+    def pull_extension() -> None:
+        extension_type = buf.pull_uint16()
+        # An extension type must not appear twice (RFC 9846 section 4.3).
+        if extension_type in extension_types:
+            raise AlertIllegalParameter(f"Extension {extension_type:#06x} is repeated")
+        extension_types.add(extension_type)
+
+        # Data left over after the extension's structure requires a
+        # decode_error (RFC 9846 section 4.3).
+        with pull_block(buf, 2) as extension_length:
+            func(extension_type, extension_length)
+
+    pull_list(buf, 2, pull_extension)
 
 
 @contextmanager
@@ -603,17 +668,26 @@ class ClientHello:
     legacy_compression_methods: list[int]
 
     # extensions
-    alpn_protocols: Optional[list[str]] = None
+    alpn_protocols: list[str] | None = None
+    cookie: bytes | None = None
     early_data: bool = False
-    key_share: Optional[list[KeyShareEntry]] = None
-    pre_shared_key: Optional[OfferedPsks] = None
-    psk_key_exchange_modes: Optional[list[int]] = None
-    server_name: Optional[str] = None
-    signature_algorithms: Optional[list[int]] = None
-    supported_groups: Optional[list[int]] = None
-    supported_versions: Optional[list[int]] = None
+    key_share: list[KeyShareEntry] | None = None
+    pre_shared_key: OfferedPsks | None = None
+    psk_key_exchange_modes: list[int] | None = None
+    server_name: str | None = None
+    signature_algorithms: list[int] | None = None
+    supported_groups: list[int] | None = None
+    supported_versions: list[int] | None = None
 
     other_extensions: list[Extension] = field(default_factory=list)
+
+
+def pull_cookie(buf: Buffer) -> bytes:
+    cookie = pull_opaque(buf, 2)
+    # An out-of-range length requires a decode_error (RFC 9846 section 6).
+    if not cookie:
+        raise AlertDecodeError("cookie is empty")
+    return cookie
 
 
 def pull_handshake_type(buf: Buffer, expected_type: HandshakeType) -> None:
@@ -626,15 +700,25 @@ def pull_handshake_type(buf: Buffer, expected_type: HandshakeType) -> None:
     assert message_type == expected_type
 
 
+def pull_legacy_session_id(buf: Buffer) -> bytes:
+    legacy_session_id = pull_opaque(buf, 1)
+    # An out-of-range length requires a decode_error (RFC 9846 section 6).
+    if len(legacy_session_id) > 32:
+        raise AlertDecodeError("legacy_session_id is too long")
+    return legacy_session_id
+
+
 def pull_client_hello(buf: Buffer) -> ClientHello:
     pull_handshake_type(buf, HandshakeType.CLIENT_HELLO)
     with pull_block(buf, 3):
+        # A legacy_version other than 1.2 requires a protocol_version alert
+        # (RFC 9846 section 4.2.2).
         if buf.pull_uint16() != TLS_VERSION_1_2:
-            raise AlertDecodeError("ClientHello version is not 1.2")
+            raise AlertProtocolVersion("ClientHello version is not 1.2")
 
         hello = ClientHello(
             random=buf.pull_bytes(32),
-            legacy_session_id=pull_opaque(buf, 1),
+            legacy_session_id=pull_legacy_session_id(buf),
             cipher_suites=pull_list(buf, 2, buf.pull_uint16),
             legacy_compression_methods=pull_list(buf, 1, buf.pull_uint8),
         )
@@ -642,15 +726,15 @@ def pull_client_hello(buf: Buffer) -> ClientHello:
         # extensions
         after_psk = False
 
-        def pull_extension() -> None:
+        def pull_extension(extension_type: int, extension_length: int) -> None:
             # pre_shared_key MUST be last
             nonlocal after_psk
             if after_psk:
-                # the alert is Illegal Parameter per RFC 8446 section 4.2.11.
-                raise AlertIllegalParameter("PreSharedKey is not the last extension")
+                # the alert is Illegal Parameter per RFC 9846 section 4.3.11.
+                raise AlertIllegalParameter(
+                    "ClientHello has a pre_shared_key which is not the last extension"
+                )
 
-            extension_type = buf.pull_uint16()
-            extension_length = buf.pull_uint16()
             if extension_type == ExtensionType.KEY_SHARE:
                 hello.key_share = pull_list(buf, 2, partial(pull_key_share, buf))
             elif extension_type == ExtensionType.SUPPORTED_VERSIONS:
@@ -667,6 +751,8 @@ def pull_client_hello(buf: Buffer) -> ClientHello:
                 hello.alpn_protocols = pull_list(
                     buf, 2, partial(pull_alpn_protocol, buf)
                 )
+            elif extension_type == ExtensionType.COOKIE:
+                hello.cookie = pull_cookie(buf)
             elif extension_type == ExtensionType.EARLY_DATA:
                 hello.early_data = True
             elif extension_type == ExtensionType.PRE_SHARED_KEY:
@@ -677,7 +763,7 @@ def pull_client_hello(buf: Buffer) -> ClientHello:
                     (extension_type, buf.pull_bytes(extension_length))
                 )
 
-        pull_list(buf, 2, pull_extension)
+        pull_extensions(buf, pull_extension)
 
     return hello
 
@@ -719,6 +805,10 @@ def push_client_hello(buf: Buffer, hello: ClientHello) -> None:
                         buf, 2, partial(push_alpn_protocol, buf), hello.alpn_protocols
                     )
 
+            if hello.cookie is not None:
+                with push_extension(buf, ExtensionType.COOKIE):
+                    push_opaque(buf, 2, hello.cookie)
+
             for extension_type, extension_value in hello.other_extensions:
                 with push_extension(buf, extension_type):
                     buf.push_bytes(extension_value)
@@ -741,41 +831,55 @@ class ServerHello:
     compression_method: int
 
     # extensions
-    key_share: Optional[KeyShareEntry] = None
-    pre_shared_key: Optional[int] = None
-    supported_version: Optional[int] = None
+    cookie: bytes | None = None
+    key_share: KeyShareEntry | None = None
+    pre_shared_key: int | None = None
+    selected_group: int | None = None
+    supported_version: int | None = None
     other_extensions: list[tuple[int, bytes]] = field(default_factory=list)
 
 
 def pull_server_hello(buf: Buffer) -> ServerHello:
     pull_handshake_type(buf, HandshakeType.SERVER_HELLO)
     with pull_block(buf, 3):
+        # A legacy_version other than 1.2 requires a protocol_version alert
+        # (RFC 9846 section 4.2.3).
         if buf.pull_uint16() != TLS_VERSION_1_2:
-            raise AlertDecodeError("ServerHello version is not 1.2")
+            raise AlertProtocolVersion("ServerHello version is not 1.2")
 
         hello = ServerHello(
             random=buf.pull_bytes(32),
-            legacy_session_id=pull_opaque(buf, 1),
+            legacy_session_id=pull_legacy_session_id(buf),
             cipher_suite=buf.pull_uint16(),
             compression_method=buf.pull_uint8(),
         )
 
+        # A HelloRetryRequest has different extensions (RFC 9846 section 4.2.4):
+        # key_share only has the selected group, and a cookie may be sent.
+        is_hello_retry_request = hello.random == HELLO_RETRY_REQUEST_RANDOM
+
         # extensions
-        def pull_extension() -> None:
-            extension_type = buf.pull_uint16()
-            extension_length = buf.pull_uint16()
+        def pull_extension(extension_type: int, extension_length: int) -> None:
             if extension_type == ExtensionType.SUPPORTED_VERSIONS:
                 hello.supported_version = buf.pull_uint16()
             elif extension_type == ExtensionType.KEY_SHARE:
-                hello.key_share = pull_key_share(buf)
-            elif extension_type == ExtensionType.PRE_SHARED_KEY:
+                if is_hello_retry_request:
+                    hello.selected_group = buf.pull_uint16()
+                else:
+                    hello.key_share = pull_key_share(buf)
+            elif extension_type == ExtensionType.COOKIE and is_hello_retry_request:
+                hello.cookie = pull_cookie(buf)
+            elif (
+                extension_type == ExtensionType.PRE_SHARED_KEY
+                and not is_hello_retry_request
+            ):
                 hello.pre_shared_key = buf.pull_uint16()
             else:
                 hello.other_extensions.append(
                     (extension_type, buf.pull_bytes(extension_length))
                 )
 
-        pull_list(buf, 2, pull_extension)
+        pull_extensions(buf, pull_extension)
 
     return hello
 
@@ -800,6 +904,14 @@ def push_server_hello(buf: Buffer, hello: ServerHello) -> None:
                 with push_extension(buf, ExtensionType.KEY_SHARE):
                     push_key_share(buf, hello.key_share)
 
+            if hello.selected_group is not None:
+                with push_extension(buf, ExtensionType.KEY_SHARE):
+                    buf.push_uint16(hello.selected_group)
+
+            if hello.cookie is not None:
+                with push_extension(buf, ExtensionType.COOKIE):
+                    push_opaque(buf, 2, hello.cookie)
+
             if hello.pre_shared_key is not None:
                 with push_extension(buf, ExtensionType.PRE_SHARED_KEY):
                     buf.push_uint16(hello.pre_shared_key)
@@ -817,7 +929,7 @@ class NewSessionTicket:
     ticket: bytes = b""
 
     # extensions
-    max_early_data_size: Optional[int] = None
+    max_early_data_size: int | None = None
     other_extensions: list[tuple[int, bytes]] = field(default_factory=list)
 
 
@@ -831,9 +943,7 @@ def pull_new_session_ticket(buf: Buffer) -> NewSessionTicket:
         new_session_ticket.ticket_nonce = pull_opaque(buf, 1)
         new_session_ticket.ticket = pull_opaque(buf, 2)
 
-        def pull_extension() -> None:
-            extension_type = buf.pull_uint16()
-            extension_length = buf.pull_uint16()
+        def pull_extension(extension_type: int, extension_length: int) -> None:
             if extension_type == ExtensionType.EARLY_DATA:
                 new_session_ticket.max_early_data_size = buf.pull_uint32()
             else:
@@ -841,7 +951,7 @@ def pull_new_session_ticket(buf: Buffer) -> NewSessionTicket:
                     (extension_type, buf.pull_bytes(extension_length))
                 )
 
-        pull_list(buf, 2, pull_extension)
+        pull_extensions(buf, pull_extension)
 
     return new_session_ticket
 
@@ -866,7 +976,7 @@ def push_new_session_ticket(buf: Buffer, new_session_ticket: NewSessionTicket) -
 
 @dataclass
 class EncryptedExtensions:
-    alpn_protocol: Optional[str] = None
+    alpn_protocol: str | None = None
     early_data: bool = False
 
     other_extensions: list[tuple[int, bytes]] = field(default_factory=list)
@@ -878,9 +988,7 @@ def pull_encrypted_extensions(buf: Buffer) -> EncryptedExtensions:
     pull_handshake_type(buf, HandshakeType.ENCRYPTED_EXTENSIONS)
     with pull_block(buf, 3):
 
-        def pull_extension() -> None:
-            extension_type = buf.pull_uint16()
-            extension_length = buf.pull_uint16()
+        def pull_extension(extension_type: int, extension_length: int) -> None:
             if extension_type == ExtensionType.ALPN:
                 protocols = pull_list(buf, 2, partial(pull_alpn_protocol, buf))
 
@@ -897,7 +1005,7 @@ def pull_encrypted_extensions(buf: Buffer) -> EncryptedExtensions:
                     (extension_type, buf.pull_bytes(extension_length))
                 )
 
-        pull_list(buf, 2, pull_extension)
+        pull_extensions(buf, pull_extension)
 
     return extensions
 
@@ -969,7 +1077,7 @@ def push_certificate(buf: Buffer, certificate: Certificate) -> None:
 @dataclass
 class CertificateRequest:
     request_context: bytes = b""
-    signature_algorithms: Optional[list[int]] = None
+    signature_algorithms: list[int] | None = None
     other_extensions: list[tuple[int, bytes]] = field(default_factory=list)
 
 
@@ -980,9 +1088,7 @@ def pull_certificate_request(buf: Buffer) -> CertificateRequest:
     with pull_block(buf, 3):
         certificate_request.request_context = pull_opaque(buf, 1)
 
-        def pull_extension() -> None:
-            extension_type = buf.pull_uint16()
-            extension_length = buf.pull_uint16()
+        def pull_extension(extension_type: int, extension_length: int) -> None:
             if extension_type == ExtensionType.SIGNATURE_ALGORITHMS:
                 certificate_request.signature_algorithms = pull_list(
                     buf, 2, buf.pull_uint16
@@ -992,7 +1098,7 @@ def pull_certificate_request(buf: Buffer) -> CertificateRequest:
                     (extension_type, buf.pull_bytes(extension_length))
                 )
 
-        pull_list(buf, 2, pull_extension)
+        pull_extensions(buf, pull_extension)
 
     return certificate_request
 
@@ -1059,6 +1165,103 @@ def push_finished(buf: Buffer, finished: Finished) -> None:
 # CONTEXT
 
 
+class KeyExchange:
+    """
+    An ephemeral key exchange in a group.
+
+    `key_share` is sent to the peer, and :meth:`complete` derives the shared
+    secret from the peer's key share.
+    """
+
+    def __init__(self, group: int) -> None:
+        self._mlkem_private_key: mlkem.MLKEM768PrivateKey | None = None
+        self._private_key: (
+            ec.EllipticCurvePrivateKey | x25519.X25519PrivateKey | x448.X448PrivateKey
+        )
+        if group == Group.X25519MLKEM768:
+            self._mlkem_private_key = mlkem.MLKEM768PrivateKey.generate()
+            self._private_key = x25519.X25519PrivateKey.generate()
+        elif group == Group.X25519:
+            self._private_key = x25519.X25519PrivateKey.generate()
+        elif group == Group.X448:
+            self._private_key = x448.X448PrivateKey.generate()
+        else:
+            self._private_key = ec.generate_private_key(GROUP_TO_CURVE[group]())
+
+        public_key = self._private_key.public_key()
+        if isinstance(public_key, ec.EllipticCurvePublicKey):
+            public_bytes = public_key.public_bytes(
+                Encoding.X962, PublicFormat.UncompressedPoint
+            )
+        else:
+            public_bytes = public_key.public_bytes(Encoding.Raw, PublicFormat.Raw)
+        if self._mlkem_private_key is not None:
+            # The ML-KEM encapsulation key comes first (RFC 10024 section 4.1).
+            public_bytes = (
+                self._mlkem_private_key.public_key().public_bytes_raw() + public_bytes
+            )
+        self.key_share: KeyShareEntry = (group, public_bytes)
+
+    def complete(self, peer_key_share: bytes) -> bytes:
+        """
+        Return the shared secret.
+
+        :param peer_key_share: The peer's key share.
+        :raises ValueError:
+            If the peer's key share is invalid.
+        """
+        mlkem_shared_secret = b""
+        if self._mlkem_private_key is not None:
+            # The 1088-byte ML-KEM ciphertext comes first, and its shared secret
+            # too (RFC 10024 sections 4.2 and 4.3).
+            mlkem_shared_secret = self._mlkem_private_key.decapsulate(
+                peer_key_share[:1088]
+            )
+            peer_key_share = peer_key_share[1088:]
+
+        private_key = self._private_key
+        if isinstance(private_key, x25519.X25519PrivateKey):
+            shared_secret = private_key.exchange(
+                x25519.X25519PublicKey.from_public_bytes(peer_key_share)
+            )
+        elif isinstance(private_key, x448.X448PrivateKey):
+            shared_secret = private_key.exchange(
+                x448.X448PublicKey.from_public_bytes(peer_key_share)
+            )
+        else:
+            shared_secret = private_key.exchange(
+                ec.ECDH(),
+                ec.EllipticCurvePublicKey.from_encoded_point(
+                    private_key.curve, peer_key_share
+                ),
+            )
+        return mlkem_shared_secret + shared_secret
+
+    @classmethod
+    def respond(cls, group: int, peer_key_share: bytes) -> tuple[bytes, KeyShareEntry]:
+        """
+        Return the shared secret and the key share to send back, as the server.
+
+        :param group: The group of the client's key share.
+        :param peer_key_share: The client's key share.
+        :raises ValueError:
+            If the client's key share is invalid.
+        """
+        if group == Group.X25519MLKEM768:
+            # Encapsulate to the client's 1184-byte ML-KEM encapsulation key, and
+            # send the ciphertext before our X25519 share (RFC 10024 section 4).
+            mlkem_shared_secret, ciphertext = mlkem.MLKEM768PublicKey.from_public_bytes(
+                peer_key_share[:1184]
+            ).encapsulate()
+            shared_secret, (_, key_share) = cls.respond(
+                Group.X25519, peer_key_share[1184:]
+            )
+            return mlkem_shared_secret + shared_secret, (group, ciphertext + key_share)
+
+        key_exchange = cls(group)
+        return key_exchange.complete(peer_key_share), key_exchange.key_share
+
+
 class KeySchedule:
     def __init__(self, cipher_suite: CipherSuite):
         self.algorithm = cipher_suite_hash(cipher_suite)
@@ -1093,7 +1296,7 @@ class KeySchedule:
             length=self.algorithm.digest_size,
         )
 
-    def extract(self, key_material: Optional[bytes] = None) -> None:
+    def extract(self, key_material: bytes | None = None) -> None:
         if key_material is None:
             key_material = bytes(self.algorithm.digest_size)
 
@@ -1119,7 +1322,7 @@ class KeyScheduleProxy:
     def __init__(self, cipher_suites: list[CipherSuite]):
         self.__schedules = dict(map(lambda c: (c, KeySchedule(c)), cipher_suites))
 
-    def extract(self, key_material: Optional[bytes] = None) -> None:
+    def extract(self, key_material: bytes | None = None) -> None:
         for k in self.__schedules.values():
             k.extract(key_material)
 
@@ -1132,9 +1335,9 @@ class KeyScheduleProxy:
 
 
 CIPHER_SUITES: dict = {
-    CipherSuite.AES_128_GCM_SHA256: hashes.SHA256,
-    CipherSuite.AES_256_GCM_SHA384: hashes.SHA384,
-    CipherSuite.CHACHA20_POLY1305_SHA256: hashes.SHA256,
+    CipherSuite.TLS_AES_128_GCM_SHA256: hashes.SHA256,
+    CipherSuite.TLS_AES_256_GCM_SHA384: hashes.SHA384,
+    CipherSuite.TLS_CHACHA20_POLY1305_SHA256: hashes.SHA256,
 }
 
 SIGNATURE_ALGORITHMS: dict = {
@@ -1160,45 +1363,29 @@ GROUP_TO_CURVE: dict = {
     Group.SECP384R1: ec.SECP384R1,
     Group.SECP521R1: ec.SECP521R1,
 }
-CURVE_TO_GROUP = dict((v, k) for k, v in GROUP_TO_CURVE.items())
 
 
 def cipher_suite_hash(cipher_suite: CipherSuite) -> hashes.HashAlgorithm:
     return CIPHER_SUITES[cipher_suite]()
 
 
-def decode_public_key(
-    key_share: KeyShareEntry,
-) -> Union[ec.EllipticCurvePublicKey, x25519.X25519PublicKey, x448.X448PublicKey, None]:
-    if key_share[0] == Group.X25519:
-        return x25519.X25519PublicKey.from_public_bytes(key_share[1])
-    elif key_share[0] == Group.X448:
-        return x448.X448PublicKey.from_public_bytes(key_share[1])
-    elif key_share[0] in GROUP_TO_CURVE:
-        return ec.EllipticCurvePublicKey.from_encoded_point(
-            GROUP_TO_CURVE[key_share[0]](), key_share[1]
-        )
-    else:
-        return None
-
-
-def encode_public_key(
-    public_key: Union[
-        ec.EllipticCurvePublicKey, x25519.X25519PublicKey, x448.X448PublicKey
-    ],
-) -> KeyShareEntry:
-    if isinstance(public_key, x25519.X25519PublicKey):
-        return (Group.X25519, public_key.public_bytes(Encoding.Raw, PublicFormat.Raw))
-    elif isinstance(public_key, x448.X448PublicKey):
-        return (Group.X448, public_key.public_bytes(Encoding.Raw, PublicFormat.Raw))
+def hello_retry_transcript(
+    client_hello_hash: bytes, hello_retry_request: bytes
+) -> bytes:
+    """
+    Return the messages which start the transcript after a HelloRetryRequest:
+    a message_hash of the first ClientHello, then the HelloRetryRequest
+    (RFC 9846 section 4.1).
+    """
     return (
-        CURVE_TO_GROUP[public_key.curve.__class__],
-        public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint),
+        bytes([HandshakeType.MESSAGE_HASH, 0, 0, len(client_hello_hash)])
+        + client_hello_hash
+        + hello_retry_request
     )
 
 
 def negotiate(
-    supported: list[T], offered: Optional[list[Any]], exc: Optional[Alert] = None
+    supported: list[T], offered: list[Any] | None, exc: Alert | None = None
 ) -> T:
     if offered is not None:
         for c in supported:
@@ -1240,7 +1427,7 @@ def signature_algorithm_params(signature_algorithm: int) -> tuple:
 
 @contextmanager
 def push_message(
-    key_schedule: Union[KeySchedule, KeyScheduleProxy], buf: Buffer
+    key_schedule: KeySchedule | KeyScheduleProxy, buf: Buffer
 ) -> Generator:
     hash_start = buf.tell()
     yield
@@ -1264,7 +1451,7 @@ class SessionTicket:
     server_name: str
     ticket: bytes
 
-    max_early_data_size: Optional[int] = None
+    max_early_data_size: int | None = None
     other_extensions: list[tuple[int, bytes]] = field(default_factory=list)
 
     @property
@@ -1279,7 +1466,8 @@ class SessionTicket:
 
 
 AlpnHandler = Callable[[str], None]
-SessionTicketFetcher = Callable[[bytes], Optional[SessionTicket]]
+ExtensionsHandler = Callable[[list[Extension]], None]
+SessionTicketFetcher = Callable[[bytes], SessionTicket | None]
 SessionTicketHandler = Callable[[SessionTicket], None]
 
 
@@ -1287,30 +1475,35 @@ class Context:
     def __init__(
         self,
         is_client: bool,
-        alpn_protocols: Optional[list[str]] = None,
-        cadata: Optional[bytes] = None,
-        cafile: Optional[str] = None,
-        capath: Optional[str] = None,
-        cipher_suites: Optional[list[CipherSuite]] = None,
-        logger: Optional[Union[logging.Logger, logging.LoggerAdapter]] = None,
-        max_early_data: Optional[int] = None,
-        server_name: Optional[str] = None,
-        verify_mode: Optional[int] = None,
+        alpn_protocols: list[str] | None = None,
+        cadata: bytes | None = None,
+        cafile: str | None = None,
+        capath: str | None = None,
+        cipher_suites: list[CipherSuite] | None = None,
+        logger: logging.Logger | logging.LoggerAdapter | None = None,
+        max_early_data: int | None = None,
+        server_name: str | None = None,
+        verify_mode: int | None = None,
     ):
         # configuration
         self._alpn_protocols = alpn_protocols
         self._cadata = cadata
         self._cafile = cafile
         self._capath = capath
-        self.certificate: Optional[x509.Certificate] = None
+        self.certificate: x509.Certificate | None = None
         self.certificate_chain: list[x509.Certificate] = []
-        self.certificate_private_key: Optional[
-            Union[dsa.DSAPrivateKey, ec.EllipticCurvePrivateKey, rsa.RSAPrivateKey]
-        ] = None
+        self.certificate_private_key: (
+            dsa.DSAPrivateKey
+            | ec.EllipticCurvePrivateKey
+            | ed25519.Ed25519PrivateKey
+            | ed448.Ed448PrivateKey
+            | rsa.RSAPrivateKey
+            | None
+        ) = None
         self.handshake_extensions: list[Extension] = []
         self._is_client = is_client
         self._max_early_data = max_early_data
-        self.session_ticket: Optional[SessionTicket] = None
+        self.session_ticket: SessionTicket | None = None
         self._request_client_certificate = False  # For test purposes only
         self._server_name = server_name
         if verify_mode is not None:
@@ -1319,9 +1512,10 @@ class Context:
             self._verify_mode = ssl.CERT_REQUIRED if is_client else ssl.CERT_NONE
 
         # callbacks
-        self.alpn_cb: Optional[AlpnHandler] = None
-        self.get_session_ticket_cb: Optional[SessionTicketFetcher] = None
-        self.new_session_ticket_cb: Optional[SessionTicketHandler] = None
+        self.alpn_cb: AlpnHandler | None = None
+        self.get_session_ticket_cb: SessionTicketFetcher | None = None
+        self.new_session_ticket_cb: SessionTicketHandler | None = None
+        self.received_extensions_cb: ExtensionsHandler | None = None
         self.update_traffic_key_cb: Callable[
             [Direction, Epoch, CipherSuite, bytes], None
         ] = lambda d, e, c, s: None
@@ -1331,9 +1525,9 @@ class Context:
             self._cipher_suites = cipher_suites
         else:
             self._cipher_suites = [
-                CipherSuite.AES_256_GCM_SHA384,
-                CipherSuite.AES_128_GCM_SHA256,
-                CipherSuite.CHACHA20_POLY1305_SHA256,
+                CipherSuite.TLS_AES_256_GCM_SHA384,
+                CipherSuite.TLS_AES_128_GCM_SHA256,
+                CipherSuite.TLS_CHACHA20_POLY1305_SHA256,
             ]
         self._legacy_compression_methods: list[int] = [CompressionMethod.NULL]
         self._psk_key_exchange_modes: list[int] = [PskKeyExchangeMode.PSK_DHE_KE]
@@ -1350,34 +1544,46 @@ class Context:
             self._signature_algorithms.append(SignatureAlgorithm.ED25519)
         if default_backend().ed448_supported():
             self._signature_algorithms.append(SignatureAlgorithm.ED448)
-        self._supported_groups = [Group.SECP256R1, Group.SECP384R1]
+        # In order of preference: X25519MLKEM768 also resists quantum computers,
+        # X25519 is the most common choice, and the hardest to implement wrongly.
+        # X448 comes last as few peers support it.
+        self._supported_groups: list[int] = []
         if default_backend().x25519_supported():
+            if default_backend().mlkem_supported():
+                self._supported_groups.append(Group.X25519MLKEM768)
             self._supported_groups.append(Group.X25519)
+        self._supported_groups += [Group.SECP256R1, Group.SECP384R1]
         if default_backend().x448_supported():
             self._supported_groups.append(Group.X448)
         self._supported_versions = [TLS_VERSION_1_3]
 
         # state
-        self.alpn_negotiated: Optional[str] = None
+        self.alpn_negotiated: str | None = None
         self.early_data_accepted = False
-        self.key_schedule: Optional[KeySchedule] = None
-        self.received_extensions: Optional[list[Extension]] = None
-        self._certificate_request: Optional[CertificateRequest] = None
-        self._key_schedule_psk: Optional[KeySchedule] = None
-        self._key_schedule_proxy: Optional[KeyScheduleProxy] = None
-        self._new_session_ticket: Optional[NewSessionTicket] = None
-        self._peer_certificate: Optional[x509.Certificate] = None
+        self.key_schedule: KeySchedule | None = None
+        self.received_extensions: list[Extension] | None = None
+        self._certificate_request: CertificateRequest | None = None
+        self._early_data_offered = False
+        self._key_schedule_psk: KeySchedule | None = None
+        self._key_schedule_proxy: KeyScheduleProxy | None = None
+        self._new_session_ticket: NewSessionTicket | None = None
+        self._peer_certificate: x509.Certificate | None = None
         self._peer_certificate_chain: list[x509.Certificate] = []
-        self._psk_key_exchange_mode: Optional[int] = None
-        self._receive_buffer = b""
+        self._psk_key_exchange_mode: int | None = None
+        self._receive_buffer = bytearray()
+        self._server_name_sent = False
         self._session_resumed = False
-        self._enc_key: Optional[bytes] = None
-        self._dec_key: Optional[bytes] = None
+        self._enc_key: bytes | None = None
+        self._dec_key: bytes | None = None
         self.__logger = logger
 
-        self._ec_private_keys: list[ec.EllipticCurvePrivateKey] = []
-        self._x25519_private_key: Optional[x25519.X25519PrivateKey] = None
-        self._x448_private_key: Optional[x448.X448PrivateKey] = None
+        self._client_hello: ClientHello | None = None
+        self._key_exchanges: dict[int, KeyExchange] = {}
+
+        # The HelloRetryRequest sent or received, and the messages which start
+        # the transcript in place of the first ClientHello (RFC 9846 section 4.1).
+        self._hello_retry_request: ServerHello | None = None
+        self._hello_retry_transcript = b""
 
         if is_client:
             self.client_random = os.urandom(32)
@@ -1387,6 +1593,23 @@ class Context:
             self.client_random = None
             self.legacy_session_id = None
             self.state = State.SERVER_EXPECT_CLIENT_HELLO
+
+    @property
+    def hello_retry_requested(self) -> bool:
+        """
+        Returns True if the server asked for another ClientHello with a
+        HelloRetryRequest.
+        """
+        return self._hello_retry_request is not None
+
+    @property
+    def peer_certificates(self) -> list[x509.Certificate]:
+        """
+        Returns the certificates presented by the peer, leaf first.
+        """
+        if self._peer_certificate is None:
+            return []
+        return [self._peer_certificate] + self._peer_certificate_chain
 
     @property
     def session_resumed(self) -> bool:
@@ -1402,6 +1625,8 @@ class Context:
             self._client_send_hello(output_buf[Epoch.INITIAL])
             return
 
+        # A bytearray appends and drops data in place, which keeps reassembly
+        # linear in the amount of data received.
         self._receive_buffer += input_data
         while len(self._receive_buffer) >= 4:
             # determine message length
@@ -1410,11 +1635,14 @@ class Context:
                 self._receive_buffer[1:4], byteorder="big"
             )
 
+            if message_length > 4 + MAX_HANDSHAKE_MESSAGE_SIZE:
+                raise AlertIllegalParameter("TLS message is too large")
+
             # check message is complete
             if len(self._receive_buffer) < message_length:
                 break
-            message = self._receive_buffer[:message_length]
-            self._receive_buffer = self._receive_buffer[message_length:]
+            message = bytes(self._receive_buffer[:message_length])
+            del self._receive_buffer[:message_length]
 
             # process the message
             try:
@@ -1515,13 +1743,15 @@ class Context:
             length=self.key_schedule.algorithm.digest_size,
         )
 
+        # Tickets must not be used for longer than 7 days, regardless of the
+        # ticket_lifetime (RFC 9846 section 4.7.1).
+        lifetime = min(new_session_ticket.ticket_lifetime, 604800)
         timestamp = utcnow()
         return SessionTicket(
             age_add=new_session_ticket.ticket_age_add,
             cipher_suite=self.key_schedule.cipher_suite,
             max_early_data_size=new_session_ticket.max_early_data_size,
-            not_valid_after=timestamp
-            + datetime.timedelta(seconds=new_session_ticket.ticket_lifetime),
+            not_valid_after=timestamp + datetime.timedelta(seconds=lifetime),
             not_valid_before=timestamp,
             other_extensions=other_extensions,
             resumption_secret=resumption_secret,
@@ -1535,15 +1765,15 @@ class Context:
                 "CertificateVerify has a signature algorithm we did not advertise"
             )
 
-        # We advertise RSASSA-PKCS1-v1_5 for signatures in certificates, but RSA
-        # signatures in CertificateVerify must use RSASSA-PSS (RFC 8446 section 4.4.3).
+        # We advertise RSASSA-PKCS1-v1_5 for signatures in certificates, but these
+        # algorithms are not defined for CertificateVerify (RFC 9846 section 4.3.3).
         if verify.algorithm in RSA_PKCS1_SIGNATURE_ALGORITHMS:
             raise AlertIllegalParameter(
                 "CertificateVerify has an RSASSA-PKCS1-v1_5 signature algorithm"
             )
 
         # The signature algorithm must be compatible with the key in the peer's
-        # certificate (RFC 8446 section 4.4.3).
+        # certificate (RFC 9846 section 4.5.2).
         try:
             public_key = self._peer_certificate.public_key()
         except UnsupportedAlgorithm as exc:
@@ -1574,28 +1804,18 @@ class Context:
             raise AlertDecryptError
 
     def _client_send_hello(self, output_buf: Buffer) -> None:
+        # Only send key shares for our two preferred groups (RFC 9846 section
+        # 4.3.8), as each one costs a key generation and bytes on the wire. A
+        # server which only supports another of our groups asks for it with a
+        # HelloRetryRequest.
         key_share: list[KeyShareEntry] = []
-        supported_groups: list[int] = []
-
-        for group in self._supported_groups:
-            if group == Group.X25519:
-                self._x25519_private_key = x25519.X25519PrivateKey.generate()
-                key_share.append(
-                    encode_public_key(self._x25519_private_key.public_key())
-                )
-                supported_groups.append(Group.X25519)
-            elif group == Group.X448:
-                self._x448_private_key = x448.X448PrivateKey.generate()
-                key_share.append(encode_public_key(self._x448_private_key.public_key()))
-                supported_groups.append(Group.X448)
-            elif group == Group.GREASE:
+        for group in self._supported_groups[:2]:
+            if group == Group.GREASE:
                 key_share.append((Group.GREASE, b"\x00"))
-                supported_groups.append(Group.GREASE)
-            elif group in GROUP_TO_CURVE:
-                ec_private_key = ec.generate_private_key(GROUP_TO_CURVE[group]())
-                self._ec_private_keys.append(ec_private_key)
-                key_share.append(encode_public_key(ec_private_key.public_key()))
-                supported_groups.append(group)
+            else:
+                key_exchange = KeyExchange(group)
+                self._key_exchanges[group] = key_exchange
+                key_share.append(key_exchange.key_share)
 
         assert len(key_share), "no key share entries"
 
@@ -1607,6 +1827,7 @@ class Context:
             server_name = self._server_name
         else:
             server_name = None
+        self._server_name_sent = server_name is not None
 
         hello = ClientHello(
             random=self.client_random,
@@ -1622,21 +1843,47 @@ class Context:
             ),
             server_name=server_name,
             signature_algorithms=self._signature_algorithms,
-            supported_groups=supported_groups,
+            supported_groups=self._supported_groups,
             supported_versions=self._supported_versions,
             other_extensions=self.handshake_extensions,
         )
+        if (
+            self.session_ticket
+            and self.session_ticket.is_valid
+            and self.session_ticket.max_early_data_size is not None
+        ):
+            hello.early_data = True
+            self._early_data_offered = True
+
+        self._client_push_hello(output_buf, hello)
+        self._set_state(State.CLIENT_EXPECT_SERVER_HELLO)
+
+    def _client_push_hello(self, output_buf: Buffer, hello: ClientHello) -> None:
+        """
+        Send a ClientHello, with our PSK unless a HelloRetryRequest selected a
+        cipher suite with another hash (RFC 9846 section 4.2.4).
+        """
+        if self._hello_retry_request is None:
+            cipher_suites = self._cipher_suites
+        else:
+            cipher_suites = [CipherSuite(self._hello_retry_request.cipher_suite)]
 
         # PSK
-        if self.session_ticket and self.session_ticket.is_valid:
+        hello.pre_shared_key = None
+        self._key_schedule_psk = None
+        if (
+            self.session_ticket
+            and self.session_ticket.is_valid
+            and (
+                self._hello_retry_request is None
+                or cipher_suite_hash(self.session_ticket.cipher_suite).name
+                == cipher_suite_hash(cipher_suites[0]).name
+            )
+        ):
             self._key_schedule_psk = KeySchedule(self.session_ticket.cipher_suite)
             self._key_schedule_psk.extract(self.session_ticket.resumption_secret)
             binder_key = self._key_schedule_psk.derive_secret(b"res binder")
             binder_length = self._key_schedule_psk.algorithm.digest_size
-
-            # update hello
-            if self.session_ticket.max_early_data_size is not None:
-                hello.early_data = True
             hello.pre_shared_key = OfferedPsks(
                 identities=[
                     (self.session_ticket.ticket, self.session_ticket.obfuscated_age)
@@ -1644,8 +1891,9 @@ class Context:
                 binders=[bytes(binder_length)],
             )
 
-        self._key_schedule_proxy = KeyScheduleProxy(self._cipher_suites)
+        self._key_schedule_proxy = KeyScheduleProxy(cipher_suites)
         self._key_schedule_proxy.extract(None)
+        self._key_schedule_proxy.update_hash(self._hello_retry_transcript)
 
         with push_message(self._key_schedule_proxy, output_buf):
             hello_start = output_buf.tell()
@@ -1656,9 +1904,10 @@ class Context:
             if hello.pre_shared_key is not None:
                 # The binder is computed over the ClientHello truncated before
                 # the binders list, then written over its zero-filled
-                # placeholder (RFC 8446 section 4.2.11.2).
+                # placeholder (RFC 9846 section 4.3.11.2).
                 binder_start = output_buf.tell() - binder_length
                 binders_start = binder_start - 3
+                self._key_schedule_psk.update_hash(self._hello_retry_transcript)
                 self._key_schedule_psk.update_hash(
                     output_buf.data_slice(hello_start, binders_start)
                 )
@@ -1679,78 +1928,110 @@ class Context:
                         early_key,
                     )
 
-        self._set_state(State.CLIENT_EXPECT_SERVER_HELLO)
+        self._client_hello = hello
 
     def _client_handle_hello(self, input_buf: Buffer, output_buf: Buffer) -> None:
         peer_hello = pull_server_hello(input_buf)
 
+        # A HelloRetryRequest is a ServerHello with a special random, and both
+        # are checked the same way (RFC 9846 section 4.2.4).
+        is_hello_retry_request = peer_hello.random == HELLO_RETRY_REQUEST_RANDOM
+        if is_hello_retry_request:
+            hello_name = "HelloRetryRequest"
+        else:
+            hello_name = "ServerHello"
+
+        # A cipher suite we did not offer requires an illegal_parameter alert
+        # (RFC 9846 section 4.2.3).
         cipher_suite = negotiate(
             self._cipher_suites,
             [peer_hello.cipher_suite],
-            AlertHandshakeFailure("Unsupported cipher suite"),
+            AlertIllegalParameter(
+                f"{hello_name} has a cipher suite we did not advertise"
+            ),
         )
         if peer_hello.compression_method not in self._legacy_compression_methods:
             raise AlertIllegalParameter(
-                "ServerHello has a compression method we did not advertise"
+                f"{hello_name} has a compression method we did not advertise"
+            )
+        # The server must echo our legacy_session_id (RFC 9846 section 4.2.3).
+        if peer_hello.legacy_session_id != self.legacy_session_id:
+            raise AlertIllegalParameter(
+                f"{hello_name} has a legacy_session_id we did not send"
             )
         if peer_hello.supported_version not in self._supported_versions:
             raise AlertIllegalParameter(
-                "ServerHello has a version we did not advertise"
+                f"{hello_name} has a version we did not advertise"
+            )
+
+        # Every extension the message may carry has been parsed, so any other one
+        # is either in the wrong message or unsolicited (RFC 9846 section 4.3).
+        for extension_type, _ in peer_hello.other_extensions:
+            if extension_type in list(ExtensionType):
+                raise AlertIllegalParameter(
+                    f"{hello_name} has a prohibited extension {extension_type:#06x}"
+                )
+            raise AlertUnsupportedExtension(
+                f"{hello_name} has an unsolicited extension {extension_type:#06x}"
+            )
+
+        if is_hello_retry_request:
+            self._client_handle_hello_retry_request(
+                peer_hello, cipher_suite, input_buf, output_buf
+            )
+            return
+
+        # After a HelloRetryRequest, the cipher suite must not change (RFC 9846
+        # section 4.2.4).
+        if (
+            self._hello_retry_request is not None
+            and cipher_suite != self._hello_retry_request.cipher_suite
+        ):
+            raise AlertIllegalParameter(
+                "ServerHello has a cipher suite other than the HelloRetryRequest's"
             )
 
         # We only offer (EC)DHE key exchange, so the server must send a key share
-        # (RFC 8446 section 9.2).
+        # (RFC 9846 section 9.2).
         if peer_hello.key_share is None:
             raise AlertMissingExtension("ServerHello has no key share")
 
-        # select key schedule
+        # If the server accepted our PSK, keep its key schedule. The server may
+        # select any cipher suite with the PSK's hash (RFC 9846 section 4.3.11):
+        # the key schedule only depends on the hash, but traffic keys are for the
+        # selected cipher suite.
         if peer_hello.pre_shared_key is not None:
             if (
                 self._key_schedule_psk is None
                 or peer_hello.pre_shared_key != 0
-                or cipher_suite != self._key_schedule_psk.cipher_suite
+                or cipher_suite_hash(cipher_suite).name
+                != self._key_schedule_psk.algorithm.name
             ):
                 raise AlertIllegalParameter
             self.key_schedule = self._key_schedule_psk
+            self.key_schedule.cipher_suite = cipher_suite
             self._session_resumed = True
         else:
             self.key_schedule = self._key_schedule_proxy.select(cipher_suite)
         self._key_schedule_psk = None
         self._key_schedule_proxy = None
 
-        # perform key exchange
-        shared_key: Optional[bytes] = None
-        try:
-            peer_public_key = decode_public_key(peer_hello.key_share)
-            if (
-                isinstance(peer_public_key, x25519.X25519PublicKey)
-                and self._x25519_private_key is not None
-            ):
-                shared_key = self._x25519_private_key.exchange(peer_public_key)
-            elif (
-                isinstance(peer_public_key, x448.X448PublicKey)
-                and self._x448_private_key is not None
-            ):
-                shared_key = self._x448_private_key.exchange(peer_public_key)
-            elif isinstance(peer_public_key, ec.EllipticCurvePublicKey):
-                for ec_private_key in self._ec_private_keys:
-                    if (
-                        ec_private_key.public_key().curve.__class__
-                        == peer_public_key.curve.__class__
-                    ):
-                        shared_key = ec_private_key.exchange(ec.ECDH(), peer_public_key)
-        except ValueError:
-            raise AlertIllegalParameter("ServerHello has an invalid key share")
-        if shared_key is None:
+        # Perform key exchange.
+        peer_group, peer_key_share = peer_hello.key_share
+        if peer_group not in self._key_exchanges:
             raise AlertIllegalParameter(
                 "ServerHello has a key share we did not advertise"
             )
+        try:
+            shared_key = self._key_exchanges[peer_group].complete(peer_key_share)
+        except ValueError:
+            raise AlertIllegalParameter("ServerHello has an invalid key share")
 
         self.key_schedule.update_hash(input_buf.data)
         self.key_schedule.extract(shared_key)
 
         # Both handshake secrets are available once the ServerHello is processed
-        # (RFC 8446 section 7.1). Provide the write key to QUIC straight away, as
+        # (RFC 9846 section 7.1). Provide the write key to QUIC straight away, as
         # it may need to acknowledge Handshake packets before EncryptedExtensions
         # arrives (RFC 9001 section 4.1.4).
         self._setup_traffic_protection(
@@ -1762,11 +2043,65 @@ class Context:
 
         self._set_state(State.CLIENT_EXPECT_ENCRYPTED_EXTENSIONS)
 
+    def _client_handle_hello_retry_request(
+        self,
+        peer_hello: ServerHello,
+        cipher_suite: CipherSuite,
+        input_buf: Buffer,
+        output_buf: Buffer,
+    ) -> None:
+        # Only one HelloRetryRequest is allowed (RFC 9846 section 4.2.4).
+        if self._hello_retry_request is not None:
+            raise AlertUnexpectedMessage("Received a second HelloRetryRequest")
+
+        # The server may ask for a key share in a group we offered without one
+        # (RFC 9846 section 4.3.8), and it must ask for some change.
+        hello = self._client_hello
+        group = peer_hello.selected_group
+        if group is not None:
+            if group not in self._supported_groups or group == Group.GREASE:
+                raise AlertIllegalParameter(
+                    "HelloRetryRequest has a group we did not advertise"
+                )
+            if group in [g for g, _ in hello.key_share]:
+                raise AlertIllegalParameter(
+                    "HelloRetryRequest has a group we sent a key share for"
+                )
+        elif peer_hello.cookie is None:
+            raise AlertIllegalParameter(
+                "HelloRetryRequest does not change the ClientHello"
+            )
+
+        if self.__logger:
+            self.__logger.debug(
+                "TLS received HelloRetryRequest for group %s",
+                Group(group).name if group is not None else None,
+            )
+
+        # The transcript starts again with a hash of the first ClientHello, then
+        # the HelloRetryRequest.
+        self._hello_retry_request = peer_hello
+        self._hello_retry_transcript = hello_retry_transcript(
+            self._key_schedule_proxy.select(cipher_suite).hash.copy().finalize(),
+            input_buf.data,
+        )
+
+        # Send the same ClientHello, with a key share in the selected group, the
+        # cookie, and without early data (RFC 9846 section 4.2.2).
+        if group is not None:
+            key_exchange = KeyExchange(group)
+            self._key_exchanges = {group: key_exchange}
+            hello.key_share = [key_exchange.key_share]
+        hello.cookie = peer_hello.cookie
+        hello.early_data = False
+        self._early_data_offered = False
+        self._client_push_hello(output_buf, hello)
+
     def _client_handle_encrypted_extensions(self, input_buf: Buffer) -> None:
         encrypted_extensions = pull_encrypted_extensions(input_buf)
 
         # If we offered ALPN, the server must select one of our protocols
-        # (RFC 9001 section 8.1). RFC 8446 only defines no_application_protocol
+        # (RFC 9001 section 8.1). RFC 9846 only defines no_application_protocol
         # for servers, but RFC 9001 requires QUIC clients to use it too.
         if (
             self._alpn_protocols is not None
@@ -1774,9 +2109,58 @@ class Context:
         ):
             raise AlertNoApplicationProtocol("No common ALPN protocols")
 
+        # The server may only answer what we offered, with extensions specified for
+        # EncryptedExtensions (RFC 9846 section 4.3), and only accept early data
+        # along with our PSK (RFC 9846 section 4.3.11).
+        if (
+            self._alpn_protocols is None
+            and encrypted_extensions.alpn_protocol is not None
+        ):
+            raise AlertUnsupportedExtension(
+                "EncryptedExtensions has an unsolicited ALPN"
+            )
+        if encrypted_extensions.early_data:
+            if not self._early_data_offered:
+                raise AlertUnsupportedExtension(
+                    "EncryptedExtensions has an unsolicited early_data"
+                )
+            if not self._session_resumed:
+                raise AlertIllegalParameter(
+                    "EncryptedExtensions accepts early data without our PSK"
+                )
+        expected = [extension_type for extension_type, _ in self.handshake_extensions]
+        expected.append(ExtensionType.SUPPORTED_GROUPS)
+        if self._server_name_sent:
+            expected.append(ExtensionType.SERVER_NAME)
+        for extension_type, extension_data in encrypted_extensions.other_extensions:
+            if extension_type in list(ExtensionType) and extension_type not in (
+                ExtensionType.QUIC_TRANSPORT_PARAMETERS,
+                ExtensionType.SERVER_NAME,
+                ExtensionType.SUPPORTED_GROUPS,
+            ):
+                raise AlertIllegalParameter(
+                    "EncryptedExtensions has a prohibited extension "
+                    f"{extension_type:#06x}"
+                )
+            if extension_type not in expected:
+                raise AlertUnsupportedExtension(
+                    "EncryptedExtensions has an unsolicited extension "
+                    f"{extension_type:#06x}"
+                )
+            # The server_name acknowledgement is empty (RFC 6066 section 3), so any
+            # data in it is left over (RFC 9846 section 4.3).
+            if extension_type == ExtensionType.SERVER_NAME and extension_data:
+                raise AlertDecodeError(
+                    "EncryptedExtensions has a non-empty server_name"
+                )
+
         self.alpn_negotiated = encrypted_extensions.alpn_protocol
         self.early_data_accepted = encrypted_extensions.early_data
         self.received_extensions = encrypted_extensions.other_extensions
+
+        # Pass on the extensions we do not handle ourselves.
+        if self.received_extensions_cb:
+            self.received_extensions_cb(self.received_extensions)
 
         # notify application
         if self.alpn_cb:
@@ -1799,7 +2183,7 @@ class Context:
         certificate = pull_certificate(input_buf)
 
         # The server must send at least one certificate, otherwise the client
-        # must abort with a decode_error alert (RFC 8446 section 4.4.2.4).
+        # must abort with a decode_error alert (RFC 9846 section 4.5.1.3).
         if not certificate.certificates:
             raise AlertDecodeError("Certificate message is empty")
         self.key_schedule.update_hash(input_buf.data)
@@ -1941,44 +2325,112 @@ class Context:
         cipher_suite = negotiate(
             self._cipher_suites,
             peer_hello.cipher_suites,
-            AlertHandshakeFailure("No supported cipher suite"),
-        )
-        compression_method = negotiate(
-            self._legacy_compression_methods,
-            peer_hello.legacy_compression_methods,
-            AlertHandshakeFailure("No supported compression method"),
+            AlertHandshakeFailure("ClientHello has no supported cipher suite"),
         )
         psk_key_exchange_mode = negotiate(
             self._psk_key_exchange_modes, peer_hello.psk_key_exchange_modes
         )
-        signature_algorithm = negotiate(
-            self._signature_algorithms_for_private_key(),
-            peer_hello.signature_algorithms,
-            AlertHandshakeFailure("No supported signature algorithm"),
-        )
         supported_version = negotiate(
             self._supported_versions,
             peer_hello.supported_versions,
-            AlertProtocolVersion("No supported protocol version"),
+            AlertProtocolVersion("ClientHello has no supported protocol version"),
         )
 
+        # The only compression method in TLS 1.3 is null (RFC 9846 section 4.2.2).
+        if peer_hello.legacy_compression_methods != [CompressionMethod.NULL]:
+            raise AlertIllegalParameter(
+                "ClientHello has a compression method other than null"
+            )
+
         # We only support (EC)DHE key exchange, so the client must send a key share
-        # (RFC 8446 section 9.2).
+        # with its supported groups. Without a PSK, it must also send signature
+        # algorithms (RFC 9846 section 9.2).
         if peer_hello.key_share is None:
             raise AlertMissingExtension("ClientHello has no key share")
+        if peer_hello.supported_groups is None:
+            raise AlertMissingExtension("ClientHello has no supported groups")
+        if (
+            peer_hello.pre_shared_key is None
+            and peer_hello.signature_algorithms is None
+        ):
+            raise AlertMissingExtension("ClientHello has no signature algorithms")
+
+        # A client offering a PSK must send its key exchange modes (RFC 9846
+        # section 4.3.9).
+        if (
+            peer_hello.pre_shared_key is not None
+            and peer_hello.psk_key_exchange_modes is None
+        ):
+            raise AlertMissingExtension("ClientHello has no PSK key exchange modes")
+
+        self.client_random = peer_hello.random
+        self.server_random = os.urandom(32)
+        self.legacy_session_id = peer_hello.legacy_session_id
+        self.received_extensions = peer_hello.other_extensions
+
+        # Pass on the extensions we do not handle ourselves, before we answer.
+        if self.received_extensions_cb:
+            self.received_extensions_cb(self.received_extensions)
+
+        signature_algorithm = negotiate(
+            self._signature_algorithms_for_private_key(),
+            peer_hello.signature_algorithms,
+            AlertHandshakeFailure("ClientHello has no supported signature algorithm"),
+        )
 
         # negotiate ALPN
         if self._alpn_protocols is not None:
             self.alpn_negotiated = negotiate(
                 self._alpn_protocols,
                 peer_hello.alpn_protocols,
-                AlertNoApplicationProtocol("No common ALPN protocols"),
+                AlertNoApplicationProtocol("ClientHello has no common ALPN protocol"),
             )
 
-        self.client_random = peer_hello.random
-        self.server_random = os.urandom(32)
-        self.legacy_session_id = peer_hello.legacy_session_id
-        self.received_extensions = peer_hello.other_extensions
+        # Select the key share to use.
+        if self._hello_retry_request is None:
+            # If we both support X25519MLKEM768, which also resists quantum
+            # computers, use it even if it takes a HelloRetryRequest.
+            groups: list[int] = self._supported_groups
+            if (
+                Group.X25519MLKEM768 in self._supported_groups
+                and Group.X25519MLKEM768 in peer_hello.supported_groups
+            ):
+                groups = [Group.X25519MLKEM768]
+
+            # Use the client's first key share in one of these groups.
+            for peer_group, peer_key_share in peer_hello.key_share:
+                if peer_group in groups:
+                    break
+            else:
+                # Failing that, ask for a key share in the client's first group
+                # among them (RFC 9846 section 4.2.1).
+                for group in peer_hello.supported_groups:
+                    if group in groups:
+                        self._server_send_hello_retry_request(
+                            initial_buf,
+                            cipher_suite=cipher_suite,
+                            client_hello=input_buf.data,
+                            group=group,
+                            legacy_session_id=peer_hello.legacy_session_id,
+                            supported_version=supported_version,
+                        )
+                        return
+                raise AlertHandshakeFailure("ClientHello has no supported key share")
+        else:
+            # After a HelloRetryRequest, the client must send a single key share,
+            # in the requested group, and no early data (RFC 9846 section 4.2.2).
+            if [group for group, _ in peer_hello.key_share] != [
+                self._hello_retry_request.selected_group
+            ]:
+                raise AlertIllegalParameter(
+                    "ClientHello does not have a single key share in the requested "
+                    "group"
+                )
+            if peer_hello.early_data:
+                raise AlertIllegalParameter(
+                    "ClientHello has early data after a HelloRetryRequest"
+                )
+            peer_group, peer_key_share = peer_hello.key_share[0]
 
         # notify application
         if self.alpn_cb:
@@ -2014,19 +2466,24 @@ class Context:
                     hash_offset + 3, hash_offset + 3 + binder_length
                 )
 
+                self.key_schedule.update_hash(self._hello_retry_transcript)
                 self.key_schedule.update_hash(input_buf.data_slice(0, hash_offset))
                 expected_binder = self.key_schedule.finished_verify_data(binder_key)
 
                 if binder != expected_binder:
-                    raise AlertHandshakeFailure("PSK validation failed")
+                    raise AlertHandshakeFailure("ClientHello has an invalid PSK binder")
 
                 self.key_schedule.update_hash(
                     input_buf.data_slice(hash_offset, hash_offset + 3 + binder_length)
                 )
                 self._session_resumed = True
 
-                # calculate early data key
-                if peer_hello.early_data:
+                # Accept early data only if the ticket allows it
+                # (RFC 9846 section 4.7.1), and calculate its key.
+                if (
+                    peer_hello.early_data
+                    and session_ticket.max_early_data_size is not None
+                ):
                     early_key = self.key_schedule.derive_secret(b"c e traffic")
                     self.early_data_accepted = True
                     self.update_traffic_key_cb(
@@ -2042,48 +2499,22 @@ class Context:
         if pre_shared_key is None:
             self.key_schedule = KeySchedule(cipher_suite)
             self.key_schedule.extract(None)
+            self.key_schedule.update_hash(self._hello_retry_transcript)
             self.key_schedule.update_hash(input_buf.data)
 
-        # perform key exchange
-        public_key: Union[
-            ec.EllipticCurvePublicKey, x25519.X25519PublicKey, x448.X448PublicKey
-        ]
-        shared_key: Optional[bytes] = None
+        # Perform key exchange.
         try:
-            for key_share in peer_hello.key_share:
-                if key_share[0] not in self._supported_groups:
-                    continue
-                peer_public_key = decode_public_key(key_share)
-                if isinstance(peer_public_key, x25519.X25519PublicKey):
-                    self._x25519_private_key = x25519.X25519PrivateKey.generate()
-                    public_key = self._x25519_private_key.public_key()
-                    shared_key = self._x25519_private_key.exchange(peer_public_key)
-                    break
-                elif isinstance(peer_public_key, x448.X448PublicKey):
-                    self._x448_private_key = x448.X448PrivateKey.generate()
-                    public_key = self._x448_private_key.public_key()
-                    shared_key = self._x448_private_key.exchange(peer_public_key)
-                    break
-                elif isinstance(peer_public_key, ec.EllipticCurvePublicKey):
-                    ec_private_key = ec.generate_private_key(
-                        GROUP_TO_CURVE[key_share[0]]()
-                    )
-                    self._ec_private_keys.append(ec_private_key)
-                    public_key = ec_private_key.public_key()
-                    shared_key = ec_private_key.exchange(ec.ECDH(), peer_public_key)
-                    break
+            shared_key, key_share = KeyExchange.respond(peer_group, peer_key_share)
         except ValueError:
             raise AlertIllegalParameter("ClientHello has an invalid key share")
-        if shared_key is None:
-            raise AlertHandshakeFailure("No supported key share")
 
         # send hello
         hello = ServerHello(
             random=self.server_random,
             legacy_session_id=self.legacy_session_id,
             cipher_suite=cipher_suite,
-            compression_method=compression_method,
-            key_share=encode_public_key(public_key),
+            compression_method=CompressionMethod.NULL,
+            key_share=key_share,
             pre_shared_key=pre_shared_key,
             supported_version=supported_version,
         )
@@ -2170,13 +2601,45 @@ class Context:
         else:
             self._server_expect_finished()
 
+    def _server_send_hello_retry_request(
+        self,
+        output_buf: Buffer,
+        *,
+        cipher_suite: CipherSuite,
+        client_hello: bytes,
+        group: int,
+        legacy_session_id: bytes,
+        supported_version: int,
+    ) -> None:
+        if self.__logger:
+            self.__logger.debug(
+                "TLS sending HelloRetryRequest for group %s", Group(group).name
+            )
+
+        self._hello_retry_request = ServerHello(
+            random=HELLO_RETRY_REQUEST_RANDOM,
+            legacy_session_id=legacy_session_id,
+            cipher_suite=cipher_suite,
+            compression_method=CompressionMethod.NULL,
+            selected_group=group,
+            supported_version=supported_version,
+        )
+        start = output_buf.tell()
+        push_server_hello(output_buf, self._hello_retry_request)
+
+        digest = hashes.Hash(cipher_suite_hash(cipher_suite))
+        digest.update(client_hello)
+        self._hello_retry_transcript = hello_retry_transcript(
+            digest.finalize(), output_buf.data_slice(start, output_buf.tell())
+        )
+
     def _server_handle_certificate(self, input_buf: Buffer) -> None:
         certificate = pull_certificate(input_buf)
         self.key_schedule.update_hash(input_buf.data)
 
         # If the client sends an empty Certificate message, the server may
         # continue the handshake without client authentication
-        # (RFC 8446 section 4.4.2.4).
+        # (RFC 9846 section 4.5.1.3).
         if certificate.certificates:
             self._set_peer_certificate(certificate)
             self._set_state(State.SERVER_EXPECT_CERTIFICATE_VERIFY)
@@ -2250,7 +2713,8 @@ class Context:
 
     def _set_peer_certificate(self, certificate: Certificate) -> None:
         # A certificate which cannot be parsed is corrupt, which calls for
-        # a bad_certificate alert (RFC 8446 section 6.2).
+        # a bad_certificate alert (RFC 9846 section 6.2). cryptography has no
+        # common class for its parsing errors.
         try:
             self._peer_certificate = x509.load_der_x509_certificate(
                 certificate.certificates[0][0]
@@ -2259,7 +2723,7 @@ class Context:
                 x509.load_der_x509_certificate(certificate.certificates[i][0])
                 for i in range(1, len(certificate.certificates))
             ]
-        except ValueError as exc:
+        except Exception as exc:
             raise AlertBadCertificate("Certificate could not be parsed") from exc
 
     def _set_state(self, state: State) -> None:
@@ -2270,8 +2734,8 @@ class Context:
     def _signature_algorithms_for_private_key(self) -> list[SignatureAlgorithm]:
         signature_algorithms: list[SignatureAlgorithm] = []
         if isinstance(self.certificate_private_key, rsa.RSAPrivateKey):
-            # RSA signatures in CertificateVerify must use RSASSA-PSS
-            # (RFC 8446 section 4.4.3).
+            # RSASSA-PKCS1-v1_5 is not defined for CertificateVerify, so RSA
+            # signatures use RSASSA-PSS (RFC 9846 section 4.3.3).
             signature_algorithms = [
                 SignatureAlgorithm.RSA_PSS_RSAE_SHA256,
                 SignatureAlgorithm.RSA_PSS_RSAE_SHA384,

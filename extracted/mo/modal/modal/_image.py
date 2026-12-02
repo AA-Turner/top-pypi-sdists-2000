@@ -23,6 +23,7 @@ from typing import (
 import typing_extensions
 from google.protobuf.message import Message
 from grpclib.exceptions import StreamTerminatedError
+from synchronicity import classproperty
 from typing_extensions import Self
 
 from modal._serialization import serialize_data_format
@@ -37,7 +38,6 @@ from ._serialization import get_preferred_payload_format, serialize
 from ._supports_logs import _ImageLogQueryData
 from ._utils.async_utils import TaskContext, deprecate_aio_usage, synchronizer
 from ._utils.blob_utils import MAX_OBJECT_SIZE_BYTES
-from ._utils.deprecation import deprecation_warning
 from ._utils.docker_utils import (
     extract_copy_command_patterns,
     find_dockerignore_file,
@@ -61,7 +61,6 @@ from .exception import (
 )
 from .file_pattern_matcher import NON_PYTHON_FILES, FilePatternMatcher, _ignore_fn
 from .mount import PYTHON_STANDALONE_VERSIONS, _Mount, python_standalone_mount_name
-from .network_file_system import _NetworkFileSystem
 from .output import OutputManager
 from .secret import _Secret
 from .volume import _Volume, _volume_to_mount_proto
@@ -82,27 +81,13 @@ LATEST_IMAGE_BUILDER_VERSION: ImageBuilderVersion = "2026.10"
 SUPPORTED_PYTHON_SERIES: dict[ImageBuilderVersion, list[str]] = {
     "PREVIEW": ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"],
     "2026.10": ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"],
-    "2025.06": ["3.10", "3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"],
-    "2024.10": ["3.10", "3.11", "3.12", "3.13"],
-    "2024.04": ["3.10", "3.11", "3.12"],
-    "2023.12": ["3.10", "3.11", "3.12"],
+    "2025.06": ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"],
+    "2024.10": ["3.11", "3.12", "3.13"],
+    "2024.04": ["3.11", "3.12"],
+    "2023.12": ["3.11", "3.12"],
 }
 
-
-def _uses_python_310(metadata: api_pb2.ImageMetadata | None) -> bool:
-    return metadata is not None and bool(re.match(r"Python 3\.10\.", metadata.python_version_info))
-
-
-def _warn_if_python_310(image_id: str, metadata: api_pb2.ImageMetadata | None) -> None:
-    if _uses_python_310(metadata):
-        deprecation_warning(
-            (2026, 11, 4),
-            f"Image {image_id} uses Python 3.10, which is EOL. Modal 1.7.0 and later will not run or deploy apps "
-            "that use Images with Python 3.10; apps already deployed with older clients keep working. "
-            "Please update the Image to use Python 3.11 or later "
-            "(e.g. via `python_version=` or `add_python=`).",
-            show_source=False,
-        )
+REMOVED_PYTHON_SERIES = {"3.10": "1.7.0"}
 
 
 LOCAL_REQUIREMENTS_DIR = Path(__file__).parent / "builder"
@@ -215,6 +200,14 @@ def _validate_python_version(
             )
         suffix = "t" if len(components) == 3 and python_version.endswith("t") else ""
         series_version = f"{components[0]}.{components[1]}{suffix}"
+
+    if dropped_in := REMOVED_PYTHON_SERIES.get(series_version.removesuffix("t")):
+        oldest_supported = SUPPORTED_PYTHON_SERIES[builder_version][0]
+        raise InvalidError(
+            f"Python {series_version} is not supported by Modal {dropped_in} and later."
+            f" Use Python {oldest_supported} or newer, or pin `modal<{dropped_in}`"
+            f" to keep deploying Python {series_version} Images."
+        )
 
     supported_series = SUPPORTED_PYTHON_SERIES[builder_version]
     if series_version not in supported_series:
@@ -532,6 +525,10 @@ class DockerfileSpec:
     context_files: dict[str, str] = field(default_factory=dict)
 
 
+def _standalone_python_arch(platform: str | None) -> str:
+    return "aarch64" if platform == "linux/arm64" else "x86_64"
+
+
 async def _image_await_build_result(image_id: str, client: _Client) -> api_pb2.ImageJoinStreamingResponse:
     last_entry_id: str = ""
     result_response: api_pb2.ImageJoinStreamingResponse | None = None
@@ -587,6 +584,26 @@ class _FailedBuildAttempt:
     client: _Client
 
 
+class _ImageManager:
+    """Namespace with methods for managing Image objects."""
+
+    async def delete(self, image_id: str, *, client: _Client | None = None) -> None:
+        """Delete an Image by its ID.
+
+        Deletion is irreversible and prevents Functions and Sandboxes from using
+        this Image. Only the specified Image is deleted; intermediate layers
+        created by chained Image methods are not deleted.
+
+        Args:
+            image_id: Image object ID to delete.
+            client: Modal client to use; defaults to `Client.from_env()` when omitted.
+        """
+        if client is None:
+            client = await _Client.from_env()
+
+        await client._stub.ImageDelete(api_pb2.ImageDeleteRequest(image_id=image_id))
+
+
 class _Image(_Object, type_prefixes=("im",)):
     """Base class for container images to run functions in.
 
@@ -607,6 +624,11 @@ class _Image(_Object, type_prefixes=("im",)):
     _build_steps: list[api_pb2.ImageBuildStep] | None = None
     # A failed image ID is only queryable through the client that performed the build.
     _failed_build_attempt: _FailedBuildAttempt | None = None
+
+    @classproperty
+    @classmethod
+    def objects(cls) -> _ImageManager:
+        return _ImageManager()
 
     def _initialize_from_empty(self):
         self.inside_exceptions = []
@@ -708,6 +730,7 @@ class _Image(_Object, type_prefixes=("im",)):
         # For internal use only.
         _namespace: "api_pb2.DeploymentNamespace.ValueType" = api_pb2.DEPLOYMENT_NAMESPACE_WORKSPACE,
         _do_assert_no_mount_layers: bool = True,
+        _platform: str | None = None,
     ):
         if base_images is None:
             base_images = {}
@@ -831,6 +854,7 @@ class _Image(_Object, type_prefixes=("im",)):
                 build_function=_build_function,
                 build_args=build_args,
                 volume_mounts=volume_mounts,
+                platform=_platform or "",
             )
 
             req = api_pb2.ImageGetOrCreateRequest(
@@ -895,8 +919,6 @@ class _Image(_Object, type_prefixes=("im",)):
                 raise ImageBuildError("Unknown status %s!" % result.status, image_id)
 
             self._hydrate(image_id, load_context.client, metadata)
-            if not any(_uses_python_310(base._metadata) for base in base_images.values()):
-                _warn_if_python_310(image_id, metadata)
             local_mounts: set[_Mount] = set()
             for base in base_images.values():
                 local_mounts |= base._serve_mounts
@@ -1118,7 +1140,6 @@ class _Image(_Object, type_prefixes=("im",)):
         async def _load(self: _Image, resolver: Resolver, load_context: LoadContext, existing_object_id: str | None):
             resp = await load_context.client._stub.ImageFromId(api_pb2.ImageFromIdRequest(image_id=image_id))
             self._hydrate(resp.image_id, load_context.client, resp.metadata)
-            _warn_if_python_310(resp.image_id, resp.metadata)
 
         rep = f"Image.from_id({image_id!r})"
 
@@ -2168,12 +2189,15 @@ class _Image(_Object, type_prefixes=("im",)):
     def micromamba(
         python_version: str | None = None,
         force_build: bool = False,
+        *,
+        platform: str | None = None,
     ) -> "_Image":
         """A Micromamba base image. Micromamba allows for fast building of small Conda-based containers.
 
         Args:
             python_version: Python series or full version to install in the base conda environment.
             force_build: If True, skip cached image builds.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`. Defaults to `"linux/amd64"`.
 
         Returns:
             A Micromamba-based `Image`.
@@ -2203,6 +2227,7 @@ class _Image(_Object, type_prefixes=("im",)):
             dockerfile_function=build_dockerfile,
             force_build=force_build,
             _namespace=api_pb2.DEPLOYMENT_NAMESPACE_GLOBAL,
+            _platform=platform,
         )
 
     @_requires_image_instance
@@ -2317,11 +2342,12 @@ class _Image(_Object, type_prefixes=("im",)):
         setup_dockerfile_commands: list[str] = [],
         force_build: bool = False,
         add_python: str | None = None,
+        platform: str | None = None,
         **kwargs,
     ) -> "_Image":
         """Build a Modal Image from a public or private image registry, such as Docker Hub.
 
-        The image must be built for the `linux/amd64` platform.
+        The registry image must have a variant for `platform`, if set.
 
         If your image does not come with Python installed, you can use the `add_python` parameter
         to specify a version of Python to add to the image. Otherwise, the image is expected to
@@ -2349,6 +2375,7 @@ class _Image(_Object, type_prefixes=("im",)):
             setup_dockerfile_commands: Extra Dockerfile lines run after ``FROM`` during base setup.
             force_build: If True, skip cached image builds.
             add_python: Optional standalone Python series to inject when the base image lacks Python.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`.
             **kwargs: Additional arguments forwarded to the internal image constructor (e.g. registry config).
 
         Returns:
@@ -2359,6 +2386,7 @@ class _Image(_Object, type_prefixes=("im",)):
             modal.Image.from_registry("python:3.11-slim-bookworm")
             modal.Image.from_registry("ubuntu:22.04", add_python="3.11")
             modal.Image.from_registry("nvcr.io/nvidia/pytorch:22.12-py3")
+            modal.Image.from_registry("python:3.12-slim", platform="linux/arm64")
             modal.Image.from_registry(
                 "ghcr.io/my-org/my-image:latest",
                 secret=modal.Secret.from_name("my-registry-secret"),
@@ -2369,7 +2397,7 @@ class _Image(_Object, type_prefixes=("im",)):
         def context_mount_function(builder_version: ImageBuilderVersion) -> _Mount | None:
             return (
                 _Mount.from_name(
-                    python_standalone_mount_name(add_python, builder_version),
+                    python_standalone_mount_name(add_python, builder_version, _standalone_python_arch(platform)),
                     namespace=api_pb2.DEPLOYMENT_NAMESPACE_GLOBAL,
                 )
                 if add_python
@@ -2390,6 +2418,7 @@ class _Image(_Object, type_prefixes=("im",)):
             dockerfile_function=build_dockerfile,
             context_mount_function=context_mount_function,
             force_build=force_build,
+            _platform=platform,
             **kwargs,
         )
         if not add_python:
@@ -2400,6 +2429,7 @@ class _Image(_Object, type_prefixes=("im",)):
             dockerfile_function=lambda version: DockerfileSpec(commands=[f"FROM {tag}"], context_files={}),
             image_registry_config=kwargs.get("image_registry_config"),
             force_build=force_build,
+            _platform=platform,
         )
 
         def build_python_dockerfile(version: ImageBuilderVersion) -> DockerfileSpec:
@@ -2572,6 +2602,7 @@ class _Image(_Object, type_prefixes=("im",)):
         env: dict[str, str | None] | None = None,
         gpu: str | None = None,
         add_python: str | None = None,
+        platform: str | None = None,
     ) -> "_Image":
         """Build a Modal image from a local Dockerfile.
 
@@ -2592,6 +2623,7 @@ class _Image(_Object, type_prefixes=("im",)):
             env: Environment variables set in the build container.
             gpu: GPU type to attach to the build container.
             add_python: Standalone Python version to add when the Dockerfile does not install Python.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`.
 
         Returns:
             An `Image` built from the Dockerfile plus Modal runtime dependencies.
@@ -2673,12 +2705,13 @@ class _Image(_Object, type_prefixes=("im",)):
                 build_args=build_args,
                 image_registry_config=image_registry_config,
                 force_build=force_build,
+                _platform=platform if base_images is None else None,
             )
 
         def add_python_mount(builder_version: ImageBuilderVersion) -> _Mount | None:
             return (
                 _Mount.from_name(
-                    python_standalone_mount_name(add_python, builder_version),
+                    python_standalone_mount_name(add_python, builder_version, _standalone_python_arch(platform)),
                     namespace=api_pb2.DEPLOYMENT_NAMESPACE_GLOBAL,
                 )
                 if add_python
@@ -2728,6 +2761,7 @@ class _Image(_Object, type_prefixes=("im",)):
                     dockerfile_function=lambda version: DockerfileSpec(commands=from_lines, context_files={}),
                     image_registry_config=registry_config,
                     force_build=force_build,
+                    _platform=platform,
                 )
                 rest = dockerfile_lines[from_index + 1 :]
                 rest_is_empty = all(not line.strip() or line.strip().startswith("#") for line in rest)
@@ -2750,7 +2784,7 @@ class _Image(_Object, type_prefixes=("im",)):
         return obj
 
     @staticmethod
-    def from_scratch(force_build: bool = False) -> "_Image":
+    def from_scratch(force_build: bool = False, *, platform: str | None = None) -> "_Image":
         """Create an empty Image, equivalent to `FROM scratch` in Docker.
 
         The resulting Image has no operating system, shell, or package manager. It is
@@ -2763,6 +2797,7 @@ class _Image(_Object, type_prefixes=("im",)):
 
         Args:
             force_build: If True, skip cached image builds.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`. Defaults to `"linux/amd64"`.
 
         Returns:
             An empty `Image` suitable for minimal filesystem mounts.
@@ -2780,17 +2815,21 @@ class _Image(_Object, type_prefixes=("im",)):
             dockerfile_function=build_dockerfile,
             force_build=force_build,
             _namespace=api_pb2.DEPLOYMENT_NAMESPACE_GLOBAL,
+            _platform=platform,
         )
         image._is_empty = True
         return image
 
     @staticmethod
-    def debian_slim(python_version: str | None = None, force_build: bool = False) -> "_Image":
+    def debian_slim(
+        python_version: str | None = None, force_build: bool = False, *, platform: str | None = None
+    ) -> "_Image":
         """Default image, based on the official `python` Docker images.
 
         Args:
             python_version: Python series or full version to use from the Debian slim images.
             force_build: If True, skip cached image builds.
+            platform: Platform of the Image as `"linux/<arch>"`, e.g. `"linux/arm64"`. Defaults to `"linux/amd64"`.
 
         Returns:
             The standard Debian slim Python `Image` used as Modal's default base.
@@ -2848,6 +2887,7 @@ class _Image(_Object, type_prefixes=("im",)):
             dockerfile_function=build_dockerfile,
             force_build=force_build,
             _namespace=api_pb2.DEPLOYMENT_NAMESPACE_GLOBAL,
+            _platform=platform,
         )
 
     @_requires_image_instance
@@ -2910,7 +2950,6 @@ class _Image(_Object, type_prefixes=("im",)):
         env: dict[str, str | None] | None = None,
         secrets: Collection[_Secret] | None = None,
         volumes: dict[str | PurePosixPath, _Volume | _CloudBucketMount] = {},
-        network_file_systems: dict[str | PurePosixPath, _NetworkFileSystem] = {},
         gpu: str | list[str] | None = None,
         cpu: float | None = None,
         memory: int | None = None,
@@ -2938,7 +2977,6 @@ class _Image(_Object, type_prefixes=("im",)):
             env: Environment variables set in the builder container.
             secrets: Secrets available to the builder function.
             volumes: Volume and bucket mounts attached for the build.
-            network_file_systems: Network file systems attached for the build.
             gpu: GPU type or list of types for the builder container.
             cpu: CPU cores to request.
             memory: Memory to request in MiB.
@@ -2989,7 +3027,6 @@ class _Image(_Object, type_prefixes=("im",)):
             secrets=secrets,
             gpu=gpu,
             volumes=volumes,
-            network_file_systems=network_file_systems,
             cloud=cloud,
             region=region,
             memory=memory,

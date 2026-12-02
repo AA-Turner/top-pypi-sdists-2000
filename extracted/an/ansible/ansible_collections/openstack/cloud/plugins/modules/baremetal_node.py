@@ -75,7 +75,8 @@ options:
       description:
         - 'A list of network interface cards, eg, C( - mac: aa:bb:cc:aa:bb:cc)'
         - This node attribute cannot be updated.
-      required: true
+      required: false
+      default: []
       type: list
       elements: dict
       suboptions:
@@ -153,6 +154,18 @@ options:
         - Interface used for attaching and detaching volumes on this node, e.g.
           C(cinder).
       type: str
+    target_provision_state:
+      description:
+        - Indicates desired provision state of the node.
+        - This option is ignored if the node already exists.
+        - If set to available, the node will go through cleaning. This may fail
+          if the nics option has no interfaces specified.
+        - try-available behaves the same as available if the nics option is
+          set, and falls back to enroll if it is not.
+      choices: ['enroll', 'manageable', 'available', 'try-available']
+      default: try-available
+      type: str
+      version_added: 2.7.0
     timeout:
       description:
         - Number of seconds to wait for the newly created node to reach the
@@ -508,7 +521,7 @@ class BaremetalNodeModule(OpenStackModule):
         management_interface=dict(),
         name=dict(),
         network_interface=dict(),
-        nics=dict(type='list', required=True, elements='dict'),
+        nics=dict(type='list', default=[], elements='dict'),
         power_interface=dict(),
         properties=dict(
             type='dict',
@@ -531,6 +544,10 @@ class BaremetalNodeModule(OpenStackModule):
         ),
         state=dict(default='present', choices=['present', 'absent']),
         storage_interface=dict(),
+        target_provision_state=dict(
+            default='try-available',
+            choices=['enroll', 'manageable', 'available', 'try-available']
+        ),
         timeout=dict(default=1800, type='int'),  # increased default value
         vendor_interface=dict(),
     )
@@ -651,10 +668,22 @@ class BaremetalNodeModule(OpenStackModule):
             if properties:
                 kwargs['properties'] = properties
 
+        provision_state = self.params['target_provision_state']
+        if provision_state == 'available':
+            if len(self.params['nics']) == 0:
+                self.warn('Attempting to make node available with no NICs'
+                          ' set. Node may fail cleaning.')
+        elif provision_state == 'try-available':
+            if len(self.params['nics']) == 0:
+                provision_state = 'enroll'
+            else:
+                provision_state = 'available'
+
         node = self.conn.register_machine(
             nics=self.params['nics'],
             wait=self.params['wait'],
             timeout=self.params['timeout'],
+            provision_state=provision_state,
             **kwargs)
 
         self.exit_json(changed=True, node=node.to_dict(computed=False))

@@ -184,9 +184,14 @@ class Block(_message.Message):
         VERTICAL_ALIGNMENT_FIELD_NUMBER: _builtins.int
         SHOW_BORDER_FIELD_NUMBER: _builtins.int
         GAP_CONFIG_FIELD_NUMBER: _builtins.int
+        SHOW_DIVIDER_FIELD_NUMBER: _builtins.int
         weight: _builtins.float
         vertical_alignment: Global___Block.Column.VerticalAlignment.ValueType
         show_border: _builtins.bool
+        show_divider: _builtins.bool
+        """Whether to draw a vertical line in the gap before this column. The
+        frontend never draws one before the first column.
+        """
         @_builtins.property
         def gap_config(self) -> _GapSize_pb2.GapConfig: ...
         def __init__(
@@ -196,10 +201,11 @@ class Block(_message.Message):
             vertical_alignment: Global___Block.Column.VerticalAlignment.ValueType = ...,
             show_border: _builtins.bool = ...,
             gap_config: _GapSize_pb2.GapConfig | None = ...,
+            show_divider: _builtins.bool = ...,
         ) -> None: ...
         _HasFieldArgType: _TypeAlias = _typing.Literal["_gap_config", b"_gap_config", "gap_config", b"gap_config"]  # noqa: Y015
         def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-        _ClearFieldArgType: _TypeAlias = _typing.Literal["_gap_config", b"_gap_config", "gap_config", b"gap_config", "show_border", b"show_border", "vertical_alignment", b"vertical_alignment", "weight", b"weight"]  # noqa: Y015
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["_gap_config", b"_gap_config", "gap_config", b"gap_config", "show_border", b"show_border", "show_divider", b"show_divider", "vertical_alignment", b"vertical_alignment", "weight", b"weight"]  # noqa: Y015
         def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
         _WhichOneofReturnType__gap_config: _TypeAlias = _typing.Literal["gap_config"]  # noqa: Y015
         _WhichOneofArgType__gap_config: _TypeAlias = _typing.Literal["_gap_config", b"_gap_config"]  # noqa: Y015
@@ -599,6 +605,30 @@ class Block(_message.Message):
         def WhichOneof(self, oneof_group: _Never) -> None: ...
 
     @_typing.final
+    class Loading(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        SKELETON_HEIGHT_FIELD_NUMBER: _builtins.int
+        @_builtins.property
+        def skeleton_height(self) -> _HeightConfig_pb2.HeightConfig:
+            """Height of the skeleton while the block has no content to keep. If
+            unset, the frontend uses a default height.
+            """
+
+        def __init__(
+            self,
+            *,
+            skeleton_height: _HeightConfig_pb2.HeightConfig | None = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["_skeleton_height", b"_skeleton_height", "skeleton_height", b"skeleton_height"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["_skeleton_height", b"_skeleton_height", "skeleton_height", b"skeleton_height"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        _WhichOneofReturnType__skeleton_height: _TypeAlias = _typing.Literal["skeleton_height"]  # noqa: Y015
+        _WhichOneofArgType__skeleton_height: _TypeAlias = _typing.Literal["_skeleton_height", b"_skeleton_height"]  # noqa: Y015
+        def WhichOneof(self, oneof_group: _WhichOneofArgType__skeleton_height) -> _WhichOneofReturnType__skeleton_height | None: ...
+
+    @_typing.final
     class GridContainer(_message.Message):
         DESCRIPTOR: _descriptor.Descriptor
 
@@ -757,6 +787,7 @@ class Block(_message.Message):
     WIDTH_CONFIG_FIELD_NUMBER: _builtins.int
     AUTOSCROLL_FIELD_NUMBER: _builtins.int
     GRID_CELL_FIELD_NUMBER: _builtins.int
+    LOADING_FIELD_NUMBER: _builtins.int
     allow_empty: _builtins.bool
     id: _builtins.str
     autoscroll: _builtins.bool
@@ -796,6 +827,12 @@ class Block(_message.Message):
         When set, the block spans the specified number of columns and rows.
         """
 
+    @_builtins.property
+    def loading(self) -> Global___Block.Loading:
+        """Shows a skeleton in the block until the first visible element of the
+        current run is drawn inside it. Set by `with st.skeleton()`.
+        """
+
     def __init__(
         self,
         *,
@@ -818,10 +855,11 @@ class Block(_message.Message):
         width_config: _WidthConfig_pb2.WidthConfig | None = ...,
         autoscroll: _builtins.bool | None = ...,
         grid_cell: Global___Block.GridCell | None = ...,
+        loading: Global___Block.Loading | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll", "_grid_cell", b"_grid_cell", "_height_config", b"_height_config", "_id", b"_id", "_width_config", b"_width_config", "autoscroll", b"autoscroll", "chat_message", b"chat_message", "column", b"column", "dialog", b"dialog", "expandable", b"expandable", "flex_container", b"flex_container", "form", b"form", "grid_cell", b"grid_cell", "grid_container", b"grid_container", "height_config", b"height_config", "horizontal", b"horizontal", "id", b"id", "popover", b"popover", "tab", b"tab", "tab_container", b"tab_container", "transparent", b"transparent", "type", b"type", "vertical", b"vertical", "width_config", b"width_config"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll", "_grid_cell", b"_grid_cell", "_height_config", b"_height_config", "_id", b"_id", "_loading", b"_loading", "_width_config", b"_width_config", "autoscroll", b"autoscroll", "chat_message", b"chat_message", "column", b"column", "dialog", b"dialog", "expandable", b"expandable", "flex_container", b"flex_container", "form", b"form", "grid_cell", b"grid_cell", "grid_container", b"grid_container", "height_config", b"height_config", "horizontal", b"horizontal", "id", b"id", "loading", b"loading", "popover", b"popover", "tab", b"tab", "tab_container", b"tab_container", "transparent", b"transparent", "type", b"type", "vertical", b"vertical", "width_config", b"width_config"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll", "_grid_cell", b"_grid_cell", "_height_config", b"_height_config", "_id", b"_id", "_width_config", b"_width_config", "allow_empty", b"allow_empty", "autoscroll", b"autoscroll", "chat_message", b"chat_message", "column", b"column", "dialog", b"dialog", "expandable", b"expandable", "flex_container", b"flex_container", "form", b"form", "grid_cell", b"grid_cell", "grid_container", b"grid_container", "height_config", b"height_config", "horizontal", b"horizontal", "id", b"id", "popover", b"popover", "tab", b"tab", "tab_container", b"tab_container", "transparent", b"transparent", "type", b"type", "vertical", b"vertical", "width_config", b"width_config"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll", "_grid_cell", b"_grid_cell", "_height_config", b"_height_config", "_id", b"_id", "_loading", b"_loading", "_width_config", b"_width_config", "allow_empty", b"allow_empty", "autoscroll", b"autoscroll", "chat_message", b"chat_message", "column", b"column", "dialog", b"dialog", "expandable", b"expandable", "flex_container", b"flex_container", "form", b"form", "grid_cell", b"grid_cell", "grid_container", b"grid_container", "height_config", b"height_config", "horizontal", b"horizontal", "id", b"id", "loading", b"loading", "popover", b"popover", "tab", b"tab", "tab_container", b"tab_container", "transparent", b"transparent", "type", b"type", "vertical", b"vertical", "width_config", b"width_config"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__autoscroll: _TypeAlias = _typing.Literal["autoscroll"]  # noqa: Y015
     _WhichOneofArgType__autoscroll: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll"]  # noqa: Y015
@@ -831,6 +869,8 @@ class Block(_message.Message):
     _WhichOneofArgType__height_config: _TypeAlias = _typing.Literal["_height_config", b"_height_config"]  # noqa: Y015
     _WhichOneofReturnType__id: _TypeAlias = _typing.Literal["id"]  # noqa: Y015
     _WhichOneofArgType__id: _TypeAlias = _typing.Literal["_id", b"_id"]  # noqa: Y015
+    _WhichOneofReturnType__loading: _TypeAlias = _typing.Literal["loading"]  # noqa: Y015
+    _WhichOneofArgType__loading: _TypeAlias = _typing.Literal["_loading", b"_loading"]  # noqa: Y015
     _WhichOneofReturnType__width_config: _TypeAlias = _typing.Literal["width_config"]  # noqa: Y015
     _WhichOneofArgType__width_config: _TypeAlias = _typing.Literal["_width_config", b"_width_config"]  # noqa: Y015
     _WhichOneofReturnType_type: _TypeAlias = _typing.Literal["vertical", "horizontal", "column", "expandable", "form", "tab_container", "tab", "chat_message", "popover", "dialog", "flex_container", "transparent", "grid_container"]  # noqa: Y015
@@ -843,6 +883,8 @@ class Block(_message.Message):
     def WhichOneof(self, oneof_group: _WhichOneofArgType__height_config) -> _WhichOneofReturnType__height_config | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__id) -> _WhichOneofReturnType__id | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__loading) -> _WhichOneofReturnType__loading | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__width_config) -> _WhichOneofReturnType__width_config | None: ...
     @_typing.overload

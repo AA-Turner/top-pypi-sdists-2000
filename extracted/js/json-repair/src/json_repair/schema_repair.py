@@ -6,12 +6,16 @@ import json
 from functools import lru_cache
 from typing import Any, Literal, cast
 
-from .parser_schema import array_schema_config, object_schema_config
+from .parser_schema import array_schema_config, object_schema_config, tuple_item_schema
 from .utils.constants import MISSING_VALUE, JSONReturnType, MissingValueType
 from .utils.pattern_properties import match_pattern_properties
 
 SchemaRepairMode = Literal["standard", "salvage"]
 SUPPORTED_SCHEMA_REPAIR_MODES: tuple[SchemaRepairMode, ...] = ("standard", "salvage")
+
+
+class SchemaTypeError(TypeError, ValueError):
+    """Represent schema type mismatches while preserving value-error fallbacks."""
 
 
 class SchemaDefinitionError(ValueError):
@@ -59,11 +63,17 @@ def _require_pydantic() -> Any:
         raise ValueError("pydantic is required when using schema models.") from exc
 
 
+def _ensure_dict_entry(parent: dict[str, Any], key: str) -> dict[str, Any]:
+    entry = parent.setdefault(key, {})
+    if isinstance(entry, dict):
+        return entry
+    replacement: dict[str, Any] = {}
+    parent[key] = replacement
+    return replacement
+
+
 def _add_pydantic_field_metadata(schema_dict: dict[str, Any], model: type[Any]) -> None:
-    properties = schema_dict.setdefault("properties", {})
-    if not isinstance(properties, dict):
-        properties = {}
-        schema_dict["properties"] = properties
+    properties = _ensure_dict_entry(schema_dict, "properties")
     model_config = getattr(model, "model_config", {})
     accepts_field_names = model_config.get("populate_by_name", False) or model_config.get("validate_by_name", False)
     property_aliases: dict[str, list[str]] = {}
@@ -78,10 +88,7 @@ def _add_pydantic_field_metadata(schema_dict: dict[str, Any], model: type[Any]) 
             property_aliases.setdefault(property_name, []).append(name)
         if field.is_required():
             continue
-        property_schema = properties.setdefault(property_name, {})
-        if not isinstance(property_schema, dict):
-            property_schema = {}
-            properties[property_name] = property_schema
+        property_schema = _ensure_dict_entry(properties, property_name)
         if "default" not in property_schema:
             if field.default_factory is not None:
                 property_schema["default"] = field.default_factory()
@@ -165,7 +172,7 @@ def normalize_missing_values(value: object) -> JSONReturnType:
         normalized: dict[str, JSONReturnType] = {}
         for key, item in value.items():
             if not isinstance(key, str):
-                raise ValueError("Object keys must be strings.")
+                raise SchemaTypeError("Object keys must be strings.")
             normalized[key] = normalize_missing_values(item)
         return normalized
     if isinstance(value, list):
@@ -320,7 +327,14 @@ class SchemaRepairer:
         return self._allows_schema_type(schema, "object") and not self._allows_schema_type(schema, "array")
 
     def repair_value(self, value: Any, schema: dict[str, Any] | bool | None, path: str) -> JSONReturnType:
-        """Apply schema rules to a parsed value, including unions, coercions, and defaults."""
+        """Apply schema rules to a parsed value, including unions, coercions, and defaults.
+
+        Returns:
+            The value after applying schema rules.
+
+        Raises:
+            ValueError: If the schema disallows the value or repair cannot satisfy it.
+        """
         schema = self.resolve_schema(schema)
         if schema is True:
             return normalize_missing_values(value)
@@ -467,26 +481,18 @@ class SchemaRepairer:
         if schema_config.items_schema is not None:
             if isinstance(schema_config.items_schema, list):
                 repaired_items: list[JSONReturnType] = []
-                for idx, item_schema in enumerate(schema_config.items_schema):
-                    if idx >= len(items):
-                        break
+                for idx, item in enumerate(items):
+                    item_schema, is_tail = tuple_item_schema(schema_config, idx)
                     item_path = f"{path}[{idx}]"
-                    keep_item, repaired_value = repair_or_drop(items[idx], item_schema, item_path)
+                    if is_tail and not isinstance(item_schema, dict):
+                        if item_schema is True or item_schema is None:
+                            repaired_items.append(normalize_missing_values(item))
+                        else:
+                            self._log("Dropped extra array item not covered by schema", item_path)
+                        continue
+                    keep_item, repaired_value = repair_or_drop(item, item_schema, item_path)
                     if keep_item:
                         repaired_items.append(repaired_value)
-                if len(items) > len(schema_config.items_schema):
-                    tail = items[len(schema_config.items_schema) :]
-                    if isinstance(schema_config.additional_items, dict):
-                        for offset, item in enumerate(tail, start=len(schema_config.items_schema)):
-                            item_path = f"{path}[{offset}]"
-                            keep_item, repaired_value = repair_or_drop(item, schema_config.additional_items, item_path)
-                            if keep_item:
-                                repaired_items.append(repaired_value)
-                    elif schema_config.additional_items is True or schema_config.additional_items is None:
-                        repaired_items.extend(normalize_missing_values(item) for item in tail)
-                    else:
-                        for offset, _item in enumerate(tail, start=len(schema_config.items_schema)):
-                            self._log("Dropped extra array item not covered by schema", f"{path}[{offset}]")
                 items = repaired_items
             else:
                 repaired_items = []
@@ -522,7 +528,7 @@ class SchemaRepairer:
             "Repaired malformed JSON string to object to match schema",
         )
         if not isinstance(value, dict):
-            raise ValueError(f"Expected object at {path}, got {type(value).__name__}.")
+            raise SchemaTypeError(f"Expected object at {path}, got {type(value).__name__}.")
 
         property_aliases = schema.get("x-json-repair-property-aliases", {})
         if isinstance(property_aliases, dict):
@@ -697,7 +703,7 @@ class SchemaRepairer:
         if expected_type == "string":
             self._log("Filled missing value with empty string", path)
             return ""
-        if expected_type in ("integer", "number"):
+        if expected_type in {"integer", "number"}:
             self._log("Filled missing value with 0", path)
             return 0
         if expected_type == "boolean":
@@ -777,13 +783,13 @@ class SchemaRepairer:
                 return value
             if isinstance(value, str):
                 lowered = value.lower()
-                if lowered in ("true", "yes", "y", "on", "1"):
+                if lowered in {"true", "yes", "y", "on", "1"}:
                     self._log("Coerced string to boolean", path)
                     return True
-                if lowered in ("false", "no", "n", "off", "0"):
+                if lowered in {"false", "no", "n", "off", "0"}:
                     self._log("Coerced string to boolean", path)
                     return False
-            if isinstance(value, (int, float)) and not isinstance(value, bool) and value in (0, 1):
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value in {0, 1}:
                 self._log("Coerced number to boolean", path)
                 return bool(value)
             raise ValueError(f"Expected boolean at {path}.")
@@ -829,7 +835,7 @@ class SchemaRepairer:
             copied: dict[str, JSONReturnType] = {}
             for key, item in value.items():
                 if not isinstance(key, str):
-                    raise ValueError(f"{label.capitalize()} value at {path} contains a non-string key.")
+                    raise SchemaTypeError(f"{label.capitalize()} value at {path} contains a non-string key.")
                 copied[key] = self._copy_json_value(item, f"{path}.{key}", label)
             return copied
         raise ValueError(f"{label.capitalize()} value at {path} is not JSON compatible.")
@@ -837,5 +843,5 @@ class SchemaRepairer:
     def _prepare_schema_for_validation(self, schema: object) -> dict[str, Any]:
         normalized = _prepare_schema_for_validation_node(schema)
         if not isinstance(normalized, dict):
-            raise ValueError("Schema must be an object.")
+            raise SchemaTypeError("Schema must be an object.")
         return normalized

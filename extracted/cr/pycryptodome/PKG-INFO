@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pycryptodome
-Version: 4.6.0
+Version: 4.7.0
 Summary: Self-contained cryptographic library for Python, classical and post-quantum
 Author-email: Helder Eijs <helderijs@gmail.com>
 License-Expression: BSD-2-Clause AND Unlicense AND MIT

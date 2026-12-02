@@ -368,6 +368,7 @@ fn normalize_enum_complement_unions<'db>(
             }
             for name in enum_class_literal
                 .member_names(db)
+                .iter()
                 .filter(|name| shared_excluded_names.contains(*name))
             {
                 builder.add_negative_in_place(Type::enum_literal(EnumLiteralType::new(
@@ -455,6 +456,11 @@ impl<'db> Type<'db> {
             // A protocol can distinguish enum members by `name`, integers by `numerator`,
             // and strings and bytes by `__len__`.
             (Type::ProtocolInstance(_), _) => true,
+            // A sequence's element type can distinguish strings by their characters
+            // and bytes by their integer values.
+            (Type::NominalInstance(instance), LiteralKind::String | LiteralKind::Bytes) => {
+                instance.has_known_class(db, KnownClass::Sequence)
+            }
             // A recursive type or an alias nested in an intersection can hide a protocol
             // or a literal of this kind.
             (ty, _) if ty.is_alias_like() => true,
@@ -2306,6 +2312,7 @@ impl<'db> InnerIntersectionBuilder<'db> {
 
             if enum_class_literal
                 .member_names(db)
+                .iter()
                 .all(|name| excluded_names.contains(name))
             {
                 return true;

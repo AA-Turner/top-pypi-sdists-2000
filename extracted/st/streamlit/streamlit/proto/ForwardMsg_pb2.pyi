@@ -404,6 +404,7 @@ class ForwardMsgMetadata(_message.Message):
     ACTIVE_SCRIPT_HASH_FIELD_NUMBER: _builtins.int
     AGENT_PROPS_FIELD_NUMBER: _builtins.int
     RUN_FIELD_NUMBER: _builtins.int
+    DELIVERY_FIELD_NUMBER: _builtins.int
     cacheable: _builtins.bool
     """Marks a message as cacheable for the frontend."""
     active_script_hash: _builtins.str
@@ -432,6 +433,12 @@ class ForwardMsgMetadata(_message.Message):
           finished.
         """
 
+    @_builtins.property
+    def delivery(self) -> Global___RunDelivery:
+        """Which of the finished run's fragments had their output dropped before
+        delivery. Set only on script_finished.
+        """
+
     def __init__(
         self,
         *,
@@ -440,10 +447,11 @@ class ForwardMsgMetadata(_message.Message):
         active_script_hash: _builtins.str = ...,
         agent_props: _builtins.str | None = ...,
         run: Global___RunIdentity | None = ...,
+        delivery: Global___RunDelivery | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_agent_props", b"_agent_props", "agent_props", b"agent_props", "run", b"run"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_agent_props", b"_agent_props", "agent_props", b"agent_props", "delivery", b"delivery", "run", b"run"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_agent_props", b"_agent_props", "active_script_hash", b"active_script_hash", "agent_props", b"agent_props", "cacheable", b"cacheable", "delta_path", b"delta_path", "run", b"run"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_agent_props", b"_agent_props", "active_script_hash", b"active_script_hash", "agent_props", b"agent_props", "cacheable", b"cacheable", "delivery", b"delivery", "delta_path", b"delta_path", "run", b"run"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__agent_props: _TypeAlias = _typing.Literal["agent_props"]  # noqa: Y015
     _WhichOneofArgType__agent_props: _TypeAlias = _typing.Literal["_agent_props", b"_agent_props"]  # noqa: Y015
@@ -481,6 +489,35 @@ class RunIdentity(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___RunIdentity: _TypeAlias = RunIdentity  # noqa: Y015
+
+@_typing.final
+class RunDelivery(_message.Message):
+    """Which of the finished run's fragments had their output dropped before
+    delivery. Set only on script_finished.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    DROPPED_FRAGMENT_IDS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def dropped_fragment_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """Fragments in run.fragment_ids whose deltas the server dropped before
+        sending this finish, because those fragments rerun next. Empty means the
+        server delivered every fragment's output.
+        """
+
+    def __init__(
+        self,
+        *,
+        dropped_fragment_ids: _abc.Iterable[_builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["dropped_fragment_ids", b"dropped_fragment_ids"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RunDelivery: _TypeAlias = RunDelivery  # noqa: Y015
 
 @_typing.final
 class ForwardMsgList(_message.Message):

@@ -87,7 +87,7 @@ class _StreamReaderThroughServer(_StreamReaderImpl[T]):
         """mdmd:hidden"""
         self._file_descriptor = params.file_descriptor
         self._object_id = params.object_id
-        self._client = params.client
+        self._get_client = params.get_client
         self._stream = None
         self._last_entry_id: str = ""
         self._line_buffer = b""
@@ -142,7 +142,7 @@ class _StreamReaderThroughServer(_StreamReaderImpl[T]):
         while not completed:
             try:
                 iterator = _sandbox_logs_iterator(
-                    self._object_id, self._file_descriptor, self._last_entry_id, self._client
+                    self._object_id, self._file_descriptor, self._last_entry_id, await self._get_client()
                 )
 
                 async for message, entry_id in iterator:
@@ -249,7 +249,7 @@ class _StreamReaderThroughServerParams:
 
     file_descriptor: "api_pb2.FileDescriptor.ValueType"
     object_id: str
-    client: _Client
+    get_client: Callable[[], Awaitable[_Client]]
 
 
 @dataclass(frozen=True)
@@ -502,6 +502,8 @@ class _StdoutPrintingStreamReaderThroughCommandRouter(_StreamReaderImpl[T]):
         self,
         reader: _TextStreamReaderThroughCommandRouter | _BytesStreamReaderThroughCommandRouter,
     ) -> None:
+        # This reader starts a task, so it must be constructed on the synchronizer loop.
+        assert asyncio.get_running_loop() == synchronizer._get_loop(start=False)
         self._reader = reader
         self._task: asyncio.Task[None] | None = None
         # Kick off a background task that reads from the underlying text stream and prints to stdout.
@@ -581,9 +583,6 @@ class _StreamReader(Generic[T]):
         by_line: bool = False,
     ) -> None:
         """mdmd:hidden"""
-        # we can remove this once we ensure no constructors use async code
-        assert asyncio.get_running_loop() == synchronizer._get_loop(start=False)
-
         if by_line and not text:
             raise ValueError("line-buffering is only supported when text=True")
 
@@ -641,7 +640,7 @@ class _StreamWriterThroughServerParams:
     """Parameters for a ``_StreamWriter`` that writes sandbox stdin through the server."""
 
     object_id: str
-    client: _Client
+    get_client: Callable[[], Awaitable[_Client]]
 
 
 @dataclass(frozen=True)
@@ -675,7 +674,7 @@ class _StreamWriterThroughServer:
         """mdmd:hidden"""
         self._index = 1
         self._object_id = params.object_id
-        self._client = params.client
+        self._get_client = params.get_client
         self._is_closed = False
         self._buffer = bytearray()
 
@@ -716,12 +715,13 @@ class _StreamWriterThroughServer:
         This is a flow control method that blocks until data is sent. It returns
         when it is appropriate to continue writing data to the stream.
         """
+        client = await self._get_client()
         data = bytes(self._buffer)
         self._buffer.clear()
         index = self._get_next_index()
 
         try:
-            await self._client._stub.SandboxStdinWrite(
+            await client._stub.SandboxStdinWrite(
                 api_pb2.SandboxStdinWriteRequest(
                     sandbox_id=self._object_id, index=index, eof=self._is_closed, input=data
                 ),

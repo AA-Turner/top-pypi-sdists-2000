@@ -4,6 +4,8 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "argparse",
+    "base64",
+    "http.client",
     "locale",
     "packaging.requirements",
     "pathlib",
@@ -24,11 +26,13 @@ import shlex
 import sys
 import urllib.parse
 from argparse import ArgumentParser, Namespace
+from base64 import b64encode
 from collections.abc import Iterator, Mapping
+from http.client import HTTPException
 from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING, Any, Final, Protocol, cast
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from packaging.requirements import InvalidRequirement, Requirement
 
@@ -37,7 +41,7 @@ from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
 
 from .args import build_parser
-from .util import VCS, get_url_scheme, handle_binary_option, is_url, url_to_path
+from .util import VCS, get_url_scheme, handle_binary_option, is_url, reads_as_path, url_to_path
 
 if TYPE_CHECKING:
     from io import BufferedIOBase
@@ -58,6 +62,14 @@ _SCHEME_RE: Final[re.Pattern[str]] = re.compile(
     ^                       # start of string
     ( http | https | file ) # URL scheme
     :                       # colon
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
+_ANY_SCHEME_RE: Final[re.Pattern[str]] = re.compile(
+    r"""
+    ^                                       # start of string
+    (?P<scheme> [a-z] [a-z0-9+.-]+ )        # URL scheme, two or more characters so a drive letter does not match
+    ://                                     # authority separator
     """,
     re.VERBOSE | re.IGNORECASE,
 )
@@ -106,6 +118,7 @@ ReqFileLines = Iterator[tuple[int, str]]
 
 _DEFAULT_INDEX_URL: Final[str] = "https://pypi.org/simple"
 _HTTP_BODY_TIMEOUT: Final[int] = 120
+_MIN_SECRET_RUN_IN_WORD: Final[int] = 4
 
 
 class RequirementsFile:
@@ -131,6 +144,7 @@ class RequirementsFile:
         self._as_root_args: list[str] | None = None
         self._parser_private: ArgumentParser | None = None
         self._secrets: Final[dict[str, str]] = {}
+        self._secret_parts: Final[set[str]] = set()
 
     @override
     def __str__(self) -> str:
@@ -187,10 +201,7 @@ class RequirementsFile:
                     nested_constraint, req_path = False, line.opts.requirements[0]
                 else:
                     nested_constraint, req_path = True, line.opts.constraints[0]
-                if _SCHEME_RE.search(filename):  # original file is over http
-                    req_path = urllib.parse.urljoin(filename, req_path)  # do a url join so relative paths work
-                elif not _SCHEME_RE.search(req_path):  # original file and nested file are paths
-                    req_path = str(Path(filename).parent / req_path)  # do a join so relative paths work
+                req_path = self._resolve_include(filename, req_path)
                 if recurse:
                     # internal access within the requirements parser
                     yield from self._req_parser._parse_and_recurse(  # ruff:ignore[private-member-access]
@@ -256,18 +267,29 @@ class RequirementsFile:
 
     def _expand_env_variables(self, lines_enum: ReqFileLines) -> ReqFileLines:
         environment: Mapping[str, str] | None = None
+
+        def expand(match: re.Match[str]) -> str:
+            nonlocal environment
+            if environment is None:
+                environment = os.environ if self._environment_provider is None else self._environment_provider()
+            var_name: Final[str] = match["name"]
+            value = environment.get(var_name)
+            if not value:
+                return match["var"]
+            if (redacted := redact_value(var_name, value)) != value:
+                self._secrets[value] = redacted
+                self._secret_parts.update(self._parsed_parts(value))
+            return value
+
         for line_number, line in lines_enum:
-            expanded_line = line
-            for env_var, var_name in _ENV_VAR_RE.findall(expanded_line):
-                if environment is None:
-                    environment = os.environ if self._environment_provider is None else self._environment_provider()
-                value = environment.get(var_name)
-                if not value:
-                    continue
-                expanded_line = expanded_line.replace(env_var, value)
-                if (redacted := redact_value(var_name, value)) != value:
-                    self._secrets[value] = redacted
-            yield line_number, unprotect_env_variables(expanded_line)
+            # a single pass keeps a ``${NAME}`` inside a substituted value literal instead of expanding it again
+            yield line_number, unprotect_env_variables(_ENV_VAR_RE.sub(expand, line))
+
+    @staticmethod
+    def _parsed_parts(value: str) -> list[str]:
+        # redact() searches the parsed text: strip, shlex and repr drop or escape blanks, quotes, backslashes and
+        # non-printable characters, so only the runs of the value between them survive
+        return "".join(char if char.isprintable() and char not in "'\"\\" else " " for char in value).split()
 
     def _get_file_content(self, url: str) -> str:
         # Get the content of a file; it may be a filename, file: URL, or http: URL.
@@ -276,8 +298,19 @@ class RequirementsFile:
         #
         # :param url: file path or url
         if (scheme := get_url_scheme(url)) in {"http", "https"}:
-            with urlopen(url, timeout=30) as response:  # ruff:ignore[suspicious-url-open-usage]  # fixed trusted URL
-                return self._read_decode(response, self._strip_url_credentials(url), monotonic() + _HTTP_BODY_TIMEOUT)
+            source = self._strip_url_credentials(url)
+            request = Request(source)  # ruff:ignore[suspicious-url-open-usage]  # fixed trusted URL
+            parts = urllib.parse.urlsplit(url)
+            if parts.username is not None:
+                # urllib does not take credentials from the URL, it would read them as part of the host and port
+                credentials = f"{urllib.parse.unquote(parts.username)}:{urllib.parse.unquote(parts.password or '')}"
+                request.add_unredirected_header("Authorization", f"Basic {b64encode(credentials.encode()).decode()}")
+            try:
+                with urlopen(request, timeout=30) as response:  # ruff:ignore[suspicious-url-open-usage]  # fixed trusted URL
+                    return self._read_decode(response, source, monotonic() + _HTTP_BODY_TIMEOUT)
+            except HTTPException as exc:
+                msg = f"Could not open requirements file {source}: {exc}"
+                raise ValueError(msg) from exc
         elif scheme == "file":
             url = url_to_path(url)
         try:
@@ -286,6 +319,13 @@ class RequirementsFile:
         except OSError as exc:
             msg = f"Could not open requirements file {url}: {exc}"
             raise ValueError(msg) from exc
+
+    @staticmethod
+    def _strip_url_credentials(url: str) -> str:
+        parts: Final[urllib.parse.SplitResult] = urllib.parse.urlsplit(url)
+        if parts.username is None and parts.password is None:
+            return url
+        return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
 
     @staticmethod
     def _read_decode(file_handler: BufferedIOBase, source: str, deadline: float | None = None) -> str:
@@ -332,13 +372,6 @@ class RequirementsFile:
             chunks.append(chunk)
         return b"".join(chunks)
 
-    @staticmethod
-    def _strip_url_credentials(url: str) -> str:
-        parts: Final[urllib.parse.SplitResult] = urllib.parse.urlsplit(url)
-        if parts.username is None and parts.password is None:
-            return url
-        return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
-
     def _parse_line(self, line: str) -> tuple[str, Namespace]:
         args_str, options_str = self._break_args_options(line)
         opts, unknown = self._parser.parse_known_args(self._split_options(options_str))
@@ -378,6 +411,39 @@ class RequirementsFile:
         if sys.platform == "win32":  # pragma: win32 cover
             options = StrConvert.protect_windows_path_backslashes(options)
         return shlex.split(options)
+
+    def _resolve_include(self, filename: str, req_path: str) -> str:
+        if (url := _ANY_SCHEME_RE.match(req_path)) and not _SCHEME_RE.match(req_path):
+            # a path join would rewrite :// to :/ and defeat the exact-value secret mask
+            msg = (
+                f"unsupported URL scheme {url['scheme']} for requirements file "
+                f"{redact_argv([self.redact(req_path)])[0]}"
+            )
+            raise ValueError(msg)
+        if _SCHEME_RE.search(filename):  # original file is over http
+            return urllib.parse.urljoin(filename, req_path)  # do a url join so relative paths work
+        if not _SCHEME_RE.search(req_path):  # original file and nested file are paths
+            return str(Path(filename).parent / req_path)  # do a join so relative paths work
+        return req_path
+
+    def redact(self, text: str) -> str:
+        """Replace the secret values in a text with a placeholder.
+
+        :param text: the text to redact
+
+        :returns: the redacted text
+
+        """
+        secrets: Final[dict[str, str]] = self._secrets | self._req_parser._secrets  # ruff:ignore[private-member-access]  # nested files
+        for value in sorted(secrets, key=len, reverse=True):  # longest first, as a value may contain another one
+            text = text.replace(value, secrets[value])
+        if parts := self._secret_parts | self._req_parser._secret_parts:  # ruff:ignore[private-member-access]  # nested files
+            part: Final[str] = "|".join(map(re.escape, sorted(parts, key=len, reverse=True)))
+            # the parsed text joins the parts of a secret, or keeps white space, quotes and repr escapes between them
+            escape: Final[str] = r"\\(?:[nrt]|x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8})"
+            run: Final[str] = rf"(?:{escape})*(?:{part})(?:(?:{escape}|[\s'\"\\\x00-\x1f\x7f-\x9f])*(?:{part}))*"
+            text = re.sub(run, _mask_secret_parts, text)
+        return text
 
     @property
     def _req_parser(self) -> RequirementsFile:
@@ -491,19 +557,6 @@ class RequirementsFile:
             yield "--use-feature", feature
         yield from _binary_option_groups(opt)
 
-    def redact(self, text: str) -> str:
-        """Replace the secret values in a text with a placeholder.
-
-        :param text: the text to redact
-
-        :returns: the redacted text
-
-        """
-        secrets: Final[dict[str, str]] = self._secrets | self._req_parser._secrets  # ruff:ignore[private-member-access]  # nested files
-        for value in sorted(secrets, key=len, reverse=True):  # longest first, as a value may contain another one
-            text = text.replace(value, secrets[value])
-        return text
-
 
 class _ParsedLine:
     def __init__(
@@ -542,6 +595,15 @@ def unprotect_env_variables(text: str) -> str:
     return text.replace(f"${_ENV_LITERAL_MARK}{{", "${")
 
 
+def _mask_secret_parts(match: re.Match[str]) -> str:
+    # a short run inside a longer word, such as the "a" of "attrs", more likely belongs to a requirement name
+    start, end = match.span()
+    inside_word: Final[bool] = (start > 0 and match.string[start - 1].isalnum()) or (
+        end < len(match.string) and match.string[end].isalnum()
+    )
+    return match[0] if inside_word and end - start < _MIN_SECRET_RUN_IN_WORD else "*" * (end - start)
+
+
 class ParsedRequirement:
     """A requirement parsed from a requirements file.
 
@@ -556,13 +618,20 @@ class ParsedRequirement:
         req = req.encode("utf-8").decode("utf-8")
         try:
             self._requirement: Requirement | Path | str = Requirement(req)
+            versioned = bool(self._requirement.specifier)
         except InvalidRequirement:
+            versioned = False
             if is_url(req) or any(req.startswith(f"{v}+") and is_url(req[len(v) + 1 :]) for v in VCS):
                 self._requirement = req
             elif _VERSION_SPECIFIER.search(req):
+                versioned = True
                 self._requirement = req  # invalid requirement with version specifier — let pip report the error
             else:
                 self._requirement = _local_requirement(req, from_file)
+        # an editable is a path by design, and a bare archive name is the user's own choice of a local file
+        if versioned and not options.get("is_editable") and reads_as_path(req):
+            msg = f"pip would install {req} from a local path instead of a release"
+            raise ValueError(msg)
         self._options = options
         self._from_file = from_file
         self._lineno = lineno
@@ -720,6 +789,18 @@ def _binary_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
             yield f"--{name.replace('_', '-')}", ",".join(sorted(getattr(opt, name)))
 
 
+def spans_lines(text: str) -> bool:
+    """Check whether pip would read a text as more than one line of a requirements file.
+
+    :param text: the text of a single requirement file line
+
+    :returns: whether the text holds a line break or ends in a backslash
+
+    """
+    # pip splits the file with str.splitlines() and joins a line ending in a backslash with the next one
+    return text != "".join(text.splitlines()) or text.endswith("\\")
+
+
 class EnvironmentProvider(Protocol):
     """Callable that provides the environment variables that requirements can expand."""
 
@@ -753,5 +834,6 @@ __all__ = [
     "ReqFileLines",
     "RequirementsFile",
     "protect_env_variables",
+    "spans_lines",
     "unprotect_env_variables",
 ]

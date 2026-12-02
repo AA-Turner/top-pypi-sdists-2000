@@ -1,7 +1,6 @@
 [build-system]
 requires = [
-    "setuptools>=42.0.0",
-    "wheel",
+    "setuptools>=70.1.0",
     "setuptools-rust>=1.7.0",
 ]
 # Point to the setuptools' PEP517 build backend explicitly to
@@ -11,7 +10,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "bcrypt"
 # When updating this, also update lib.rs
-version = "5.0.0"
+version = "5.1.0"
 authors = [
     {name = "The Python Cryptographic Authority developers", email = "cryptography-dev@python.org"}
 ]
@@ -19,25 +18,25 @@ description = "Modern password hashing for your software and your servers"
 license = {text = "Apache-2.0"}
 classifiers = [
     "Development Status :: 5 - Production/Stable",
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Free Threading :: 3 - Stable",
 ]
-requires-python = ">= 3.8"
+requires-python = ">= 3.9"
 dynamic = ["readme"]
 
 [project.urls]
 homepage = "https://github.com/pyca/bcrypt/"
+changelog = "https://github.com/pyca/bcrypt/blob/main/CHANGELOG.rst"
 
 [tool.setuptools]
 zip-safe = false
@@ -55,7 +54,7 @@ typecheck = ["mypy"]
 target = "bcrypt._bcrypt"
 path = "src/_bcrypt/Cargo.toml"
 py-limited-api = "auto"
-rust-version = ">=1.64.0"
+rust-version = ">=1.85.0"
 
 [tool.ruff]
 line-length = 79

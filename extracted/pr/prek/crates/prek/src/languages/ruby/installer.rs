@@ -12,10 +12,9 @@ use serde::Deserialize;
 use target_lexicon::{Architecture, Environment, HOST, OperatingSystem, Triple};
 use tracing::{debug, trace, warn};
 
-use crate::archive;
 use crate::checksum::{digest_from_sha256sums, fetch_checksum_with};
 use crate::fs::LockedFile;
-use crate::http::{DownloadChecksumPolicy, REQWEST_CLIENT, download_artifact_with};
+use crate::http::{DownloadChecksumPolicy, download_artifact_with, reqwest_client};
 use crate::languages::ruby::RubyRequest;
 use crate::languages::version::{ToolchainPolicy, ToolchainSource, find_system_executables};
 use crate::process::Cmd;
@@ -290,7 +289,7 @@ impl RubyInstaller {
         let (api_url, is_github) = rv_ruby_api_url(&EnvVars);
         let suffix = format!(".{platform}.tar.gz");
 
-        let req = REQWEST_CLIENT
+        let req = reqwest_client()?
             .get(&api_url)
             .header("Accept", "application/vnd.github+json");
         let req = maybe_add_github_auth(req, is_github, &EnvVars);
@@ -357,17 +356,18 @@ impl RubyInstaller {
         )
         .await
         .with_context(|| format!("Failed to download Ruby {version} from {url}"))?;
-        let extracted = archive::extract_archive(download.path())
+        let extracted = download
+            .extract()
             .await
             .with_context(|| format!("Failed to extract Ruby {version}"))?;
         // rv-ruby tarballs contain: rv-ruby@{version}/{version}/bin/ruby
-        // After strip_component, `extracted` is the rv-ruby@{version}/ directory.
+        // After extraction, `extracted` is the rv-ruby@{version}/ directory.
         // Move the inner {version}/ directory to our target.
-        let inner = extracted.join(&version_str);
+        let inner = extracted.path().join(&version_str);
         if !inner.exists() {
             anyhow::bail!(
                 "Expected directory `{version_str}` inside rv-ruby archive, found: {:?}",
-                fs_err::read_dir(extracted)?
+                fs_err::read_dir(extracted.path())?
                     .flatten()
                     .map(|e| e.file_name())
                     .collect::<Vec<_>>()

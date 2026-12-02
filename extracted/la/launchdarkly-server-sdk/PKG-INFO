@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: launchdarkly-server-sdk
-Version: 9.21.0
+Version: 9.21.1
 Summary: LaunchDarkly SDK for Python
 Project-URL: Homepage, https://docs.launchdarkly.com/sdk/server-side/python
 Project-URL: Repository, https://github.com/launchdarkly/python-server-sdk
@@ -56,7 +56,7 @@ Description-Content-Type: text/markdown
 
 ## Supported Python versions
 
-This version of the LaunchDarkly SDK is compatible with Python 3.10+.
+While this version of the LaunchDarkly SDK requires Python 3.10 or later, you should use the latest patched version of a supported Python release.
 
 ## Getting started
 

@@ -39,6 +39,7 @@ from .._utils.grpc_utils import (
     ModalChannel,
     create_channel_config,
     custom_detail_codec,
+    is_closed_connection_error,
     listen_for_server_warnings,
 )
 from .._utils.idle_countdown import IdleCountdown
@@ -256,17 +257,15 @@ async def call_with_retries_on_transient_errors(
                 # Long-poll deadlines can expire while the process is still running on a healthy connection.
                 await sleep_and_advance(e, count_failure=e.status != Status.DEADLINE_EXCEEDED)
             except AttributeError as e:
-                # StreamTerminatedError are not properly raised in grpclib<=0.4.7
-                # fixed in https://github.com/vmagamedov/grpclib/issues/185
-                # TODO: update to newer version (>=0.4.8) once stable
-                if "_write_appdata" not in str(e) or not can_retry():
+                # grpclib's error for a call on a connection that already closed; see `is_closed_connection_error`.
+                if not is_closed_connection_error(e) or not can_retry():
                     raise
                 await sleep_and_advance(e)
             except StreamTerminatedError as e:
                 if not can_retry():
                     raise
                 await sleep_and_advance(e)
-            except (asyncio.TimeoutError, OSError) as e:
+            except (TimeoutError, OSError) as e:
                 if not can_retry():
                     # Client-side timeout / network OSError surfaces as a generic
                     # ConnectionError once we stop retrying. Callers that pass
@@ -540,10 +539,31 @@ class TaskCommandRouterClient:
 
     async def exec_start(self, request: sr_pb2.TaskExecStartRequest) -> sr_pb2.TaskExecStartResponse:
         """Start an exec'd command, properly retrying on transient errors."""
+        uncertain_error: Exception | None = None
+
+        async def attempt() -> sr_pb2.TaskExecStartResponse:
+            nonlocal uncertain_error
+            try:
+                return await self._call_with_auth_retry(self._stub.TaskExecStart, request)
+            except Exception as exc:
+                if not isinstance(exc, GRPCError) or exc.status in RETRYABLE_GRPC_STATUS_CODES:
+                    if uncertain_error is None:
+                        uncertain_error = exc
+                raise
+
         with grpc_error_converter():
-            return await call_with_retries_on_transient_errors(
-                lambda: self._call_with_auth_retry(self._stub.TaskExecStart, request)
-            )
+            try:
+                return await call_with_retries_on_transient_errors(attempt)
+            except GRPCError as exc:
+                # A rejection of a later attempt cannot establish whether an
+                # earlier attempt ran. Preserve that uncertainty for callers
+                # deciding whether to start the command in another session.
+                if uncertain_error is not None and (
+                    exc.status == Status.NOT_FOUND
+                    or any(isinstance(detail, sr_pb2.TaskShuttingDown) for detail in exc.details or [])
+                ):
+                    raise uncertain_error from exc
+                raise
 
     async def container_create(self, request: sr_pb2.TaskContainerCreateRequest) -> sr_pb2.TaskContainerCreateResponse:
         """Create an additional container via task command router."""
@@ -720,9 +740,8 @@ class TaskCommandRouterClient:
                 await self._exec_stdin_write_stream(task_id, exec_id, offset, _chunks())
                 return source.tell()
             except (*_STREAMING_STDIN_RESUMABLE_EXCEPTIONS, AttributeError) as e:
-                # StreamTerminatedError surfaces as AttributeError in grpclib<=0.4.7;
-                # see call_with_retries_on_transient_errors.
-                if isinstance(e, AttributeError) and "_write_appdata" not in str(e):
+                # grpclib's error for a call on a connection that already closed; see `is_closed_connection_error`.
+                if isinstance(e, AttributeError) and not is_closed_connection_error(e):
                     raise
                 attempt += 1
                 if attempt > max_resume_attempts:
@@ -812,7 +831,10 @@ class TaskCommandRouterClient:
             )
 
     async def sandbox_wait_until_ready(self, task_id: str, timeout: float) -> sr_pb2.SandboxWaitUntilReadyTcrResponse:
-        """Wait until the sandbox's readiness probe reports ready.
+        """Wait until the Sandbox is ready.
+
+        A Sandbox with a readiness probe is ready once the probe passes;
+        a Sandbox without one is ready once it starts.
 
         Args:
             task_id: The task ID hosting the sandbox.
@@ -852,7 +874,7 @@ class TaskCommandRouterClient:
                     ),
                     timeout=timeout,
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 raise ExecTimeoutError(f"Deadline exceeded while polling for exec {exec_id}")
 
     async def exec_wait(
@@ -904,7 +926,7 @@ class TaskCommandRouterClient:
                     ),
                     timeout=timeout,
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 raise ExecTimeoutError(f"Deadline exceeded while waiting for exec {exec_id}")
 
     async def _refresh_jwt(self) -> None:
@@ -1040,10 +1062,8 @@ class TaskCommandRouterClient:
                 else:
                     raise e
             except AttributeError as e:
-                # StreamTerminatedError are not properly raised in grpclib<=0.4.7
-                # fixed in https://github.com/vmagamedov/grpclib/issues/185
-                # TODO: update to newer version (>=0.4.8) once stable
-                if "_write_appdata" not in str(e):
+                # grpclib's error for a call on a connection that already closed; see `is_closed_connection_error`.
+                if not is_closed_connection_error(e):
                     raise e
                 if num_retries_remaining > 0:
                     await sleep_and_update_delay_and_num_retries_remaining(e)
@@ -1054,7 +1074,7 @@ class TaskCommandRouterClient:
                     await sleep_and_update_delay_and_num_retries_remaining(e)
                 else:
                     raise e
-            except asyncio.TimeoutError as e:
+            except TimeoutError as e:
                 if num_retries_remaining > 0:
                     await sleep_and_update_delay_and_num_retries_remaining(e)
                 else:
@@ -1144,7 +1164,8 @@ class TaskCommandRouterClient:
                 lambda: self._call_with_auth_retry(self._stub.TaskSetNetworkAccess, request)
             )
 
-    async def set_outbound_policy(self, request: sr_pb2.TaskSetExperimentalOutboundPolicyRequest):
+    async def set_experimental_outbound_policy(self, request: sr_pb2.TaskSetExperimentalOutboundPolicyRequest):
+        """Replace the task's experimental outbound policy."""
         with grpc_error_converter():
             return await call_with_retries_on_transient_errors(
                 lambda: self._call_with_auth_retry(self._stub.TaskSetOutboundPolicy, request)
@@ -1228,26 +1249,26 @@ class LazyCommandRouterClient:
         self._lock: asyncio.Lock | None = None
         self._closed = False
 
-    def _ensure_open(self) -> None:
+    def ensure_open(self) -> None:
         if self._closed:
             raise ClientClosed("Unable to perform operation on a detached sandbox")
 
     async def get(self, task_id: str) -> TaskCommandRouterClient:
-        self._ensure_open()
+        self.ensure_open()
         if self._client is not None:
             return self._client
         # Create the lock lazily, on the event loop that first uses the connection.
         if self._lock is None:
             self._lock = asyncio.Lock()
         async with self._lock:
-            self._ensure_open()
+            self.ensure_open()
             if self._client is not None:
                 return self._client
             client = await self._open(task_id)
             # Opening yields control, so `close` may have been called in the meantime.
             if self._closed:
                 await client.close()
-                self._ensure_open()
+                self.ensure_open()
             self._client = client
             return client
 

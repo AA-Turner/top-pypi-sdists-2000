@@ -12,7 +12,7 @@ use prek_consts::env_vars::{EnvVars, EnvVarsRead};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::cli::{self, ExitStatus, RunArgs, RunOptions};
-use crate::config::HookType;
+use crate::config::{HookType, has_project_config};
 use crate::fs::CWD;
 use crate::languages::resolve_command;
 use crate::printer::Printer;
@@ -76,6 +76,9 @@ pub(crate) async fn hook_impl(
                 Ok(ExitStatus::Failure)
             };
         }
+        if allow_missing_config && !has_project_config(config)? {
+            return Ok(legacy_code.into());
+        }
         writeln!(printer.stdout(), "Using config file: {}", config.display())?;
     } else {
         // Try to discover a project from current directory (after `--cd`)
@@ -128,6 +131,7 @@ pub(crate) async fn hook_impl(
             stage: Some(hook_type.into()),
             ..RunArgs::default()
         },
+        cli::RunOrigin::GitHook,
         false,
         false,
         printer,
@@ -219,9 +223,12 @@ async fn run_legacy(
     } else {
         cmd.stdin(Stdio::piped());
         let mut child = cmd.spawn()?;
-        if let Some(mut child_stdin) = child.stdin.take() {
-            child_stdin.write_all(stdin).await?;
-        }
+        child
+            .stdin
+            .take()
+            .expect("stdin was configured as piped")
+            .write_all(stdin)
+            .await?;
         child.wait().await?
     };
 
@@ -339,21 +346,21 @@ async fn pre_push_run_options(
     {
         Some(remote_sha.to_string())
     } else {
-        // New refs, missing remote objects, and rebased force-pushes use the
-        // parent of the first remote-unknown commit to exclude upstream changes.
-        let ancestors = git::ancestors_not_in_remote(local_sha, remote_name).await?;
-        let Some(first_ancestor) = ancestors.first() else {
+        // Exclude commits already on the remote, including upstream changes in a rebased branch.
+        let output = git::git_cmd()?
+            .args(["rev-list", "--topo-order", "--parents", local_sha, "--not"])
+            .arg(format!("--remotes={remote_name}"))
+            .output()
+            .await?;
+
+        // Git lists children before parents. The last outgoing commit's first parent
+        // is the diff base. A root has no parent, so the hook checks the full tree.
+        let commits = str::from_utf8(&output.stdout)?;
+        let Some(oldest_outgoing) = commits.lines().next_back() else {
             return Ok(None);
         };
-        let roots = git::root_commits(local_sha).await?;
-        if roots.contains(first_ancestor) {
-            // A root push has no diff base and checks the full tracked tree.
-            None
-        } else if let Some(parent) = git::parent_commit(first_ancestor).await? {
-            Some(parent)
-        } else {
-            return Ok(None);
-        }
+        let first_parent = oldest_outgoing.split_ascii_whitespace().nth(1);
+        first_parent.map(str::to_owned)
     };
 
     let mut run_args = RunOptions::default();

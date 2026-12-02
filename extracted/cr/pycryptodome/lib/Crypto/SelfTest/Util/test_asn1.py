@@ -334,6 +334,11 @@ class TestDerSequence:
         der = DerSequence([1, DerInteger(2), b"0\x00"])
         assert der.encode() == b"0\x08\x02\x01\x01\x02\x01\x020\x00"
 
+    def test_append_after_tuple_init(self):
+        der = DerSequence((1, 2))
+        der.append(3)
+        assert DerSequence().decode(der.encode())[:] == [1, 2, 3]
+
     def testEncode1(self):
         # Empty sequence
         der = DerSequence()
@@ -689,6 +694,15 @@ class TestDerNull:
         # Empty sequence
         der = DerNull()
         assert der == der.decode(b"\x05\x00")
+
+    def testErrDecode1(self):
+        # The contents of a NULL must be empty (X.690, 8.8.2)
+        der = DerNull()
+        for encoded in (b"\x05\x01\x00", b"\x05\x05hello"):
+            with pytest.raises(ValueError):
+                der.decode(encoded)
+            with pytest.raises(ValueError):
+                der.decode(encoded, strict=True)
 
 
 class TestDerObjectId:

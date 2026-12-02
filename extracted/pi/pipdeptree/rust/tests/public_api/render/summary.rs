@@ -97,6 +97,24 @@ fn preserves_wrapped_summary_licenses(
 }
 
 #[rstest]
+fn centers_the_summary_title_over_a_table_wider_than_any_format_width(
+    #[with(&"A".repeat(usize::from(u16::MAX)))] licensed_site: PackageSite,
+) {
+    let output = execute(&licensed_site, &["--summary", "--output", "rich"]);
+    let lines = text(&output).lines().collect::<Vec<_>>();
+
+    assert_eq!(
+        (
+            output.code,
+            lines[0].trim(),
+            display_width(lines[0]),
+            lines.iter().filter(|line| line.contains("AAAA")).count(),
+        ),
+        (0, "environment summary", display_width(lines[1]), 1)
+    );
+}
+
+#[rstest]
 fn renders_summary_licenses_with_unterminated_escapes(
     #[with(&format!("\x1b] {}", "\x1b[0000000000 ".repeat(40)))] licensed_site: PackageSite,
 ) {
@@ -330,12 +348,14 @@ fn renders_empty_summary() {
     );
 }
 
-#[test]
-fn ignores_invalid_requires_python_in_summaries() {
+#[rstest]
+#[case::invalid("invalid".to_string())]
+#[case::oversized(format!(">=9{}", ".0".repeat(2048)))]
+fn ignores_unusable_requires_python_in_summaries(#[case] requires_python: String) {
     let site = PackageSite::new();
     site.write(
         "invalid-1.dist-info",
-        "Name: invalid\nVersion: 1\nRequires-Python: invalid\n",
+        &format!("Name: invalid\nVersion: 1\nRequires-Python: {requires_python}\n"),
     );
     site.write(
         "valid-1.dist-info",

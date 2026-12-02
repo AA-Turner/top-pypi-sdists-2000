@@ -10,6 +10,7 @@ use prek_consts::env_vars::{EnvVars, EnvVarsRead};
 use rustc_hash::FxHashSet;
 use same_file::is_same_file;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::RwLock;
 use tracing::{debug, instrument, warn};
 
 use crate::fs::{PathClean, path_from_bytes};
@@ -292,41 +293,80 @@ impl From<PathBuf> for FileEntry {
 }
 
 fn diff_files_cmd(include_deleted: bool) -> Result<Cmd, Error> {
-    let mut cmd = git_cmd()?;
-    // Each raw record must have one path. Renames become additions and deletions,
-    // so old paths can trigger hooks independently of Git's similarity heuristics.
-    cmd.args(["diff", "--raw", "--no-renames", "--no-relative", "-z"])
-        .hidden_args(["--no-ext-diff"]);
+    let mut cmd = raw_diff_cmd()?;
     if !include_deleted {
         cmd.arg("--diff-filter=d");
     }
     Ok(cmd)
 }
 
-/// Parse raw diff records without changing the paths' spelling or base directory.
-/// Output from `diff_files_cmd` contains repository-relative paths.
-fn parse_diff_files(output: &[u8]) -> Result<Vec<FileEntry>, Error> {
-    let mut fields = output.split(|&byte| byte == b'\0');
-    let mut files = Vec::new();
-    while let Some(header) = fields.next().filter(|header| !header.is_empty()) {
-        let deleted_mode = if header.ends_with(b" D") {
-            Some(match header.split(|&byte| byte == b' ').next() {
-                Some(b":100644") => FileMode::Regular,
-                Some(b":100755") => FileMode::Executable,
-                Some(b":120000") => FileMode::Symlink,
-                Some(b":160000") => FileMode::Submodule,
-                _ => return Err(Error::InvalidDiffFile),
-            })
-        } else {
-            None
-        };
-        let path = fields
-            .next()
+fn raw_diff_cmd() -> Result<Cmd, Error> {
+    let mut cmd = git_cmd()?;
+    // Each record has one repository-relative path. Renames become independent
+    // additions and deletions, regardless of Git's similarity heuristics.
+    cmd.args(["diff", "--raw", "--no-renames", "--no-relative", "-z"])
+        .hidden_args(["--no-ext-diff"]);
+    Ok(cmd)
+}
+
+/// One header/path pair from `git diff --raw -z --no-renames`.
+pub(crate) struct RawDiffRecord<'a> {
+    header: &'a [u8],
+    pub(crate) path: PathBuf,
+}
+
+impl<'a> RawDiffRecord<'a> {
+    fn parse(header: &'a [u8], path: Option<&[u8]>) -> Result<Self, Error> {
+        let header = header.strip_prefix(b":").ok_or(Error::InvalidDiffFile)?;
+        let path = path
             .filter(|path| !path.is_empty())
             .ok_or(Error::InvalidDiffFile)?;
-        files.push(FileEntry {
+        Ok(Self {
+            header,
             path: path_from_bytes(path)?,
-            deleted_mode,
+        })
+    }
+
+    pub(crate) fn is_gitlink(&self) -> bool {
+        self.header
+            .split(|&b| b == b' ')
+            .take(2)
+            .any(|mode| mode == b"160000")
+    }
+
+    fn deleted_mode(&self) -> Result<Option<FileMode>, Error> {
+        if !self.header.ends_with(b" D") {
+            return Ok(None);
+        }
+
+        match self.header.split(|&b| b == b' ').next() {
+            Some(b"100644") => Ok(Some(FileMode::Regular)),
+            Some(b"100755") => Ok(Some(FileMode::Executable)),
+            Some(b"120000") => Ok(Some(FileMode::Symlink)),
+            Some(b"160000") => Ok(Some(FileMode::Submodule)),
+            _ => Err(Error::InvalidDiffFile),
+        }
+    }
+}
+
+pub(crate) fn raw_diff_records(
+    output: &[u8],
+) -> impl Iterator<Item = Result<RawDiffRecord<'_>, Error>> {
+    let mut fields = output.split(|&byte| byte == b'\0');
+    std::iter::from_fn(move || {
+        let header = fields.next().filter(|header| !header.is_empty())?;
+        Some(RawDiffRecord::parse(header, fields.next()))
+    })
+}
+
+/// Output from `diff_files_cmd` contains repository-relative paths.
+fn parse_diff_files(output: &[u8]) -> Result<Vec<FileEntry>, Error> {
+    let mut files = Vec::new();
+    for record in raw_diff_records(output) {
+        let record = record?;
+        files.push(FileEntry {
+            deleted_mode: record.deleted_mode()?,
+            path: record.path,
         });
     }
     Ok(files)
@@ -488,23 +528,6 @@ pub(crate) fn checkout_files(cwd: &Path, paths: &[PathBuf]) -> Result<(), Error>
     Ok(())
 }
 
-/// Check for changes against `rev` anywhere in the repository containing `path`.
-///
-/// `path` selects the repository without limiting the check to that directory.
-pub(crate) async fn has_diff(rev: &str, path: &Path) -> Result<bool> {
-    let status = git_cmd()?
-        .current_dir(path)
-        .arg("diff")
-        .hidden_args(["--no-ext-diff"])
-        .arg("--quiet")
-        .arg("--no-relative")
-        .arg(rev)
-        .check(false)
-        .status()
-        .await?;
-    Ok(status.code() == Some(1))
-}
-
 pub(crate) fn is_in_merge_conflict() -> Result<bool> {
     let git_dir = git_dir()?;
     Ok(git_dir.join("MERGE_HEAD").try_exists()? && git_dir.join("MERGE_MSG").try_exists()?)
@@ -561,12 +584,17 @@ async fn parse_merge_msg_for_conflicts() -> Result<Vec<PathBuf>> {
     Ok(conflicts)
 }
 
+// Projects share the repository's index. Worktree diffs may refresh its stat
+// cache, so they may run together, but not while prek applies a staged fix.
+static HOOK_INDEX: RwLock<()> = RwLock::const_new(());
+
 /// Return a patch for unstaged changes under the absolute directory `path`.
 ///
 /// File names are repository-relative by default, or relative to `path` when
 /// `diff.relative=true`. Git's patch prefixes are retained.
 #[instrument(level = "trace")]
 pub(crate) async fn diff_worktree(path: &Path) -> Result<Vec<u8>, Error> {
+    let _guard = HOOK_INDEX.read().await;
     let output = git_cmd()?
         .current_dir(path)
         .arg("diff")
@@ -595,6 +623,43 @@ pub(crate) async fn diff_worktree(path: &Path) -> Result<Vec<u8>, Error> {
         );
     }
     Ok(output.stdout)
+}
+
+/// Capture staged changes under `project` by mode, path and full object ID.
+pub(crate) async fn staged_diff(project: &Path) -> Result<Vec<u8>, Error> {
+    let output = raw_diff_cmd()?
+        .current_dir(project)
+        .args(["--cached", "--no-abbrev", "--ignore-submodules=none"])
+        .args(["--", "."])
+        .output()
+        .await?;
+    Ok(output.stdout)
+}
+
+/// Return repository-relative raw records and an applicable patch for one project.
+pub(crate) async fn worktree_patch(project: &Path) -> Result<Vec<u8>, Error> {
+    let _guard = HOOK_INDEX.read().await;
+    // A user's diff.context may be zero. git apply needs context for interior hunks.
+    let output = raw_diff_cmd()?
+        .current_dir(project)
+        .args(["--unified=3", "--binary", "--no-abbrev"])
+        .args(["--no-textconv", "--no-color"])
+        .args(["--src-prefix=a/", "--dst-prefix=b/"])
+        .args(["--submodule=short", "--ignore-submodules=none", "--", "."])
+        .output()
+        .await?;
+    Ok(output.stdout)
+}
+
+/// Stage the inspected patch, not a fresh read of the working files.
+pub(crate) async fn stage_patch(bytes: &[u8]) -> Result<()> {
+    let _guard = HOOK_INDEX.write().await;
+    git_cmd()?
+        .current_dir(root()?)
+        .args(["apply", "--cached", "--whitespace=nowarn", "-p1", "-"])
+        .output_with_input(bytes)
+        .await?;
+    Ok(())
 }
 
 /// Create a tree object from the current index.
@@ -755,24 +820,69 @@ pub(crate) fn is_auth_error(err: &Error) -> bool {
     .any(|needle| error.contains(needle))
 }
 
+/// Import only the cached commit and its tree, leaving the two object stores independent.
+async fn fetch_cached_tip(path: &Path, cached: &Path) -> Result<String, Error> {
+    git_cmd()?
+        .current_dir(path)
+        .args(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules"])
+        .arg(cached)
+        .arg("HEAD")
+        .sanitize_git_repo_env()
+        .env(EnvVars::GIT_TERMINAL_PROMPT, "0")
+        .output()
+        .await?;
+
+    resolve_commit(path, "FETCH_HEAD").await
+}
+
+async fn fetch_shallow(
+    rev: &str,
+    path: &Path,
+    terminal_prompt: TerminalPrompt,
+    cached_repo: Option<&Path>,
+) -> Result<(), Error> {
+    let mut fetch = git_cmd()?;
+    fetch
+        .current_dir(path)
+        .hidden_args(["-c", "protocol.version=2"])
+        .arg("fetch");
+
+    if let Some(cached_repo) = cached_repo {
+        match fetch_cached_tip(path, cached_repo).await {
+            // The local fetch already set FETCH_HEAD to the requested commit.
+            Ok(tip) if tip.eq_ignore_ascii_case(rev) => return Ok(()),
+            Ok(tip) => {
+                // The imported commit has no local ref. Advertise it during negotiation.
+                fetch.arg(format!("--negotiation-tip={tip}"));
+            }
+            Err(err) => debug!(?err, "Could not import the cached checkout"),
+        }
+    }
+
+    fetch
+        .arg("--depth=1")
+        // Only resolve the requested rev. For a full SHA, Git can skip ls-refs entirely.
+        .arg("--no-tags")
+        // Avoid inflating and rewriting each object in a small pack.
+        .arg("--keep")
+        .arg("origin")
+        .arg(rev)
+        .sanitize_git_repo_env()
+        .env(EnvVars::LC_ALL, "C")
+        .env(EnvVars::GIT_TERMINAL_PROMPT, terminal_prompt.env_value())
+        .output()
+        .await?;
+
+    Ok(())
+}
+
 async fn shallow_clone(
     rev: &str,
     path: &Path,
     terminal_prompt: TerminalPrompt,
+    cached_repo: Option<&Path>,
 ) -> Result<(), Error> {
-    git_cmd()?
-        .current_dir(path)
-        .hidden_args(["-c", "protocol.version=2"])
-        .arg("fetch")
-        .arg("origin")
-        .arg(rev)
-        .arg("--depth=1")
-        .sanitize_git_repo_env()
-        .env(EnvVars::LC_ALL, "C")
-        .env(EnvVars::GIT_TERMINAL_PROMPT, terminal_prompt.env_value())
-        .check(true)
-        .output()
-        .await?;
+    fetch_shallow(rev, path, terminal_prompt, cached_repo).await?;
 
     git_cmd()?
         .current_dir(path)
@@ -821,7 +931,7 @@ async fn full_clone(rev: &str, path: &Path, terminal_prompt: TerminalPrompt) -> 
     Ok(())
 }
 
-async fn update_submodules(
+pub(crate) async fn update_submodules(
     path: &Path,
     terminal_prompt: TerminalPrompt,
     shallow: bool,
@@ -872,33 +982,37 @@ async fn should_update_submodules(path: &Path) -> Result<bool, Error> {
         .any(|entry| entry.starts_with(b"160000 ")))
 }
 
-async fn clone_repo_attempt(
-    rev: &str,
-    path: &Path,
-    terminal_prompt: TerminalPrompt,
-) -> Result<(), Error> {
-    if let Err(err) = shallow_clone(rev, path, terminal_prompt).await {
-        if is_auth_error(&err) {
-            warn!(?err, "Failed to shallow clone due to authentication error");
-            return Err(err);
-        }
-
-        warn!(?err, "Failed to shallow clone, falling back to full clone");
-        return full_clone(rev, path, terminal_prompt).await;
-    }
-
-    Ok(())
-}
-
-/// Clone a repository into an initialized destination with the requested terminal prompt mode.
+/// Clone a repository, optionally using a previous checkout of the same source.
 pub(crate) async fn clone_repo(
     url: &str,
     rev: &str,
-    path: &Path,
+    scratch: &Path,
     terminal_prompt: TerminalPrompt,
-) -> Result<(), Error> {
-    init_repo(url, path).await?;
-    clone_repo_attempt(rev, path, terminal_prompt).await
+    cached_repo: Option<&Path>,
+) -> Result<tempfile::TempDir, Error> {
+    debug!(source = url, rev, ?terminal_prompt, cached = ?cached_repo, "Cloning repo");
+    let init = async || {
+        let temp = tempfile::tempdir_in(scratch)?;
+        init_repo(url, temp.path()).await?;
+        Ok::<_, Error>(temp)
+    };
+
+    let temp = init().await?;
+    let Err(err) = shallow_clone(rev, temp.path(), terminal_prompt, cached_repo).await else {
+        return Ok(temp);
+    };
+    if is_auth_error(&err) {
+        warn!(?err, "Failed to shallow clone due to authentication error");
+        return Err(err);
+    }
+
+    warn!(?err, "Failed to shallow clone, falling back to full clone");
+    // An imported shallow commit can cut off the ancestry needed by a rev
+    // such as origin/main~2. Fetch the full history into a fresh repository.
+    drop(temp);
+    let temp = init().await?;
+    full_clone(rev, temp.path(), terminal_prompt).await?;
+    Ok(temp)
 }
 
 async fn config_value(scope: Option<&str>, key: &str) -> Result<Option<Vec<u8>>, Error> {
@@ -1083,6 +1197,18 @@ pub(crate) async fn rev_exists(rev: &str) -> Result<bool, Error> {
     Ok(output.status.success())
 }
 
+/// Resolve a revision to its full commit ID, peeling annotated tags.
+pub(crate) async fn resolve_commit(repo: &Path, rev: &str) -> Result<String, Error> {
+    let output = git_cmd()?
+        .current_dir(repo)
+        .sanitize_git_repo_env()
+        .args(["rev-parse", "--verify", "--end-of-options"])
+        .arg(format!("{rev}^{{commit}}"))
+        .output()
+        .await?;
+    Ok(str::from_utf8(output.stdout.trim_ascii())?.to_owned())
+}
+
 /// Check if `ancestor` is an ancestor of `commit`.
 pub(crate) async fn is_ancestor(ancestor: &str, commit: &str) -> Result<bool, Error> {
     let mut cmd = git_cmd()?;
@@ -1104,61 +1230,6 @@ pub(crate) async fn is_ancestor(ancestor: &str, commit: &str) -> Result<bool, Er
 
     cmd.check_status(status)?;
     Ok(false)
-}
-
-/// Return commits that are ancestors of the given commit but not in the specified remote.
-pub(crate) async fn ancestors_not_in_remote(
-    local_sha: &str,
-    remote_name: &str,
-) -> Result<Vec<String>, Error> {
-    let output = git_cmd()?
-        .arg("rev-list")
-        .arg(local_sha)
-        .arg("--topo-order")
-        .arg("--reverse")
-        .arg("--not")
-        .arg(format!("--remotes={remote_name}"))
-        .check(true)
-        .output()
-        .await?;
-    Ok(str::from_utf8(&output.stdout)?
-        .trim_ascii()
-        .lines()
-        .map(ToString::to_string)
-        .collect())
-}
-
-/// Return root commits (commits with no parents) for the given commit.
-pub(crate) async fn root_commits(local_sha: &str) -> Result<FxHashSet<String>, Error> {
-    let output = git_cmd()?
-        .arg("rev-list")
-        .arg("--max-parents=0")
-        .arg(local_sha)
-        .check(true)
-        .output()
-        .await?;
-    Ok(str::from_utf8(&output.stdout)?
-        .trim_ascii()
-        .lines()
-        .map(ToString::to_string)
-        .collect())
-}
-
-/// Return the parent commit of the given commit.
-pub(crate) async fn parent_commit(commit: &str) -> Result<Option<String>, Error> {
-    let output = git_cmd()?
-        .arg("rev-parse")
-        .arg(format!("{commit}^"))
-        .check(false)
-        .output()
-        .await?;
-    if output.status.success() {
-        Ok(Some(
-            str::from_utf8(&output.stdout)?.trim_ascii().to_string(),
-        ))
-    } else {
-        Ok(None)
-    }
 }
 
 /// Return absolute submodule paths by joining their configured paths to `git_root`.

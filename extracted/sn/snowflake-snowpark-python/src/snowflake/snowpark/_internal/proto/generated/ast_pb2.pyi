@@ -9362,6 +9362,11 @@ class ReadTable(_message.Message):
     TIME_TRAVEL_MODE_FIELD_NUMBER: _builtins.int
     TIMESTAMP_FIELD_NUMBER: _builtins.int
     TIMESTAMP_TYPE_FIELD_NUMBER: _builtins.int
+    CHANGES_FIELD_NUMBER: _builtins.int
+    END_STATEMENT_FIELD_NUMBER: _builtins.int
+    END_OFFSET_FIELD_NUMBER: _builtins.int
+    END_TIMESTAMP_FIELD_NUMBER: _builtins.int
+    END_TIMESTAMP_TYPE_FIELD_NUMBER: _builtins.int
     @_builtins.property
     def name(self) -> Global___NameRef: ...
     @_builtins.property
@@ -9380,6 +9385,16 @@ class ReadTable(_message.Message):
     def timestamp(self) -> Global___Expr: ...
     @_builtins.property
     def timestamp_type(self) -> _wrappers_pb2.StringValue: ...
+    @_builtins.property
+    def changes(self) -> _wrappers_pb2.StringValue: ...
+    @_builtins.property
+    def end_statement(self) -> _wrappers_pb2.StringValue: ...
+    @_builtins.property
+    def end_offset(self) -> _wrappers_pb2.Int64Value: ...
+    @_builtins.property
+    def end_timestamp(self) -> Global___Expr: ...
+    @_builtins.property
+    def end_timestamp_type(self) -> _wrappers_pb2.StringValue: ...
     def __init__(
         self,
         *,
@@ -9392,10 +9407,15 @@ class ReadTable(_message.Message):
         time_travel_mode: _wrappers_pb2.StringValue | None = ...,
         timestamp: Global___Expr | None = ...,
         timestamp_type: _wrappers_pb2.StringValue | None = ...,
+        changes: _wrappers_pb2.StringValue | None = ...,
+        end_statement: _wrappers_pb2.StringValue | None = ...,
+        end_offset: _wrappers_pb2.Int64Value | None = ...,
+        end_timestamp: Global___Expr | None = ...,
+        end_timestamp_type: _wrappers_pb2.StringValue | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["name", b"name", "offset", b"offset", "reader", b"reader", "src", b"src", "statement", b"statement", "stream", b"stream", "time_travel_mode", b"time_travel_mode", "timestamp", b"timestamp", "timestamp_type", b"timestamp_type"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["changes", b"changes", "end_offset", b"end_offset", "end_statement", b"end_statement", "end_timestamp", b"end_timestamp", "end_timestamp_type", b"end_timestamp_type", "name", b"name", "offset", b"offset", "reader", b"reader", "src", b"src", "statement", b"statement", "stream", b"stream", "time_travel_mode", b"time_travel_mode", "timestamp", b"timestamp", "timestamp_type", b"timestamp_type"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["name", b"name", "offset", b"offset", "reader", b"reader", "src", b"src", "statement", b"statement", "stream", b"stream", "time_travel_mode", b"time_travel_mode", "timestamp", b"timestamp", "timestamp_type", b"timestamp_type"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["changes", b"changes", "end_offset", b"end_offset", "end_statement", b"end_statement", "end_timestamp", b"end_timestamp", "end_timestamp_type", b"end_timestamp_type", "name", b"name", "offset", b"offset", "reader", b"reader", "src", b"src", "statement", b"statement", "stream", b"stream", "time_travel_mode", b"time_travel_mode", "timestamp", b"timestamp", "timestamp_type", b"timestamp_type"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -10227,6 +10247,11 @@ class Table(_message.Message):
     TIMESTAMP_FIELD_NUMBER: _builtins.int
     TIMESTAMP_TYPE_FIELD_NUMBER: _builtins.int
     VARIANT_FIELD_NUMBER: _builtins.int
+    CHANGES_FIELD_NUMBER: _builtins.int
+    END_STATEMENT_FIELD_NUMBER: _builtins.int
+    END_OFFSET_FIELD_NUMBER: _builtins.int
+    END_TIMESTAMP_FIELD_NUMBER: _builtins.int
+    END_TIMESTAMP_TYPE_FIELD_NUMBER: _builtins.int
     is_temp_table_for_cleanup: _builtins.bool
     @_builtins.property
     def name(self) -> Global___NameRef: ...
@@ -10246,6 +10271,16 @@ class Table(_message.Message):
     def timestamp_type(self) -> _wrappers_pb2.StringValue: ...
     @_builtins.property
     def variant(self) -> Global___TableVariant: ...
+    @_builtins.property
+    def changes(self) -> _wrappers_pb2.StringValue: ...
+    @_builtins.property
+    def end_statement(self) -> _wrappers_pb2.StringValue: ...
+    @_builtins.property
+    def end_offset(self) -> _wrappers_pb2.Int64Value: ...
+    @_builtins.property
+    def end_timestamp(self) -> Global___Expr: ...
+    @_builtins.property
+    def end_timestamp_type(self) -> _wrappers_pb2.StringValue: ...
     def __init__(
         self,
         *,
@@ -10259,10 +10294,15 @@ class Table(_message.Message):
         timestamp: Global___Expr | None = ...,
         timestamp_type: _wrappers_pb2.StringValue | None = ...,
         variant: Global___TableVariant | None = ...,
+        changes: _wrappers_pb2.StringValue | None = ...,
+        end_statement: _wrappers_pb2.StringValue | None = ...,
+        end_offset: _wrappers_pb2.Int64Value | None = ...,
+        end_timestamp: Global___Expr | None = ...,
+        end_timestamp_type: _wrappers_pb2.StringValue | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["name", b"name", "offset", b"offset", "src", b"src", "statement", b"statement", "stream", b"stream", "time_travel_mode", b"time_travel_mode", "timestamp", b"timestamp", "timestamp_type", b"timestamp_type", "variant", b"variant"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["changes", b"changes", "end_offset", b"end_offset", "end_statement", b"end_statement", "end_timestamp", b"end_timestamp", "end_timestamp_type", b"end_timestamp_type", "name", b"name", "offset", b"offset", "src", b"src", "statement", b"statement", "stream", b"stream", "time_travel_mode", b"time_travel_mode", "timestamp", b"timestamp", "timestamp_type", b"timestamp_type", "variant", b"variant"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["is_temp_table_for_cleanup", b"is_temp_table_for_cleanup", "name", b"name", "offset", b"offset", "src", b"src", "statement", b"statement", "stream", b"stream", "time_travel_mode", b"time_travel_mode", "timestamp", b"timestamp", "timestamp_type", b"timestamp_type", "variant", b"variant"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["changes", b"changes", "end_offset", b"end_offset", "end_statement", b"end_statement", "end_timestamp", b"end_timestamp", "end_timestamp_type", b"end_timestamp_type", "is_temp_table_for_cleanup", b"is_temp_table_for_cleanup", "name", b"name", "offset", b"offset", "src", b"src", "statement", b"statement", "stream", b"stream", "time_travel_mode", b"time_travel_mode", "timestamp", b"timestamp", "timestamp_type", b"timestamp_type", "variant", b"variant"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

@@ -1,7 +1,7 @@
 # Copyright Modal Labs 2025
 import json as json_mod
 import shutil
-from datetime import timezone
+from datetime import UTC
 
 import click
 import rich
@@ -20,6 +20,7 @@ from modal.output import OutputManager
 from modal.workspace import Workspace
 from modal_proto import api_pb2
 
+from ._audit_logs import run_audit_logs_command
 from ._help import _MAX_HELP_WIDTH, ModalGroup
 
 WORKSPACE_HELP_TEXT = """Interact with the current Modal Workspace.
@@ -53,6 +54,76 @@ def members_list(json: bool = False):
         for member in members
     ]
     display_table(["Name", "Email", "Role", "User ID", "Joined", "Last active"], rows, json=json)
+
+
+@workspace_cli.command("audit-logs", short_help="Show Workspace audit logs as JSON (default) or CSV.")
+@click.option(
+    "-q",
+    "--query",
+    default="",
+    help="Filter events with the audit log search syntax. See https://modal.com/docs/guide/audit-logs#filtering",
+)
+@click.option(
+    "--since",
+    default=None,
+    help="Start of time range. Accepts ISO 8601 datetime or relative time, e.g. '1d' (1 day ago), '2h', '30m'.",
+)
+@click.option("--until", default=None, help="End of time range; accepts same argument types as --since.")
+@click.option(
+    "-n",
+    "--limit",
+    type=int,
+    default=None,
+    help="Show the newest N events in the range.",
+)
+@click.option(
+    "--count", "count_only", is_flag=True, default=False, help="Print the number of matching events; requires --since."
+)
+@click.option("--csv", "as_csv", is_flag=True, default=False, help="Output CSV instead of newline-delimited JSON.")
+@synchronizer.create_blocking
+async def audit_logs(
+    query: str = "",
+    since: str | None = None,
+    until: str | None = None,
+    limit: int | None = None,
+    count_only: bool = False,
+    as_csv: bool = False,
+):
+    """Show the audit logs of the current Workspace as newline-delimited JSON (default) or CSV.
+
+    By default, this command prints the newest 100 events from the last 7 days. With ``--since``, it
+    prints every event in the range, oldest first. The range cannot exceed 7 days.
+
+    Each line contains a full event, including metadata, with a UTC timestamp at millisecond precision.
+
+    Counting with ``--count`` requires ``--since`` to specify the start of the time range.
+
+    Examples:
+
+    ```bash
+    # Newest 100 events
+    modal workspace audit-logs
+
+    # Every deploy or stop in the last 2 days
+    modal workspace audit-logs -q 'action:(app.deploy OR app.stop)' --since 2d
+
+    # Every field of each event, one JSON object per line
+    modal workspace audit-logs --since 1d
+
+    # Export every event in the last day as CSV
+    modal workspace audit-logs --since 1d --csv > audit.csv
+
+    # How many secrets were created in the last 7 days
+    modal workspace audit-logs -q 'action:secret.create' --since 7d --count
+    ```
+    """
+    if limit is not None and limit < 1:
+        raise click.BadParameter("must be at least 1", param_hint="'--limit'")
+    ws = _Workspace.from_context()
+    await ws.hydrate()
+    await run_audit_logs_command(
+        ws.audit_logs, query=query, since=since, until=until, limit=limit, count_only=count_only, as_csv=as_csv
+    )
 
 
 PROXY_TOKENS_HELP_TEXT = """Manage the proxy tokens of the current Workspace.
@@ -321,11 +392,11 @@ async def service_users_create(name: str, expires_in_str: str | None, json: bool
     or [`modal environment roles update`](https://modal.com/docs/cli/latest/environment#modal-environment-roles-update).
 
     Optionally, you can also specify an expiration window by passing `--expires-in`. After the specified
-    amount of time elapses, this Service User will be deleted, and any credentials associated with
-    this Service User will stop working. The option expects a positive integer value, optionally
-    suffixed by the units `s`, `m`, `h`, or `d`, meaning seconds, minutes, hours, and days respectively.
-    If no suffix is provided, the value is interpreted as seconds. If `--expires-in` is not provided,
-    the newly created Service User will never expire.
+    amount of time elapses, this Service User's credentials will stop working. The option expects a
+    positive integer value, optionally suffixed by the units `s`, `m`, `h`, or `d`, meaning seconds,
+    minutes, hours, and days respectively. If no suffix is provided, the value is interpreted as
+    seconds. If `--expires-in` is not provided, the newly created Service User's credentials will
+    never expire. Expired credentials may be refreshed using [`modal workspace service-users rotate`](https://modal.com/docs/cli/latest/workspace#modal-workspace-service-users-rotate)
 
     Examples:
 
@@ -375,7 +446,7 @@ async def service_users_create(name: str, expires_in_str: str | None, json: bool
                 {
                     "token_id": resp.token_id,
                     "token_secret": resp.token_secret,
-                    "expires_at": timestamp_to_localized_str(resp.expires_at.ToDatetime(timezone.utc).timestamp())
+                    "expires_at": timestamp_to_localized_str(resp.expires_at.ToDatetime(UTC).timestamp())
                     if expires_in
                     else None,
                 }
@@ -385,7 +456,7 @@ async def service_users_create(name: str, expires_in_str: str | None, json: bool
 
     base = f"[green]✓[/green] Successfully created Service User [bold]{name}[/bold]"
     if expires_in:
-        expiration_time = timestamp_to_localized_str(resp.expires_at.ToDatetime(timezone.utc).timestamp(), isotz=False)
+        expiration_time = timestamp_to_localized_str(resp.expires_at.ToDatetime(UTC).timestamp(), isotz=False)
         base = f"{base}, expiring at [bold]{expiration_time}[/bold]"
 
     output_manager.print(f"{base}.\n", highlight=False)
@@ -436,7 +507,16 @@ def service_users_list(json: bool):
                     {
                         "name": su.name,
                         "service_user_id": su.service_user_id,
-                        "token_id": su.token_id,
+                        "token_id": su.tokens[0].token_id if len(su.tokens) > 0 else "",
+                        "tokens": [
+                            {
+                                "token_id": t.token_id,
+                                "expires_at": timestamp_to_localized_str(t.expires_at.timestamp())
+                                if t.expires_at is not None
+                                else None,
+                            }
+                            for t in su.tokens
+                        ],
                         "created_by": su.created_by,
                         "created_at": timestamp_to_localized_str(su.created_at.timestamp()),
                         "last_used_at": timestamp_to_localized_str(su.last_used_at.timestamp())
@@ -455,17 +535,32 @@ def service_users_list(json: bool):
 
     table = rich.table.Table(box=SIMPLE_HEAD)
     table.add_column("Name")
-    table.add_column("Token ID")
     table.add_column("Created By")
+    table.add_column("Token ID")
     table.add_column("Expires")
 
     for su in service_users:
+        if len(su.tokens) == 0:
+            continue
+
         table.add_row(
             su.name,
-            su.token_id,
             su.created_by,
-            timestamp_to_localized_str(su.expires_at.timestamp(), isotz=False) if su.expires_at is not None else "-",
+            su.tokens[0].token_id,
+            timestamp_to_localized_str(su.tokens[0].expires_at.timestamp(), isotz=False)
+            if su.tokens[0].expires_at is not None
+            else "-",
         )
+
+        for token in su.tokens[1:]:
+            table.add_row(
+                "",
+                "",
+                token.token_id,
+                timestamp_to_localized_str(token.expires_at.timestamp(), isotz=False)
+                if token.expires_at is not None
+                else "-",
+            )
 
     output_manager.print(table)
 
@@ -524,7 +619,16 @@ def service_users_info(name: str, json: bool):
                 {
                     "name": su.name,
                     "service_user_id": su.service_user_id,
-                    "token_id": su.token_id,
+                    "token_id": su.tokens[0].token_id if len(su.tokens) > 0 else "",
+                    "tokens": [
+                        {
+                            "token_id": t.token_id,
+                            "expires_at": timestamp_to_localized_str(t.expires_at.timestamp())
+                            if t.expires_at is not None
+                            else None,
+                        }
+                        for t in su.tokens
+                    ],
                     "created_by": su.created_by,
                     "created_at": timestamp_to_localized_str(su.created_at.timestamp()),
                     "last_used_at": timestamp_to_localized_str(su.last_used_at.timestamp())
@@ -543,7 +647,6 @@ def service_users_info(name: str, json: bool):
 
     rows.append(("Name:", su.name))
     rows.append(("Service User ID:", su.service_user_id))
-    rows.append(("Token ID:", su.token_id))
 
     environment_roles: list[tuple[str, str]] = []
     for env_name, role in su.environment_roles.items():
@@ -562,14 +665,17 @@ def service_users_info(name: str, json: bool):
             else "-",
         )
     )
-    rows.append(
-        (
-            "Expires:",
-            str(timestamp_to_localized_str(su.expires_at.timestamp(), isotz=False))
-            if su.expires_at is not None
-            else "-",
+
+    rows.append(("Tokens:", ""))
+    for token in su.tokens:
+        rows.append(
+            (
+                f"  {token.token_id}",
+                f"Expires at {timestamp_to_localized_str(token.expires_at.timestamp(), isotz=False)}"
+                if token.expires_at is not None
+                else "-",
+            )
         )
-    )
 
     if len(environment_roles) > 0:
         rows.append(("", ""))
@@ -587,6 +693,143 @@ def service_users_info(name: str, json: bool):
         table.add_row(left, Text(right, justify="right"))
 
     output_manager.print(table)
+
+
+@service_users_cli.command("rotate", no_args_is_help=True)
+@click.argument("service_user_names", nargs=-1)
+@click.option(
+    "--expires-in",
+    "expires_in_str",
+    default=None,
+    help="Amount of time before the newly created credentials expire. Accepts integers (interpreted "
+    "as seconds), as well as values suffixed by `s`, `m`, `h`, or `d`.",
+)
+@click.option(
+    "--grace-period",
+    "grace_period_str",
+    default=None,
+    help="Grace period before existing credentials are revoked. Accepts integers (interpreted as "
+    "seconds), as well as values suffixed by `s`, `m`, `h`, or `d`.",
+)
+@click.option(
+    "--allow-missing",
+    is_flag=True,
+    default=False,
+    help="Don't error if any of the specified Service Users don't exist.",
+)
+@click.option("--json", "json", is_flag=True, default=False, help="Output as JSON.")
+@yes_option
+def service_users_rotate(
+    service_user_names: list[str],
+    expires_in_str: str | None,
+    grace_period_str: str | None,
+    allow_missing: bool,
+    json: bool,
+    yes: bool,
+):
+    """Rotate the credentials of the specified Service Users.
+
+    This operation will create new credentials paired with the Service Users, while also invalidating
+    any existing credentials. Like in [`modal workspace service-users create`](https://modal.com/docs/cli/latest/workspace#modal-workspace-service-users-create),
+    you can provide an expiration time for the new credentials using `--expires-in`.
+
+    Additionally, you may optionally provide a grace period using `--grace-period`. If specified,
+    any previous credentials will continue to work for the provided amount of time.
+
+    Examples:
+
+    ```bash
+    # Rotate the credentials for `test-1`
+    modal workspace service-users rotate test-1
+
+    # Two ways of rotating credentials, where both are configured to expire in 1 hour
+    modal workspace service-users rotate test-2 --expires-in 3600
+    modal workspace service-users rotate test-3 --expires-in 1h
+
+    # Rotate credentials, while leaving the existing credentials active for 1 hour, outputting JSON:
+    modal workspace service-users rotate test-4 --grace-period 1h --json
+    ```
+    """
+
+    ws = Workspace.from_context()
+
+    expires_in: int | None
+    if expires_in_str is None:
+        expires_in = None
+    else:
+        try:
+            expires_in = int(expires_in_str)
+        except ValueError:
+            try:
+                expires_in = int(parse_duration(expires_in_str).total_seconds())
+            except ValueError as e:
+                raise click.UsageError(str(e)) from e
+
+    grace_period: int | None
+    if grace_period_str is None:
+        grace_period = None
+    else:
+        try:
+            grace_period = int(grace_period_str)
+        except ValueError:
+            try:
+                grace_period = int(parse_duration(grace_period_str).total_seconds())
+            except ValueError as e:
+                raise click.UsageError(str(e)) from e
+
+    if not yes:
+        confirm_or_suggest_yes("Are you sure you want to rotate the specified Service Users' credentials?")
+
+    rotated = ws.service_users.rotate(
+        *service_user_names,
+        grace_period=grace_period,
+        expires_in=expires_in,
+        allow_missing=allow_missing,
+    )
+
+    output_manager = OutputManager.get()
+
+    if json:
+        output_manager.print_json(
+            json_mod.dumps(
+                {
+                    name: {
+                        "token_id": token_data.token_id,
+                        "token_secret": token_data.token_secret,
+                        "expires_at": timestamp_to_localized_str(token_data.expires_at.timestamp())
+                        if token_data.expires_at is not None
+                        else None,
+                    }
+                    for name, token_data in rotated.items()
+                }
+            )
+        )
+        return
+
+    columns, _ = shutil.get_terminal_size()
+    output_manager.print("[green]✓[/green] Successfully rotated Service User credentials.")
+    output_manager.print("")
+
+    for name, token_data in rotated.items():
+        output_manager.print(
+            Syntax(
+                "\n".join(
+                    [
+                        f" # Credentials for Service User {name!r}",
+                        f" export MODAL_TOKEN_ID={token_data.token_id}",
+                        f" export MODAL_TOKEN_SECRET={token_data.token_secret}\n",
+                    ]
+                ),
+                "sh",
+                code_width=min(_MAX_HELP_WIDTH, columns),
+                word_wrap=True,
+            )
+        )
+        output_manager.print("")
+
+    output_manager.print(
+        "[yellow]:warning:[/yellow] This is the only time you will be able to see these Token Secret(s)."
+    )
 
 
 @service_users_cli.command("set-role", no_args_is_help=True)
@@ -726,28 +969,35 @@ def member_tokens_list(json: bool):
 
 
 @member_tokens_cli.command("delete", no_args_is_help=True)
-@click.argument("token_id")
-@click.option("--allow-missing", is_flag=True, default=False, help="Don't error if the Token doesn't exist.")
+@click.argument("token_ids", nargs=-1)
+@click.option(
+    "--allow-missing", is_flag=True, default=False, help="Don't error if any of the specified tokens don't exist."
+)
 @yes_option
-def member_tokens_delete(token_id: str, *, allow_missing: bool, yes: bool):
-    """Delete a Member Token in this Workspace.
+def member_tokens_delete(token_ids: list[str], *, allow_missing: bool, yes: bool):
+    """Delete member tokens in this Workspace.
 
-    Note that this action is irreversible. This will immediately invalidate the target token and will
-    render it unable to authenticate with Modal.
+    Note that this action is irreversible. This will immediately invalidate the target tokens and will
+    render them unable to authenticate with Modal.
 
     ```bash
-    # Delete the Token with ID `ak-0123456789abcdefghijkl`
+    # Delete the token with ID `ak-0123456789abcdefghijkl`
     modal workspace member-tokens delete ak-0123456789abcdefghijkl
+
+    # Delete multiple tokens
+    modal workspace member-tokens delete ak-0123456789abcdefghijkl ak-mnopqrstuvwxyz01234567
     ```
     """
     if not yes:
-        confirm_or_suggest_yes(f"Are you sure you want to irrevocably delete the Token '{token_id}'?")
+        confirm_or_suggest_yes(f"Are you sure you want to irrevocably delete {len(token_ids)} token(s)?")
 
     ws = Workspace.from_context()
-    ws.member_tokens.delete(token_id, allow_missing=allow_missing)
+    deleted_token_ids = ws.member_tokens.delete(*token_ids, allow_missing=allow_missing)
 
     output_manager = OutputManager.get()
-    output_manager.print(f"[green]✓[/green] Deleted Token `{token_id}`.")
+    output_manager.print(
+        f"[green]✓[/green] Deleted {len(deleted_token_ids)} {'token' if len(deleted_token_ids) == 1 else 'tokens'}."
+    )
 
 
 @member_tokens_cli.command("disable", no_args_is_help=True)

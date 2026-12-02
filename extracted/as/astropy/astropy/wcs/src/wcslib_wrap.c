@@ -2419,6 +2419,13 @@ Wcsprm_to_header(
     }
   }
 
+  // We need to make sure wcsset() has been called on the WCS in case
+  // for example preserve_units is being used and units have been set
+  // programmatically, otherwise unit_scaling will be uninitialized.
+  if (Wcsprm_cset(self, 1)) {
+    return NULL;
+  }
+
   // If the user has requested to preserve the original units, then we
   // could try and edit the header returned by wcshdo - however, this
   // might be tricky and not robust to future WCSLIB changes. Instead,
@@ -2672,7 +2679,9 @@ Wcsprm_get_cdelt(
   naxis = self->x.naxis;
 
   if (self->x.altlin & has_cd) {
-    PyErr_WarnEx(NULL, "cdelt will be ignored since cd is present", 1);
+    if (PyErr_WarnEx(NULL, "cdelt will be ignored since cd is present", 1)) {
+      return NULL;
+    }
   }
 
   if (self->unit_scaling != NULL) {
@@ -2702,14 +2711,16 @@ Wcsprm_set_cdelt(
   dims = (npy_int)self->x.naxis;
 
   if (self->x.altlin & has_cd) {
-    PyErr_WarnEx(NULL, "cdelt will be ignored since cd is present", 1);
+    if (PyErr_WarnEx(NULL, "cdelt will be ignored since cd is present", 1)) {
+      return -1;
+    }
   }
 
   note_change(self);
 
   status = set_double_array("cdelt", value, 1, &dims, self->x.cdelt);
 
-  if (status == 0 && self->original_cunit != NULL) {
+  if (status == 0 && self->unit_scaling != NULL) {
     for (npy_intp i = 0; i < dims; ++i) {
       self->x.cdelt[i] *= self->unit_scaling[i];
     }
@@ -2975,7 +2986,7 @@ Wcsprm_set_crval(
 
   status = set_double_array("crval", value, 1, &naxis, self->x.crval);
 
-  if (status == 0 && self->original_cunit != NULL) {
+  if (status == 0 && self->unit_scaling != NULL) {
     for (npy_intp i = 0; i < naxis; ++i) {
       self->x.crval[i] *= self->unit_scaling[i];
     }

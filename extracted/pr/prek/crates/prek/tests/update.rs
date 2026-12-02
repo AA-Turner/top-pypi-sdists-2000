@@ -522,7 +522,7 @@ fn update_specific_repos() {
 }
 
 #[test]
-fn update_warns_for_missing_repos() {
+fn update_missing_repo_selectors() {
     let context = TestEnv::new().init_git();
 
     let repo_path = create_local_git_repo(&context, "configured-repo", &["v1.0.0", "v1.1.0"]);
@@ -536,9 +536,21 @@ fn update_warns_for_missing_repos() {
     ", repo_path});
     context.git().add(".");
 
+    // A typo in one target must stop the update before the valid target changes.
     cmd_snapshot!(context, context.update()
         .arg("--repo").arg(&repo_path)
-        .arg("--repo").arg("missing-from-repo")
+        .args(["--repo", "missing-from-repo", "--cooldown-days", "0"]), @"
+    success: false
+    exit_code: 1
+    ----- stdout -----
+
+    ----- stderr -----
+    error: Unknown repositories passed to `--repo`: `missing-from-repo`
+    ");
+
+    // Tag filters for other repositories only warn. The configured repo still starts at v1.0.0.
+    cmd_snapshot!(context, context.update()
+        .arg("--repo").arg(&repo_path)
         .arg("--repo-include-tag").arg(format!("{repo_path}=v*"))
         .arg("--repo-include-tag").arg("missing-from-include=v*")
         .arg("--repo-exclude-tag").arg(format!("{repo_path}=nightly"))
@@ -552,7 +564,6 @@ fn update_warns_for_missing_repos() {
 
     ----- stderr -----
     warning: the following repository selectors were not found in the configuration:
-      - `--repo=missing-from-repo`
       - `--repo-include-tag=missing-from-include=v*`
       - `--repo-exclude-tag=missing-from-exclude=nightly`
     ");
@@ -1582,6 +1593,24 @@ fn update_warns_for_branch_only_pinned_commit_with_frozen_comment() -> Result<()
 
     context.git().add(".");
 
+    // Prime the update cache while the pinned commit is reachable from two tags.
+    let upstream = context.git_at(&repo_path);
+    let original_tag = upstream.rev_parse("refs/tags/v1.0.0")?;
+    upstream
+        .run(["tag", "-f", "v1.0.0", &branch_commit])
+        .run(["tag", "temporary", &branch_commit]);
+    context
+        .update()
+        .args(["--freeze", "--dry-run"])
+        .assert()
+        .success();
+
+    // Move one tag back and delete the other. The next check must report that
+    // the pin is absent even though its commit is still in the local object database.
+    upstream
+        .run(["update-ref", "refs/tags/v1.0.0", &original_tag])
+        .run(["tag", "-d", "temporary"]);
+
     let context = context.with_filter(branch_commit.clone(), "[BRANCH_ONLY_COMMIT]");
     let context = context.with_filter(r"[a-f0-9]{40}", "[COMMIT_SHA]");
 
@@ -2472,6 +2501,48 @@ fn update_toml() {
           { id = "test-hook" },
         ]
         "#);
+}
+
+#[test]
+fn update_embedded_cargo_config() {
+    let context = TestEnv::new();
+    let repo = create_local_git_repo(&context, "embedded", &["v1.0.0", "v2.0.0"]);
+    let manifest = indoc::formatdoc! {r#"
+        [package]
+        name = "example"
+        version = "0.1.0"
+
+        [dependencies.example]
+        git = "https://example.org/example.git"
+        rev = "main"
+
+        [[workspace.metadata.prek.repos]]
+        repo = "{repo}"
+        rev = "workspace" # frozen: other-tag
+        hooks = []
+
+        [[package.metadata.prek.repos]]
+        repo = "{repo}"
+        rev = "v1.0.0" # keep this comment
+        hooks = [{{ id = "test-hook" }}]
+    "#}
+    .replace('\n', "\r\n");
+    let context = context.with_file("Cargo.toml", &manifest).init_git();
+
+    // A root package selects package metadata. Preserve the other revisions and CRLF endings.
+    cmd_snapshot!(context, context.update().args(["--cooldown-days", "0"]), @"
+    success: true
+    exit_code: 0
+    ----- stdout -----
+    [HOME]/test-repos/embedded
+      updating rev `v1.0.0` -> `v2.0.0`
+
+    ----- stderr -----
+    ");
+    assert_eq!(
+        context.read("Cargo.toml"),
+        manifest.replace("v1.0.0", "v2.0.0")
+    );
 }
 
 #[test]

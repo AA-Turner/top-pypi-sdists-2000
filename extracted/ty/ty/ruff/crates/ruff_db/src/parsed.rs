@@ -2,7 +2,7 @@ use std::fmt::Formatter;
 use std::sync::Arc;
 
 use arc_swap::ArcSwapOption;
-use get_size2::GetSize;
+use get_size2::{GetSize, GetSizeTracker};
 use ruff_python_ast::{
     AnyRootNodeRef, HasNodeIndex, ModExpression, ModModule, NodeIndex, NodeIndexError,
     PythonVersion, StringLiteral,
@@ -114,11 +114,10 @@ pub fn parsed_string_annotation(
 ///
 /// This type manages instances of the module AST. A particular instance of the AST
 /// is represented with the [`ParsedModuleRef`] type.
-#[derive(Clone, get_size2::GetSize)]
+#[derive(Clone)]
 pub struct ParsedModule {
     file: File,
     python_version: PythonVersion,
-    #[get_size(size_fn = arc_swap_size)]
     inner: Arc<ArcSwapOption<indexed::IndexedModule>>,
 }
 
@@ -157,8 +156,11 @@ impl ParsedModule {
         };
 
         ParsedModuleRef {
-            module: self.clone(),
             indexed: parsed,
+            #[cfg(debug_assertions)]
+            file: self.file,
+            #[cfg(debug_assertions)]
+            python_version: self.python_version,
         }
     }
 
@@ -175,23 +177,13 @@ impl ParsedModule {
     pub fn load_then_clear_on_drop(&self, db: &dyn Db) -> ParsedModuleGuard {
         ParsedModuleGuard {
             module: self.load(db),
-            clear_on_drop: !db.system().is_file_open(self.file.path(db)),
+            clear_on_drop: (!db.system().is_file_open(self.file.path(db))).then(|| self.clone()),
         }
     }
 
     /// Clear the parsed module, dropping the AST once all references to it are dropped.
     pub fn clear(&self) {
         self.inner.store(None);
-    }
-
-    /// Returns the file to which this module belongs.
-    pub fn file(&self) -> File {
-        self.file
-    }
-
-    /// Returns the Python version used to parse this module.
-    pub fn python_version(&self) -> PythonVersion {
-        self.python_version
     }
 }
 
@@ -209,17 +201,40 @@ impl PartialEq for ParsedModule {
 
 impl Eq for ParsedModule {}
 
+impl GetSize for ParsedModule {
+    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, mut tracker: T) -> (usize, T) {
+        if !tracker.track(Arc::as_ptr(&self.inner)) {
+            return (0, tracker);
+        }
+
+        // The cache slot stays allocated even after the AST is cleared.
+        let slot_size = size_of_val(&*self.inner);
+        let (ast_size, tracker) = self.inner.load().get_heap_size_with_tracker(tracker);
+        (slot_size + ast_size, tracker)
+    }
+}
+
 /// Cheap cloneable wrapper around an instance of a module AST.
 #[derive(Clone)]
 pub struct ParsedModuleRef {
-    module: ParsedModule,
     indexed: Arc<indexed::IndexedModule>,
+    #[cfg(debug_assertions)]
+    file: File,
+    #[cfg(debug_assertions)]
+    python_version: PythonVersion,
 }
 
 impl ParsedModuleRef {
-    /// Returns a reference to the [`ParsedModule`] that this instance was loaded from.
-    pub fn module(&self) -> &ParsedModule {
-        &self.module
+    /// Returns the file associated with this AST.
+    #[cfg(debug_assertions)]
+    pub fn file(&self) -> File {
+        self.file
+    }
+
+    /// Returns the Python version used to parse this AST.
+    #[cfg(debug_assertions)]
+    pub fn python_version(&self) -> PythonVersion {
+        self.python_version
     }
 
     /// Number of indexed nodes in the root AST.
@@ -244,7 +259,7 @@ impl std::ops::Deref for ParsedModuleRef {
 /// A parsed module reference that clears the cached AST on drop if the file was closed when loaded.
 pub struct ParsedModuleGuard {
     module: ParsedModuleRef,
-    clear_on_drop: bool,
+    clear_on_drop: Option<ParsedModule>,
 }
 
 impl std::ops::Deref for ParsedModuleGuard {
@@ -257,21 +272,9 @@ impl std::ops::Deref for ParsedModuleGuard {
 
 impl Drop for ParsedModuleGuard {
     fn drop(&mut self) {
-        if self.clear_on_drop {
-            self.module.module().clear();
+        if let Some(module) = &self.clear_on_drop {
+            module.clear();
         }
-    }
-}
-
-/// Returns the heap-size of the currently stored `T` in the `ArcSwap`.
-fn arc_swap_size<T>(arc_swap: &Arc<ArcSwapOption<T>>) -> usize
-where
-    T: GetSize,
-{
-    if let Some(value) = &*arc_swap.load() {
-        T::get_heap_size(value)
-    } else {
-        0
     }
 }
 

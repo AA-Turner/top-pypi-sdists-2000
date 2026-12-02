@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use pep508_rs::pep440_rs::Version;
 
 use crate::Error;
+use crate::marker::split_requirement;
 use crate::process::ProcessRunner;
 
 mod direct_url;
@@ -28,6 +29,22 @@ const MAX_LICENSE_NAME: usize = 64;
 // at 255 bytes, so a package installed on one of them stays within this limit.
 const MAX_IDENTITY_LENGTH: usize = 255;
 const ARCHIVE_SUFFIXES: [&str; 5] = ["egg", "pyz", "pyzw", "whl", "zip"];
+// pip takes a requirements line that ends in one of these for the path of a local archive before it
+// reads the line as a requirement, and installs the file of that name from its working directory.
+const PIP_ARCHIVE_SUFFIXES: [&str; 12] = [
+    ".zip",
+    ".whl",
+    ".tar",
+    ".tgz",
+    ".tbz",
+    ".txz",
+    ".tlz",
+    ".tar.gz",
+    ".tar.bz2",
+    ".tar.xz",
+    ".tar.lz",
+    ".tar.lzma",
+];
 
 #[derive(Debug)]
 pub struct Package {
@@ -174,9 +191,11 @@ impl Package {
             .map_or_else(|| "(N/A)".to_string(), |value| format!("({value})"))
     }
 
+    // Comparing versions pads the shorter release with zeros, so sorting and ranking a long
+    // specifier list grows with the square of its length.
     pub fn requires_python(&self) -> Option<&str> {
         match self.metadata.get_all("requires-python") {
-            Some([value]) => Some(value),
+            Some([value]) if value.len() <= MAX_REQUIREMENT_LENGTH => Some(value),
             _ => None,
         }
     }
@@ -257,7 +276,7 @@ impl Package {
 
     fn regular_specifier(&self) -> String {
         let name = requirement_text(&self.name);
-        let version = requirement_text(&self.version);
+        let version = pinned_version(&self.version);
         if Version::from_str(&version).is_ok() {
             format!("{name}=={version}")
         } else {
@@ -717,8 +736,8 @@ const fn oversized_identity(name: &str, version: &str) -> Option<&'static str> {
     }
 }
 
-// pep508_rs parses a marker into a decision diagram whose size can double with each `extra`
-// comparison, so a marker over either limit is rejected before parsing.
+// A marker over either limit is rejected before parsing. `Marker` evaluates one in time and
+// memory proportional to its length, so the limits only bound what a single requirement costs.
 pub const MAX_MARKER_LENGTH: usize = 1024;
 pub const MAX_MARKER_EXTRAS: usize = 16;
 
@@ -729,6 +748,24 @@ pub fn oversized_marker(marker: &str) -> bool {
             .filter(|word| *word == "extra")
             .count()
             > MAX_MARKER_EXTRAS
+}
+
+// pep508_rs copies the whole requirement once for each extra and, at each whitespace character of
+// a URL, reads to the end of the run to see whether the URL ends there, so the time to parse the
+// text in front of the marker grows with the square of its length and of a whitespace run. A
+// signed archive URL runs to about two kilobytes, and a path with spaces holds them one at a time.
+pub const MAX_REQUIREMENT_LENGTH: usize = 4096;
+pub const MAX_WHITESPACE_RUN: usize = 32;
+
+pub fn oversized_requirement(raw: &str) -> bool {
+    let (text, _) = split_requirement(raw);
+    // The URL follows the first `@`, and a `;` with no whitespace after it belongs to the URL, so
+    // a run counts wherever it comes after the `@`.
+    let url = raw.split_once('@').map_or("", |(_, url)| url);
+    text.len() > MAX_REQUIREMENT_LENGTH
+        || url
+            .split(|character: char| !character.is_whitespace())
+            .any(|run| run.chars().count() > MAX_WHITESPACE_RUN)
 }
 
 // Package strings reach terminals, which act on ESC, BEL, CR and C1 sequences, and `dot`, which
@@ -774,6 +811,23 @@ fn requirement_text(value: &str) -> String {
             }
         })
         .collect()
+}
+
+// A pin ends its line, so a version that ends in an archive suffix would make the line a file name
+// for pip; Windows also drops trailing dots from a path. A '-' in place of the suffix's '.' ends the
+// line in no suffix pip knows, and PEP 440 reads both separators alike in a local version, the one
+// part of a valid version that can spell a suffix, so the pin still names the same release.
+fn pinned_version(value: &str) -> String {
+    let mut version = requirement_text(value);
+    let stem = version.trim_end_matches('.').to_ascii_lowercase();
+    if PIP_ARCHIVE_SUFFIXES
+        .iter()
+        .any(|suffix| stem.ends_with(suffix))
+        && let Some(dot) = stem.rfind('.')
+    {
+        version.replace_range(dot..=dot, "-");
+    }
+    version
 }
 
 // pip splits a requirements file with str.splitlines, which also breaks lines at U+001C to U+001E,

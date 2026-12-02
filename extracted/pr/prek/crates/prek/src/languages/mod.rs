@@ -17,6 +17,7 @@ use crate::fs::PathClean;
 use crate::git::GitCommandExt;
 use crate::hook::{Hook, HookEffect, InstallInfo, InstalledHook, Repo};
 use crate::hook_entry::PreparedHookEntry;
+use crate::hooks::HookOutput;
 use crate::process::{Cmd, with_command_env};
 use crate::store::{CacheBucket, Store, ToolBucket};
 
@@ -42,7 +43,6 @@ mod python;
 mod r;
 mod ruby;
 mod rust;
-mod script;
 mod swift;
 mod system;
 pub(crate) mod version;
@@ -87,10 +87,8 @@ trait LanguageBackend: Sync {
         hook: &InstalledHook,
         environment: &ExecutionEnvironment,
     ) -> Result<PreparedHookEntry> {
-        let repo_path = hook.repo_path().unwrap_or(hook.work_dir());
-        Ok(hook
-            .entry
-            .resolve(repo_path, environment.path(hook), hook.work_dir(), store)?)
+        hook.entry
+            .resolve(environment.path(hook), hook.work_dir(), store)
     }
 
     /// Applies asynchronous or working-directory-dependent changes to `environment`.
@@ -117,7 +115,7 @@ trait LanguageBackend: Sync {
         hook: &InstalledHook,
         filenames: &[&Path],
         reporter: &HookRunReporter,
-    ) -> Result<(i32, Vec<u8>)> {
+    ) -> Result<HookOutput> {
         let progress = reporter.on_run_start(hook, filenames.len());
 
         let mut environment = self.execution_environment(store, hook)?;
@@ -302,9 +300,8 @@ impl Language {
             Self::R => &r::R,
             Self::Ruby => &ruby::Ruby,
             Self::Rust => &rust::Rust,
-            Self::Script => &script::Script,
             Self::Swift => &swift::Swift,
-            Self::System => &system::System,
+            Self::Script | Self::System => &system::System,
         }
     }
 
@@ -566,7 +563,7 @@ impl Language {
         hook: &InstalledHook,
         filenames: &[&Path],
         reporter: &HookRunReporter,
-    ) -> Result<(i32, Vec<u8>)> {
+    ) -> Result<HookOutput> {
         self.backend().run(store, hook, filenames, reporter).await
     }
 

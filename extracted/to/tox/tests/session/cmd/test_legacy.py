@@ -52,6 +52,40 @@ def test_legacy_show_config_with_env(tox_project: ToxProjectCreator, mocker: Moc
     assert outcome.state.conf.options.output_file is None
 
 
+@pytest.mark.parametrize(
+    ("args", "toxenv", "sections"),
+    [
+        pytest.param(("--showconfig",), "", ["[testenv:a]", "[tox]"], id="env-list-by-default"),
+        pytest.param(("--help-ini",), "", ["[testenv:a]", "[tox]"], id="help-ini"),
+        pytest.param(("--help-ini", "-a"), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="help-ini-all"),
+        pytest.param(("--showconfig", "-l"), "", ["[testenv:a]"], id="default-list"),
+        pytest.param(("--showconfig", "-a"), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="all-flag"),
+        pytest.param(("--showconfig", "-a", "-e", "b"), "", ["[testenv:b]"], id="explicit-env-with-all"),
+        pytest.param(("--showconfig", "-a"), "b", ["[testenv:b]"], id="toxenv-with-all"),
+        pytest.param(("--showconfig", "-e", "b"), "", ["[testenv:b]"], id="explicit-env"),
+        pytest.param(("--showconfig", "-e", "ALL"), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="explicit-all"),
+        pytest.param(("--showconfig", "-l", "-e", "b"), "", ["[testenv:b]"], id="explicit-env-with-list"),
+        pytest.param(("--showconfig",), "b", ["[testenv:b]"], id="toxenv"),
+        pytest.param(("--showconfig", "-e", "a"), "b", ["[testenv:a]"], id="cli-overrides-toxenv"),
+        pytest.param(("--showconfig", "-m", "extra"), "", ["[testenv:b]", "[tox]"], id="label"),
+        pytest.param(("--showconfig", "-f", "b"), "", ["[testenv:b]", "[tox]"], id="factor"),
+        pytest.param(("config",), "", ["[testenv:a]"], id="modern-config"),
+    ],
+)
+def test_legacy_show_config_selection(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    args: tuple[str, ...],
+    toxenv: str,
+    sections: list[str],
+) -> None:
+    monkeypatch.setenv("TOXENV", toxenv)
+    ini = "[tox]\nenv_list = a\nno_package = true\nlabels =\n    extra = b\n[testenv:a]\n[testenv:b]\n"
+    outcome = tox_project({"tox.ini": ini}).run(*args)
+    outcome.assert_success()
+    assert [line for line in outcome.out.splitlines() if line.startswith("[")] == sections
+
+
 @pytest.mark.parametrize("verbose", range(3))
 def test_legacy_list_default(tox_project: ToxProjectCreator, mocker: MockerFixture, verbose: int) -> None:
     list_env = mocker.patch("tox.session.cmd.legacy.list_env", autospec=True)
@@ -134,6 +168,77 @@ def test_legacy_run_parallel(tox_project: ToxProjectCreator, mocker: MockerFixtu
     tox_project({"tox.ini": ""}).run("le", "-p", "all", "-e", "py")
 
     assert run_parallel.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        pytest.param("auto", 3, id="auto"),
+        pytest.param("all", None, id="all"),
+        pytest.param("2", 2, id="number"),
+    ],
+)
+def test_legacy_parallel_from_env_var(
+    tox_project: ToxProjectCreator,
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+    expected: int | None,
+) -> None:
+    mocker.patch("tox.session.cmd.run.parallel.auto_detect_cpus", autospec=True, return_value=3)
+    run_parallel = mocker.patch("tox.session.cmd.legacy.run_parallel", autospec=True, return_value=0)
+    monkeypatch.setenv("TOX_PARALLEL", value)
+
+    outcome = tox_project({"tox.ini": ""}).run("le", "-e", "py")
+
+    assert (run_parallel.call_count, outcome.state.conf.options.parallel) == (1, expected)
+
+
+def test_legacy_parallel_from_env_var_off(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_sequential = mocker.patch("tox.session.cmd.legacy.run_sequential", autospec=True, return_value=0)
+    monkeypatch.setenv("TOX_PARALLEL", "0")
+
+    outcome = tox_project({"tox.ini": ""}).run("le", "-e", "py")
+
+    assert (run_sequential.call_count, outcome.state.conf.options.parallel) == (1, 0)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        pytest.param("-2", "value must be positive, is -2", id="negative"),
+        pytest.param("true", "value must be a positive number, is 'true'", id="not-a-number"),
+        pytest.param("--password=hunter2", "value must be a positive number, is '--password=****", id="secret-masked"),
+    ],
+)
+def test_legacy_parallel_from_env_var_rejected(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, value: str, message: str
+) -> None:
+    monkeypatch.setenv("TOX_PARALLEL", value)
+
+    outcome = tox_project({"tox.ini": ""}).run("le", "-e", "py")
+
+    outcome.assert_failed(code=2)
+    assert (f"argument -p/--parallel: {message}" in outcome.err, "hunter2" in outcome.out + outcome.err) == (
+        True,
+        False,
+    )
+
+
+def test_legacy_parallel_from_user_config(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mocker.patch("tox.session.cmd.run.parallel.auto_detect_cpus", autospec=True, return_value=3)
+    run_parallel = mocker.patch("tox.session.cmd.legacy.run_parallel", autospec=True, return_value=0)
+    config_file = tmp_path / "user.ini"
+    config_file.write_text("[tox]\nparallel = auto\n", encoding="utf-8")
+    monkeypatch.setenv("TOX_USER_CONFIG_FILE", str(config_file))
+
+    outcome = tox_project({"tox.ini": ""}).run("le", "-e", "py")
+
+    assert (run_parallel.call_count, outcome.state.conf.options.parallel) == (1, 3)
 
 
 def test_legacy_run_sequential(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:

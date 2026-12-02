@@ -266,7 +266,7 @@ class SQLiteSession(SessionABC):
             (self.session_id,),
         )
 
-        message_data = [(self.session_id, json.dumps(item)) for item in items]
+        message_data = ((self.session_id, json.dumps(item)) for item in items)
         conn.executemany(
             f"""
             INSERT INTO {self.messages_table} (session_id, message_data) VALUES (?, ?)
@@ -293,14 +293,18 @@ class SQLiteSession(SessionABC):
         Returns:
             List of input items representing the conversation history
         """
+        history_window = self._take_history_window()
         session_limit = resolve_session_limit(limit, self.session_settings)
+        if history_window is not None:
+            history_window.limit = session_limit
 
         def _decode_rows(rows: list[Any]) -> list[TResponseInputItem]:
             items: list[TResponseInputItem] = []
             for (message_data,) in rows:
                 try:
                     item = json.loads(message_data)
-                    items.append(item)
+                    if item is not None:
+                        items.append(item)
                 except (json.JSONDecodeError, TypeError):
                     # Skip invalid JSON entries
                     continue
@@ -356,6 +360,8 @@ class SQLiteSession(SessionABC):
                 return _decode_rows(list(reversed(cursor.fetchall())))
 
         return await asyncio.to_thread(_get_items_sync)
+
+    _windowed_get_items = get_items
 
     async def _get_compaction_snapshot(
         self,

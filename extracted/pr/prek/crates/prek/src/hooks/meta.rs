@@ -11,7 +11,7 @@ use crate::cli::run::HookRunReporter;
 use crate::cli::run::{
     CollectOptions, FileTagCache, FileTagFilter, HookFileFilter, ProjectFiles, collect_run_input,
 };
-use crate::config::{FilePattern, HookOptions, Language, MetaHook};
+use crate::config::{FilePattern, HookOptions, Language, MetaHook, has_project_config};
 use crate::hook::{Hook, HookEffect, Repo};
 use crate::hooks::{BuiltinHooks, HookOutput};
 use crate::store::Store;
@@ -77,37 +77,37 @@ impl MetaHook {
         let config_file_glob =
             FilePattern::glob(CONFIG_FILENAMES.iter().map(ToString::to_string).collect()).unwrap();
 
-        Ok(match hook_id {
-            MetaHooks::CheckHooksApply => MetaHook {
-                id: "check-hooks-apply".to_string(),
-                name: "Check hooks apply".to_string(),
-                priority: None,
-                groups: None,
-                options: HookOptions {
+        let (name, options) = match hook_id {
+            MetaHooks::CheckHooksApply => (
+                "Check hooks apply",
+                HookOptions {
                     files: Some(config_file_glob),
                     ..Default::default()
                 },
-            },
-            MetaHooks::CheckUselessExcludes => MetaHook {
-                id: "check-useless-excludes".to_string(),
-                name: "Check useless excludes".to_string(),
-                priority: None,
-                groups: None,
-                options: HookOptions {
+            ),
+            MetaHooks::CheckUselessExcludes => (
+                "Check useless excludes",
+                HookOptions {
                     files: Some(config_file_glob),
                     ..Default::default()
                 },
-            },
-            MetaHooks::Identity => MetaHook {
-                id: "identity".to_string(),
-                name: "identity".to_string(),
-                priority: None,
-                groups: None,
-                options: HookOptions {
+            ),
+            MetaHooks::Identity => (
+                "identity",
+                HookOptions {
                     verbose: Some(true),
                     ..Default::default()
                 },
-            },
+            ),
+        };
+
+        Ok(Self {
+            id: hook_id.to_string(),
+            name: name.to_owned(),
+            priority: None,
+            stage_fixed: false,
+            groups: None,
+            options,
         })
     }
 }
@@ -204,8 +204,9 @@ fn load_meta_projects(hook: &Hook, filenames: &[&Path]) -> Result<Vec<Project>> 
     let relative_path = hook.project().relative_path();
     filenames
         .iter()
-        .map(|filename| {
-            let path = relative_path.join(filename);
+        .map(|filename| relative_path.join(filename))
+        .filter(|path| has_project_config(path).unwrap_or(false))
+        .map(|path| {
             let mut project = Project::from_config_file(path.into(), None)?;
             project.with_relative_path(relative_path.to_path_buf());
             Ok(project)

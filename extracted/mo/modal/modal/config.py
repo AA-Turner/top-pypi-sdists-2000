@@ -9,8 +9,8 @@ Client processes can authenticate in two ways:
 1. Modal API tokens use `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`. The
    `modal token set` command stores these values in `.modal.toml`.
 2. Third-party OAuth integrations typically inject `MODAL_OAUTH_REFRESH_TOKEN`,
-   `MODAL_OAUTH_CLIENT_ID`, and either `MODAL_OAUTH_CLIENT_SECRET` or
-   `MODAL_OAUTH_JWT_KEY` into the process.
+   `MODAL_OAUTH_CLIENT_ID`, and `MODAL_OAUTH_JWT_KEY` (an unencrypted RSA private
+   key in PEM) into the process.
 
 The two authentication methods cannot be combined, and all values for the
 selected method must be provided.
@@ -85,6 +85,16 @@ Other possible configuration options are:
   Overrides the default `-dev` suffix added to URLs generated for Web Functions
   when the App is ephemeral (i.e., created via `modal serve`). Must be a short
   alphanumeric string.
+* `allow_pickle` (in the .toml file) / `MODAL_ALLOW_PICKLE` (as an env var).
+  Defaults to True. When False, calls made from this process (`.remote()`, `.spawn()`,
+  `.map()` and related methods) send their arguments without pickle, and raise
+  an error if the target Function can't accept inputs without pickle. Results
+  and exceptions returned by those calls are never unpickled: a pickled result
+  raises an error, and a remote exception is raised as a `modal.exception.FunctionCallError`
+  with its repr and traceback. `modal.Dict` and `modal.Queue` operations that
+  return stored keys or values (e.g. `Dict.get`, `Dict.keys`, `Queue.get`) raise an
+  error, since those are always pickled. Operations that only store or look up
+  keys and values (e.g. `Dict.put`, `Dict.contains`, `Queue.put`) still work.
 
 Meta-configuration
 ------------------
@@ -217,12 +227,12 @@ async def _lookup_workspace(
     *,
     oauth_refresh_token: str | None = None,
     oauth_client_id: str | None = None,
-    oauth_client_secret: str | None = None,
+    oauth_jwt_key: str | None = None,
 ) -> api_pb2.WorkspaceNameLookupResponse:
     from .client import _Client, _OAuthCredentials
 
     has_token_config = bool(token_id or token_secret)
-    has_oauth_config = bool(oauth_refresh_token or oauth_client_id or oauth_client_secret)
+    has_oauth_config = bool(oauth_refresh_token or oauth_client_id or oauth_jwt_key)
     if has_token_config and has_oauth_config:
         raise InvalidError("Modal token credentials and OAuth credentials cannot both be configured.")
     if has_oauth_config:
@@ -231,18 +241,18 @@ async def _lookup_workspace(
             for name, value in (
                 ("refresh token", oauth_refresh_token),
                 ("client ID", oauth_client_id),
-                ("client secret", oauth_client_secret),
+                ("JWT key", oauth_jwt_key),
             )
             if not value
         ]
         if missing_oauth_credentials:
             raise InvalidError(f"OAuth credentials are incomplete; missing {', '.join(missing_oauth_credentials)}.")
-        assert oauth_refresh_token and oauth_client_id and oauth_client_secret
+        assert oauth_refresh_token and oauth_client_id and oauth_jwt_key
         credentials = None
         oauth_credentials = _OAuthCredentials(
             refresh_token=oauth_refresh_token,
             client_id=oauth_client_id,
-            client_secret=oauth_client_secret,
+            jwt_key=oauth_jwt_key,
         )
     else:
         if not token_id or not token_secret:
@@ -372,7 +382,18 @@ class _Setting(typing.NamedTuple):
     default: typing.Any = None
     transform: typing.Callable[[str], typing.Any] = lambda x: x  # noqa: E731
     deprecated: tuple[int, int, int] | None = None
+    # Appended to the deprecation warning, e.g. to name the replacement.
+    deprecation_hint: str = ""
     internal: bool = False
+
+
+def _warn_if_deprecated(setting: _Setting, subject: str) -> None:
+    if setting.deprecated is None:
+        return
+    message = f"{subject} is deprecated and will be ignored in the future."
+    if setting.deprecation_hint:
+        message += f" {setting.deprecation_hint}"
+    deprecation_warning(setting.deprecated, message, show_source=False)
 
 
 _SETTINGS = {
@@ -382,7 +403,6 @@ _SETTINGS = {
     "token_secret": _Setting(),
     "oauth_refresh_token": _Setting(),
     "oauth_client_id": _Setting(),
-    "oauth_client_secret": _Setting(),
     "oauth_jwt_key": _Setting(),
     # --- Logging ----------------------------------------------------------------
     "loglevel": _Setting("WARNING", lambda s: s.upper()),
@@ -390,7 +410,13 @@ _SETTINGS = {
     "log_pattern": _Setting(),
     # --- User-facing feature flags ----------------------------------------------
     "sandbox_v2": _Setting(True, transform=_to_boolean),
-    "payload_format": _Setting("pickle", transform=_check_value(["pickle", "cbor"])),
+    "payload_format": _Setting(
+        "pickle",
+        transform=_check_value(["pickle", "cbor"]),
+        deprecated=(2026, 11, 20),
+        deprecation_hint="To call Functions without pickle, turn off the `allow_pickle` setting instead.",
+    ),
+    "allow_pickle": _Setting(True, transform=_to_boolean),
     "async_warnings": _Setting(True, transform=_to_boolean, deprecated=(2026, 9, 12)),
     # --- User-facing configuration ----------------------------------------------
     "environment": _Setting(),
@@ -415,7 +441,6 @@ _SETTINGS = {
     "function_runtime": _Setting(internal=True),
     "function_runtime_debug": _Setting(False, transform=_to_boolean, internal=True),
     "runtime_perf_record": _Setting(False, transform=_to_boolean, internal=True),
-    "use_control_plane_sidecar_create": _Setting(True, transform=_to_boolean, internal=True),
     "worker_id": _Setting(internal=True),
     "task_id": _Setting(internal=True),  # Read only -- unneeded?
     "image_id": _Setting(internal=True),  # Read only -- unneeded?
@@ -469,20 +494,10 @@ class Config:
                 raise InvalidError(f"Invalid value for {key} config ({val!r}): {e}")
 
         if use_env and env_var_key in os.environ:
-            if s.deprecated is not None:
-                deprecation_warning(
-                    s.deprecated,
-                    f"The MODAL_{key.upper()} environment variable is deprecated and will be ignored in the future.",
-                    show_source=False,
-                )
+            _warn_if_deprecated(s, f"The MODAL_{key.upper()} environment variable")
             return transform(os.environ[env_var_key])
         elif profile in _user_config and key in _user_config[profile]:
-            if s.deprecated is not None:
-                deprecation_warning(
-                    s.deprecated,
-                    f"The {key} profile setting is deprecated and will be ignored in the future.",
-                    show_source=False,
-                )
+            _warn_if_deprecated(s, f"The {key} profile setting")
             return transform(_user_config[profile][key])
         else:
             return s.default

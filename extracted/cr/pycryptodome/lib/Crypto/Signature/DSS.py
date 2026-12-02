@@ -6,6 +6,12 @@
 
 from __future__ import annotations
 
+# Python 3.15+ imports these modules on first use (PEP 810); earlier versions ignore this
+__lazy_modules__ = [
+    "Crypto.Hash",
+    "Crypto.PublicKey.DSA",
+]
+
 from typing import Callable, Literal, Optional, Protocol, Union
 
 from Crypto.Hash import HMAC
@@ -189,7 +195,8 @@ class DeterministicDsaSigScheme(DssSigScheme):
     def _int2octets(self, int_mod_q):
         """See 2.3.3 in RFC6979"""
 
-        assert 0 < int_mod_q < self._order
+        # 0 is valid: bits2octets() reduces a hash equal to q (or to 0) to it
+        assert 0 <= int_mod_q < self._order
         return Integer(int_mod_q).to_bytes(self._order_bytes)
 
     def _bits2octets(self, bstr):
@@ -272,7 +279,9 @@ class FipsDsaSigScheme(DssSigScheme):
 
     def _valid_hash(self, msg_hash):
         """Verify that SHA-1, SHA-2 or SHA-3 are used"""
-        return msg_hash.oid == "1.3.14.3.2.26" or msg_hash.oid.startswith("2.16.840.1.101.3.4.2.")
+        # An object without an OID (for instance, an HMAC) is not an approved hash
+        oid = getattr(msg_hash, "oid", "")
+        return oid == "1.3.14.3.2.26" or oid.startswith("2.16.840.1.101.3.4.2.")
 
 
 class FipsEcDsaSigScheme(DssSigScheme):

@@ -7,10 +7,8 @@ astronomy.
 """
 
 import copy
-import enum
 import operator
 import os
-import threading
 from collections import defaultdict
 from datetime import UTC, date, datetime
 from itertools import pairwise
@@ -146,16 +144,6 @@ SIDEREAL_TIME_MODELS = {
         "IAU1994": {"function": erfa.gst94, "scales": ("ut1",), "include_tio": False},
     },
 }
-
-
-class _LeapSecondsCheck(enum.Enum):
-    NOT_STARTED = 0  # No thread has reached the check
-    RUNNING = 1  # A thread is running update_leap_seconds (_LEAP_SECONDS_LOCK is held)
-    DONE = 2  # update_leap_seconds has completed
-
-
-_LEAP_SECONDS_CHECK = _LeapSecondsCheck.NOT_STARTED
-_LEAP_SECONDS_LOCK = threading.RLock()
 
 
 def _compress_array_dims(arr):
@@ -791,11 +779,6 @@ class TimeBase(MaskableShapedLikeNDArray):
                 f"Scale {scale!r} is not in the allowed scales {sorted(self.SCALES)}"
             )
 
-        if scale == "utc" or self.scale == "utc":
-            # If doing a transform involving UTC then check that the leap
-            # seconds table is up to date.
-            _check_leapsec()
-
         # Determine the chain of scale transformations to get from the current
         # scale to the new scale.  MULTI_HOPS contains a dict of all
         # transformations (xforms) that require intermediate xforms.
@@ -1163,7 +1146,8 @@ class TimeBase(MaskableShapedLikeNDArray):
         # For non-Time object, use numpy to help figure out the length.  (Note annoying
         # case of a string input that has a length which is not the length we want).
         if not isinstance(values, self.__class__):
-            values = np.asarray(values)
+            # asanyarray, not asarray, so that a Masked input keeps its mask.
+            values = np.asanyarray(values)
         n_values = len(values) if values.shape else 1
 
         # Finally make the new object with the correct length and set values for the
@@ -1172,12 +1156,17 @@ class TimeBase(MaskableShapedLikeNDArray):
             [self], len(self) + n_values, name=self.info.name
         )
 
-        out._time.jd1[:idx0] = self._time.jd1[:idx0]
-        out._time.jd2[:idx0] = self._time.jd2[:idx0]
+        # Copy the initial elements of self to out. ``new_like`` always makes an
+        # unmasked object, but copying `self` here using the full Time slice will
+        # upgrade ``out`` as needed.
+        out[:idx0] = self[:idx0]
 
         # This uses the Time setting machinery to coerce and validate as necessary.
         out[idx0 : idx0 + n_values] = values
 
+        # Finally we can just do a direct copy of the jd1/2 values since we know the
+        # masking is already handled.  This is more efficient than using the Time
+        # setting machinery.
         out._time.jd1[idx0 + n_values :] = self._time.jd1[idx0:]
         out._time.jd2[idx0 + n_values :] = self._time.jd2[idx0:]
 
@@ -1204,11 +1193,7 @@ class TimeBase(MaskableShapedLikeNDArray):
                 delattr(self, attr)
 
         if value is np.ma.masked or value is np.nan:  # noqa: PLW0177, RUF100
-            if not isinstance(self._time.jd2, Masked):
-                self._time.jd1 = Masked(self._time.jd1, copy=False)
-                self._time.jd2 = Masked(
-                    self._time.jd2, mask=self._time.jd1.mask, copy=False
-                )
+            self._time._ensure_masked()
             self._time.jd2.mask[item] = True
             return
 
@@ -1222,6 +1207,13 @@ class TimeBase(MaskableShapedLikeNDArray):
         # Finally directly set the jd1/2 values.  Locations are known to match.
         if self.scale is not None:
             value = getattr(value, self.scale)
+
+        # If the value carries a mask but we do not, we have to upgrade our
+        # internal jd1/jd2 to Masked first, otherwise the mask of the value
+        # would be silently dropped (gh-20173).
+        if value.masked:
+            self._time._ensure_masked()
+
         self._time.jd1[item] = value._time.jd1
         self._time.jd2[item] = value._time.jd2
 
@@ -3369,25 +3361,12 @@ class OperandTypeError(TypeError):
         )
 
 
-def _check_leapsec():
-    global _LEAP_SECONDS_CHECK
-    if _LEAP_SECONDS_CHECK != _LeapSecondsCheck.DONE:
-        with _LEAP_SECONDS_LOCK:
-            # There are three ways we can get here:
-            # 1. First call (NOT_STARTED).
-            # 2. Re-entrant call (RUNNING). We skip the initialisation
-            #    and don't worry about leap second errors.
-            # 3. Another thread which raced with the first call
-            #    (RUNNING). The first thread has relinquished the
-            #    lock to us, so initialization is complete.
-            if _LEAP_SECONDS_CHECK == _LeapSecondsCheck.NOT_STARTED:
-                _LEAP_SECONDS_CHECK = _LeapSecondsCheck.RUNNING
-                update_leap_seconds()
-                _LEAP_SECONDS_CHECK = _LeapSecondsCheck.DONE
-
-
 def update_leap_seconds(files=None):
     """If the current ERFA leap second table is out of date, try to update it.
+
+    Leap seconds have been discontinued and the table built into ERFA already
+    includes the last one (2017 January 1), so this is not normally needed,
+    and `~astropy.time.Time` no longer calls it automatically.
 
     Uses `astropy.utils.iers.LeapSeconds.auto_open` to try to find an
     up-to-date table.  See that routine for the definition of "out of date".

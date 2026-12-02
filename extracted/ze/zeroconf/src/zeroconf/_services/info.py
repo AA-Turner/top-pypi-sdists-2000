@@ -1,29 +1,16 @@
-"""Multicast DNS Service Discovery for Python, v0.14-wmcbrine
-Copyright 2003 Paul Scott-Murphy, 2014 William McBrine
+"""A pure python implementation of multicast DNS service discovery.
 
-This module provides a framework for the use of DNS Service Discovery
-using IP multicast.
-
-This library is free software; you can redistribute it and/or
-modify it under the terms of the GNU Lesser General Public
-License as published by the Free Software Foundation; either
-version 2.1 of the License, or (at your option) any later version.
-
-This library is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
-Lesser General Public License for more details.
-
-You should have received a copy of the GNU Lesser General Public
-License along with this library; if not, write to the Free Software
-Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301
-USA
+Licensed under LGPL-2.1-or-later; see COPYING for details. This file is
+part of a continuously modified work; modification dates are recorded
+in the project's git history.
 """
 
 from __future__ import annotations
 
 import asyncio
 import random
+import warnings
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
 from .._cache import DNSCache
@@ -61,7 +48,6 @@ from .._utils.name import service_type_name
 from .._utils.net import IPVersion, _encode_address
 from .._utils.time import current_time_millis
 from ..const import (
-    _ADDRESS_RECORD_TYPES,
     _CLASS_IN,
     _CLASS_IN_UNIQUE,
     _DNS_HOST_TTL,
@@ -98,6 +84,7 @@ bytes_ = bytes
 float_ = float
 int_ = int
 str_ = str
+RecordUpdate_ = RecordUpdate
 
 QU_QUESTION = DNSQuestionType.QU
 QM_QUESTION = DNSQuestionType.QM
@@ -106,6 +93,36 @@ randint = random.randint
 
 if TYPE_CHECKING:
     from .._core import Zeroconf
+
+
+def _index_of_same_address(
+    addresses: Sequence[ZeroconfIPv4Address | ZeroconfIPv6Address],
+    ip_addr: ZeroconfIPv4Address | ZeroconfIPv6Address,
+) -> int:
+    """Return the index of an existing entry with the same packed bytes, or -1.
+
+    Match by ``zc_integer`` so IPv6 addresses that differ only in
+    scope_id (one observed without scope on an IPv4 socket, another
+    observed with scope on an IPv6 socket) collapse to a single entry.
+    """
+    target = ip_addr.zc_integer
+    for idx, existing in enumerate(addresses):
+        if existing.zc_integer == target:
+            return idx
+    return -1
+
+
+def _has_more_scope_info(
+    new_addr: ZeroconfIPv4Address | ZeroconfIPv6Address,
+    existing: ZeroconfIPv4Address | ZeroconfIPv6Address,
+) -> bool:
+    """True if ``new_addr`` carries a scope_id the ``existing`` entry lacks."""
+    if new_addr.version != 6:
+        return False
+    if TYPE_CHECKING:
+        assert isinstance(new_addr, ZeroconfIPv6Address)
+        assert isinstance(existing, ZeroconfIPv6Address)
+    return new_addr.scope_id is not None and existing.scope_id is None
 
 
 def instance_name_from_service_info(info: ServiceInfo, strict: bool = True) -> str:
@@ -119,40 +136,32 @@ def instance_name_from_service_info(info: ServiceInfo, strict: bool = True) -> s
 
 
 class ServiceInfo(RecordUpdateListener):
-    """Service information.
+    """Everything known about a single service instance.
 
-    Constructor parameters are as follows:
-
-    * `type_`: fully qualified service type name
-    * `name`: fully qualified service name
-    * `port`: port that the service runs on
-    * `weight`: weight of the service
-    * `priority`: priority of the service
-    * `properties`: dictionary of properties (or a bytes object holding the contents of the `text` field).
-      converted to str and then encoded to bytes using UTF-8. Keys with `None` values are converted to
-      value-less attributes.
-    * `server`: fully qualified name for service host (defaults to name)
-    * `host_ttl`: ttl used for A/SRV records
-    * `other_ttl`: ttl used for PTR/TXT records
-    * `addresses` and `parsed_addresses`: List of IP addresses (either as bytes, network byte order,
-      or in parsed form as text; at most one of those parameters can be provided)
-    * interface_index: scope_id or zone_id for IPv6 link-local addresses i.e. an identifier of the interface
-      where the peer is connected to
+    Holds the instance name, its type, the host server name, port,
+    addresses, priority, weight, and the properties dictionary carried
+    by the TXT record (pass a dict, or bytes to reuse a raw TXT
+    payload). Build one to register a service, or let request or
+    async_request populate one from the network.
     """
 
     __slots__ = (
         "_decoded_properties",
         "_dns_address_cache",
+        "_dns_address_nsec_cache",
         "_dns_pointer_cache",
         "_dns_service_cache",
         "_dns_text_cache",
         "_get_address_and_nsec_records_cache",
         "_ipv4_addresses",
+        "_ipv4_denied",
         "_ipv6_addresses",
+        "_ipv6_denied",
         "_name",
         "_new_records_futures",
         "_properties",
         "_query_record_types",
+        "_txt_seen",
         "host_ttl",
         "interface_index",
         "key",
@@ -173,12 +182,12 @@ class ServiceInfo(RecordUpdateListener):
         port: int | None = None,
         weight: int = 0,
         priority: int = 0,
-        properties: bytes | dict = b"",
+        properties: bytes | dict | None = None,
         server: str | None = None,
         host_ttl: int = _DNS_HOST_TTL,
         other_ttl: int = _DNS_OTHER_TTL,
         *,
-        addresses: list[bytes] | None = None,
+        addresses: Sequence[bytes | str] | None = None,
         parsed_addresses: list[str] | None = None,
         interface_index: int | None = None,
     ) -> None:
@@ -194,6 +203,8 @@ class ServiceInfo(RecordUpdateListener):
         self.key = name.lower()
         self._ipv4_addresses: list[ZeroconfIPv4Address] = []
         self._ipv6_addresses: list[ZeroconfIPv6Address] = []
+        self._ipv4_denied = False
+        self._ipv6_denied = False
         if addresses is not None:
             self.addresses = addresses
         elif parsed_addresses is not None:
@@ -205,33 +216,43 @@ class ServiceInfo(RecordUpdateListener):
         self.server_key = server.lower() if server else None
         self._properties: dict[bytes, bytes | None] | None = None
         self._decoded_properties: dict[str, str | None] | None = None
-        if isinstance(properties, bytes):
-            self._set_text(properties)
+        if properties is None:
+            self._txt_seen = False
         else:
-            self._set_properties(properties)
+            self._txt_seen = True
+            if isinstance(properties, bytes):
+                self._set_text(properties)
+            else:
+                self._set_properties(properties)
         self.host_ttl = host_ttl
         self.other_ttl = other_ttl
         self._new_records_futures: set[asyncio.Future] | None = None
         self._dns_address_cache: list[DNSAddress] | None = None
+        self._dns_address_nsec_cache: DNSNsec | None = None
         self._dns_pointer_cache: DNSPointer | None = None
         self._dns_service_cache: DNSService | None = None
         self._dns_text_cache: DNSText | None = None
         self._get_address_and_nsec_records_cache: set[DNSRecord] | None = None
         self._query_record_types = {_TYPE_SRV, _TYPE_TXT, _TYPE_A, _TYPE_AAAA}
 
-    @property
-    def name(self) -> str:
-        """The name of the service."""
-        return self._name
-
-    @name.setter
-    def name(self, name: str) -> None:
-        """Replace the name and reset the key."""
-        self._name = name
-        self.key = name.lower()
-        self._dns_service_cache = None
-        self._dns_pointer_cache = None
-        self._dns_text_cache = None
+    def __repr__(self) -> str:
+        return "{}({})".format(
+            type(self).__name__,
+            ", ".join(
+                f"{name}={getattr(self, name)!r}"
+                for name in (
+                    "type",
+                    "name",
+                    "addresses",
+                    "port",
+                    "weight",
+                    "priority",
+                    "server",
+                    "properties",
+                    "interface_index",
+                )
+            ),
+        )
 
     @property
     def addresses(self) -> list[bytes]:
@@ -244,7 +265,7 @@ class ServiceInfo(RecordUpdateListener):
         return self.addresses_by_version(IPVersion.V4Only)
 
     @addresses.setter
-    def addresses(self, value: list[bytes]) -> None:
+    def addresses(self, value: Sequence[bytes | str]) -> None:
         """Replace the addresses list.
 
         This replaces all currently stored addresses, both IPv4 and IPv6.
@@ -252,6 +273,7 @@ class ServiceInfo(RecordUpdateListener):
         self._ipv4_addresses.clear()
         self._ipv6_addresses.clear()
         self._dns_address_cache = None
+        self._dns_address_nsec_cache = None
         self._get_address_and_nsec_records_cache = None
 
         for address in value:
@@ -273,40 +295,6 @@ class ServiceInfo(RecordUpdateListener):
                     assert isinstance(addr, ZeroconfIPv6Address)
                 self._ipv6_addresses.append(addr)
 
-    @property
-    def properties(self) -> dict[bytes, bytes | None]:
-        """Return properties as bytes."""
-        if self._properties is None:
-            self._unpack_text_into_properties()
-        if TYPE_CHECKING:
-            assert self._properties is not None
-        return self._properties
-
-    @property
-    def decoded_properties(self) -> dict[str, str | None]:
-        """Return properties as strings."""
-        if self._decoded_properties is None:
-            self._generate_decoded_properties()
-        if TYPE_CHECKING:
-            assert self._decoded_properties is not None
-        return self._decoded_properties
-
-    def async_clear_cache(self) -> None:
-        """Clear the cache for this service info."""
-        self._dns_address_cache = None
-        self._dns_pointer_cache = None
-        self._dns_service_cache = None
-        self._dns_text_cache = None
-        self._get_address_and_nsec_records_cache = None
-
-    async def async_wait(self, timeout: float, loop: asyncio.AbstractEventLoop | None = None) -> None:
-        """Calling task waits for a given number of milliseconds or until notified."""
-        if not self._new_records_futures:
-            self._new_records_futures = set()
-        await wait_for_future_set_or_timeout(
-            loop or asyncio.get_running_loop(), self._new_records_futures, timeout
-        )
-
     def addresses_by_version(self, version: IPVersion) -> list[bytes]:
         """List addresses matching IP version.
 
@@ -325,6 +313,160 @@ class ServiceInfo(RecordUpdateListener):
             return [addr.packed for addr in self._ipv4_addresses]
         return [addr.packed for addr in self._ipv6_addresses]
 
+    def async_clear_cache(self) -> None:
+        """Clear the cache for this service info."""
+        self._dns_address_cache = None
+        self._dns_address_nsec_cache = None
+        self._dns_pointer_cache = None
+        self._dns_service_cache = None
+        self._dns_text_cache = None
+        self._get_address_and_nsec_records_cache = None
+
+    async def async_request(
+        self,
+        zc: Zeroconf,
+        timeout: float,
+        question_type: DNSQuestionType | None = None,
+        addr: str | None = None,
+        port: int = _MDNS_PORT,
+    ) -> bool:
+        """Populate this object from the network, returning True on success.
+
+        Event loop flavor of request; waits up to timeout milliseconds
+        for the answers to arrive, and addr and port direct the queries
+        at a specific responder instead of the multicast group.
+        """
+        if not zc.started:
+            await zc.async_wait_for_start()
+
+        now = current_time_millis()
+
+        if self._load_from_cache(zc, now):
+            return True
+
+        if TYPE_CHECKING:
+            assert zc.loop is not None
+
+        first_request = True
+        delay = self._get_initial_delay()
+        deadline = now + timeout
+        send_at = now
+        try:
+            zc.async_add_listener(self, None)
+            while not self._is_complete:
+                now = current_time_millis()
+                if self._is_denied or deadline <= now:
+                    return False
+
+                remaining = min(send_at, deadline) - now
+                if remaining > 0:
+                    await self.async_wait(remaining, zc.loop)
+                    continue
+
+                question_kind = question_type or (QU_QUESTION if first_request else QM_QUESTION)
+                out = self._generate_request_query(zc, now, question_kind)
+                first_request = False
+                if out.questions:
+                    # All questions may have been suppressed
+                    # by the question history, so nothing to send,
+                    # but keep waiting for answers in case another
+                    # client on the network is asking the same
+                    # question or they have not arrived yet.
+                    zc.async_send(out, addr, port)
+                send_at = now + delay + self._get_random_delay()
+                if question_kind is QM_QUESTION and delay < _DUPLICATE_QUESTION_INTERVAL:
+                    # If we just asked a QM question, we need to
+                    # wait at least the duplicate question interval
+                    # before asking another QM question otherwise
+                    # its likely to be suppressed by the question
+                    # history of the remote responder.
+                    delay = _DUPLICATE_QUESTION_INTERVAL
+        finally:
+            zc.async_remove_listener(self)
+
+        return True
+
+    def async_update_records(self, zc: Zeroconf, now: float_, records: list[RecordUpdate_]) -> None:
+        """Merge a batch of record updates into this object and wake any waiters."""
+        new_records_futures = self._new_records_futures
+        updated: bool = False
+        nsec_records = None
+        for record_update in records:
+            record = record_update.new
+            # NSEC records are processed last so a denial for an SRV target
+            # learned later in the same batch is not discarded (wire order of
+            # records in a response is not guaranteed).
+            if type(record) is DNSNsec:
+                if nsec_records is None:
+                    nsec_records = []
+                nsec_records.append(record)
+                continue
+            updated |= self._process_record_threadsafe(zc, record, now)
+        if nsec_records is not None:
+            for record in nsec_records:
+                updated |= self._process_record_threadsafe(zc, record, now)
+        if updated and new_records_futures:
+            _resolve_all_futures_to_none(new_records_futures)
+
+    async def async_wait(self, timeout: float, loop: asyncio.AbstractEventLoop | None = None) -> None:
+        """Suspend the calling task for timeout milliseconds, or less when new records arrive."""
+        if not self._new_records_futures:
+            self._new_records_futures = set()
+        await wait_for_future_set_or_timeout(
+            loop or asyncio.get_running_loop(), self._new_records_futures, timeout
+        )
+
+    @property
+    def decoded_properties(self) -> dict[str, str | None]:
+        """Return properties as strings."""
+        if self._decoded_properties is None:
+            self._generate_decoded_properties()
+        if TYPE_CHECKING:
+            assert self._decoded_properties is not None
+        return self._decoded_properties
+
+    def dns_address_nsec(self, override_ttl: int_ | None = None) -> DNSNsec | None:
+        """Return DNSNsec asserting which address types exist, or None if not applicable."""
+        return self._dns_address_nsec(override_ttl)
+
+    def dns_addresses(
+        self,
+        override_ttl: int_ | None = None,
+        version: IPVersion = IPVersion.All,
+    ) -> list[DNSAddress]:
+        """Return matching DNSAddress from ServiceInfo."""
+        return self._dns_addresses(override_ttl, version)
+
+    def dns_nsec(self, missing_types: list[int], override_ttl: int_ | None = None) -> DNSNsec | None:
+        """Deprecated: use dns_address_nsec instead; missing_types is ignored."""
+        warnings.warn(
+            "dns_nsec is deprecated, and will be removed in a future version. "
+            "Use dns_address_nsec instead; missing_types is ignored.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self._dns_address_nsec(override_ttl)
+
+    def dns_pointer(self, override_ttl: int_ | None = None) -> DNSPointer:
+        """Return DNSPointer from ServiceInfo."""
+        return self._dns_pointer(override_ttl)
+
+    def dns_service(self, override_ttl: int_ | None = None) -> DNSService:
+        """Return DNSService from ServiceInfo."""
+        return self._dns_service(override_ttl)
+
+    def dns_text(self, override_ttl: int_ | None = None) -> DNSText:
+        """Return DNSText from ServiceInfo."""
+        return self._dns_text(override_ttl)
+
+    def get_address_and_nsec_records(self, override_ttl: int_ | None = None) -> set[DNSRecord]:
+        """Build a set of address records plus an NSEC asserting which address types exist."""
+        return self._get_address_and_nsec_records(override_ttl)
+
+    def get_name(self) -> str:
+        """Instance name with the service type stripped."""
+        return self._name[: len(self._name) - len(self.type) - 1]
+
     def ip_addresses_by_version(
         self, version: IPVersion
     ) -> list[ZeroconfIPv4Address] | list[ZeroconfIPv6Address]:
@@ -338,15 +480,26 @@ class ServiceInfo(RecordUpdateListener):
         """
         return self._ip_addresses_by_version_value(version.value)
 
-    def _ip_addresses_by_version_value(
-        self, version_value: int_
-    ) -> list[ZeroconfIPv4Address] | list[ZeroconfIPv6Address]:
-        """Backend for addresses_by_version that uses the raw value."""
-        if version_value == _IPVersion_All_value:
-            return [*self._ipv4_addresses, *self._ipv6_addresses]  # type: ignore[return-value]
-        if version_value == _IPVersion_V4Only_value:
-            return self._ipv4_addresses
-        return self._ipv6_addresses
+    def load_from_cache(self, zc: Zeroconf, now: float_ | None = None) -> bool:
+        """Populate the service info from the cache.
+
+        This method is designed to be threadsafe.
+        """
+        return self._load_from_cache(zc, now or current_time_millis())
+
+    @property
+    def name(self) -> str:
+        """The complete instance name, including the type and domain."""
+        return self._name
+
+    @name.setter
+    def name(self, name: str) -> None:
+        """Replace the name and reset the key."""
+        self._name = name
+        self.key = name.lower()
+        self._dns_service_cache = None
+        self._dns_pointer_cache = None
+        self._dns_text_cache = None
 
     def parsed_addresses(self, version: IPVersion = IPVersion.All) -> list[str]:
         """List addresses in their parsed string form.
@@ -371,43 +524,188 @@ class ServiceInfo(RecordUpdateListener):
         """
         return [str(addr) for addr in self._ip_addresses_by_version_value(version.value)]
 
-    def _set_properties(self, properties: dict[str | bytes, str | bytes | None]) -> None:
-        """Sets properties and text of this info from a dictionary"""
-        list_: list[bytes] = []
-        properties_contain_str = False
-        result = b""
-        for key, value in properties.items():
-            if isinstance(key, str):
-                key = key.encode("utf-8")  # noqa: PLW2901
-                properties_contain_str = True
+    @property
+    def properties(self) -> dict[bytes, bytes | None]:
+        """Return properties as bytes."""
+        if self._properties is None:
+            self._unpack_text_into_properties()
+        if TYPE_CHECKING:
+            assert self._properties is not None
+        return self._properties
 
-            record = key
-            if value is not None:
-                if not isinstance(value, bytes):
-                    value = str(value).encode("utf-8")  # noqa: PLW2901
-                    properties_contain_str = True
-                record += b"=" + value
-            list_.append(record)
-        for item in list_:
-            result = b"".join((result, bytes((len(item),)), item))
-        if not properties_contain_str:
-            # If there are no str keys or values, we can use the properties
-            # as-is, without decoding them, otherwise calling
-            # self.properties will lazy decode them, which is expensive.
-            if TYPE_CHECKING:
-                self._properties = cast(dict[bytes, bytes | None], properties)
-            else:
-                self._properties = properties
-        self.text = result
+    def request(
+        self,
+        zc: Zeroconf,
+        timeout: float,
+        question_type: DNSQuestionType | None = None,
+        addr: str | None = None,
+        port: int = _MDNS_PORT,
+    ) -> bool:
+        """Populate this object from the network, returning True on success.
 
-    def _set_text(self, text: bytes) -> None:
-        """Sets properties and text given a text field"""
-        if text == self.text:
+        Waits up to timeout milliseconds for the answers to arrive; addr
+        and port direct the queries at a specific responder instead of
+        the multicast group.
+        """
+        assert zc.loop is not None, "Zeroconf instance must have a loop, was it not started?"
+        assert zc.loop.is_running(), "Zeroconf instance loop must be running, was it already stopped?"
+        if zc.loop == get_running_loop():
+            raise RuntimeError("Use AsyncServiceInfo.async_request from the event loop")
+        return bool(
+            run_coro_with_timeout(
+                self.async_request(zc, timeout, question_type, addr, port),
+                zc.loop,
+                timeout,
+            )
+        )
+
+    def set_server_if_missing(self) -> None:
+        """Set the server if it is missing.
+
+        This function is for backwards compatibility.
+        """
+        if self.server is None:
+            self.server = self._name
+            self.server_key = self.key
+
+    def _add_question_with_known_answers(
+        self,
+        out: DNSOutgoing,
+        qu_question: bool,
+        question_history: QuestionHistory,
+        cache: DNSCache,
+        now: float_,
+        name: str_,
+        type_: int_,
+        class_: int_,
+        skip_if_known_answers: bool,
+    ) -> None:
+        """Add a question with known answers if its not suppressed."""
+        known_answers = {
+            answer for answer in cache.get_all_by_details(name, type_, class_) if not answer.is_stale(now)
+        }
+        if skip_if_known_answers and known_answers:
             return
-        self.text = text
-        # Clear the properties cache
-        self._properties = None
-        self._decoded_properties = None
+        question = DNSQuestion(name, type_, class_)
+        if qu_question:
+            question.unicast = True
+        elif question_history.suppresses(question, now, known_answers):
+            return
+        else:
+            question_history.add_question_at_time(question, now, known_answers)
+        out.add_question(question)
+        for answer in known_answers:
+            out.add_answer_at_time(answer, now)
+
+    def _dns_address_nsec(self, override_ttl: int_ | None) -> DNSNsec | None:
+        cacheable = override_ttl is None
+        if self._dns_address_nsec_cache is not None and cacheable:
+            return self._dns_address_nsec_cache
+        # RFC 6762 §6.1: the type bitmap lists the rrtypes that exist at the
+        # name. Both families present leaves nothing to deny; neither leaves
+        # nothing to assert (an empty bitmap is unencodable).
+        has_v4 = bool(self._ipv4_addresses)
+        has_v6 = bool(self._ipv6_addresses)
+        if has_v4 == has_v6:
+            return None
+        assert self.server is not None, "Service server must be set for NSEC record."
+        record = DNSNsec(
+            self.server,
+            _TYPE_NSEC,
+            _CLASS_IN_UNIQUE,
+            override_ttl if override_ttl is not None else self.host_ttl,
+            self.server,
+            [_TYPE_A] if has_v4 else [_TYPE_AAAA],
+            0.0,
+        )
+        if cacheable:
+            self._dns_address_nsec_cache = record
+        return record
+
+    def _dns_addresses(
+        self,
+        override_ttl: int_ | None,
+        version: IPVersion,
+    ) -> list[DNSAddress]:
+        """Return matching DNSAddress from ServiceInfo."""
+        cacheable = version is IPVersion.All and override_ttl is None
+        if self._dns_address_cache is not None and cacheable:
+            return self._dns_address_cache
+        name = self.server or self._name
+        ttl = override_ttl if override_ttl is not None else self.host_ttl
+        class_ = _CLASS_IN_UNIQUE
+        version_value = version.value
+        records = [
+            DNSAddress(
+                name,
+                _TYPE_AAAA if ip_addr.version == 6 else _TYPE_A,
+                class_,
+                ttl,
+                ip_addr.packed,
+                created=0.0,
+            )
+            for ip_addr in self._ip_addresses_by_version_value(version_value)
+        ]
+        if cacheable:
+            self._dns_address_cache = records
+        return records
+
+    def _dns_pointer(self, override_ttl: int_ | None) -> DNSPointer:
+        """Return DNSPointer from ServiceInfo."""
+        cacheable = override_ttl is None
+        if self._dns_pointer_cache is not None and cacheable:
+            return self._dns_pointer_cache
+        record = DNSPointer(
+            self.type,
+            _TYPE_PTR,
+            _CLASS_IN,
+            override_ttl if override_ttl is not None else self.other_ttl,
+            self._name,
+            0.0,
+        )
+        if cacheable:
+            self._dns_pointer_cache = record
+        return record
+
+    def _dns_service(self, override_ttl: int_ | None) -> DNSService:
+        """Return DNSService from ServiceInfo."""
+        cacheable = override_ttl is None
+        if self._dns_service_cache is not None and cacheable:
+            return self._dns_service_cache
+        port = self.port
+        if TYPE_CHECKING:
+            assert isinstance(port, int)
+        record = DNSService(
+            self._name,
+            _TYPE_SRV,
+            _CLASS_IN_UNIQUE,
+            override_ttl if override_ttl is not None else self.host_ttl,
+            self.priority,
+            self.weight,
+            port,
+            self.server or self._name,
+            0.0,
+        )
+        if cacheable:
+            self._dns_service_cache = record
+        return record
+
+    def _dns_text(self, override_ttl: int_ | None) -> DNSText:
+        """Return DNSText from ServiceInfo."""
+        cacheable = override_ttl is None
+        if self._dns_text_cache is not None and cacheable:
+            return self._dns_text_cache
+        record = DNSText(
+            self._name,
+            _TYPE_TXT,
+            _CLASS_IN_UNIQUE,
+            override_ttl if override_ttl is not None else self.other_ttl,
+            self.text,
+            0.0,
+        )
+        if cacheable:
+            self._dns_text_cache = record
+        return record
 
     def _generate_decoded_properties(self) -> None:
         """Generates decoded properties from the properties"""
@@ -416,33 +714,63 @@ class ServiceInfo(RecordUpdateListener):
             for k, v in self.properties.items()
         }
 
-    def _unpack_text_into_properties(self) -> None:
-        """Unpacks the text field into properties"""
-        text = self.text
-        end = len(text)
-        if end == 0:
-            # Properties should be set atomically
-            # in case another thread is reading them
-            self._properties = {}
-            return
+    def _generate_request_query(
+        self, zc: Zeroconf, now: float_, question_type: DNSQuestionType
+    ) -> DNSOutgoing:
+        """Generate the request query."""
+        out = DNSOutgoing(_FLAGS_QR_QUERY)
+        name = self._name
+        server = self.server or name
+        cache = zc.cache
+        history = zc.question_history
+        qu_question = question_type is QU_QUESTION
+        if _TYPE_SRV in self._query_record_types:
+            self._add_question_with_known_answers(
+                out, qu_question, history, cache, now, name, _TYPE_SRV, _CLASS_IN, True
+            )
+        if _TYPE_TXT in self._query_record_types:
+            self._add_question_with_known_answers(
+                out, qu_question, history, cache, now, name, _TYPE_TXT, _CLASS_IN, True
+            )
+        if _TYPE_A in self._query_record_types:
+            self._add_question_with_known_answers(
+                out, qu_question, history, cache, now, server, _TYPE_A, _CLASS_IN, False
+            )
+        if _TYPE_AAAA in self._query_record_types:
+            self._add_question_with_known_answers(
+                out, qu_question, history, cache, now, server, _TYPE_AAAA, _CLASS_IN, False
+            )
+        return out
 
-        index = 0
-        properties: dict[bytes, bytes | None] = {}
-        while index < end:
-            length = text[index]
-            index += 1
-            key_value = text[index : index + length]
-            key_sep_value = key_value.partition(b"=")
-            key = key_sep_value[0]
-            if key not in properties:
-                properties[key] = key_sep_value[2] or None
-            index += length
+    def _get_address_and_nsec_records(self, override_ttl: int_ | None) -> set[DNSRecord]:
+        """Build a set of address records plus an NSEC asserting which address types exist."""
+        cacheable = override_ttl is None
+        if self._get_address_and_nsec_records_cache is not None and cacheable:
+            return self._get_address_and_nsec_records_cache
+        records: set[DNSRecord] = set(self._dns_addresses(override_ttl, IPVersion.All))
+        nsec = self._dns_address_nsec(override_ttl)
+        if nsec is not None:
+            records.add(nsec)
+        if cacheable:
+            self._get_address_and_nsec_records_cache = records
+        return records
 
-        self._properties = properties
+    def _get_address_records_from_cache_by_type(self, zc: Zeroconf, _type: int_) -> list[DNSAddress]:
+        """Get the addresses from the cache."""
+        if self.server_key is None:
+            return []
+        cache = zc.cache
+        if TYPE_CHECKING:
+            records = cast(
+                list[DNSAddress],
+                cache.get_all_by_details(self.server_key, _type, _CLASS_IN),
+            )
+        else:
+            records = cache.get_all_by_details(self.server_key, _type, _CLASS_IN)
+        return records
 
-    def get_name(self) -> str:
-        """Name accessor"""
-        return self._name[: len(self._name) - len(self.type) - 1]
+    def _get_initial_delay(self) -> float_:
+        return _LISTENER_TIME
 
     def _get_ip_addresses_from_cache_lifo(
         self, zc: Zeroconf, now: float_, type: int_
@@ -453,42 +781,128 @@ class ServiceInfo(RecordUpdateListener):
             if record.is_expired(now):
                 continue
             ip_addr = get_ip_address_object_from_record(record)
-            if ip_addr is not None and ip_addr not in address_list:
+            if ip_addr is None:
+                continue
+            # Records added to the cache directly, not through the
+            # record manager, can hold scoped and unscoped copies of a
+            # link-local AAAA. Collapse them here so each address
+            # appears once; the scoped variant wins so callers of
+            # parsed_scoped_addresses() get a %<interface_index>-
+            # qualified link-local address when one was observed.
+            existing_idx = _index_of_same_address(address_list, ip_addr)
+            if existing_idx == -1:
                 address_list.append(ip_addr)
+                continue
+            # Move the re-seen address to the end so the later observation
+            # wins both in value (scope) and in LIFO position after reverse.
+            existing = address_list.pop(existing_idx)
+            address_list.append(ip_addr if _has_more_scope_info(ip_addr, existing) else existing)
         address_list.reverse()  # Reverse to get LIFO order
         return address_list
 
-    def _set_ipv6_addresses_from_cache(self, zc: Zeroconf, now: float_) -> None:
-        """Set IPv6 addresses from the cache."""
-        if TYPE_CHECKING:
-            self._ipv6_addresses = cast(
-                list[ZeroconfIPv6Address],
-                self._get_ip_addresses_from_cache_lifo(zc, now, _TYPE_AAAA),
-            )
-        else:
-            self._ipv6_addresses = self._get_ip_addresses_from_cache_lifo(zc, now, _TYPE_AAAA)
+    def _get_random_delay(self) -> int_:
+        return randint(*_AVOID_SYNC_DELAY_RANDOM_INTERVAL)
 
-    def _set_ipv4_addresses_from_cache(self, zc: Zeroconf, now: float_) -> None:
-        """Set IPv4 addresses from the cache."""
-        if TYPE_CHECKING:
-            self._ipv4_addresses = cast(
-                list[ZeroconfIPv4Address],
-                self._get_ip_addresses_from_cache_lifo(zc, now, _TYPE_A),
-            )
-        else:
-            self._ipv4_addresses = self._get_ip_addresses_from_cache_lifo(zc, now, _TYPE_A)
+    def _ip_addresses_by_version_value(
+        self, version_value: int_
+    ) -> list[ZeroconfIPv4Address] | list[ZeroconfIPv6Address]:
+        """Backend for addresses_by_version that uses the raw value."""
+        if version_value == _IPVersion_All_value:
+            return [*self._ipv4_addresses, *self._ipv6_addresses]  # type: ignore[return-value]
+        if version_value == _IPVersion_V4Only_value:
+            return self._ipv4_addresses
+        return self._ipv6_addresses
 
-    def async_update_records(self, zc: Zeroconf, now: float_, records: list[RecordUpdate]) -> None:
-        """Updates service information from a DNS record.
+    @property
+    def _is_complete(self) -> bool:
+        """The ServiceInfo has all expected properties.
 
-        This method will be run in the event loop.
+        RFC 6763 section 6 requires every DNS-SD service to have a TXT record,
+        so a service is not complete until one has been seen. An empty TXT
+        record counts as seen, as does an NSEC record denying its existence
+        (RFC 6762 section 6.1); a missing one does not.
         """
-        new_records_futures = self._new_records_futures
-        updated: bool = False
-        for record_update in records:
-            updated |= self._process_record_threadsafe(zc, record_update.new, now)
-        if updated and new_records_futures:
-            _resolve_all_futures_to_none(new_records_futures)
+        return bool(self._txt_seen and (self._ipv4_addresses or self._ipv6_addresses))
+
+    @property
+    def _is_denied(self) -> bool:
+        """Every address type this request needs was denied via NSEC (RFC 6762 section 6.1)."""
+        query_types = self._query_record_types
+        return (_TYPE_A not in query_types or (self._ipv4_denied and not self._ipv4_addresses)) and (
+            _TYPE_AAAA not in query_types or (self._ipv6_denied and not self._ipv6_addresses)
+        )
+
+    def _load_from_cache(self, zc: Zeroconf, now: float_) -> bool:
+        """Populate the service info from the cache.
+
+        This method is designed to be threadsafe.
+        """
+        cache = zc.cache
+        original_server_key = self.server_key
+        # Denials are only trusted until the next cache load re-derives them.
+        self._ipv4_denied = False
+        self._ipv6_denied = False
+        cached_srv_record = cache.get_by_details(self._name, _TYPE_SRV, _CLASS_IN)
+        if cached_srv_record:
+            self._process_record_threadsafe(zc, cached_srv_record, now)
+        cached_txt_record = cache.get_by_details(self._name, _TYPE_TXT, _CLASS_IN)
+        if cached_txt_record:
+            self._process_record_threadsafe(zc, cached_txt_record, now)
+        if not self._txt_seen:
+            cached_nsec_record = cache.get_by_details(self._name, _TYPE_NSEC, _CLASS_IN)
+            if cached_nsec_record:
+                self._process_record_threadsafe(zc, cached_nsec_record, now)
+        if original_server_key == self.server_key:
+            # If there is a srv which changes the server_key,
+            # A, AAAA, and the server NSEC will already be loaded
+            # from the cache and we do not want to do it twice
+            for record in self._get_address_records_from_cache_by_type(zc, _TYPE_A):
+                self._process_record_threadsafe(zc, record, now)
+            for record in self._get_address_records_from_cache_by_type(zc, _TYPE_AAAA):
+                self._process_record_threadsafe(zc, record, now)
+            if self.server_key and not self._is_complete:
+                cached_server_nsec_record = cache.get_by_details(self.server_key, _TYPE_NSEC, _CLASS_IN)
+                if cached_server_nsec_record:
+                    self._process_record_threadsafe(zc, cached_server_nsec_record, now)
+        return self._is_complete
+
+    def _load_records_for_new_server_from_cache(self, zc: Zeroconf, now: float_) -> None:
+        """Re-derive per-host state, denials included, after the SRV target changed."""
+        self._ipv4_denied = False
+        self._ipv6_denied = False
+        self._set_ipv4_addresses_from_cache(zc, now)
+        self._set_ipv6_addresses_from_cache(zc, now)
+        if TYPE_CHECKING:
+            assert self.server_key is not None
+        cache = zc.cache
+        cached_server_nsec_record = cache.get_by_details(self.server_key, _TYPE_NSEC, _CLASS_IN)
+        if cached_server_nsec_record:
+            self._process_record_threadsafe(zc, cached_server_nsec_record, now)
+
+    def _process_nsec_record(self, record: DNSNsec, record_key: str_) -> bool:
+        """Record the denials asserted by an NSEC record (RFC 6762 §6.1)."""
+        rdtypes = record.rdtypes
+        updated = False
+        if record_key == self.server_key:
+            # Each NSEC is an authoritative snapshot of what exists at the
+            # host, so recompute both flags instead of accumulating denials.
+            ipv4_denied = _TYPE_A not in rdtypes
+            ipv6_denied = _TYPE_AAAA not in rdtypes
+            if ipv4_denied != self._ipv4_denied or ipv6_denied != self._ipv6_denied:
+                self._ipv4_denied = ipv4_denied
+                self._ipv6_denied = ipv6_denied
+                updated = True
+        if (
+            record_key == self.key
+            and not self._txt_seen
+            and _TYPE_SRV in rdtypes
+            and _TYPE_TXT not in rdtypes
+        ):
+            # Requiring the SRV bit keeps older python-zeroconf NSECs, which listed the
+            # missing address types, from being misread as a TXT denial.
+            self._txt_seen = True
+            updated = True
+        return updated
 
     def _process_record_threadsafe(self, zc: Zeroconf, record: DNSRecord, now: float_) -> bool:
         """Thread safe record updating.
@@ -532,19 +946,15 @@ class ServiceInfo(RecordUpdateListener):
 
             if TYPE_CHECKING:
                 assert isinstance(ip_addr, ZeroconfIPv6Address)
-            ipv6_addresses = self._ipv6_addresses
-            if ip_addr not in self._ipv6_addresses:
-                ipv6_addresses.insert(0, ip_addr)
-                return True
-            # Use int() to compare the addresses as integers
-            # since by default IPv6Address.__eq__ compares the
-            # the addresses on version and int which more than
-            # we need here since we know the version is 6.
-            if ip_addr.zc_integer != self._ipv6_addresses[0].zc_integer:
-                ipv6_addresses.remove(ip_addr)
-                ipv6_addresses.insert(0, ip_addr)
+            return self._upsert_ipv6_address(ip_addr)
 
-            return False
+        if record_type is DNSNsec:
+            if record_key not in (self.server_key, self.key):
+                return False
+            dns_nsec_record = record
+            if TYPE_CHECKING:
+                assert isinstance(dns_nsec_record, DNSNsec)
+            return self._process_nsec_record(dns_nsec_record, record_key)
 
         if record_key != self.key:
             return False
@@ -554,6 +964,7 @@ class ServiceInfo(RecordUpdateListener):
             if TYPE_CHECKING:
                 assert isinstance(dns_text_record, DNSText)
             self._set_text(dns_text_record.text)
+            self._txt_seen = True
             return True
 
         if record_type is DNSService:
@@ -569,403 +980,116 @@ class ServiceInfo(RecordUpdateListener):
             self.weight = dns_service_record.weight
             self.priority = dns_service_record.priority
             if old_server_key != self.server_key:
-                self._set_ipv4_addresses_from_cache(zc, now)
-                self._set_ipv6_addresses_from_cache(zc, now)
+                self._load_records_for_new_server_from_cache(zc, now)
             return True
 
         return False
 
-    def dns_addresses(
-        self,
-        override_ttl: int_ | None = None,
-        version: IPVersion = IPVersion.All,
-    ) -> list[DNSAddress]:
-        """Return matching DNSAddress from ServiceInfo."""
-        return self._dns_addresses(override_ttl, version)
-
-    def _dns_addresses(
-        self,
-        override_ttl: int_ | None,
-        version: IPVersion,
-    ) -> list[DNSAddress]:
-        """Return matching DNSAddress from ServiceInfo."""
-        cacheable = version is IPVersion.All and override_ttl is None
-        if self._dns_address_cache is not None and cacheable:
-            return self._dns_address_cache
-        name = self.server or self._name
-        ttl = override_ttl if override_ttl is not None else self.host_ttl
-        class_ = _CLASS_IN_UNIQUE
-        version_value = version.value
-        records = [
-            DNSAddress(
-                name,
-                _TYPE_AAAA if ip_addr.version == 6 else _TYPE_A,
-                class_,
-                ttl,
-                ip_addr.packed,
-                created=0.0,
-            )
-            for ip_addr in self._ip_addresses_by_version_value(version_value)
-        ]
-        if cacheable:
-            self._dns_address_cache = records
-        return records
-
-    def dns_pointer(self, override_ttl: int_ | None = None) -> DNSPointer:
-        """Return DNSPointer from ServiceInfo."""
-        return self._dns_pointer(override_ttl)
-
-    def _dns_pointer(self, override_ttl: int_ | None) -> DNSPointer:
-        """Return DNSPointer from ServiceInfo."""
-        cacheable = override_ttl is None
-        if self._dns_pointer_cache is not None and cacheable:
-            return self._dns_pointer_cache
-        record = DNSPointer(
-            self.type,
-            _TYPE_PTR,
-            _CLASS_IN,
-            override_ttl if override_ttl is not None else self.other_ttl,
-            self._name,
-            0.0,
-        )
-        if cacheable:
-            self._dns_pointer_cache = record
-        return record
-
-    def dns_service(self, override_ttl: int_ | None = None) -> DNSService:
-        """Return DNSService from ServiceInfo."""
-        return self._dns_service(override_ttl)
-
-    def _dns_service(self, override_ttl: int_ | None) -> DNSService:
-        """Return DNSService from ServiceInfo."""
-        cacheable = override_ttl is None
-        if self._dns_service_cache is not None and cacheable:
-            return self._dns_service_cache
-        port = self.port
+    def _set_ipv4_addresses_from_cache(self, zc: Zeroconf, now: float_) -> None:
+        """Set IPv4 addresses from the cache."""
         if TYPE_CHECKING:
-            assert isinstance(port, int)
-        record = DNSService(
-            self._name,
-            _TYPE_SRV,
-            _CLASS_IN_UNIQUE,
-            override_ttl if override_ttl is not None else self.host_ttl,
-            self.priority,
-            self.weight,
-            port,
-            self.server or self._name,
-            0.0,
-        )
-        if cacheable:
-            self._dns_service_cache = record
-        return record
-
-    def dns_text(self, override_ttl: int_ | None = None) -> DNSText:
-        """Return DNSText from ServiceInfo."""
-        return self._dns_text(override_ttl)
-
-    def _dns_text(self, override_ttl: int_ | None) -> DNSText:
-        """Return DNSText from ServiceInfo."""
-        cacheable = override_ttl is None
-        if self._dns_text_cache is not None and cacheable:
-            return self._dns_text_cache
-        record = DNSText(
-            self._name,
-            _TYPE_TXT,
-            _CLASS_IN_UNIQUE,
-            override_ttl if override_ttl is not None else self.other_ttl,
-            self.text,
-            0.0,
-        )
-        if cacheable:
-            self._dns_text_cache = record
-        return record
-
-    def dns_nsec(self, missing_types: list[int], override_ttl: int_ | None = None) -> DNSNsec:
-        """Return DNSNsec from ServiceInfo."""
-        return self._dns_nsec(missing_types, override_ttl)
-
-    def _dns_nsec(self, missing_types: list[int], override_ttl: int_ | None) -> DNSNsec:
-        """Return DNSNsec from ServiceInfo."""
-        return DNSNsec(
-            self._name,
-            _TYPE_NSEC,
-            _CLASS_IN_UNIQUE,
-            override_ttl if override_ttl is not None else self.host_ttl,
-            self._name,
-            missing_types,
-            0.0,
-        )
-
-    def get_address_and_nsec_records(self, override_ttl: int_ | None = None) -> set[DNSRecord]:
-        """Build a set of address records and NSEC records for non-present record types."""
-        return self._get_address_and_nsec_records(override_ttl)
-
-    def _get_address_and_nsec_records(self, override_ttl: int_ | None) -> set[DNSRecord]:
-        """Build a set of address records and NSEC records for non-present record types."""
-        cacheable = override_ttl is None
-        if self._get_address_and_nsec_records_cache is not None and cacheable:
-            return self._get_address_and_nsec_records_cache
-        missing_types: set[int] = _ADDRESS_RECORD_TYPES.copy()
-        records: set[DNSRecord] = set()
-        for dns_address in self._dns_addresses(override_ttl, IPVersion.All):
-            missing_types.discard(dns_address.type)
-            records.add(dns_address)
-        if missing_types:
-            assert self.server is not None, "Service server must be set for NSEC record."
-            records.add(self._dns_nsec(list(missing_types), override_ttl))
-        if cacheable:
-            self._get_address_and_nsec_records_cache = records
-        return records
-
-    def _get_address_records_from_cache_by_type(self, zc: Zeroconf, _type: int_) -> list[DNSAddress]:
-        """Get the addresses from the cache."""
-        if self.server_key is None:
-            return []
-        cache = zc.cache
-        if TYPE_CHECKING:
-            records = cast(
-                list[DNSAddress],
-                cache.get_all_by_details(self.server_key, _type, _CLASS_IN),
+            self._ipv4_addresses = cast(
+                list[ZeroconfIPv4Address],
+                self._get_ip_addresses_from_cache_lifo(zc, now, _TYPE_A),
             )
         else:
-            records = cache.get_all_by_details(self.server_key, _type, _CLASS_IN)
-        return records
+            self._ipv4_addresses = self._get_ip_addresses_from_cache_lifo(zc, now, _TYPE_A)
 
-    def set_server_if_missing(self) -> None:
-        """Set the server if it is missing.
-
-        This function is for backwards compatibility.
-        """
-        if self.server is None:
-            self.server = self._name
-            self.server_key = self.key
-
-    def load_from_cache(self, zc: Zeroconf, now: float_ | None = None) -> bool:
-        """Populate the service info from the cache.
-
-        This method is designed to be threadsafe.
-        """
-        return self._load_from_cache(zc, now or current_time_millis())
-
-    def _load_from_cache(self, zc: Zeroconf, now: float_) -> bool:
-        """Populate the service info from the cache.
-
-        This method is designed to be threadsafe.
-        """
-        cache = zc.cache
-        original_server_key = self.server_key
-        cached_srv_record = cache.get_by_details(self._name, _TYPE_SRV, _CLASS_IN)
-        if cached_srv_record:
-            self._process_record_threadsafe(zc, cached_srv_record, now)
-        cached_txt_record = cache.get_by_details(self._name, _TYPE_TXT, _CLASS_IN)
-        if cached_txt_record:
-            self._process_record_threadsafe(zc, cached_txt_record, now)
-        if original_server_key == self.server_key:
-            # If there is a srv which changes the server_key,
-            # A and AAAA will already be loaded from the cache
-            # and we do not want to do it twice
-            for record in self._get_address_records_from_cache_by_type(zc, _TYPE_A):
-                self._process_record_threadsafe(zc, record, now)
-            for record in self._get_address_records_from_cache_by_type(zc, _TYPE_AAAA):
-                self._process_record_threadsafe(zc, record, now)
-        return self._is_complete
-
-    @property
-    def _is_complete(self) -> bool:
-        """The ServiceInfo has all expected properties."""
-        return bool(self.text is not None and (self._ipv4_addresses or self._ipv6_addresses))
-
-    def request(
-        self,
-        zc: Zeroconf,
-        timeout: float,
-        question_type: DNSQuestionType | None = None,
-        addr: str | None = None,
-        port: int = _MDNS_PORT,
-    ) -> bool:
-        """Returns true if the service could be discovered on the
-        network, and updates this object with details discovered.
-
-        While it is not expected during normal operation,
-        this function may raise EventLoopBlocked if the underlying
-        call to `async_request` cannot be completed.
-
-        :param zc: Zeroconf instance
-        :param timeout: time in milliseconds to wait for a response
-        :param question_type: question type to ask
-        :param addr: address to send the request to
-        :param port: port to send the request to
-        """
-        assert zc.loop is not None, "Zeroconf instance must have a loop, was it not started?"
-        assert zc.loop.is_running(), "Zeroconf instance loop must be running, was it already stopped?"
-        if zc.loop == get_running_loop():
-            raise RuntimeError("Use AsyncServiceInfo.async_request from the event loop")
-        return bool(
-            run_coro_with_timeout(
-                self.async_request(zc, timeout, question_type, addr, port),
-                zc.loop,
-                timeout,
+    def _set_ipv6_addresses_from_cache(self, zc: Zeroconf, now: float_) -> None:
+        """Set IPv6 addresses from the cache."""
+        if TYPE_CHECKING:
+            self._ipv6_addresses = cast(
+                list[ZeroconfIPv6Address],
+                self._get_ip_addresses_from_cache_lifo(zc, now, _TYPE_AAAA),
             )
-        )
+        else:
+            self._ipv6_addresses = self._get_ip_addresses_from_cache_lifo(zc, now, _TYPE_AAAA)
 
-    def _get_initial_delay(self) -> float_:
-        return _LISTENER_TIME
+    def _set_properties(self, properties: dict[str | bytes, str | bytes | None]) -> None:
+        list_: list[bytes] = []
+        properties_contain_str = False
+        result = b""
+        for key, value in properties.items():
+            if isinstance(key, str):
+                key = key.encode("utf-8")  # noqa: PLW2901
+                properties_contain_str = True
 
-    def _get_random_delay(self) -> int_:
-        return randint(*_AVOID_SYNC_DELAY_RANDOM_INTERVAL)
+            record = key
+            if value is not None:
+                if not isinstance(value, bytes):
+                    value = str(value).encode("utf-8")  # noqa: PLW2901
+                    properties_contain_str = True
+                record += b"=" + value
+            list_.append(record)
+        for item in list_:
+            result = b"".join((result, bytes((len(item),)), item))
+        if not properties_contain_str:
+            # If there are no str keys or values, we can use the properties
+            # as-is, without decoding them, otherwise calling
+            # self.properties will lazy decode them, which is expensive.
+            if TYPE_CHECKING:
+                self._properties = cast(dict[bytes, bytes | None], properties)
+            else:
+                self._properties = properties
+        self.text = result
 
-    async def async_request(
-        self,
-        zc: Zeroconf,
-        timeout: float,
-        question_type: DNSQuestionType | None = None,
-        addr: str | None = None,
-        port: int = _MDNS_PORT,
-    ) -> bool:
-        """Returns true if the service could be discovered on the
-        network, and updates this object with details discovered.
+    def _set_text(self, text: bytes) -> None:
+        if text == self.text:
+            return
+        self.text = text
+        # Clear the properties cache
+        self._properties = None
+        self._decoded_properties = None
 
-        This method will be run in the event loop.
+    def _unpack_text_into_properties(self) -> None:
+        """Unpacks the text field into properties"""
+        text = self.text
+        total = len(text)
+        if total == 0:
+            # Properties should be set atomically
+            # in case another thread is reading them
+            self._properties = {}
+            return
 
-        Passing addr and port is optional, and will default to the
-        mDNS multicast address and port. This is useful for directing
-        requests to a specific host that may be able to respond across
-        subnets.
+        properties: dict[bytes, bytes | None] = {}
+        pos = 0
+        while pos < total:
+            length = text[pos]
+            start = pos + 1
+            key_value = text[start : start + length]
+            pos = start + length
+            key, sep, value = key_value.partition(b"=")
+            if key not in properties:
+                # RFC 6763 section 6.4 distinguishes a key with no '=' (a
+                # boolean attribute: present, no value) from `key=` (present
+                # with an empty value), so test the separator, not the value.
+                properties[key] = value if sep else None
 
-        :param zc: Zeroconf instance
-        :param timeout: time in milliseconds to wait for a response
-        :param question_type: question type to ask
-        :param addr: address to send the request to
-        :param port: port to send the request to
+        self._properties = properties
+
+    def _upsert_ipv6_address(self, ip_addr: ZeroconfIPv6Address) -> bool:
+        """Insert or update an IPv6 address in LIFO order.
+
+        Compares by integer (not IPv6Address equality, which respects
+        scope_id) so the same link-local address received first without
+        scope (IPv4 socket) and then with scope (IPv6 socket) collapses
+        to one entry. The scoped variant wins so parsed_scoped_addresses()
+        can return a qualified address.
         """
-        if not zc.started:
-            await zc.async_wait_for_start()
-
-        now = current_time_millis()
-
-        if self._load_from_cache(zc, now):
+        ipv6_addresses = self._ipv6_addresses
+        existing_idx = _index_of_same_address(ipv6_addresses, ip_addr)
+        if existing_idx == -1:
+            ipv6_addresses.insert(0, ip_addr)
             return True
-
-        if TYPE_CHECKING:
-            assert zc.loop is not None
-
-        first_request = True
-        delay = self._get_initial_delay()
-        next_ = now
-        last = now + timeout
-        try:
-            zc.async_add_listener(self, None)
-            while not self._is_complete:
-                if last <= now:
-                    return False
-                if next_ <= now:
-                    this_question_type = question_type or (QU_QUESTION if first_request else QM_QUESTION)
-                    out = self._generate_request_query(zc, now, this_question_type)
-                    first_request = False
-                    if out.questions:
-                        # All questions may have been suppressed
-                        # by the question history, so nothing to send,
-                        # but keep waiting for answers in case another
-                        # client on the network is asking the same
-                        # question or they have not arrived yet.
-                        zc.async_send(out, addr, port)
-                    next_ = now + delay
-                    next_ += self._get_random_delay()
-                    if this_question_type is QM_QUESTION and delay < _DUPLICATE_QUESTION_INTERVAL:
-                        # If we just asked a QM question, we need to
-                        # wait at least the duplicate question interval
-                        # before asking another QM question otherwise
-                        # its likely to be suppressed by the question
-                        # history of the remote responder.
-                        delay = _DUPLICATE_QUESTION_INTERVAL
-
-                await self.async_wait(min(next_, last) - now, zc.loop)
-                now = current_time_millis()
-        finally:
-            zc.async_remove_listener(self)
-
-        return True
-
-    def _add_question_with_known_answers(
-        self,
-        out: DNSOutgoing,
-        qu_question: bool,
-        question_history: QuestionHistory,
-        cache: DNSCache,
-        now: float_,
-        name: str_,
-        type_: int_,
-        class_: int_,
-        skip_if_known_answers: bool,
-    ) -> None:
-        """Add a question with known answers if its not suppressed."""
-        known_answers = {
-            answer for answer in cache.get_all_by_details(name, type_, class_) if not answer.is_stale(now)
-        }
-        if skip_if_known_answers and known_answers:
-            return
-        question = DNSQuestion(name, type_, class_)
-        if qu_question:
-            question.unicast = True
-        elif question_history.suppresses(question, now, known_answers):
-            return
-        else:
-            question_history.add_question_at_time(question, now, known_answers)
-        out.add_question(question)
-        for answer in known_answers:
-            out.add_answer_at_time(answer, now)
-
-    def _generate_request_query(
-        self, zc: Zeroconf, now: float_, question_type: DNSQuestionType
-    ) -> DNSOutgoing:
-        """Generate the request query."""
-        out = DNSOutgoing(_FLAGS_QR_QUERY)
-        name = self._name
-        server = self.server or name
-        cache = zc.cache
-        history = zc.question_history
-        qu_question = question_type is QU_QUESTION
-        if _TYPE_SRV in self._query_record_types:
-            self._add_question_with_known_answers(
-                out, qu_question, history, cache, now, name, _TYPE_SRV, _CLASS_IN, True
-            )
-        if _TYPE_TXT in self._query_record_types:
-            self._add_question_with_known_answers(
-                out, qu_question, history, cache, now, name, _TYPE_TXT, _CLASS_IN, True
-            )
-        if _TYPE_A in self._query_record_types:
-            self._add_question_with_known_answers(
-                out, qu_question, history, cache, now, server, _TYPE_A, _CLASS_IN, False
-            )
-        if _TYPE_AAAA in self._query_record_types:
-            self._add_question_with_known_answers(
-                out, qu_question, history, cache, now, server, _TYPE_AAAA, _CLASS_IN, False
-            )
-        return out
-
-    def __repr__(self) -> str:
-        """String representation"""
-        return "{}({})".format(
-            type(self).__name__,
-            ", ".join(
-                f"{name}={getattr(self, name)!r}"
-                for name in (
-                    "type",
-                    "name",
-                    "addresses",
-                    "port",
-                    "weight",
-                    "priority",
-                    "server",
-                    "properties",
-                    "interface_index",
-                )
-            ),
-        )
-
-
-class AsyncServiceInfo(ServiceInfo):
-    """An async version of ServiceInfo."""
+        existing = ipv6_addresses[existing_idx]
+        if _has_more_scope_info(ip_addr, existing):
+            ipv6_addresses.pop(existing_idx)
+            ipv6_addresses.insert(0, ip_addr)
+            return True
+        if existing_idx != 0:
+            ipv6_addresses.pop(existing_idx)
+            ipv6_addresses.insert(0, existing)
+        return False
 
 
 class AddressResolver(ServiceInfo):
@@ -982,6 +1106,20 @@ class AddressResolver(ServiceInfo):
         return bool(self._ipv4_addresses) or bool(self._ipv6_addresses)
 
 
+class AddressResolverIPv4(ServiceInfo):
+    """Resolve a host name to an IPv4 address."""
+
+    def __init__(self, server: str) -> None:
+        """Initialize the AddressResolver."""
+        super().__init__(server, server, server=server)
+        self._query_record_types = _TYPE_A_RECORDS
+
+    @property
+    def _is_complete(self) -> bool:
+        """The ServiceInfo has all expected properties."""
+        return bool(self._ipv4_addresses)
+
+
 class AddressResolverIPv6(ServiceInfo):
     """Resolve a host name to an IPv6 address."""
 
@@ -996,15 +1134,5 @@ class AddressResolverIPv6(ServiceInfo):
         return bool(self._ipv6_addresses)
 
 
-class AddressResolverIPv4(ServiceInfo):
-    """Resolve a host name to an IPv4 address."""
-
-    def __init__(self, server: str) -> None:
-        """Initialize the AddressResolver."""
-        super().__init__(server, server, server=server)
-        self._query_record_types = _TYPE_A_RECORDS
-
-    @property
-    def _is_complete(self) -> bool:
-        """The ServiceInfo has all expected properties."""
-        return bool(self._ipv4_addresses)
+class AsyncServiceInfo(ServiceInfo):
+    """An async version of ServiceInfo."""

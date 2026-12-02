@@ -13,10 +13,9 @@ use serde::Deserialize;
 use target_lexicon::{Architecture, HOST, OperatingSystem, Triple};
 use tracing::{debug, trace, warn};
 
-use crate::archive;
 use crate::checksum::{digest_from_sha256sums, fetch_checksum};
 use crate::fs::{LockedFile, is_executable};
-use crate::http::{REQWEST_CLIENT, download_artifact};
+use crate::http::{download_artifact, reqwest_client};
 use crate::languages::node::NodeRequest;
 use crate::languages::node::version::NodeVersion;
 use crate::languages::version::{
@@ -232,7 +231,7 @@ impl NodeInstaller {
     /// List all versions of Node.js available on the Node.js website.
     async fn list_remote_versions(&self) -> Result<Vec<NodeRelease>> {
         let url = "https://nodejs.org/dist/index.json";
-        let versions = REQWEST_CLIENT.get(url).send().await?.json().await?;
+        let versions = reqwest_client()?.get(url).send().await?.json().await?;
         Ok(versions)
     }
 
@@ -260,17 +259,15 @@ impl NodeInstaller {
         .await
         .context("Failed to download node")?;
 
-        let extracted = archive::extract_archive(download.path())
-            .await
-            .context("Failed to extract node")?;
+        let extracted = download.extract().await.context("Failed to extract node")?;
 
         if target.exists() {
             debug!(target = %target.display(), "Removing existing node");
             fs_err::tokio::remove_dir_all(&target).await?;
         }
 
-        debug!(?extracted, target = %target.display(), "Moving node to target");
-        crate::fs::rename_with_retry(&extracted, &target).await?;
+        debug!(extracted = ?extracted.path(), target = %target.display(), "Moving node to target");
+        crate::fs::rename_with_retry(extracted.path(), &target).await?;
 
         Ok(NodeResult::from_dir(&target, version.clone()))
     }

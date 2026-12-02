@@ -3,235 +3,235 @@
 # SPDX-FileCopyrightText: 2024 Ilya Egorov <0x42005e1f@gmail.com>
 # SPDX-License-Identifier: ISC
 
-import os
+from __future__ import annotations
 
-from wrapt import when_imported
+import sys
 
-from ._threads import ThreadLocal
+from typing import TYPE_CHECKING, Literal
 
-DEFAULT_GREEN_LIBRARY = os.getenv("AIOLOGIC_GREEN_LIBRARY") or None
-DEFAULT_ASYNC_LIBRARY = os.getenv("AIOLOGIC_ASYNC_LIBRARY") or None
+from sniffio import (
+    AsyncLibraryNotFoundError as AsyncLibraryNotFoundError,
+    thread_local,
+)
+
+from aiologic.meta import replaces, replaces_when_imported
+
+from ._safety import signal_safety_enabled
+from ._threads import _local
+
+if sys.version_info >= (3, 11):
+    from typing import overload
+else:
+    from typing_extensions import overload
+
+if TYPE_CHECKING:
+    from sniffio._impl import _ThreadLocal
 
 
 class GreenLibraryNotFoundError(RuntimeError):
     pass
 
 
-class _NamedLocal(ThreadLocal):
-    name = None
+class _NamedLocal(_local):
+    name: str | None = None
 
 
-current_green_library_tlocal = _NamedLocal()
+current_green_library_tlocal: _NamedLocal = _NamedLocal()
+current_async_library_tlocal: _ThreadLocal = thread_local
 
 
-def _get_gevent_hub_if_exists():
-    return None
-
-
-@when_imported("gevent")
-def _get_gevent_hub_if_exists_hook(_):
-    global _get_gevent_hub_if_exists
-
-    def _get_gevent_hub_if_exists():
-        global _get_gevent_hub_if_exists
-
-        from gevent._hub_local import get_hub_if_exists
-
-        _get_gevent_hub_if_exists = get_hub_if_exists
-
-        return _get_gevent_hub_if_exists()
-
-
-def gevent_running():
-    if (name := current_green_library_tlocal.name) is not None:
-        running = name == "gevent"
-    elif (name := DEFAULT_GREEN_LIBRARY) is not None:
-        running = name == "gevent"
-    else:
-        running = _get_gevent_hub_if_exists() is not None
-
-    return running
-
-
-def _get_eventlet_hub_if_exists():
-    return None
-
-
-@when_imported("eventlet")
-def _get_eventlet_hub_if_exists_hook(_):
-    global _get_eventlet_hub_if_exists
-
-    def _get_eventlet_hub_if_exists():
-        global _get_eventlet_hub_if_exists
-
-        from eventlet.hubs import _threadlocal
-
-        def _get_eventlet_hub_if_exists():
-            return getattr(_threadlocal, "hub", None)
-
-        return _get_eventlet_hub_if_exists()
-
-
-def eventlet_running():
-    if (name := current_green_library_tlocal.name) is not None:
-        running = name == "eventlet"
-    elif (name := DEFAULT_GREEN_LIBRARY) is not None:
-        running = name == "eventlet"
-    elif _get_gevent_hub_if_exists() is not None:
-        running = False
-    else:
-        running = _get_eventlet_hub_if_exists() is not None
-
-    return running
-
-
-def threading_running():
-    if (name := current_green_library_tlocal.name) is not None:
-        running = name == "threading"
-    elif (name := DEFAULT_GREEN_LIBRARY) is not None:
-        running = name == "threading"
-    elif _get_gevent_hub_if_exists() is not None:
-        running = False
-    elif _get_eventlet_hub_if_exists() is not None:
-        running = False
-    else:
-        running = True
-
-    return running
-
-
-def current_green_library(*, failsafe=False):
-    if (name := current_green_library_tlocal.name) is not None:
-        library = name
-    elif (name := DEFAULT_GREEN_LIBRARY) is not None:
-        library = name
-    elif _get_gevent_hub_if_exists() is not None:
-        library = "gevent"
-    elif _get_eventlet_hub_if_exists() is not None:
-        library = "eventlet"
-    else:
-        library = "threading"
-
-    return library
-
-
-try:
-    from sniffio import (
-        AsyncLibraryNotFoundError,
-        thread_local as current_async_library_tlocal,
-    )
-except ImportError:
-
-    class AsyncLibraryNotFoundError(RuntimeError):
-        pass
-
-    current_async_library_tlocal = _NamedLocal()
-
-
-def trio_running():
-    if (name := current_async_library_tlocal.name) is not None:
-        running = name == "trio"
-    elif (name := DEFAULT_ASYNC_LIBRARY) is not None:
-        running = name == "trio"
-    else:
-        running = False
-
-    return running
-
-
-def _curio_running():
+def _eventlet_running() -> bool:
     return False
 
 
-@when_imported("curio")
-def _curio_running_hook(_):
+def _gevent_running() -> bool:
+    return False
+
+
+def _asyncio_running() -> bool:
+    return False
+
+
+def _curio_running() -> bool:
+    return False
+
+
+@replaces_when_imported(globals(), "eventlet")
+def _eventlet_running():
+    # eventlet does not provide a public function to get the current hub
+    # without creating a new one when there is none, so we use its private API.
+
+    from eventlet.hubs import _threadlocal
+
+    @replaces(globals())
+    def _eventlet_running():
+        return getattr(_threadlocal, "hub", None) is not None
+
+    return _eventlet_running()
+
+
+@replaces_when_imported(globals(), "gevent")
+def _gevent_running():
+    # gevent does not provide a public function to get the current hub without
+    # creating a new one when there is none, so we use its private API.
+
+    from gevent._hub_local import get_hub_if_exists
+
+    @replaces(globals())
+    def _gevent_running():
+        return get_hub_if_exists() is not None
+
+    return _gevent_running()
+
+
+@replaces_when_imported(globals(), "asyncio")
+def _asyncio_running():
+    # While asyncio.get_running_loop() will work to get the current event loop,
+    # it will also raise a RuntimeError if there is none, which can be
+    # relatively slow to handle on CPython. So instead we use
+    # asyncio._get_running_loop(), which returns None in that case.
+
+    from asyncio import _get_running_loop
+    from sys import version_info
+
+    is_builtin = _get_running_loop.__module__ == "_asyncio"
+
+    # Since Python 3.12, the built-in (C-level) asyncio._get_running_loop()
+    # bypasses the slow os.getpid() call and thus runs fast, so we rely on it
+    # in this case. But in the other case, we try
+    # sniffio.current_async_library_cvar.get() before
+    # asyncio._get_running_loop() to improve performance at least for calls in
+    # an active anyio run.
+
+    if version_info >= (3, 12) and is_builtin:
+
+        @replaces(globals())
+        def _asyncio_running():
+            return _get_running_loop() is not None
+
+    else:
+        from sniffio import current_async_library_cvar
+
+        @replaces(globals())
+        def _asyncio_running():
+            return (
+                current_async_library_cvar.get() == "asyncio"
+                or _get_running_loop() is not None
+            )
+
+    return _asyncio_running()
+
+
+@replaces_when_imported(globals(), "curio")
+def _curio_running():
     global _curio_running
 
-    def _curio_running():
-        global _curio_running
+    from curio.meta import curio_running as _curio_running
 
-        from curio.meta import curio_running as _curio_running
-
-        return _curio_running()
+    return _curio_running()
 
 
-def curio_running():
-    if (name := current_async_library_tlocal.name) is not None:
-        running = name == "curio"
-    elif (name := DEFAULT_ASYNC_LIBRARY) is not None:
-        running = name == "curio"
-    else:
-        running = _curio_running()
+@overload
+def current_green_library(*, failsafe: Literal[False] = False) -> str: ...
+@overload
+def current_green_library(*, failsafe: Literal[True]) -> str | None: ...
+def current_green_library(*, failsafe=False):
+    """
+    Detect which green library is currently running.
 
-    return running
+    Args:
+      failsafe:
+        Unless set to :data:`True`, the function will raise an exception when
+        there is no current green library. Otherwise the function returns
+        :type:`None` in that case.
 
+    Returns:
+      A string like ``"gevent"`` or :data:`None`.
 
-def _get_asyncio_marker_if_exists():
-    return None
+    Raises:
+      GreenLibraryNotFoundError:
+        if the current green library was not recognized.
 
+    Example:
+      .. code:: python
 
-@when_imported("asyncio")
-def _get_asyncio_marker_if_exists_hook(_):
-    global _get_asyncio_marker_if_exists
+        def green_sleep(seconds: float) -> None:
+            match library := aiologic.lowlevel.current_green_library():
+                case "threading":
+                    time.sleep(seconds)
+                case "eventlet":
+                    eventlet.sleep(seconds)
+                case "gevent":
+                    gevent.sleep(seconds)
+                case _:
+                    msg = f"unsupported green library {library!r}"
+                    raise RuntimeError(msg)
+    """
 
-    def _get_asyncio_marker_if_exists():
-        global _get_asyncio_marker_if_exists
+    if not signal_safety_enabled():
+        if (name := current_green_library_tlocal.name) is not None:
+            return name
 
-        from asyncio import _get_running_loop
-        from sys import version_info
+        if _gevent_running():
+            return "gevent"
 
-        is_builtin = _get_running_loop.__module__ == "_asyncio"
+        if _eventlet_running():
+            return "eventlet"
 
-        _get_asyncio_marker_if_exists = _get_running_loop
-
-        if version_info < (3, 12) or not is_builtin:
-
-            @when_imported("sniffio")
-            def _get_asyncio_marker_if_exists_hook(_):
-                global _get_asyncio_marker_if_exists
-
-                def _get_asyncio_marker_if_exists():
-                    global _get_asyncio_marker_if_exists
-
-                    from sniffio import current_async_library_cvar as cvar
-
-                    def _get_asyncio_marker_if_exists():
-                        if (name := cvar.get()) is not None:
-                            return (name == "asyncio") or None
-                        else:
-                            return _get_running_loop()
-
-                    return _get_asyncio_marker_if_exists()
-
-        return _get_asyncio_marker_if_exists()
-
-
-def asyncio_running():
-    if (name := current_async_library_tlocal.name) is not None:
-        running = name == "asyncio"
-    elif (name := DEFAULT_ASYNC_LIBRARY) is not None:
-        running = name == "asyncio"
-    elif _curio_running():
-        running = False
-    else:
-        running = _get_asyncio_marker_if_exists() is not None
-
-    return running
+    return "threading"
 
 
+@overload
+def current_async_library(*, failsafe: Literal[False] = False) -> str: ...
+@overload
+def current_async_library(*, failsafe: Literal[True]) -> str | None: ...
 def current_async_library(*, failsafe=False):
-    if (name := current_async_library_tlocal.name) is not None:
-        library = name
-    elif (name := DEFAULT_ASYNC_LIBRARY) is not None:
-        library = name
-    elif _curio_running():
-        library = "curio"
-    elif _get_asyncio_marker_if_exists() is not None:
-        library = "asyncio"
-    elif failsafe:
-        library = None
-    else:
-        msg = "unknown async library, or not in async context"
-        raise AsyncLibraryNotFoundError(msg)
+    """
+    Detect which async library is currently running.
 
-    return library
+    Args:
+      failsafe:
+        Unless set to :data:`True`, the function will raise an exception when
+        there is no current async library. Otherwise the function returns
+        :type:`None` in that case.
+
+    Returns:
+      A string like ``"trio"`` or :data:`None`.
+
+    Raises:
+      AsyncLibraryNotFoundError:
+        if the current async library was not recognized.
+
+    Example:
+      .. code:: python
+
+        async def async_sleep(seconds: float) -> None:
+            match library := aiologic.lowlevel.current_async_library():
+                case "asyncio":
+                    await asyncio.sleep(seconds)
+                case "curio":
+                    await curio.sleep(seconds)
+                case "trio":
+                    await trio.sleep(seconds)
+                case _:
+                    msg = f"unsupported async library {library!r}"
+                    raise RuntimeError(msg)
+    """
+
+    if not signal_safety_enabled():
+        if (name := current_async_library_tlocal.name) is not None:
+            return name
+
+        # trio is detected via current_async_library_tlocal.name
+
+        if _curio_running():
+            return "curio"
+
+        if _asyncio_running():
+            return "asyncio"
+
+    if failsafe:
+        return None
+
+    msg = "unknown async library, or not in async context"
+    raise AsyncLibraryNotFoundError(msg)

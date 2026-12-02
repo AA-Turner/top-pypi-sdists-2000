@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import builtins
+import json
 import keyword
 import textwrap
 from abc import ABC, abstractmethod
@@ -30,6 +31,7 @@ from typing import (
     ClassVar,
     Final,
     Generic,
+    Literal,
     NoReturn,
     Self,
     TypeAlias,
@@ -54,6 +56,7 @@ from streamlit.proto.Alert_pb2 import Alert as AlertProto
 from streamlit.proto.ButtonGroup_pb2 import ButtonGroup as ButtonGroupProto
 from streamlit.proto.Checkbox_pb2 import Checkbox as CheckboxProto
 from streamlit.proto.Dataframe_pb2 import Dataframe as DataframeProto
+from streamlit.proto.EChartsChart_pb2 import EChartsChart as EChartsChartProto
 from streamlit.proto.GapSize_pb2 import GapSize
 from streamlit.proto.Markdown_pb2 import Markdown as MarkdownProto
 from streamlit.proto.Slider_pb2 import Slider as SliderProto
@@ -390,6 +393,18 @@ def _format_value_for_widget(format_func: Callable[[Any], str], value: Any) -> s
         raise
 
 
+def _button_group_option_label(option: ButtonGroupProto.Option) -> str:
+    """Rebuild the full ``format_func`` label that the frontend sends as the value.
+
+    The backend stores a leading icon in ``content_icon`` and still matches the
+    submitted value against this unsplit label. Keep this in step with
+    ``getOptionBaseContent`` in the frontend's ``ButtonGroup.tsx``.
+    """
+    if option.content_icon:
+        return f"{option.content_icon} {option.content}".strip()
+    return option.content
+
+
 @dataclass
 class InitialValue:
     """Used to represent the initial value of a widget."""
@@ -523,6 +538,8 @@ class Widget(Element, ABC):
     disabled: bool
     key: str | None
     _value: Any
+    # Id of the fragment that rendered this widget, or "" outside any fragment.
+    _fragment_id: str = field(repr=False, default="", init=False)
 
     def __init__(self, proto: Any, root: ElementTree) -> None:
         self.proto = proto
@@ -1242,6 +1259,65 @@ class DateInput(Widget):
 
 
 @dataclass(repr=False)
+class EChartsChart(Element):
+    """A representation of ``st.echarts_chart``.
+
+    - ``.spec`` and ``.value`` are the chart option as a dict.
+    - A dataframe in ``dataset.source`` appears in the spec as a
+      ``{"name": ...}`` placeholder; ``.datasets`` maps each name to its
+      DataFrame.
+    - Each access returns a fresh copy.
+    - A keyed ``on_select`` chart's selection is ``at.session_state[key]``,
+      not ``.value``.
+    - ``set_value()`` raises ``AppTestError``.
+    """
+
+    proto: EChartsChartProto = field(repr=False)
+
+    def __init__(self, proto: EChartsChartProto, root: ElementTree) -> None:
+        super().__init__(proto, root)
+        self.type = "echarts_chart"
+        self.key = user_key_from_element_id(proto.id) if proto.id else None
+
+    @property
+    def spec(self) -> dict[str, Any]:
+        """The chart option as a dict."""
+        return cast("dict[str, Any]", json.loads(self.proto.spec))
+
+    @property
+    def value(self) -> dict[str, Any]:
+        """The chart option, also when ``on_select`` is set."""
+        return self.spec
+
+    @property
+    def datasets(self) -> dict[str, PandasDataframe]:
+        """DataFrames for the spec's ``dataset.source`` placeholders, by name."""
+        return {
+            dataset.name: dataframe_util.convert_arrow_bytes_to_pandas_df(
+                dataset.data.data
+            )
+            for dataset in self.proto.datasets
+        }
+
+    @property
+    def theme(self) -> Literal["streamlit"] | None:
+        """``"streamlit"``, or ``None`` for ECharts' default theme."""
+        return cast("Literal['streamlit'] | None", self.proto.theme or None)
+
+    @property
+    def renderer(self) -> Literal["canvas", "svg"]:
+        """``"canvas"`` (the default) or ``"svg"``."""
+        if self.proto.renderer == EChartsChartProto.Renderer.SVG:
+            return "svg"
+        return "canvas"
+
+    @property
+    def alt(self) -> str | None:
+        """The chart's ``alt`` text, or ``None`` when unset."""
+        return self.proto.alt if self.proto.HasField("alt") else None
+
+
+@dataclass(repr=False)
 class Exception(Element):  # noqa: A001
     message: str
     is_markdown: bool
@@ -1522,6 +1598,11 @@ class Divider(Markdown):
         super().__init__(proto, root)
         self.type = "divider"
 
+    @property
+    def gap(self) -> GapValue:
+        """The ``gap`` argument passed to ``st.divider`` (``"medium"`` when omitted)."""
+        return _public_gap_value(self.proto.gap_config)
+
 
 @dataclass(repr=False)
 class Latex(Markdown):
@@ -1592,8 +1673,7 @@ class ButtonGroup(Widget, Generic[T]):
         super().__init__(proto, root)
         self._value = InitialValue()
         self.type = "button_group"
-        # Store formatted content strings for value serialization
-        self.options = [opt.content for opt in proto.options]
+        self.options = [_button_group_option_label(opt) for opt in proto.options]
 
     @property
     def _is_single_select(self) -> bool:
@@ -1653,7 +1733,26 @@ class ButtonGroup(Widget, Generic[T]):
 
         For single-select mode, pass a single value or None to clear the selection.
         For multi-select mode, pass a list of values (use empty list to clear).
+        Each value can be a raw option, or its label from ``options`` when
+        ``format_func`` cannot format that label. Raises ``AppTestError`` if a
+        value matches no option.
         """
+        self._assert_can_interact()
+        if v is not None:
+            selected = [v] if self._is_single_select else cast("list[T]", v)
+            format_func = self.format_func
+            for option in selected:
+                if _format_value_for_widget(format_func, option) not in self.options:
+                    command = (
+                        "pills"
+                        if self.proto.style == ButtonGroupProto.Style.PILLS
+                        else "segmented_control"
+                    )
+                    key_part = f" (key={self.key!r})" if self.key else ""
+                    raise AppTestError(
+                        f"Cannot set {command}{key_part} to {option!r}. "
+                        f"It is not one of the options: {self.options}."
+                    )
         return super().set_value(v)
 
     def select(self, v: T) -> ButtonGroup[T]:
@@ -1828,7 +1927,7 @@ class AudioInput(Widget):
         # field reads as 0, which is not that signal.
         self.sample_rate = proto.sample_rate if proto.HasField("sample_rate") else None
 
-    def set_value(  # ty: ignore[invalid-method-override]
+    def set_value(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self,
         file: tuple[str, bytes, str] | None,
     ) -> Self:
@@ -2053,7 +2152,7 @@ class CameraInput(Widget):
         # an omitted resolution and any other unmapped height are both None.
         self.resolution = _CAMERA_RESOLUTION_BY_HEIGHT.get(proto.resolution_height)
 
-    def set_value(  # ty: ignore[invalid-method-override]
+    def set_value(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self,
         file: tuple[str, bytes, str] | None,
     ) -> Self:
@@ -2233,7 +2332,7 @@ class FileUploader(Widget):
         """Allowed file types for upload. (list of str)"""  # noqa: D400
         return list(self.proto.type)
 
-    def set_value(  # ty: ignore[invalid-method-override]
+    def set_value(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self,
         files: (tuple[str, bytes, str] | Sequence[tuple[str, bytes, str]] | None),
     ) -> Self:
@@ -3174,10 +3273,16 @@ class DateTimeInput(Widget):
         from datetime import datetime
 
         def _parse_dt(value: str) -> datetime:
-            try:
-                return datetime.strptime(value, "%Y-%m-%dT%H:%M")
-            except ValueError:
-                return datetime.strptime(value, "%Y/%m/%d, %H:%M")
+            for fmt in (
+                "%Y-%m-%dT%H:%M:%S",
+                "%Y-%m-%dT%H:%M",
+                "%Y/%m/%d, %H:%M",
+            ):
+                try:
+                    return datetime.strptime(value, fmt)
+                except ValueError:
+                    continue
+            raise ValueError(f"Unrecognized datetime wire format: {value!r}")
 
         ws = WidgetState()
         ws.id = self.id
@@ -3186,7 +3291,7 @@ class DateTimeInput(Widget):
         min_dt = _parse_dt(self.min)
         max_dt = _parse_dt(self.max)
 
-        serde = DateTimeInputSerde(value=None, min=min_dt, max=max_dt)
+        serde = DateTimeInputSerde(value=None, min=min_dt, max=max_dt, step=self.step)
         serialized_value = serde.serialize(self.value)
         if serialized_value is not None:
             ws.string_array_value.data[:] = serialized_value
@@ -3303,7 +3408,10 @@ class Block:
 
     def __iter__(self) -> Iterator[Node]:
         yield self
-        for child_idx in self.children:
+        # Yield children in page order (delta index). Insertion order can
+        # differ, for example when a fragment run appends its deltas after the
+        # elements kept from the previous run.
+        for child_idx in sorted(self.children):
             yield from self.children[child_idx]
 
     def __getitem__(self, k: int) -> Node:
@@ -3470,6 +3578,10 @@ class Block:
     @property
     def download_button(self) -> WidgetList[DownloadButton]:
         return WidgetList(self.get("download_button"))  # type: ignore
+
+    @property
+    def echarts_chart(self) -> ElementList[EChartsChart]:
+        return ElementList(self.get("echarts_chart"))  # type: ignore
 
     @property
     def error(self) -> ElementList[Error]:
@@ -3760,7 +3872,7 @@ def format_dict(d: dict[Any, Any]) -> str:
 
 @dataclass(repr=False)
 class SpecialBlock(Block):
-    """Base class for the sidebar and main body containers."""
+    """Base class for the root containers: main body, sidebar, event, and bottom."""
 
     def __init__(
         self,
@@ -3805,7 +3917,7 @@ class ChatMessage(Block):
 
 
 # Public gap names. None is the "no gap" value, matching GapSize.NONE.
-_GRID_GAP_SIZE_TO_PUBLIC: Final[dict[int, str | None]] = {
+_GAP_SIZE_TO_PUBLIC: Final[dict[int, str | None]] = {
     GapSize.NONE: None,
     GapSize.XXSMALL: "xxsmall",
     GapSize.XSMALL: "xsmall",
@@ -3816,17 +3928,17 @@ _GRID_GAP_SIZE_TO_PUBLIC: Final[dict[int, str | None]] = {
     GapSize.XXLARGE: "xxlarge",
 }
 
-GridGapValue: TypeAlias = str | int | None
+GapValue: TypeAlias = str | int | None
 GridSizeValue: TypeAlias = int | float | str
 
 
-def _public_gap_value(gap_config: Any) -> GridGapValue:
-    """Rebuild one ``st.grid`` gap argument from a ``GapConfig``."""
+def _public_gap_value(gap_config: Any) -> GapValue:
+    """Rebuild a public ``gap`` argument from a ``GapConfig``."""
     spec = gap_config.WhichOneof("gap_spec")
     if spec == "pixel_gap":
         return int(gap_config.pixel_gap)
     if spec == "gap_size":
-        return _GRID_GAP_SIZE_TO_PUBLIC.get(gap_config.gap_size, "small")
+        return _GAP_SIZE_TO_PUBLIC.get(gap_config.gap_size, "small")
     return "small"
 
 
@@ -3871,7 +3983,7 @@ class Grid(Block):
     border: bool
     row_height: int | str
     min_column_width: int | str
-    gap: GridGapValue | tuple[GridGapValue, GridGapValue]
+    gap: GapValue | tuple[GapValue, GapValue]
     vertical_alignment: str
     dense: bool
     width: GridSizeValue
@@ -3928,6 +4040,8 @@ class Column(Block):
     proto: BlockProto.Column = field(repr=False)
     weight: float
     gap: str | None
+    # Named show_divider because Block.divider already returns nested st.divider elements.
+    show_divider: bool
 
     # Mapping from GapSize enum to string
     _GAP_SIZE_TO_STRING: ClassVar[dict[int, str | None]] = {
@@ -3952,6 +4066,7 @@ class Column(Block):
         self.type = "column"
         self.weight = proto.weight
         self.gap = self._GAP_SIZE_TO_STRING.get(proto.gap_config.gap_size)
+        self.show_divider = proto.show_divider
 
 
 @dataclass(repr=False)
@@ -4078,13 +4193,36 @@ def _has_pending_value(node: Widget) -> bool:
     """Return True if the test staged a value on this widget since the last run.
 
     ``None`` is a real staged value for widgets whose unset marker is
-    ``InitialValue`` (for example ``selectbox.select_index(None)``).
+    ``InitialValue`` (for example ``selectbox.select_index(None)``). Files
+    staged on a chat input count too, since they submit without text.
     """
+    if isinstance(node, ChatInput) and node._get_files_to_register():
+        return True
     attr, sentinel = _unset_value_marker(node)
     current = getattr(node, attr)
     if isinstance(sentinel, InitialValue):
         return not isinstance(current, InitialValue)
     return current is not sentinel
+
+
+def _interaction_fragment_id(tree: ElementTree, submitted: set[str]) -> str:
+    """Return the fragment to rerun for the staged interactions, or "" for all.
+
+    A browser reruns only the fragment holding the widget the user changed.
+    Interactions in several fragments, or outside any fragment, need a full
+    rerun. Widgets staged in an unsubmitted form, or with
+    ``on_change="ignore"``, don't trigger a rerun, so they don't count.
+    """
+    triggering_form_ids = {"", *submitted}
+    fragment_ids = {
+        node._fragment_id
+        for node in tree
+        if isinstance(node, Widget)
+        and _has_pending_value(node)
+        and _widget_form_id(node) in triggering_form_ids
+        and not getattr(node.proto, "ignore_rerun", False)
+    }
+    return fragment_ids.pop() if len(fragment_ids) == 1 else ""
 
 
 def _use_form_clear_defaults(
@@ -4185,6 +4323,12 @@ class ElementTree(Block):
         return s
 
     @property
+    def bottom(self) -> Block:
+        b = self[3]
+        assert isinstance(b, Block)
+        return b
+
+    @property
     def session_state(self) -> SafeSessionState:
         assert self._runner is not None
         # Widget internals need SafeSessionState; AppTest.session_state is the
@@ -4247,8 +4391,11 @@ class ElementTree(Block):
 
         submitted = _submitted_form_ids(self)
         form_clears = _form_clear_flags(self)
+        fragment_id = _interaction_fragment_id(self, submitted)
         widget_states = self.get_widget_states()
-        result = self._runner._run(widget_states, timeout=timeout)
+        result = self._runner._run(
+            widget_states, timeout=timeout, fragment_id=fragment_id
+        )
         _record_submitted_form_clears(self._runner, submitted, form_clears)
         return result
 
@@ -4268,6 +4415,7 @@ def parse_tree_from_messages(messages: list[ForwardMsg]) -> ElementTree:
         0: SpecialBlock(type="main", root=root, proto=None),
         1: SpecialBlock(type="sidebar", root=root, proto=None),
         2: SpecialBlock(type="event", root=root, proto=None),
+        3: SpecialBlock(type="bottom", root=root, proto=None),
     }
 
     for msg in messages:
@@ -4317,6 +4465,8 @@ def parse_tree_from_messages(messages: list[ForwardMsg]) -> ElementTree:
                 new_node = DateTimeInput(elt.date_time_input, root=root)
             elif ty == "download_button":
                 new_node = DownloadButton(elt.download_button, root=root)
+            elif ty == "echarts_chart":
+                new_node = EChartsChart(elt.echarts_chart, root=root)
             elif ty == "exception":
                 new_node = Exception(elt.exception, root=root)
             elif ty == "feedback":
@@ -4400,6 +4550,8 @@ def parse_tree_from_messages(messages: list[ForwardMsg]) -> ElementTree:
                 new_node = Toast(elt.toast, root=root)
             else:
                 new_node = UnknownElement(elt, root=root)
+            if isinstance(new_node, Widget):
+                new_node._fragment_id = delta.fragment_id
         elif delta.WhichOneof("type") == "add_block":
             block = delta.add_block
             bty = block.WhichOneof("type")

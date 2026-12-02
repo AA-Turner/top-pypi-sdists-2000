@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: sqlglot
-Version: 30.35.0
+Version: 30.36.0
 Summary: An easily customizable SQL parser and transpiler
 Author-email: Toby Mao <toby.mao@gmail.com>
 License-Expression: MIT
@@ -34,10 +34,10 @@ Requires-Dist: types-pytz; extra == "dev"
 Requires-Dist: typing_extensions; extra == "dev"
 Requires-Dist: pyperf; extra == "dev"
 Provides-Extra: c
-Requires-Dist: sqlglotc==30.35.0; python_version >= "3.10" and extra == "c"
+Requires-Dist: sqlglotc==30.36.0; python_version >= "3.10" and extra == "c"
 Provides-Extra: rs
 Requires-Dist: sqlglotrs==0.13.0; extra == "rs"
-Requires-Dist: sqlglotc==30.35.0; python_version >= "3.10" and extra == "rs"
+Requires-Dist: sqlglotc==30.36.0; python_version >= "3.10" and extra == "rs"
 Dynamic: license-file
 Dynamic: provides-extra
 
@@ -162,6 +162,10 @@ sqlglot.transpile("SELECT EPOCH_MS(1618088028295)", read="duckdb", write="hive")
 ```sql
 'SELECT FROM_UNIXTIME(1618088028295 / POW(10, 3))'
 ```
+
+For version-dependent SQL, include the target engine version in `write`. For example,
+`write="spark, version=3.5"` or `write="databricks, version=15.4"` translates PostgreSQL's
+`STRING_AGG` using array functions on engines that predate `LISTAGG`.
 
 SQLGlot can even translate custom time formats:
 
@@ -680,6 +684,7 @@ Without dateutil, the optimizer leaves this arithmetic unevaluated.
 | TSQL | Official |
 | YDB | [Plugin](https://pypi.org/project/ydb-sqlglot-plugin) |
 | MaxCompute | [Plugin](https://pypi.org/project/sqlglot-maxcompute) |
+| Pinot | [Plugin](https://pypi.org/project/sqlglot-pinot) |
 
 **Official Dialects** are maintained by the core SQLGlot team with higher priority for bug fixes and feature additions.
 
