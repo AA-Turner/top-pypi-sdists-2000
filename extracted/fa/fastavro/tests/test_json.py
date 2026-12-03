@@ -1,6 +1,7 @@
 from copy import deepcopy
 from io import StringIO
 import json
+import math
 
 import pytest
 
@@ -21,6 +22,33 @@ def roundtrip(schema, records, *, reader_schema=None, writer_kwargs={}):
 
     new_records = list(reader)
     return new_records
+
+
+@pytest.mark.parametrize("avro_type", ["float", "double"])
+@pytest.mark.parametrize(
+    "value, encoded",
+    [(float("nan"), "NaN"), (float("inf"), "Infinity"), (-float("inf"), "-Infinity")],
+)
+def test_json_nonfinite_numbers(avro_type, value, encoded):
+    output = StringIO()
+    json_writer(output, avro_type, [value])
+    assert output.getvalue().strip() == json.dumps(encoded)
+    decoded = list(json_reader(StringIO(json.dumps(encoded)), avro_type))[0]
+    assert isinstance(decoded, float)
+    if math.isnan(value):
+        assert math.isnan(decoded)
+    else:
+        assert decoded == value
+
+
+@pytest.mark.parametrize("avro_type", ["float", "double"])
+@pytest.mark.parametrize(
+    "encoded, value", [("INF", float("inf")), ("-INF", -float("inf"))]
+)
+def test_json_nonfinite_infinity_aliases(avro_type, encoded, value):
+    decoded = list(json_reader(StringIO(json.dumps(encoded)), avro_type))[0]
+    assert isinstance(decoded, float)
+    assert decoded == value
 
 
 def test_json():
@@ -301,6 +329,52 @@ def test_empty_arrays():
 
     new_records = roundtrip(schema, records)
     assert records == new_records
+
+
+@pytest.mark.parametrize("count", [1, 2])
+@pytest.mark.parametrize(
+    "schema, record",
+    [
+        ({"type": "record", "name": "Empty", "fields": []}, {}),
+        (
+            {
+                "type": "record",
+                "name": "Nested",
+                "fields": [
+                    {"name": "id", "type": "string"},
+                    {
+                        "name": "empty",
+                        "type": {"type": "record", "name": "Empty", "fields": []},
+                    },
+                ],
+            },
+            {"id": "foo", "empty": {}},
+        ),
+        (
+            {
+                "type": "record",
+                "name": "NestedFirst",
+                "fields": [
+                    {
+                        "name": "empty",
+                        "type": {"type": "record", "name": "Empty", "fields": []},
+                    },
+                    {"name": "id", "type": "string"},
+                ],
+            },
+            {"empty": {}, "id": "foo"},
+        ),
+    ],
+    ids=["empty", "empty-last-field", "empty-first-field"],
+)
+def test_empty_records(schema, record, count):
+    """https://github.com/fastavro/fastavro/issues/732"""
+    records = [record] * count
+    output = StringIO()
+    json_writer(output, schema, records)
+    assert [json.loads(line) for line in output.getvalue().splitlines()] == records
+    output.seek(0)
+    assert list(json_reader(output, schema)) == records
 
 
 def test_union_in_array():
@@ -999,3 +1073,113 @@ def test_json_aliases():
 
     output_records = roundtrip(schema, records, reader_schema=reader_schema)
     assert output_records == [{"new_field_1": "foo", "field_2": 10}]
+
+
+@pytest.mark.parametrize(
+    "value_schema, value",
+    [("int", 0), ("boolean", False), ("string", ""), ("null", None)],
+)
+def test_map_empty_string_key(value_schema, value):
+    schema = {"type": "map", "values": value_schema}
+    records = [{"": value, "other": value}, {"": value}]
+    stream = StringIO()
+    json_writer(stream, schema, records)
+    assert [json.loads(line) for line in stream.getvalue().splitlines()] == records
+    stream.seek(0)
+    assert list(json_reader(stream, schema)) == records
+
+
+def test_nested_map_empty_string_key():
+    schema = {
+        "type": "record",
+        "name": "NestedEmptyMapKey",
+        "fields": [
+            {"name": "before", "type": "int"},
+            {"name": "mapping", "type": {"type": "map", "values": ["null", "int"]}},
+            {"name": "after", "type": "int"},
+        ],
+    }
+    records = [{"before": 1, "mapping": {"": 2, "other": None}, "after": 3}]
+    assert roundtrip(schema, records) == records
+
+
+@pytest.mark.parametrize("text", ["", "a", "abc", "abcde"])
+def test_json_reader_rejects_wrong_fixed_size(text):
+    schema = {"type": "fixed", "name": "FourBytes", "size": 4}
+    with pytest.raises(ValueError, match="Expected 4 bytes"):
+        list(json_reader(StringIO(json.dumps(text)), schema))
+
+
+def test_json_reader_fixed_size_counts_encoded_bytes():
+    schema = {"type": "fixed", "name": "FourBytes", "size": 4}
+    encoded = b"\x00\x7f\x80\xff"
+    assert list(
+        json_reader(StringIO(json.dumps(encoded.decode("iso-8859-1"))), schema)
+    ) == [encoded]
+
+
+def test_json_reader_rejects_nested_wrong_fixed_size():
+    schema = {
+        "type": "record",
+        "name": "HasFixed",
+        "fields": [
+            {"name": "fixed", "type": {"type": "fixed", "name": "FourBytes", "size": 4}}
+        ],
+    }
+    with pytest.raises(ValueError, match="Expected 4 bytes"):
+        list(json_reader(StringIO('{"fixed": "abc"}'), schema))
+
+
+def test_json_reader_preserves_mutable_array_defaults_across_records():
+    """https://github.com/fastavro/fastavro/issues/918"""
+    schema = {
+        "type": "record",
+        "name": "Example",
+        "fields": [
+            {
+                "name": "values",
+                "type": {"type": "array", "items": "int"},
+                "default": [1, 2],
+            }
+        ],
+    }
+    records = list(json_reader(StringIO("{}\n{}\n"), schema))
+    assert records == [{"values": [1, 2]}, {"values": [1, 2]}]
+    assert schema["fields"][0]["default"] == [1, 2]
+
+
+def test_json_reader_preserves_mutable_map_and_nested_defaults():
+    """https://github.com/fastavro/fastavro/issues/918"""
+    schema = {
+        "type": "record",
+        "name": "Example",
+        "fields": [
+            {
+                "name": "props",
+                "type": {"type": "map", "values": "int"},
+                "default": {"a": 1, "b": 2},
+            },
+            {
+                "name": "nested",
+                "type": {
+                    "type": "record",
+                    "name": "Sub",
+                    "fields": [
+                        {
+                            "name": "nums",
+                            "type": {"type": "array", "items": "int"},
+                            "default": [3, 4],
+                        }
+                    ],
+                },
+                "default": {"nums": [3, 4]},
+            },
+        ],
+    }
+    records = list(json_reader(StringIO("{}\n{}\n"), schema))
+    assert records == [
+        {"props": {"a": 1, "b": 2}, "nested": {"nums": [3, 4]}},
+        {"props": {"a": 1, "b": 2}, "nested": {"nums": [3, 4]}},
+    ]
+    assert schema["fields"][0]["default"] == {"a": 1, "b": 2}
+    assert schema["fields"][1]["default"] == {"nums": [3, 4]}

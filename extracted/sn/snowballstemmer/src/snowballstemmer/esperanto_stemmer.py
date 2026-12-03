@@ -1,4 +1,4 @@
-# Generated from esperanto.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from esperanto.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,7 +7,7 @@ from .among import Among
 class EsperantoStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from esperanto.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from esperanto.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_vowel = {"a", "e", "i", "o", "u"}
@@ -16,10 +16,11 @@ class EsperantoStemmer(BaseStemmer):
     g_digit = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
 
 
-    def __r_canonical_form(self):
+    def _stem(self):
+        v_1 = self.cursor
         B_foreign = False
         while True:
-            v_1 = self.cursor
+            v_2 = self.cursor
             try:
                 self.bra = self.cursor
                 among_var = self.find_among(EsperantoStemmer.a_0)
@@ -61,215 +62,232 @@ class EsperantoStemmer(BaseStemmer):
                     self.cursor += 1
                 continue
             except lab0: pass
-            self.cursor = v_1
+            self.cursor = v_2
             break
-        return not B_foreign
-
-    def __r_initial_apostrophe(self):
-        self.bra = self.cursor
-        if self.cursor == self.limit or self.current[self.cursor] != "'":
+        if B_foreign:
             return False
-        self.cursor += 1
-        self.ket = self.cursor
-        if not self.eq_s("st"):
-            return False
-        if self.find_among(EsperantoStemmer.a_1) == 0:
-            return False
-        if self.cursor < self.limit:
-            return False
-        self.slice_from("e")
-        return True
-
-    def __r_pronoun(self):
-        self.ket = self.cursor
-        v_1 = self.limit - self.cursor
+        self.cursor = v_1
+        v_3 = self.cursor
         try:
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "n":
-                self.cursor = self.limit - v_1
+            self.bra = self.cursor
+            if self.cursor == self.limit or self.current[self.cursor] != "'":
                 raise lab0()
-            self.cursor -= 1
+            self.cursor += 1
+            self.ket = self.cursor
+            if not self.eq_s("st"):
+                raise lab0()
+            if self.find_among(EsperantoStemmer.a_1) == 0:
+                raise lab0()
+            if self.cursor < self.limit:
+                raise lab0()
+            self.slice_from("e")
         except lab0: pass
-        self.bra = self.cursor
-        if self.find_among_b(EsperantoStemmer.a_2) == 0:
-            return False
-        while True:
+        self.cursor = v_3
+        self.limit_backward = self.cursor
+        self.cursor = self.limit
+        v_4 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            v_5 = self.limit - self.cursor
             try:
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                break
-            except lab0: pass
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
-                return False
-            self.cursor -= 1
-            break
-        self.slice_del()
-        return True
-
-    def __r_final_apostrophe(self):
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "'":
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "n":
+                    self.cursor = self.limit - v_5
+                    raise lab1()
+                self.cursor -= 1
+            except lab1: pass
+            self.bra = self.cursor
+            if self.find_among_b(EsperantoStemmer.a_2) == 0:
+                raise lab0()
+            while True:
+                try:
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    break
+                except lab1: pass
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
                     raise lab0()
                 self.cursor -= 1
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                self.slice_from("a")
                 break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            try:
-                if not self.eq_s_b("un"):
-                    raise lab0()
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                self.slice_from("u")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            try:
-                if self.find_among_b(EsperantoStemmer.a_3) == 0:
-                    raise lab0()
-                while True:
-                    try:
-                        if self.cursor > self.limit_backward:
+            self.slice_del()
+            return False
+        except lab0: pass
+        self.cursor = self.limit - v_4
+        v_6 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "'":
+                raise lab0()
+            self.cursor -= 1
+            self.bra = self.cursor
+            while True:
+                v_7 = self.limit - self.cursor
+                try:
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
+                        raise lab1()
+                    self.cursor -= 1
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    self.slice_from("a")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_7
+                try:
+                    if not self.eq_s_b("un"):
+                        raise lab1()
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    self.slice_from("u")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_7
+                try:
+                    if self.find_among_b(EsperantoStemmer.a_3) == 0:
+                        raise lab1()
+                    while True:
+                        try:
+                            if self.cursor > self.limit_backward:
+                                raise lab2()
+                            break
+                        except lab2: pass
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
                             raise lab1()
+                        self.cursor -= 1
                         break
-                    except lab1: pass
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
-                        raise lab0()
+                    self.slice_from("aŭ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_7
+                self.slice_from("o")
+                break
+        except lab0: pass
+        self.cursor = self.limit - v_6
+        v_8 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            self.bra = self.cursor
+            v_9 = self.limit - self.cursor
+            while True:
+                v_10 = self.limit - self.cursor
+                try:
+                    v_11 = self.limit - self.cursor
+                    try:
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "n":
+                            self.cursor = self.limit - v_11
+                            raise lab2()
+                        self.cursor -= 1
+                    except lab2: pass
+                    self.bra = self.cursor
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "e":
+                        raise lab1()
                     self.cursor -= 1
                     break
-                self.slice_from("aŭ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            self.slice_from("o")
-            break
-        return True
-
-    def __r_ujn_suffix(self):
-        self.ket = self.cursor
-        v_1 = self.limit - self.cursor
-        try:
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "n":
-                self.cursor = self.limit - v_1
-                raise lab0()
-            self.cursor -= 1
-        except lab0: pass
-        v_2 = self.limit - self.cursor
-        try:
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "j":
-                self.cursor = self.limit - v_2
-                raise lab0()
-            self.cursor -= 1
-        except lab0: pass
-        self.bra = self.cursor
-        if self.find_among_b(EsperantoStemmer.a_4) == 0:
-            return False
-        while True:
-            try:
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                break
-            except lab0: pass
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
-                return False
-            self.cursor -= 1
-            break
-        self.slice_del()
-        return True
-
-    def __r_uninflected(self):
-        if self.find_among_b(EsperantoStemmer.a_5) == 0:
-            return False
-        while True:
-            try:
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                break
-            except lab0: pass
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
-                return False
-            self.cursor -= 1
-            break
-        return True
-
-    def __r_merged_numeral(self):
-        if self.find_among_b(EsperantoStemmer.a_6) == 0:
-            return False
-        return self.find_among_b(EsperantoStemmer.a_7) != 0
-
-    def __r_correlative(self):
-        self.ket = self.cursor
-        self.bra = self.cursor
-        v_1 = self.limit - self.cursor
-        while True:
-            v_2 = self.limit - self.cursor
-            try:
-                v_3 = self.limit - self.cursor
+                except lab1: pass
+                self.cursor = self.limit - v_10
+                v_12 = self.limit - self.cursor
                 try:
                     if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "n":
-                        self.cursor = self.limit - v_3
+                        self.cursor = self.limit - v_12
+                        raise lab1()
+                    self.cursor -= 1
+                except lab1: pass
+                v_13 = self.limit - self.cursor
+                try:
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "j":
+                        self.cursor = self.limit - v_13
                         raise lab1()
                     self.cursor -= 1
                 except lab1: pass
                 self.bra = self.cursor
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "e":
+                if not self.in_grouping_b(EsperantoStemmer.g_aou):
+                    raise lab0()
+                break
+            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "i":
+                raise lab0()
+            self.cursor -= 1
+            v_14 = self.limit - self.cursor
+            try:
+                if self.find_among_b(EsperantoStemmer.a_8) == 0:
+                    self.cursor = self.limit - v_14
+                    raise lab1()
+            except lab1: pass
+            while True:
+                try:
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    break
+                except lab1: pass
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
                     raise lab0()
                 self.cursor -= 1
                 break
-            except lab0: pass
-            self.cursor = self.limit - v_2
-            v_4 = self.limit - self.cursor
+            self.cursor = self.limit - v_9
+            self.slice_del()
+            return False
+        except lab0: pass
+        self.cursor = self.limit - v_8
+        v_15 = self.limit - self.cursor
+        try:
+            if self.find_among_b(EsperantoStemmer.a_5) == 0:
+                raise lab0()
+            while True:
+                try:
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    break
+                except lab1: pass
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
+                    raise lab0()
+                self.cursor -= 1
+                break
+            return False
+        except lab0: pass
+        self.cursor = self.limit - v_15
+        v_16 = self.limit - self.cursor
+        try:
+            if self.find_among_b(EsperantoStemmer.a_6) == 0:
+                raise lab0()
+            if self.find_among_b(EsperantoStemmer.a_7) == 0:
+                raise lab0()
+            return False
+        except lab0: pass
+        self.cursor = self.limit - v_16
+        v_17 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            v_18 = self.limit - self.cursor
             try:
                 if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "n":
-                    self.cursor = self.limit - v_4
-                    raise lab0()
+                    self.cursor = self.limit - v_18
+                    raise lab1()
                 self.cursor -= 1
-            except lab0: pass
-            v_5 = self.limit - self.cursor
+            except lab1: pass
+            v_19 = self.limit - self.cursor
             try:
                 if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "j":
-                    self.cursor = self.limit - v_5
+                    self.cursor = self.limit - v_19
+                    raise lab1()
+                self.cursor -= 1
+            except lab1: pass
+            self.bra = self.cursor
+            if self.find_among_b(EsperantoStemmer.a_4) == 0:
+                raise lab0()
+            while True:
+                try:
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    break
+                except lab1: pass
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
                     raise lab0()
                 self.cursor -= 1
-            except lab0: pass
-            self.bra = self.cursor
-            if not self.in_grouping_b(EsperantoStemmer.g_aou):
-                return False
-            break
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "i":
-            return False
-        self.cursor -= 1
-        v_6 = self.limit - self.cursor
-        try:
-            if self.find_among_b(EsperantoStemmer.a_8) == 0:
-                self.cursor = self.limit - v_6
-                raise lab0()
-        except lab0: pass
-        while True:
-            try:
-                if self.cursor > self.limit_backward:
-                    raise lab0()
                 break
-            except lab0: pass
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
-                return False
-            self.cursor -= 1
-            break
-        self.cursor = self.limit - v_1
-        self.slice_del()
-        return True
-
-    def __r_long_word(self):
+            self.slice_del()
+            return False
+        except lab0: pass
+        self.cursor = self.limit - v_17
+        v_20 = self.limit - self.cursor
         while True:
-            v_1 = self.limit - self.cursor
+            v_21 = self.limit - self.cursor
             try:
                 for _ in 0, 0:
                     if not self.go_out_grouping_b(EsperantoStemmer.g_vowel):
@@ -277,7 +295,7 @@ class EsperantoStemmer(BaseStemmer):
                     self.cursor -= 1
                 break
             except lab0: pass
-            self.cursor = self.limit - v_1
+            self.cursor = self.limit - v_21
             try:
                 while True:
                     try:
@@ -294,20 +312,18 @@ class EsperantoStemmer(BaseStemmer):
                 self.cursor -= 1
                 break
             except lab0: pass
-            self.cursor = self.limit - v_1
+            self.cursor = self.limit - v_21
             if not self.go_out_grouping_b(EsperantoStemmer.g_digit):
                 return False
             self.cursor -= 1
             break
-        return True
-
-    def __r_standard_suffix(self):
+        self.cursor = self.limit - v_20
         self.ket = self.cursor
         among_var = self.find_among_b(EsperantoStemmer.a_9)
         if among_var == 0:
             return False
         if among_var == 1:
-            v_1 = self.limit - self.cursor
+            v_22 = self.limit - self.cursor
             while True:
                 try:
                     if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
@@ -318,72 +334,16 @@ class EsperantoStemmer(BaseStemmer):
                 if not self.in_grouping_b(EsperantoStemmer.g_digit):
                     return False
                 break
-            self.cursor = self.limit - v_1
-        v_2 = self.limit - self.cursor
+            self.cursor = self.limit - v_22
+        v_23 = self.limit - self.cursor
         try:
             if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "-":
-                self.cursor = self.limit - v_2
+                self.cursor = self.limit - v_23
                 raise lab0()
             self.cursor -= 1
         except lab0: pass
         self.bra = self.cursor
         self.slice_del()
-        return True
-
-    def _stem(self):
-        v_1 = self.cursor
-        if not self.__r_canonical_form():
-            return False
-        self.cursor = v_1
-        v_2 = self.cursor
-        self.__r_initial_apostrophe()
-        self.cursor = v_2
-        self.limit_backward = self.cursor
-        self.cursor = self.limit
-        v_3 = self.limit - self.cursor
-        try:
-            if not self.__r_pronoun():
-                raise lab0()
-            return False
-        except lab0: pass
-        self.cursor = self.limit - v_3
-        v_4 = self.limit - self.cursor
-        self.__r_final_apostrophe()
-        self.cursor = self.limit - v_4
-        v_5 = self.limit - self.cursor
-        try:
-            if not self.__r_correlative():
-                raise lab0()
-            return False
-        except lab0: pass
-        self.cursor = self.limit - v_5
-        v_6 = self.limit - self.cursor
-        try:
-            if not self.__r_uninflected():
-                raise lab0()
-            return False
-        except lab0: pass
-        self.cursor = self.limit - v_6
-        v_7 = self.limit - self.cursor
-        try:
-            if not self.__r_merged_numeral():
-                raise lab0()
-            return False
-        except lab0: pass
-        self.cursor = self.limit - v_7
-        v_8 = self.limit - self.cursor
-        try:
-            if not self.__r_ujn_suffix():
-                raise lab0()
-            return False
-        except lab0: pass
-        self.cursor = self.limit - v_8
-        v_9 = self.limit - self.cursor
-        if not self.__r_long_word():
-            return False
-        self.cursor = self.limit - v_9
-        if not self.__r_standard_suffix():
-            return False
         self.cursor = self.limit_backward
         return True
 
@@ -539,3 +499,6 @@ class lab0(BaseException): pass
 
 
 class lab1(BaseException): pass
+
+
+class lab2(BaseException): pass

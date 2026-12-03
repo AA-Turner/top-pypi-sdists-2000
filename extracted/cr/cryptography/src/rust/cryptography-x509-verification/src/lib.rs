@@ -23,7 +23,7 @@ use cryptography_x509::extensions::{
 };
 use cryptography_x509::name::GeneralName;
 use cryptography_x509::oid::{
-    AUTHORITY_KEY_IDENTIFIER_OID, NAME_CONSTRAINTS_OID, SUBJECT_ALTERNATIVE_NAME_OID,
+    AUTHORITY_KEY_IDENTIFIER_OID, NAME_CONSTRAINTS_OID, OID_NAMES, SUBJECT_ALTERNATIVE_NAME_OID,
     SUBJECT_KEY_IDENTIFIER_OID,
 };
 
@@ -91,9 +91,10 @@ impl<B: CryptoOps> Display for ValidationError<'_, B> {
                 write!(f, "candidates exhausted: {inner}")
             }
             ValidationErrorKind::Malformed(err) => err.fmt(f),
-            ValidationErrorKind::ExtensionError { oid, reason } => {
-                write!(f, "invalid extension: {oid}: {reason}")
-            }
+            ValidationErrorKind::ExtensionError { oid, reason } => match OID_NAMES.get(oid) {
+                Some(name) => write!(f, "invalid extension: {name} ({oid}): {reason}"),
+                None => write!(f, "invalid extension: {oid}: {reason}"),
+            },
             ValidationErrorKind::FatalError(err) => write!(f, "fatal error: {err}"),
             ValidationErrorKind::Other(err) => write!(f, "{err}"),
         }
@@ -144,7 +145,7 @@ impl Budget {
 
 struct NameChain<'a, 'chain> {
     child: Option<&'a NameChain<'a, 'chain>>,
-    sans: SubjectAlternativeName<'chain>,
+    sans: Option<SubjectAlternativeName<'chain>>,
 }
 
 impl<'a, 'chain> NameChain<'a, 'chain> {
@@ -157,10 +158,8 @@ impl<'a, 'chain> NameChain<'a, 'chain> {
             self_issued_intermediate,
             extensions.get_extension(&SUBJECT_ALTERNATIVE_NAME_OID),
         ) {
-            (false, Some(sans)) => sans.value::<SubjectAlternativeName<'chain>>()?,
-            // TODO: there really ought to be a better way to express an empty
-            // `asn1::SequenceOf`.
-            _ => asn1::parse_single(b"\x30\x00")?,
+            (false, Some(sans)) => Some(sans.value::<SubjectAlternativeName<'chain>>()?),
+            _ => None,
         };
 
         Ok(Self { child, sans })
@@ -253,7 +252,7 @@ impl<'a, 'chain> NameChain<'a, 'chain> {
             child.evaluate_constraints(constraints, budget)?;
         }
 
-        for san in self.sans.clone() {
+        for san in self.sans.iter().flat_map(|sans| sans.clone()) {
             // If there are no applicable constraints, the SAN is considered valid so the default is true.
             let mut permit = true;
             if let Some(permitted_subtrees) = &constraints.permitted_subtrees {
@@ -622,7 +621,16 @@ mod tests {
         });
         assert_eq!(
             err.to_string(),
-            "invalid extension: 2.5.29.17: duplicate extension"
+            "invalid extension: subjectAltName (2.5.29.17): duplicate extension"
+        );
+
+        let err = ValidationError::<PublicKeyErrorOps>::new(ValidationErrorKind::ExtensionError {
+            oid: asn1::oid!(1, 2, 3, 4),
+            reason: "duplicate extension",
+        });
+        assert_eq!(
+            err.to_string(),
+            "invalid extension: 1.2.3.4: duplicate extension"
         );
 
         let err =

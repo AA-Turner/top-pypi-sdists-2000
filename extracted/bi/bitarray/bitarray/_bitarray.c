@@ -10,7 +10,7 @@
 
 #define PY_SSIZE_T_CLEAN
 #include "Python.h"
-#include "pythoncapi_compat.h"
+#include "compat.h"
 #include "bitarray.h"
 
 /* size used when reading / writing blocks from files (in bytes) */
@@ -396,6 +396,12 @@ insert_n(bitarrayobject *self, Py_ssize_t start, Py_ssize_t n)
     assert(0 <= start && start <= nbits);
     assert(n >= 0);
 
+    if (n > PY_SSIZE_T_MAX - nbits) {
+        PyErr_Format(PyExc_OverflowError, "cannot insert %zd bits into "
+                     "bitarray of length %zd", n, nbits);
+        return -1;
+    }
+
     if (resize(self, nbits + n) < 0)
         return -1;
     copy_n(self, start + n, self, start, nbits - start);
@@ -417,7 +423,7 @@ repeat(bitarrayobject *self, Py_ssize_t m)
         return resize(self, 0);
 
     assert(m > 1 && k > 0);
-    if (k >= PY_SSIZE_T_MAX / m) {
+    if (k > PY_SSIZE_T_MAX / m) {
         PyErr_Format(PyExc_OverflowError,
                      "cannot repeat bitarray (of size %zd) %zd times", k, m);
         return -1;
@@ -805,6 +811,12 @@ extend_bitarray(bitarrayobject *self, bitarrayobject *other)
     const Py_ssize_t self_nbits = self->nbits;
     const Py_ssize_t other_nbits = other->nbits;
 
+    if (other_nbits > PY_SSIZE_T_MAX - self_nbits) {
+        PyErr_Format(PyExc_OverflowError, "cannot extend bitarray of length "
+                     "%zd with %zd bits", self_nbits, other_nbits);
+        return -1;
+    }
+
     if (resize(self, self_nbits + other_nbits) < 0)
         return -1;
 
@@ -820,6 +832,15 @@ extend_iter(bitarrayobject *self, PyObject *iter)
 
     assert(PyIter_Check(iter));
     while ((item = PyIter_Next(iter))) {
+#if SIZEOF_VOID_P < 8
+        if (self->nbits == PY_SSIZE_T_MAX) {
+            PyErr_Format(PyExc_OverflowError, "cannot append to bitarray of "
+                         "length %zd", self->nbits);
+            Py_DECREF(item);
+            resize(self, nbits);
+            return -1;
+        }
+#endif
         if (resize(self, self->nbits + 1) < 0 ||
             set_item(self, self->nbits - 1, item) < 0)
         {
@@ -845,6 +866,12 @@ extend_sequence(bitarrayobject *self, PyObject *sequence)
     if ((n = PySequence_Size(sequence)) < 0)
         return -1;
 
+    if (n > PY_SSIZE_T_MAX - nbits) {
+        PyErr_Format(PyExc_OverflowError, "cannot extend bitarray of length "
+                     "%zd with %zd bits", nbits, n);
+        return -1;
+    }
+
     if (resize(self, nbits + n) < 0)
         return -1;
 
@@ -866,6 +893,12 @@ extend_unicode01(bitarrayobject *self, PyObject *unicode)
     const Py_ssize_t nbits = self->nbits;
     const Py_ssize_t length = PyUnicode_GET_LENGTH(unicode);
     Py_ssize_t i = nbits, j;  /* i is the current write index in self */
+
+    if (length > PY_SSIZE_T_MAX - nbits) {
+        PyErr_Format(PyExc_OverflowError, "cannot extend bitarray of length "
+                     "%zd with %zd bits", nbits, length);
+        return -1;
+    }
 
     if (resize(self, nbits + length) < 0)
         return -1;
@@ -1036,6 +1069,21 @@ Return `True` when any bit in bitarray is 1.\n\
 `a.any()` is a faster version of `any(a)`.");
 
 
+static int
+append_lock_held(bitarrayobject *self, int vi)
+{
+    if (self->nbits == PY_SSIZE_T_MAX) {
+        PyErr_Format(PyExc_OverflowError, "cannot append to bitarray of "
+                    "length %zd", self->nbits);
+        return -1;
+    }
+    if (resize(self, self->nbits + 1) < 0)
+        return -1;
+
+    setbit(self, self->nbits - 1, vi);
+    return 0;
+}
+
 static PyObject *
 bitarray_append(bitarrayobject *self, PyObject *value)
 {
@@ -1047,9 +1095,7 @@ bitarray_append(bitarrayobject *self, PyObject *value)
         return NULL;
 
     Py_BEGIN_CRITICAL_SECTION(self);
-    ret = resize(self, self->nbits + 1);
-    if (ret == 0)
-        setbit(self, self->nbits - 1, vi);
+    ret = append_lock_held(self, vi);
     Py_END_CRITICAL_SECTION();
 
     if (ret < 0)
@@ -1591,6 +1637,11 @@ repr_lock_held(bitarrayobject *self)
     if (nbits == 0)
         return PyUnicode_FromString("bitarray()");
 
+    if (nbits > PY_SSIZE_T_MAX - 12) {
+        PyErr_SetString(PyExc_OverflowError, "representation too large");
+        return NULL;
+    }
+
     strsize = nbits + 12;  /* 12 is length of "bitarray('')" */
     str = PyMem_New(char, strsize);
     if (str == NULL)
@@ -1625,27 +1676,29 @@ bitarray_repr(bitarrayobject *self)
 static void
 reverse_lock_held(bitarrayobject *self)
 {
-    Py_ssize_t p = PADBITS(self);  /* number of pad bits */
+    const Py_ssize_t nbits = self->nbits;
+    const Py_ssize_t p = PADBITS(self);  /* number of pad bits */
     char *buff = self->ob_item;
 
-    /* Increase self->nbits to full buffer size.  The p pad bits will
-       later be the leading p bits.  To remove those p leading bits, we
-       must have p extra bits at the end of the bitarray. */
-    self->nbits += p;
-
-    /* reverse order of bytes */
     swap_bytes(buff, Py_SIZE(self));
+    bytereverse(buff, Py_SIZE(self));
 
-    /* reverse order of bits within each byte */
-    bytereverse(self->ob_item, Py_SIZE(self));
+    if (p) {
+        /* Remove the p pad bits at the end of the original bitarray that
+           are now the leading p bits. */
 
-    /* Remove the p pad bits at the end of the original bitarray that
-       are now the leading p bits.
-       The reason why we don't just call delete_n(self, 0, p) here is that
-       it calls resize(), and we want to allow reversing an imported
-       writable buffer. */
-    copy_n(self, 0, self, p, self->nbits - p);
-    self->nbits -= p;
+        const char tail = buff[Py_SIZE(self) - 1];
+        /* number of bits that remain after shifting left by p positions */
+        const Py_ssize_t n = Py_MAX(0, nbits - p);
+        Py_ssize_t i;
+
+        if (n)
+            copy_n(self, 0, self, p, n);
+
+        /* Copy source bits beyond the logical length from saved tail. */
+        for (i = n; i < nbits; i++)
+            setbit(self, i, tail & BITMASK(self, i + p));
+    }
 }
 
 static PyObject *
@@ -1749,8 +1802,8 @@ tolist_lock_held(bitarrayobject *self, PyObject *zero, PyObject *one)
 static PyObject *
 bitarray_tolist(bitarrayobject *self)
 {
-    PyObject *zero = Py_GetConstant(Py_CONSTANT_ZERO);
-    PyObject *one = Py_GetConstant(Py_CONSTANT_ONE);
+    PyObject *zero = PyLong_FromLong(0);
+    PyObject *one = PyLong_FromLong(1);
     PyObject *res = NULL;
 
     if (zero == NULL || one == NULL)
@@ -1776,17 +1829,27 @@ Return bitarray as list of integers.\n\
 static int
 frombytes_lock_held(bitarrayobject *self, const Py_buffer *view)
 {
-    Py_ssize_t n = Py_SIZE(self);  /* nbytes before extending */
-    Py_ssize_t p = PADBITS(self);  /* number of pad bits */
+    const Py_ssize_t nbytes = Py_SIZE(self);
+    const int padbits = PADBITS(self);
+    Py_ssize_t new_nbits;
 
-    if (resize(self, 8 * (n + view->len)) < 0)
+    if (view->len > PY_SSIZE_T_MAX - nbytes) {
+        PyErr_Format(PyExc_OverflowError, "cannot extend bitarray of length "
+                     "%zd with %zd bytes", self->nbits, view->len);
+        return -1;
+    }
+    new_nbits = bytes2bits(nbytes + view->len, 0);
+    if (new_nbits < 0)
+        return -1;
+
+    if (resize(self, new_nbits) < 0)
         return -1;
 
     if (view->len)
-        memcpy(self->ob_item + n, (char *) view->buf, (size_t) view->len);
+        memcpy(self->ob_item + nbytes, (char *) view->buf, (size_t) view->len);
 
-    /* remove pad bits starting at previous bit length (8 * n - p) */
-    return delete_n(self, 8 * n - p, p);
+    /* remove pad bits starting at previous bit length */
+    return delete_n(self, 8 * nbytes - padbits, padbits);
 }
 
 static PyObject *
@@ -1855,8 +1918,12 @@ extend_fread(bitarrayobject *self, PyObject *f, Py_ssize_t n)
         return -1;
     }
     res = PyBytes_GET_SIZE(bytes);
-    assert(0 <= res && res <= n);
-
+    if (res < 0 || res > n) {
+        PyErr_Format(PyExc_ValueError, "expected no more than %zd bytes "
+                     "from .read(), got %zd", n, res);
+        Py_DECREF(bytes);
+        return -1;
+    }
     ret = bitarray_frombytes(self, bytes);
     Py_DECREF(bytes);
     if (ret == NULL)
@@ -1910,6 +1977,32 @@ When `n` is non-negative but exceeds the available data, `EOFError` is\n\
 raised.  However, the available data is still read and extended.");
 
 
+static int
+write_block(PyObject *f, PyObject *block)
+{
+    Py_ssize_t size, nwritten;
+    PyObject *ret;
+
+    assert(PyBytes_Check(block));
+
+    ret = PyObject_CallMethod(f, "write", "O", block);
+    if (ret == NULL)
+        return -1;
+
+    nwritten = PyNumber_AsSsize_t(ret, PyExc_OverflowError);
+    Py_DECREF(ret);
+    if (nwritten == -1 && PyErr_Occurred())
+        return -1;
+
+    size = PyBytes_GET_SIZE(block);
+    if (nwritten != size) {
+        PyErr_Format(PyExc_ValueError, "expected to write %zd bytes, "
+                     "got %zd", size, nwritten);
+        return -1;
+    }
+    return 0;
+}
+
 static PyObject *
 bitarray_tofile(bitarrayobject *self, PyObject *f)
 {
@@ -1923,7 +2016,7 @@ bitarray_tofile(bitarrayobject *self, PyObject *f)
 
     for (offset = 0; offset < nbytes; offset += BLOCKSIZE) {
         Py_ssize_t size = Py_MIN(nbytes - offset, BLOCKSIZE);
-        PyObject *block, *ret;
+        PyObject *block;
         char *dst;
         int err = 1;
 
@@ -1947,11 +2040,11 @@ bitarray_tofile(bitarrayobject *self, PyObject *f)
             return NULL;
         }
 
-        ret = PyObject_CallMethod(f, "write", "O", block);
-        Py_DECREF(block);
-        if (ret == NULL)
+        if (write_block(f, block) < 0) {
+            Py_DECREF(block);
             return NULL;
-        Py_DECREF(ret);
+        }
+        Py_DECREF(block);
     }
 
     Py_RETURN_NONE;
@@ -1967,14 +2060,13 @@ static PyObject *
 to01_lock_held(bitarrayobject *self, Py_ssize_t group, const char *sep)
 {
     PyObject *res;
-    Py_ssize_t nbits = self->nbits, i;
-    size_t strsize, j, nsep;
+    Py_ssize_t strsize, nbits = self->nbits, i;
+    size_t nsep, j;
     char *str;
 
-    strsize = nbits;
-    nsep = (group && strsize) ? strlen(sep) : 0;  /* 0 means no grouping */
-    if (nsep)
-        strsize += nsep * ((strsize - 1) / group);
+    strsize = strsize_with_sep(nbits, group, sep, &nsep);
+    if (strsize < 0)
+        return NULL;
 
     str = PyMem_New(char, strsize);
     if (str == NULL)
@@ -1987,7 +2079,7 @@ to01_lock_held(bitarrayobject *self, Py_ssize_t group, const char *sep)
         }
         str[j++] = getbit(self, i) + '0';
     }
-    assert(j == strsize);
+    assert(j == (size_t) strsize);
 
     res = PyUnicode_FromStringAndSize(str, strsize);
     PyMem_Free((void *) str);
@@ -2069,10 +2161,28 @@ Return bytes that contain one byte for each bit in the bitarray,\n\
 using the specified mapping.");
 
 
+static int
+pack_lock_held(bitarrayobject *self, Py_buffer view)
+{
+    Py_ssize_t nbits = self->nbits, i;
+
+    if (view.len > PY_SSIZE_T_MAX - nbits) {
+        PyErr_Format(PyExc_OverflowError, "cannot extend bitarray of length "
+                     "%zd with %zd bits", nbits, view.len);
+        return -1;
+    }
+    if (resize(self, nbits + view.len) < 0)
+        return -1;
+
+    for (i = 0; i < view.len; i++)
+        setbit(self, nbits + i, ((char *) view.buf)[i]);
+
+    return 0;
+}
+
 static PyObject *
 bitarray_pack(bitarrayobject *self, PyObject *buffer)
 {
-    Py_ssize_t nbits, i;
     Py_buffer view;
     int ret;
 
@@ -2081,12 +2191,7 @@ bitarray_pack(bitarrayobject *self, PyObject *buffer)
         return NULL;
 
     Py_BEGIN_CRITICAL_SECTION2(self, view.obj);
-    nbits = self->nbits;
-    ret = resize(self, nbits + view.len);
-    if (ret == 0) {
-        for (i = 0; i < view.len; i++)
-            setbit(self, nbits + i, ((char *) view.buf)[i]);
-    }
+    ret = pack_lock_held(self, view);
     Py_END_CRITICAL_SECTION2();
 
     PyBuffer_Release(&view);
@@ -4167,6 +4272,17 @@ decodetree_getnode(decodetreeobject *self, PyObject *obj)
 
 
 static PyObject *
+decodetree_repr(decodetreeobject *self)
+{
+    Py_ssize_t ni = 0, ns = 0;  /* internal, leaf nodes */
+
+    binode_nodes(self->tree, &ni, &ni, &ns);
+    return PyUnicode_FromFormat(
+        "<bitarray.decodetree (%zd nodes, %zd symbols)>", ni + ns, ns);
+}
+
+
+static PyObject *
 decodetree_sizeof(decodetreeobject *self)
 {
     Py_ssize_t res, nodes = 0;
@@ -4212,7 +4328,7 @@ static PyTypeObject DecodeTree_Type = {
     0,                                        /* tp_getattr */
     0,                                        /* tp_setattr */
     0,                                        /* tp_compare */
-    0,                                        /* tp_repr */
+    (reprfunc) decodetree_repr,               /* tp_repr */
     0,                                        /* tp_as_number */
     0,                                        /* tp_as_sequence */
     0,                                        /* tp_as_mapping */
@@ -4744,6 +4860,8 @@ newbitarray_from_buffer(PyTypeObject *type, PyObject *buffer, int endian)
         PyBuffer_Release(&view);
         return NULL;
     }
+    if (bytes2bits(view.len, 0) < 0)
+        goto error;
 
     Py_SET_SIZE(obj, view.len);
     obj->ob_item = (char *) view.buf;
@@ -4756,13 +4874,17 @@ newbitarray_from_buffer(PyTypeObject *type, PyObject *buffer, int endian)
 
     obj->buffer = PyMem_New(Py_buffer, 1);
     if (obj->buffer == NULL) {
-        PyObject_Del(obj);
-        PyBuffer_Release(&view);
-        return PyErr_NoMemory();
+        PyErr_NoMemory();
+        goto error;
     }
     memcpy(obj->buffer, &view, sizeof(Py_buffer));
 
     return (PyObject *) obj;
+
+ error:
+    PyObject_Del(obj);
+    PyBuffer_Release(&view);
+    return NULL;
 }
 
 /* return new bitarray of length 'index', 'endian', and
@@ -4798,23 +4920,26 @@ newbitarray_from_index(PyTypeObject *type, PyObject *index,
 static PyObject *
 newbitarray_from_bytes(PyTypeObject *type, PyObject *buffer, int endian)
 {
-    bitarrayobject *res;
+    bitarrayobject *res = NULL;
     Py_buffer view;
 
     if (PyObject_GetBuffer(buffer, &view, PyBUF_SIMPLE) < 0)
         return NULL;
 
+    if (bytes2bits(view.len, 0) < 0)
+        goto finish;
+
     res = newbitarrayobject(type, 8 * view.len, endian);
-    if (res == NULL) {
-        PyBuffer_Release(&view);
-        return NULL;
-    }
+    if (res == NULL)
+        goto finish;
+
     assert(Py_SIZE(res) == view.len);
     if (view.len) {
         Py_BEGIN_CRITICAL_SECTION(buffer);
         memcpy(res->ob_item, (char *) view.buf, (size_t) view.len);
         Py_END_CRITICAL_SECTION();
     }
+ finish:
     PyBuffer_Release(&view);
     return (PyObject *) res;
 }
@@ -5180,7 +5305,7 @@ bits2bytes(PyObject *module, PyObject *n)
         return PyErr_Format(PyExc_TypeError, "'int' object expected, "
                             "got '%s'", Py_TYPE(n)->tp_name);
 
-    if ((zero = Py_GetConstant(Py_CONSTANT_ZERO)) == NULL)
+    if ((zero = PyLong_FromLong(0)) == NULL)
         return NULL;
     cmp_res = PyObject_RichCompareBool(n, zero, Py_LT);
     Py_DECREF(zero);
@@ -5220,7 +5345,7 @@ static PyObject *
 reconstructor(PyObject *module, PyObject *args)
 {
     PyTypeObject *type;
-    Py_ssize_t nbytes;
+    Py_ssize_t nbytes, nbits;
     PyObject *bytes;
     bitarrayobject *res;
     char *endian_str;
@@ -5250,7 +5375,11 @@ reconstructor(PyObject *module, PyObject *args)
         return PyErr_Format(PyExc_ValueError,
                             "invalid number of pad bits: %d", padbits);
 
-    res = newbitarrayobject(type, 8 * nbytes - padbits, endian);
+    nbits = bytes2bits(nbytes, padbits);
+    if (nbits < 0)
+        return NULL;
+
+    res = newbitarrayobject(type, nbits, endian);
     if (res == NULL)
         return NULL;
     assert(Py_SIZE(res) == nbytes);
@@ -5288,7 +5417,7 @@ sysinfo(PyObject *module, PyObject *args)
     if (strcmp(key, k) == 0)                \
         return PyLong_FromLong((long) (v))
 
-    R("void*", sizeof(void *));
+    R("void*", SIZEOF_VOID_P);
     R("size_t", sizeof(size_t));
     R("bitarrayobject", sizeof(bitarrayobject));
     R("decodetreeobject", sizeof(decodetreeobject));
@@ -5381,6 +5510,20 @@ register_abc(void)
     return 0;
 }
 
+static int
+add_type(PyObject *module, const char *name, PyTypeObject *type)
+{
+    if (PyType_Ready(type) < 0)
+        return -1;
+
+    Py_INCREF(type);
+    if (PyModule_AddObject(module, name, (PyObject *) type) < 0) {
+        Py_DECREF(type);
+        return -1;
+    }
+    return 0;
+}
+
 static PyModuleDef moduledef = {
     PyModuleDef_HEAD_INIT, "_bitarray", 0, -1, module_functions,
 };
@@ -5388,69 +5531,41 @@ static PyModuleDef moduledef = {
 PyMODINIT_FUNC
 PyInit__bitarray(void)
 {
-    PyObject *m;
+    PyObject *module;
 
     /* setup translation table, which maps each byte to its reversed:
        reverse_trans = {0x00, 0x80, 0x40, 0xc0, 0x20, 0xa0, ..., 0xff} */
     setup_table(reverse_trans, 'r');
 
-    m = PyModule_Create(&moduledef);
-    if (m == NULL)
+    module = PyModule_Create(&moduledef);
+    if (module == NULL)
         return NULL;
 
 #ifdef Py_GIL_DISABLED
-    if (PyUnstable_Module_SetGIL(m, Py_MOD_GIL_NOT_USED) < 0)
+    if (PyUnstable_Module_SetGIL(module, Py_MOD_GIL_NOT_USED) < 0)
         goto error;
 #endif
 
-    if (PyType_Ready(&Bitarray_Type) < 0)
+    if (add_type(module, "bitarray", &Bitarray_Type) < 0 ||
+        add_type(module, "decodetree", &DecodeTree_Type) < 0 ||
+        add_type(module, "decodeiterator", &DecodeIter_Type) < 0)
         goto error;
-    Py_SET_TYPE(&Bitarray_Type, &PyType_Type);
-    Py_INCREF((PyObject *) &Bitarray_Type);
-    if (PyModule_AddObject(m, "bitarray", (PyObject *) &Bitarray_Type) < 0) {
-        Py_DECREF((PyObject *) &Bitarray_Type);
-        goto error;
-    }
 
-    if (add_capsule(m) < 0)
+    if (PyType_Ready(&BitarrayIter_Type) < 0 ||
+        PyType_Ready(&SearchIter_Type) < 0)
+        goto error;
+
+    if (add_capsule(module) < 0)
         goto error;
 
     if (register_abc() < 0)
         goto error;
 
-    if (PyType_Ready(&DecodeTree_Type) < 0)
-        goto error;
-    Py_SET_TYPE(&DecodeTree_Type, &PyType_Type);
-    Py_INCREF((PyObject *) &DecodeTree_Type);
-    if (PyModule_AddObject(m, "decodetree",
-                           (PyObject *) &DecodeTree_Type) < 0) {
-        Py_DECREF((PyObject *) &DecodeTree_Type);
-        goto error;
-    }
-
-    if (PyType_Ready(&DecodeIter_Type) < 0)
-        goto error;
-    Py_SET_TYPE(&DecodeIter_Type, &PyType_Type);
-    Py_INCREF((PyObject *) &DecodeIter_Type);
-    if (PyModule_AddObject(m, "decodeiterator",
-                           (PyObject *) &DecodeIter_Type) < 0) {
-        Py_DECREF((PyObject *) &DecodeIter_Type);
-        goto error;
-    }
-
-    if (PyType_Ready(&BitarrayIter_Type) < 0)
-        goto error;
-    Py_SET_TYPE(&BitarrayIter_Type, &PyType_Type);
-
-    if (PyType_Ready(&SearchIter_Type) < 0)
-        goto error;
-    Py_SET_TYPE(&SearchIter_Type, &PyType_Type);
-
-    if (PyModule_AddStringMacro(m, BITARRAY_VERSION) < 0)
+    if (PyModule_AddStringMacro(module, BITARRAY_VERSION) < 0)
         goto error;
 
-    return m;
+    return module;
  error:
-    Py_DECREF(m);
+    Py_DECREF(module);
     return NULL;
 }

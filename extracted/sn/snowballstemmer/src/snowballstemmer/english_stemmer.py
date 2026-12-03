@@ -1,4 +1,4 @@
-# Generated from english.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from english.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,7 +7,7 @@ from .among import Among
 class EnglishStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from english.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from english.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_aeo = "aeo"
@@ -17,96 +17,6 @@ class EnglishStemmer(BaseStemmer):
 
     g_valid_LI = {"c", "d", "e", "g", "h", "k", "m", "n", "r", "t"}
 
-    B_Y_found = False
-    I_p2 = 0
-    I_p1 = 0
-
-    def __r_prelude(self):
-        self.B_Y_found = False
-        v_1 = self.cursor
-        try:
-            self.bra = self.cursor
-            if self.cursor == self.limit or self.current[self.cursor] != "'":
-                raise lab0()
-            self.cursor += 1
-            self.ket = self.cursor
-            self.slice_del()
-        except lab0: pass
-        self.cursor = v_1
-        v_2 = self.cursor
-        try:
-            self.bra = self.cursor
-            if self.cursor == self.limit or self.current[self.cursor] != "y":
-                raise lab0()
-            self.cursor += 1
-            self.ket = self.cursor
-            self.slice_from("Y")
-            self.B_Y_found = True
-        except lab0: pass
-        self.cursor = v_2
-        v_3 = self.cursor
-        try:
-            while True:
-                v_4 = self.cursor
-                try:
-                    while True:
-                        v_5 = self.cursor
-                        try:
-                            if not self.in_grouping(EnglishStemmer.g_v):
-                                raise lab2()
-                            self.bra = self.cursor
-                            if self.cursor == self.limit or self.current[self.cursor] != "y":
-                                raise lab2()
-                            self.cursor += 1
-                            self.ket = self.cursor
-                            self.cursor = v_5
-                            break
-                        except lab2: pass
-                        self.cursor = v_5
-                        if self.cursor >= self.limit:
-                            raise lab1()
-                        self.cursor += 1
-                    self.slice_from("Y")
-                    self.B_Y_found = True
-                    continue
-                except lab1: pass
-                self.cursor = v_4
-                break
-        except lab0: pass
-        self.cursor = v_3
-        return True
-
-    def __r_mark_regions(self):
-        self.I_p1 = self.limit
-        self.I_p2 = self.limit
-        v_1 = self.cursor
-        try:
-            while True:
-                v_2 = self.cursor
-                try:
-                    if self.find_among(EnglishStemmer.a_0) == 0:
-                        raise lab1()
-                    break
-                except lab1: pass
-                self.cursor = v_2
-                if not self.go_out_grouping(EnglishStemmer.g_v):
-                    raise lab0()
-                self.cursor += 1
-                if not self.go_in_grouping(EnglishStemmer.g_v):
-                    raise lab0()
-                self.cursor += 1
-                break
-            self.I_p1 = self.cursor
-            if not self.go_out_grouping(EnglishStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(EnglishStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p2 = self.cursor
-        except lab0: pass
-        self.cursor = v_1
-        return True
 
     def __r_shortv(self):
         while True:
@@ -136,337 +46,19 @@ class EnglishStemmer(BaseStemmer):
             break
         return True
 
-    def __r_R1(self):
-        return self.I_p1 <= self.cursor
-
-    def __r_R2(self):
-        return self.I_p2 <= self.cursor
-
-    def __r_Step_1a(self):
-        v_1 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            if self.find_among_b(EnglishStemmer.a_1) == 0:
-                self.cursor = self.limit - v_1
-                raise lab0()
-            self.bra = self.cursor
-            self.slice_del()
-        except lab0: pass
-        self.ket = self.cursor
-        among_var = self.find_among_b(EnglishStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            self.slice_from("ss")
-        elif among_var == 2:
-            while True:
-                v_2 = self.limit - self.cursor
-                try:
-                    if self.cursor - 2 < self.limit_backward:
-                        raise lab0()
-                    self.cursor -= 2
-                    self.slice_from("i")
-                    break
-                except lab0: pass
-                self.cursor = self.limit - v_2
-                self.slice_from("ie")
-                break
-        elif among_var == 3:
-            if self.cursor <= self.limit_backward:
-                return False
-            self.cursor -= 1
-            if not self.go_out_grouping_b(EnglishStemmer.g_v):
-                return False
-            self.cursor -= 1
-            self.slice_del()
-        return True
-
-    def __r_Step_1b(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(EnglishStemmer.a_5)
-        self.bra = self.cursor
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                if among_var == 1:
-                    v_2 = self.limit - self.cursor
-                    try:
-                        if not self.__r_R1():
-                            raise lab1()
-                        while True:
-                            v_3 = self.limit - self.cursor
-                            try:
-                                if self.find_among_b(EnglishStemmer.a_3) == 0:
-                                    raise lab2()
-                                if self.cursor > self.limit_backward:
-                                    raise lab2()
-                                break
-                            except lab2: pass
-                            self.cursor = self.limit - v_3
-                            self.slice_from("ee")
-                            break
-                    except lab1: pass
-                    self.cursor = self.limit - v_2
-                elif among_var == 2:
-                    raise lab0()
-                elif among_var == 3:
-                    among_var = self.find_among_b(EnglishStemmer.a_4)
-                    if among_var == 0:
-                        raise lab0()
-                    if among_var == 1:
-                        v_4 = self.limit - self.cursor
-                        if not self.out_grouping_b(EnglishStemmer.g_v):
-                            raise lab0()
-                        if self.cursor > self.limit_backward:
-                            raise lab0()
-                        self.cursor = self.limit - v_4
-                        self.bra = self.cursor
-                        self.slice_from("ie")
-                    else:
-                        if self.cursor > self.limit_backward:
-                            raise lab0()
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            v_5 = self.limit - self.cursor
-            if not self.go_out_grouping_b(EnglishStemmer.g_v):
-                return False
-            self.cursor -= 1
-            self.cursor = self.limit - v_5
-            self.slice_del()
-            self.ket = self.cursor
-            self.bra = self.cursor
-            v_6 = self.limit - self.cursor
-            among_var = self.find_among_b(EnglishStemmer.a_6)
-            if among_var == 1:
-                self.slice_from("e")
-                return False
-            elif among_var == 2:
-                v_7 = self.limit - self.cursor
-                try:
-                    if not self.in_grouping_b(EnglishStemmer.g_aeo):
-                        raise lab0()
-                    if self.cursor > self.limit_backward:
-                        raise lab0()
-                    return False
-                except lab0: pass
-                self.cursor = self.limit - v_7
-            else:
-                if self.cursor != self.I_p1:
-                    return False
-                v_8 = self.limit - self.cursor
-                if not self.__r_shortv():
-                    return False
-                self.cursor = self.limit - v_8
-                self.slice_from("e")
-                return False
-            self.cursor = self.limit - v_6
-            self.ket = self.cursor
-            if self.cursor <= self.limit_backward:
-                return False
-            self.cursor -= 1
-            self.bra = self.cursor
-            self.slice_del()
-            break
-        return True
-
-    def __r_Step_1c(self):
-        self.ket = self.cursor
-        while True:
-            try:
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "y":
-                    raise lab0()
-                self.cursor -= 1
-                break
-            except lab0: pass
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "Y":
-                return False
-            self.cursor -= 1
-            break
-        self.bra = self.cursor
-        if not self.out_grouping_b(EnglishStemmer.g_v):
-            return False
-        if self.cursor <= self.limit_backward:
-            return False
-        self.slice_from("i")
-        return True
-
-    def __r_Step_2(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(EnglishStemmer.a_7)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        if among_var == 1:
-            self.slice_from("tion")
-        elif among_var == 2:
-            self.slice_from("ence")
-        elif among_var == 3:
-            self.slice_from("ance")
-        elif among_var == 4:
-            self.slice_from("able")
-        elif among_var == 5:
-            self.slice_from("ent")
-        elif among_var == 6:
-            self.slice_from("ize")
-        elif among_var == 7:
-            self.slice_from("ate")
-        elif among_var == 8:
-            self.slice_from("al")
-        elif among_var == 9:
-            self.slice_from("ful")
-        elif among_var == 10:
-            self.slice_from("ous")
-        elif among_var == 11:
-            self.slice_from("ive")
-        elif among_var == 12:
-            self.slice_from("ble")
-        elif among_var == 13:
-            self.slice_from("og")
-        elif among_var == 14:
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
-                return False
-            self.cursor -= 1
-            self.slice_from("og")
-        elif among_var == 15:
-            self.slice_from("less")
-        else:
-            if not self.in_grouping_b(EnglishStemmer.g_valid_LI):
-                return False
-            self.slice_del()
-        return True
-
-    def __r_Step_3(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(EnglishStemmer.a_8)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        if among_var == 1:
-            self.slice_from("tion")
-        elif among_var == 2:
-            self.slice_from("ate")
-        elif among_var == 3:
-            self.slice_from("al")
-        elif among_var == 4:
-            self.slice_from("ic")
-        elif among_var == 5:
-            self.slice_del()
-        else:
-            if not self.__r_R2():
-                return False
-            self.slice_del()
-        return True
-
-    def __r_Step_4(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(EnglishStemmer.a_9)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R2():
-            return False
-        if among_var == 1:
-            self.slice_del()
-        else:
-            while True:
-                try:
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "s":
-                        raise lab0()
-                    self.cursor -= 1
-                    break
-                except lab0: pass
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "t":
-                    return False
-                self.cursor -= 1
-                break
-            self.slice_del()
-        return True
-
-    def __r_Step_5(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(EnglishStemmer.a_10)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            while True:
-                try:
-                    if not self.__r_R2():
-                        raise lab0()
-                    break
-                except lab0: pass
-                if not self.__r_R1():
-                    return False
-                v_1 = self.limit - self.cursor
-                try:
-                    if not self.__r_shortv():
-                        raise lab0()
-                    return False
-                except lab0: pass
-                self.cursor = self.limit - v_1
-                break
-            self.slice_del()
-        else:
-            if not self.__r_R2():
-                return False
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
-                return False
-            self.cursor -= 1
-            self.slice_del()
-        return True
-
-    def __r_exception1(self):
-        self.bra = self.cursor
-        among_var = self.find_among(EnglishStemmer.a_11)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        if self.cursor < self.limit:
-            return False
-        if among_var > 0:
-            self.slice_from(EnglishStemmer.as_11[among_var - 1])
-        return True
-
-    def __r_postlude(self):
-        if not self.B_Y_found:
-            return False
-        while True:
-            v_1 = self.cursor
-            try:
-                while True:
-                    v_2 = self.cursor
-                    try:
-                        self.bra = self.cursor
-                        if self.cursor == self.limit or self.current[self.cursor] != "Y":
-                            raise lab1()
-                        self.cursor += 1
-                        self.ket = self.cursor
-                        self.cursor = v_2
-                        break
-                    except lab1: pass
-                    self.cursor = v_2
-                    if self.cursor >= self.limit:
-                        raise lab0()
-                    self.cursor += 1
-                self.slice_from("y")
-                continue
-            except lab0: pass
-            self.cursor = v_1
-            break
-        return True
-
     def _stem(self):
         while True:
             v_1 = self.cursor
             try:
-                if not self.__r_exception1():
+                self.bra = self.cursor
+                among_var = self.find_among(EnglishStemmer.a_11)
+                if among_var == 0:
                     raise lab0()
+                self.ket = self.cursor
+                if self.cursor < self.limit:
+                    raise lab0()
+                if among_var > 0:
+                    self.slice_from(EnglishStemmer.as_11[among_var - 1])
                 break
             except lab0: pass
             self.cursor = v_1
@@ -480,35 +72,409 @@ class EnglishStemmer(BaseStemmer):
                 break
             except lab0: pass
             self.cursor = v_1
-            self.__r_prelude()
-            self.__r_mark_regions()
+            try:
+                B_Y_found = False
+                v_2 = self.cursor
+                try:
+                    self.bra = self.cursor
+                    if self.cursor == self.limit or self.current[self.cursor] != "'":
+                        raise lab1()
+                    self.cursor += 1
+                    self.ket = self.cursor
+                    self.slice_del()
+                except lab1: pass
+                self.cursor = v_2
+                v_3 = self.cursor
+                try:
+                    self.bra = self.cursor
+                    if self.cursor == self.limit or self.current[self.cursor] != "y":
+                        raise lab1()
+                    self.cursor += 1
+                    self.ket = self.cursor
+                    self.slice_from("Y")
+                    B_Y_found = True
+                except lab1: pass
+                self.cursor = v_3
+                v_4 = self.cursor
+                try:
+                    while True:
+                        v_5 = self.cursor
+                        try:
+                            while True:
+                                v_6 = self.cursor
+                                try:
+                                    if not self.in_grouping(EnglishStemmer.g_v):
+                                        raise lab3()
+                                    self.bra = self.cursor
+                                    if self.cursor == self.limit or self.current[self.cursor] != "y":
+                                        raise lab3()
+                                    self.cursor += 1
+                                    self.ket = self.cursor
+                                    self.cursor = v_6
+                                    break
+                                except lab3: pass
+                                self.cursor = v_6
+                                if self.cursor >= self.limit:
+                                    raise lab2()
+                                self.cursor += 1
+                            self.slice_from("Y")
+                            B_Y_found = True
+                            continue
+                        except lab2: pass
+                        self.cursor = v_5
+                        break
+                except lab1: pass
+                self.cursor = v_4
+            except lab0: pass
+            try:
+                I_p1 = self.limit
+                I_p2 = self.limit
+                v_7 = self.cursor
+                try:
+                    while True:
+                        v_8 = self.cursor
+                        try:
+                            if self.find_among(EnglishStemmer.a_0) == 0:
+                                raise lab2()
+                            break
+                        except lab2: pass
+                        self.cursor = v_8
+                        if not self.go_out_grouping(EnglishStemmer.g_v):
+                            raise lab1()
+                        self.cursor += 1
+                        if not self.go_in_grouping(EnglishStemmer.g_v):
+                            raise lab1()
+                        self.cursor += 1
+                        break
+                    I_p1 = self.cursor
+                    if not self.go_out_grouping(EnglishStemmer.g_v):
+                        raise lab1()
+                    self.cursor += 1
+                    if not self.go_in_grouping(EnglishStemmer.g_v):
+                        raise lab1()
+                    self.cursor += 1
+                    I_p2 = self.cursor
+                except lab1: pass
+                self.cursor = v_7
+            except lab0: pass
             self.limit_backward = self.cursor
             self.cursor = self.limit
-            v_2 = self.limit - self.cursor
-            self.__r_Step_1a()
-            self.cursor = self.limit - v_2
-            v_3 = self.limit - self.cursor
-            self.__r_Step_1b()
-            self.cursor = self.limit - v_3
-            v_4 = self.limit - self.cursor
-            self.__r_Step_1c()
-            self.cursor = self.limit - v_4
-            v_5 = self.limit - self.cursor
-            self.__r_Step_2()
-            self.cursor = self.limit - v_5
-            v_6 = self.limit - self.cursor
-            self.__r_Step_3()
-            self.cursor = self.limit - v_6
-            v_7 = self.limit - self.cursor
-            self.__r_Step_4()
-            self.cursor = self.limit - v_7
-            v_8 = self.limit - self.cursor
-            self.__r_Step_5()
-            self.cursor = self.limit - v_8
+            v_9 = self.limit - self.cursor
+            try:
+                v_10 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    if self.find_among_b(EnglishStemmer.a_1) == 0:
+                        self.cursor = self.limit - v_10
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.slice_del()
+                except lab1: pass
+                self.ket = self.cursor
+                among_var = self.find_among_b(EnglishStemmer.a_2)
+                if among_var == 0:
+                    raise lab0()
+                self.bra = self.cursor
+                if among_var == 1:
+                    self.slice_from("ss")
+                elif among_var == 2:
+                    while True:
+                        v_11 = self.limit - self.cursor
+                        try:
+                            if self.cursor - 2 < self.limit_backward:
+                                raise lab1()
+                            self.cursor -= 2
+                            self.slice_from("i")
+                            break
+                        except lab1: pass
+                        self.cursor = self.limit - v_11
+                        self.slice_from("ie")
+                        break
+                elif among_var == 3:
+                    if self.cursor <= self.limit_backward:
+                        raise lab0()
+                    self.cursor -= 1
+                    if not self.go_out_grouping_b(EnglishStemmer.g_v):
+                        raise lab0()
+                    self.cursor -= 1
+                    self.slice_del()
+            except lab0: pass
+            self.cursor = self.limit - v_9
+            v_12 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                among_var = self.find_among_b(EnglishStemmer.a_5)
+                self.bra = self.cursor
+                while True:
+                    v_13 = self.limit - self.cursor
+                    try:
+                        if among_var == 1:
+                            v_14 = self.limit - self.cursor
+                            try:
+                                if I_p1 > self.cursor:
+                                    raise lab2()
+                                while True:
+                                    v_15 = self.limit - self.cursor
+                                    try:
+                                        if self.find_among_b(EnglishStemmer.a_3) == 0:
+                                            raise lab3()
+                                        if self.cursor > self.limit_backward:
+                                            raise lab3()
+                                        break
+                                    except lab3: pass
+                                    self.cursor = self.limit - v_15
+                                    self.slice_from("ee")
+                                    break
+                            except lab2: pass
+                            self.cursor = self.limit - v_14
+                        elif among_var == 2:
+                            raise lab1()
+                        elif among_var == 3:
+                            among_var = self.find_among_b(EnglishStemmer.a_4)
+                            if among_var == 0:
+                                raise lab1()
+                            if among_var == 1:
+                                v_16 = self.limit - self.cursor
+                                if not self.out_grouping_b(EnglishStemmer.g_v):
+                                    raise lab1()
+                                if self.cursor > self.limit_backward:
+                                    raise lab1()
+                                self.cursor = self.limit - v_16
+                                self.bra = self.cursor
+                                self.slice_from("ie")
+                            else:
+                                if self.cursor > self.limit_backward:
+                                    raise lab1()
+                        break
+                    except lab1: pass
+                    self.cursor = self.limit - v_13
+                    v_17 = self.limit - self.cursor
+                    if not self.go_out_grouping_b(EnglishStemmer.g_v):
+                        raise lab0()
+                    self.cursor -= 1
+                    self.cursor = self.limit - v_17
+                    self.slice_del()
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    v_18 = self.limit - self.cursor
+                    among_var = self.find_among_b(EnglishStemmer.a_6)
+                    if among_var == 1:
+                        self.slice_from("e")
+                        raise lab0()
+                    elif among_var == 2:
+                        v_19 = self.limit - self.cursor
+                        try:
+                            if not self.in_grouping_b(EnglishStemmer.g_aeo):
+                                raise lab1()
+                            if self.cursor > self.limit_backward:
+                                raise lab1()
+                            raise lab0()
+                        except lab1: pass
+                        self.cursor = self.limit - v_19
+                    else:
+                        if self.cursor != I_p1:
+                            raise lab0()
+                        v_20 = self.limit - self.cursor
+                        if not self.__r_shortv():
+                            raise lab0()
+                        self.cursor = self.limit - v_20
+                        self.slice_from("e")
+                        raise lab0()
+                    self.cursor = self.limit - v_18
+                    self.ket = self.cursor
+                    if self.cursor <= self.limit_backward:
+                        raise lab0()
+                    self.cursor -= 1
+                    self.bra = self.cursor
+                    self.slice_del()
+                    break
+            except lab0: pass
+            self.cursor = self.limit - v_12
+            v_21 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                while True:
+                    try:
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "y":
+                            raise lab1()
+                        self.cursor -= 1
+                        break
+                    except lab1: pass
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "Y":
+                        raise lab0()
+                    self.cursor -= 1
+                    break
+                self.bra = self.cursor
+                if not self.out_grouping_b(EnglishStemmer.g_v):
+                    raise lab0()
+                if self.cursor <= self.limit_backward:
+                    raise lab0()
+                self.slice_from("i")
+            except lab0: pass
+            self.cursor = self.limit - v_21
+            v_22 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                among_var = self.find_among_b(EnglishStemmer.a_7)
+                if among_var == 0:
+                    raise lab0()
+                self.bra = self.cursor
+                if I_p1 > self.cursor:
+                    raise lab0()
+                if among_var == 1:
+                    self.slice_from("tion")
+                elif among_var == 2:
+                    self.slice_from("ence")
+                elif among_var == 3:
+                    self.slice_from("ance")
+                elif among_var == 4:
+                    self.slice_from("able")
+                elif among_var == 5:
+                    self.slice_from("ent")
+                elif among_var == 6:
+                    self.slice_from("ize")
+                elif among_var == 7:
+                    self.slice_from("ate")
+                elif among_var == 8:
+                    self.slice_from("al")
+                elif among_var == 9:
+                    self.slice_from("ful")
+                elif among_var == 10:
+                    self.slice_from("ous")
+                elif among_var == 11:
+                    self.slice_from("ive")
+                elif among_var == 12:
+                    self.slice_from("ble")
+                elif among_var == 13:
+                    self.slice_from("og")
+                elif among_var == 14:
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
+                        raise lab0()
+                    self.cursor -= 1
+                    self.slice_from("og")
+                elif among_var == 15:
+                    self.slice_from("less")
+                else:
+                    if not self.in_grouping_b(EnglishStemmer.g_valid_LI):
+                        raise lab0()
+                    self.slice_del()
+            except lab0: pass
+            self.cursor = self.limit - v_22
+            v_23 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                among_var = self.find_among_b(EnglishStemmer.a_8)
+                if among_var == 0:
+                    raise lab0()
+                self.bra = self.cursor
+                if I_p1 > self.cursor:
+                    raise lab0()
+                if among_var == 1:
+                    self.slice_from("tion")
+                elif among_var == 2:
+                    self.slice_from("ate")
+                elif among_var == 3:
+                    self.slice_from("al")
+                elif among_var == 4:
+                    self.slice_from("ic")
+                elif among_var == 5:
+                    self.slice_del()
+                else:
+                    if I_p2 > self.cursor:
+                        raise lab0()
+                    self.slice_del()
+            except lab0: pass
+            self.cursor = self.limit - v_23
+            v_24 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                among_var = self.find_among_b(EnglishStemmer.a_9)
+                if among_var == 0:
+                    raise lab0()
+                self.bra = self.cursor
+                if I_p2 > self.cursor:
+                    raise lab0()
+                if among_var == 1:
+                    self.slice_del()
+                else:
+                    while True:
+                        try:
+                            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "s":
+                                raise lab1()
+                            self.cursor -= 1
+                            break
+                        except lab1: pass
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "t":
+                            raise lab0()
+                        self.cursor -= 1
+                        break
+                    self.slice_del()
+            except lab0: pass
+            self.cursor = self.limit - v_24
+            v_25 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                among_var = self.find_among_b(EnglishStemmer.a_10)
+                if among_var == 0:
+                    raise lab0()
+                self.bra = self.cursor
+                if among_var == 1:
+                    while True:
+                        try:
+                            if I_p2 > self.cursor:
+                                raise lab1()
+                            break
+                        except lab1: pass
+                        if I_p1 > self.cursor:
+                            raise lab0()
+                        v_26 = self.limit - self.cursor
+                        try:
+                            if not self.__r_shortv():
+                                raise lab1()
+                            raise lab0()
+                        except lab1: pass
+                        self.cursor = self.limit - v_26
+                        break
+                    self.slice_del()
+                else:
+                    if I_p2 > self.cursor:
+                        raise lab0()
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
+                        raise lab0()
+                    self.cursor -= 1
+                    self.slice_del()
+            except lab0: pass
+            self.cursor = self.limit - v_25
             self.cursor = self.limit_backward
-            v_9 = self.cursor
-            self.__r_postlude()
-            self.cursor = v_9
+            v_27 = self.cursor
+            try:
+                if not B_Y_found:
+                    raise lab0()
+                while True:
+                    v_28 = self.cursor
+                    try:
+                        while True:
+                            v_29 = self.cursor
+                            try:
+                                self.bra = self.cursor
+                                if self.cursor == self.limit or self.current[self.cursor] != "Y":
+                                    raise lab2()
+                                self.cursor += 1
+                                self.ket = self.cursor
+                                self.cursor = v_29
+                                break
+                            except lab2: pass
+                            self.cursor = v_29
+                            if self.cursor >= self.limit:
+                                raise lab1()
+                            self.cursor += 1
+                        self.slice_from("y")
+                        continue
+                    except lab1: pass
+                    self.cursor = v_28
+                    break
+            except lab0: pass
+            self.cursor = v_27
             break
         return True
 
@@ -674,3 +640,6 @@ class lab1(BaseException): pass
 
 
 class lab2(BaseException): pass
+
+
+class lab3(BaseException): pass

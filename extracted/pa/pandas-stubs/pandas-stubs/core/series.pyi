@@ -47,10 +47,7 @@ from _typeshed import (
     SupportsRAdd,
     SupportsRMul,
 )
-from matplotlib.axes import (
-    Axes as PlotAxes,
-    SubplotBase,
-)
+from matplotlib.axes import Axes as PlotAxes
 import numpy as np
 from pandas import (
     Index,
@@ -228,6 +225,7 @@ from pandas._typing import (
     S2_contra,
     S2_NDT_contra,
     Scalar,
+    ScalarOrNA,
     ScalarT,
     SequenceNotStr,
     SeriesByT,
@@ -258,6 +256,7 @@ from pandas._typing import (
     np_1darray_object,
     np_1darray_str,
     np_1darray_td,
+    np_2darray,
     np_ndarray,
     np_ndarray_anyint,
     np_ndarray_bool,
@@ -265,6 +264,7 @@ from pandas._typing import (
     np_ndarray_dt,
     np_ndarray_float,
     np_ndarray_num,
+    np_ndarray_object,
     np_ndarray_str,
     np_ndarray_td,
 )
@@ -480,11 +480,11 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         copy: bool | None = None,
     ) -> Series[_str]: ...
     @overload
-    def __new__(
+    def __new__(  # type: ignore[overload-overlap] # pyright: ignore[reportOverlappingOverload]
         cls,
         data: (
             DatetimeIndex
-            | Sequence[np.datetime64 | datetime | date]
+            | Sequence[np.datetime64 | datetime | date | NaTType]
             | dict[HashableT1, np.datetime64 | datetime | date]
             | np.datetime64
             | datetime
@@ -538,7 +538,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         cls,
         data: (
             TimedeltaIndex
-            | Sequence[np.timedelta64 | timedelta]
+            | Sequence[np.timedelta64 | timedelta | NaTType]
             | dict[HashableT1, np.timedelta64 | timedelta]
             | np.timedelta64
             | timedelta
@@ -692,7 +692,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     ) -> Any: ...
     @override
     def __array__(
-        self, dtype: _str | np.dtype = ..., copy: bool | None = ...
+        self, dtype: _str | np.dtype | None = ..., copy: bool | None = ...
     ) -> np_1darray: ...
     @final
     def __getattr__(self, name: _str, /) -> S1: ...
@@ -1149,21 +1149,48 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     def diff(self: Iterable[SupportsSelfSub[S2]], periods: int = ...) -> Series[S2]: ...
     def autocorr(self, lag: int = 1) -> float: ...
     @overload
-    def dot(self, other: Series[S1]) -> Scalar: ...
-    @overload
-    def dot(self, other: DataFrame) -> Series[S1]: ...
-    @overload
     def dot(
         self,
-        other: ArrayLike | dict[_str, np_ndarray_num] | Sequence[S1] | Index[S1],
-    ) -> np_ndarray_num: ...
+        other: (
+            Series
+            | Index
+            | ExtensionArray
+            | np_1darray
+            | Sequence[SupportsSelfMul[Any]]
+        ),
+    ) -> Any: ...  # could be anything in case of `object_`
     @overload
-    def __matmul__(self, other: Series, /) -> Scalar: ...
+    def dot(self, other: DataFrame) -> Series: ...
+    @overload
+    def dot(
+        self, other: np_2darray | Sequence[Sequence[SupportsSelfMul[Any]]]
+    ) -> np_1darray: ...
+    @overload
+    def __matmul__(
+        self,
+        other: (
+            Series
+            | Index
+            | ExtensionArray
+            | np_1darray
+            | Sequence[SupportsSelfMul[Any]]
+        ),
+        /,
+    ) -> Any: ...
     @overload
     def __matmul__(self, other: DataFrame, /) -> Series: ...
     @overload
-    def __matmul__(self, other: np_ndarray_num, /) -> np_ndarray_num: ...
-    def __rmatmul__(self, other: np_ndarray_num, /) -> np_ndarray_num: ...
+    def __matmul__(
+        self, other: np_2darray | Sequence[Sequence[SupportsSelfMul[Any]]], /
+    ) -> np_1darray: ...
+    @overload
+    def __rmatmul__(
+        self, other: np_1darray | Sequence[SupportsSelfMul[Any]], /
+    ) -> Any: ...
+    @overload
+    def __rmatmul__(
+        self, other: np_2darray | Sequence[Sequence[SupportsSelfMul[Any]]], /
+    ) -> np_1darray: ...
     @overload
     def compare(
         self,
@@ -1367,21 +1394,21 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
             | NAType
             | None,
         ],
-        args: tuple[Any, ...] = ...,
+        args: SequenceNotStr[Any] = ...,
         **kwargs: Any,
     ) -> Series: ...
     @overload
     def apply(
         self,
         func: Callable[..., BaseOffset],
-        args: tuple[Any, ...] = ...,
+        args: SequenceNotStr[Any] = ...,
         **kwargs: Any,
     ) -> Series[BaseOffset]: ...
     @overload
     def apply(
         self,
         func: Callable[..., Series],
-        args: tuple[Any, ...] = ...,
+        args: SequenceNotStr[Any] = ...,
         **kwargs: Any,
     ) -> DataFrame: ...
     @final
@@ -1442,7 +1469,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     ) -> Self: ...
     def fillna(
         self,
-        value: Scalar | NAType | dict[Any, Any] | Series[S1] | DataFrame | None = ...,
+        value: ScalarOrNA | dict[Any, Any] | Series[S1] | DataFrame = ...,
         *,
         axis: AxisIndex = ...,
         limit: int | None = ...,
@@ -1478,25 +1505,50 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     @overload
     def shift(
         self,
-        periods: int | Sequence[int] = ...,
+        periods: int = 1,
         freq: BaseOffset | timedelta | _str | None = None,
         axis: Axis = 0,
     ) -> Series: ...
     @overload
     def shift(
         self,
-        periods: int | Sequence[int] = ...,
+        periods: int = 1,
         axis: Axis = 0,
         fill_value: Scalar | NAType | None = ...,
     ) -> Series: ...
     @overload
     def shift(
         self,
-        periods: int | Sequence[int] = ...,
+        periods: int = 1,
         freq: None = None,
         axis: Axis = 0,
         fill_value: None = None,
     ) -> Series: ...
+    @overload
+    def shift(
+        self,
+        periods: Sequence[int],
+        freq: BaseOffset | timedelta | _str | None = None,
+        axis: Axis = 0,
+        suffix: _str | None = None,
+    ) -> DataFrame: ...
+    @overload
+    def shift(
+        self,
+        periods: Sequence[int],
+        axis: Axis = 0,
+        fill_value: Scalar | NAType | None = ...,
+        suffix: _str | None = None,
+    ) -> DataFrame: ...
+    @overload
+    def shift(
+        self,
+        periods: Sequence[int],
+        freq: None = None,
+        axis: Axis = 0,
+        fill_value: None = None,
+        suffix: _str | None = None,
+    ) -> DataFrame: ...
     def info(
         self,
         verbose: bool | None = ...,
@@ -1545,9 +1597,10 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     @property
     def plot(self) -> PlotAccessor: ...
     sparse = ...
+    @overload
     def hist(
         self,
-        by: object | None = None,
+        by: None = None,
         ax: PlotAxes | None = None,
         grid: _bool = True,
         xlabelsize: float | _str | None = None,
@@ -1559,7 +1612,23 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         backend: _str | None = None,
         legend: _bool = False,
         **kwargs: Any,
-    ) -> SubplotBase: ...
+    ) -> PlotAxes: ...
+    @overload
+    def hist(
+        self,
+        by: object,
+        ax: PlotAxes | None = None,
+        grid: _bool = True,
+        xlabelsize: float | _str | None = None,
+        xrot: float | None = None,
+        ylabelsize: float | _str | None = None,
+        yrot: float | None = None,
+        figsize: tuple[float, float] | None = None,
+        bins: int | Sequence[int] = 10,
+        backend: _str | None = None,
+        legend: _bool = False,
+        **kwargs: Any,
+    ) -> PlotAxes | np_ndarray_object: ...
     @final
     def droplevel(self, level: Level | list[Level], axis: AxisIndex = 0) -> Self: ...
     def pop(self, item: Hashable) -> S1: ...
@@ -2449,11 +2518,11 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         self, other: bool | Series[bool] | np_ndarray_bool, /
     ) -> Series[bool]: ...
     @overload
-    def __and__(  # pyright: ignore[reportOverlappingOverload] # ty: ignore[invalid-method-override]
+    def __and__(  # pyright: ignore[reportOverlappingOverload] # ty: ignore[incompatible-method-override]
         self, other: int | np_ndarray_anyint | Series[int], /
     ) -> Series[int]: ...
     @override
-    def __eq__(self, other: object, /) -> Series[_bool]: ...  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def __eq__(self, other: object, /) -> Series[_bool]: ...  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
     @overload
     def __floordiv__(self, other: np_ndarray_dt, /) -> Never: ...
     @overload
@@ -2506,7 +2575,9 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     ) -> Series[Timedelta]: ...
     @overload
     def __floordiv__(
-        self: Series[Timedelta], other: ArrayIndexSeriesTimedeltaNoSeq, /
+        self: Series[Timedelta],
+        other: ScalarArrayIndexSeriesTimedelta,
+        /,
     ) -> Series[int]: ...
     @overload
     def __floordiv__(
@@ -2589,7 +2660,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     @overload
     def floordiv(
         self: Series[Timedelta],
-        other: ArrayIndexSeriesTimedeltaNoSeq,
+        other: ScalarArrayIndexSeriesTimedelta,
         level: Level | None = ...,
         fill_value: float | None = None,
         axis: AxisIndex | None = 0,
@@ -2618,10 +2689,6 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     ) -> Series: ...
     @overload
     def __rfloordiv__(self, other: np_ndarray_complex | np_ndarray_dt, /) -> Never: ...
-    @overload
-    def __rfloordiv__(
-        self: Series[int] | Series[float], other: np_ndarray_td, /
-    ) -> Never: ...
     @overload
     def __rfloordiv__(
         self: Series[bool] | Series[complex], other: np_ndarray, /
@@ -2800,7 +2867,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         /,
     ) -> Series[_bool]: ...
     @overload
-    def __ge__(  # ty: ignore[invalid-method-override]
+    def __ge__(  # ty: ignore[incompatible-method-override]
         self: Iterable[SupportsDunderGE[GenericT]],
         other: GenericT | Sequence[GenericT] | np_ndarray[tuple[Any, ...], GenericT],
         /,
@@ -2843,7 +2910,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         /,
     ) -> Series[_bool]: ...
     @overload
-    def __gt__(  # ty: ignore[invalid-method-override]
+    def __gt__(  # ty: ignore[incompatible-method-override]
         self: Iterable[SupportsDunderGT[GenericT]],
         other: GenericT | Sequence[GenericT] | np_ndarray[tuple[Any, ...], GenericT],
         /,
@@ -2886,7 +2953,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         /,
     ) -> Series[_bool]: ...
     @overload
-    def __le__(  # ty: ignore[invalid-method-override]
+    def __le__(  # ty: ignore[incompatible-method-override]
         self: Iterable[SupportsDunderLE[GenericT]],
         other: GenericT | Sequence[GenericT] | np_ndarray[tuple[Any, ...], GenericT],
         /,
@@ -2929,7 +2996,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         /,
     ) -> Series[_bool]: ...
     @overload
-    def __lt__(  # ty: ignore[invalid-method-override]
+    def __lt__(  # ty: ignore[incompatible-method-override]
         self: Iterable[SupportsDunderLT[GenericT]],
         other: GenericT | Sequence[GenericT] | np_ndarray[tuple[Any, ...], GenericT],
         /,
@@ -3383,7 +3450,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     @override
     def __mod__(self, other: float | ListLike | Series[S1], /) -> Series[S1]: ...
     @override
-    def __ne__(self, other: object, /) -> Series[_bool]: ...  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def __ne__(self, other: object, /) -> Series[_bool]: ...  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
     @override
     def __pow__(self, other: complex | ListLike | Series[S1], /) -> Series[S1]: ...
     # ignore needed for mypy as we want different results based on the arguments
@@ -3394,7 +3461,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         self, other: bool | Series[bool] | np_1darray_bool, /
     ) -> Series[bool]: ...
     @overload
-    def __or__(  # pyright: ignore[reportOverlappingOverload] # ty: ignore[invalid-method-override]
+    def __or__(  # pyright: ignore[reportOverlappingOverload] # ty: ignore[incompatible-method-override]
         self, other: int | Series[int] | np_ndarray_anyint, /
     ) -> Series[int]: ...
     # ignore needed for mypy as we want different results based on the arguments
@@ -3402,11 +3469,11 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     @override
     def __rand__(self, other: bool | Series[bool] | np_ndarray_bool, /) -> Series[bool]: ...  # type: ignore[misc] # pyrefly: ignore[bad-override]
     @overload
-    def __rand__(  # pyright: ignore[reportOverlappingOverload] # ty: ignore[invalid-method-override]
+    def __rand__(  # pyright: ignore[reportOverlappingOverload] # ty: ignore[incompatible-method-override]
         self, other: int | np_ndarray_anyint | Series[int], /
     ) -> Series[int]: ...
     @override
-    def __rdivmod__(self, other: float | ListLike | Series[S1], /) -> Series[S1]: ...  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def __rdivmod__(self, other: float | ListLike | Series[S1], /) -> Series[S1]: ...  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
     @override
     def __rmod__(self, other: float | ListLike | Series[S1], /) -> Series[S1]: ...
     @override
@@ -3418,7 +3485,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         self, other: bool | Series[bool] | np_ndarray_bool, /
     ) -> Series[bool]: ...
     @overload
-    def __ror__(  # ty: ignore[invalid-method-override]
+    def __ror__(  # ty: ignore[incompatible-method-override]
         self, other: Just[int] | np_ndarray_anyint | Series[int], /
     ) -> Series[int]: ...
     # ignore needed for mypy as we want different results based on the arguments
@@ -3428,7 +3495,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         self, other: bool | Series[bool] | np_ndarray_bool, /
     ) -> Series[bool]: ...
     @overload
-    def __rxor__(  # ty: ignore[invalid-method-override]
+    def __rxor__(  # ty: ignore[incompatible-method-override]
         self, other: Just[int] | np_ndarray_anyint | Series[int], /
     ) -> Series[int]: ...
     @overload
@@ -4507,16 +4574,16 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         self, other: bool | Series[bool] | np_1darray_bool, /
     ) -> Series[bool]: ...
     @overload
-    def __xor__(  # pyright: ignore[reportOverlappingOverload] # ty: ignore[invalid-method-override]
+    def __xor__(  # pyright: ignore[reportOverlappingOverload] # ty: ignore[incompatible-method-override]
         self, other: int | np_ndarray_anyint | Series[int], /
     ) -> Series[int]: ...
     @final
     def __invert__(self) -> Series[bool]: ...
     @property
-    def at(self) -> _AtIndexer: ...
+    def at(self) -> _AtIndexer[S1]: ...
     cat = _CatDescriptor()
     @property
-    def iat(self) -> _iAtIndexer: ...
+    def iat(self) -> _iAtIndexer[S1]: ...
     @property
     def iloc(self) -> _iLocIndexerSeries[S1]: ...
     @property
@@ -4606,7 +4673,6 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         min_periods: int = 0,
         adjust: _bool = True,
         ignore_na: _bool = False,
-        axis: Axis = 0,
         times: np_ndarray_dt | Series | None = None,
         method: CalculationMethod = "single",
     ) -> ExponentialMovingWindow[Series]: ...
@@ -4614,7 +4680,6 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     def expanding(
         self,
         min_periods: int = 1,
-        axis: Literal[0] = 0,
         method: CalculationMethod = "single",
     ) -> Expanding[Series]: ...
     @overload
@@ -4860,7 +4925,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         axis: AxisIndex = ...,
     ) -> Series[_bool]: ...
     @override
-    def max(  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # ty: ignore[invalid-method-override] # pyrefly: ignore[bad-override]
+    def max(  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # ty: ignore[incompatible-method-override] # pyrefly: ignore[bad-override]
         self,
         *,
         axis: AxisIndex | None = 0,
@@ -4940,7 +5005,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
         **kwargs: Any,
     ) -> Timestamp: ...
     @override
-    def min(  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # ty: ignore[invalid-method-override] # pyrefly: ignore[bad-override]
+    def min(  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # ty: ignore[incompatible-method-override] # pyrefly: ignore[bad-override]
         self,
         *,
         axis: AxisIndex | None = 0,
@@ -5424,7 +5489,7 @@ class Series(IndexOpsMixin[S1], ElementOpsMixin[S1], NDFrame):
     ) -> Self: ...
     @final
     @override
-    def xs(  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def xs(  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
         self,
         key: Hashable,
         axis: AxisIndex = 0,  # type: ignore[override]

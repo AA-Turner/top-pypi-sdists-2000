@@ -13,6 +13,7 @@ except ImportError:
     from .danish_stemmer import DanishStemmer
     from .dutch_porter_stemmer import DutchPorterStemmer
     from .dutch_stemmer import DutchStemmer
+    from .earlymodernenglish_stemmer import EarlymodernenglishStemmer
     from .english_stemmer import EnglishStemmer
     from .esperanto_stemmer import EsperantoStemmer
     from .estonian_stemmer import EstonianStemmer
@@ -40,6 +41,7 @@ except ImportError:
     from .swedish_stemmer import SwedishStemmer
     from .tamil_stemmer import TamilStemmer
     from .turkish_stemmer import TurkishStemmer
+    from .ukrainian_stemmer import UkrainianStemmer
     from .yiddish_stemmer import YiddishStemmer
 
     _languages = {
@@ -51,6 +53,7 @@ except ImportError:
         'danish': DanishStemmer,
         'dutch': DutchStemmer,
         'dutch_porter': DutchPorterStemmer,
+        'earlymodernenglish': EarlymodernenglishStemmer,
         'english': EnglishStemmer,
         'esperanto': EsperantoStemmer,
         'estonian': EstonianStemmer,
@@ -78,6 +81,7 @@ except ImportError:
         'swedish': SwedishStemmer,
         'tamil': TamilStemmer,
         'turkish': TurkishStemmer,
+        'ukrainian': UkrainianStemmer,
         'yiddish': YiddishStemmer,
     }
 

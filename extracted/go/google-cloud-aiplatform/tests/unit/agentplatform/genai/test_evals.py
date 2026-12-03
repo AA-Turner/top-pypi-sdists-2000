@@ -64,12 +64,30 @@ import pytest
 
 _TEST_PROJECT = "test-project"
 _TEST_LOCATION = "us-central1"
+_IMPORT_OPERATION_NAME = "projects/123/locations/us-central1/operations/789"
+_IMPORTED_EVALUATION_SET_NAME = "projects/123/locations/us-central1/evaluationSets/456"
+_DONE_IMPORT_OPERATION = {
+    "name": _IMPORT_OPERATION_NAME,
+    "done": True,
+    "response": {
+        "@type": (
+            "type.googleapis.com/google.cloud.aiplatform.v1beta1"
+            ".ImportEvaluationSetResponse"
+        ),
+        "evaluationSet": _IMPORTED_EVALUATION_SET_NAME,
+    },
+}
 
 
 _evals_common = _genai.evals._evals_common
 _evals_utils = _genai._evals_utils
 
 pytestmark = pytest.mark.usefixtures("google_auth_mock")
+
+
+def _http_responses(*bodies: dict[str, object]) -> list[mock.MagicMock]:
+    """Returns mock HTTP responses with the given JSON bodies, in order."""
+    return [mock.MagicMock(body=json.dumps(body)) for body in bodies]
 
 
 class TestDropEmptyColumns:
@@ -7223,6 +7241,50 @@ class TestSessionInput:
         assert session_input.user_id == "user1"
         assert session_input.state == {"key": "value"}
 
+    def test_agent_run_config_session_input_to_vertex(self):
+        inference_config = agentplatform_genai_types.EvaluationRunInferenceConfig(
+            agent_run_config=agentplatform_genai_types.AgentRunConfig(
+                agent_engine="projects/p/locations/l/reasoningEngines/1",
+                session_input=agentplatform_genai_types.evals.SessionInput(
+                    user_id="user1",
+                    state={"key": "value"},
+                    app_name="local_app",
+                ),
+            )
+        )
+
+        request = evals._EvaluationRunInferenceConfig_to_vertex(inference_config)
+
+        # The API field is `session_state`; `app_name` is local-only.
+        assert request["agentRunConfig"] == {
+            "agentEngine": "projects/p/locations/l/reasoningEngines/1",
+            "sessionInput": {
+                "userId": "user1",
+                "sessionState": {"key": "value"},
+            },
+        }
+
+    def test_agent_run_config_session_input_from_vertex(self):
+        response = {
+            "agentRunConfig": {
+                "agentEngine": "projects/p/locations/l/reasoningEngines/1",
+                "sessionInput": {
+                    "userId": "user1",
+                    "sessionState": {"key": "value"},
+                },
+            }
+        }
+
+        inference_config = (
+            agentplatform_genai_types.EvaluationRunInferenceConfig.model_validate(
+                evals._EvaluationRunInferenceConfig_from_vertex(response)
+            )
+        )
+
+        session_input = inference_config.agent_run_config.session_input
+        assert session_input.user_id == "user1"
+        assert session_input.state == {"key": "value"}
+
 
 @pytest.mark.usefixtures("google_auth_mock")
 class TestBuildEvaluationInstance:
@@ -7602,7 +7664,7 @@ class TestPrebuiltMetricLoaderGroundedness:
 
 
 class TestPrebuiltMetricLoaderVersionPinning:
-    """Verifies explicit version pinning for all RubricMetric properties."""
+    """Verifies version pinning and default resolution for RubricMetric properties."""
 
     @pytest.mark.parametrize(
         "prop_name,expected_spec",
@@ -7614,7 +7676,6 @@ class TestPrebuiltMetricLoaderVersionPinning:
             ("MULTI_TURN_GENERAL_QUALITY", "multi_turn_general_quality_v1"),
             ("MULTI_TURN_TEXT_QUALITY", "multi_turn_text_quality_v1"),
             ("FINAL_RESPONSE_REFERENCE_FREE", "final_response_reference_free_v1"),
-            ("FINAL_RESPONSE_QUALITY", "final_response_quality_v1"),
             ("HALLUCINATION", "hallucination_v1"),
             ("TOOL_USE_QUALITY", "tool_use_quality_v1"),
             ("GECKO_TEXT2IMAGE", "gecko_text2image_v1"),
@@ -7642,6 +7703,36 @@ class TestPrebuiltMetricLoaderVersionPinning:
         lazy_metric = getattr(agentplatform_genai_types.RubricMetric, prop_name)
         assert lazy_metric.version == "v1"
         assert lazy_metric._get_api_metric_spec_name() is None
+
+    def test_final_response_quality_defaults_to_v2(self):
+        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
+        lazy_metric = agentplatform_genai_types.RubricMetric.FINAL_RESPONSE_QUALITY
+        assert lazy_metric.version is None
+        assert lazy_metric._get_api_metric_spec_name() == "final_response_quality_v2"
+        resolved = lazy_metric.resolve(api_client=mock.MagicMock())
+        assert isinstance(resolved, agentplatform_genai_types.Metric)
+        assert resolved.name == "final_response_quality_v2"
+
+    def test_final_response_quality_explicit_v1(self):
+        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
+        lazy_metric = agentplatform_genai_types.RubricMetric.FINAL_RESPONSE_QUALITY(
+            version="v1"
+        )
+        assert lazy_metric.version == "v1"
+        assert lazy_metric._get_api_metric_spec_name() == "final_response_quality_v1"
+        resolved = lazy_metric.resolve(api_client=mock.MagicMock())
+        assert resolved.name == "final_response_quality_v1"
+
+    def test_final_response_quality_cache_isolation(self):
+        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
+        api_client = mock.MagicMock()
+        rubric = agentplatform_genai_types.RubricMetric
+        v2_first = rubric.FINAL_RESPONSE_QUALITY.resolve(api_client)
+        v1_first = rubric.FINAL_RESPONSE_QUALITY(version="v1").resolve(api_client)
+        v2_second = rubric.FINAL_RESPONSE_QUALITY.resolve(api_client)
+        v1_second = rubric.FINAL_RESPONSE_QUALITY(version="v1").resolve(api_client)
+        assert v2_first.name == v2_second.name == "final_response_quality_v2"
+        assert v1_first.name == v1_second.name == "final_response_quality_v1"
 
 
 class TestMergeResponseDatasets:
@@ -12357,7 +12448,7 @@ class TestJudgeModelStepConfigs:
         )
 
         predefined_spec = resolved[0].metric_config.predefined_metric_spec
-        assert predefined_spec.metric_spec_name == "final_response_quality_v1"
+        assert predefined_spec.metric_spec_name == "final_response_quality_v2"
         assert predefined_spec.metric_spec_parameters == {"guidelines": "Be concise."}
 
     @pytest.mark.parametrize(
@@ -12839,10 +12930,10 @@ class TestCreateEvaluationRunGeminiAgent:
         request_body = self._get_create_run_body()
         agent_run_config = self._agent_run_config(request_body)
         assert (
-            agent_run_config["gemini_agent_config"]["gemini_agent"]
+            agent_run_config["geminiAgentConfig"]["gemini_agent"]
             == _TEST_GEMINI_AGENT
         )
-        assert "agent_engine" not in agent_run_config
+        assert "agentEngine" not in agent_run_config
         # agent_info.name overrides the default candidate name.
         inference_configs = request_body["inferenceConfigs"]
         assert "gemini-agent" in inference_configs
@@ -12872,8 +12963,8 @@ class TestCreateEvaluationRunGeminiAgent:
 
         request_body = self._get_create_run_body()
         agent_run_config = self._agent_run_config(request_body)
-        assert "gemini_agent_config" not in agent_run_config
-        assert agent_run_config["agent_engine"] == _TEST_AGENT_ENGINE
+        assert "geminiAgentConfig" not in agent_run_config
+        assert agent_run_config["agentEngine"] == _TEST_AGENT_ENGINE
         # agent_info.name overrides the default candidate name.
         inference_configs = request_body["inferenceConfigs"]
         assert "ae-agent" in inference_configs
@@ -12905,10 +12996,10 @@ class TestCreateEvaluationRunGeminiAgent:
         request_body = self._get_create_run_body()
         agent_run_config = self._agent_run_config(request_body)
         assert (
-            agent_run_config["gemini_agent_config"]["gemini_agent"]
+            agent_run_config["geminiAgentConfig"]["gemini_agent"]
             == _TEST_GEMINI_AGENT
         )
-        assert "agent_engine" not in agent_run_config
+        assert "agentEngine" not in agent_run_config
         # Default candidate name should match the constant.
         inference_configs = request_body["inferenceConfigs"]
         assert _evals_common._DEFAULT_CANDIDATE_NAME in inference_configs
@@ -12965,8 +13056,8 @@ class TestCreateEvaluationRunGeminiAgent:
 
         request_body = self._get_create_run_body()
         agent_run_config = self._agent_run_config(request_body)
-        assert agent_run_config["agent_engine"] == _TEST_AGENT_ENGINE
-        assert "gemini_agent_config" not in agent_run_config
+        assert agent_run_config["agentEngine"] == _TEST_AGENT_ENGINE
+        assert "geminiAgentConfig" not in agent_run_config
         # Default candidate name should match the constant.
         inference_configs = request_body["inferenceConfigs"]
         assert _evals_common._DEFAULT_CANDIDATE_NAME in inference_configs
@@ -13750,6 +13841,25 @@ class TestValidateManagedAgentMetrics:
                 self._make_metric("final_response_quality_v1"),
                 self._make_metric("multi_turn_task_success_v1"),
             ],
+        )
+
+    def test_final_response_quality_v2_passes(self):
+        _evals_common._validate_managed_agent_metrics(
+            self.MANAGED_AGENT,
+            [agentplatform_genai_types.Metric(name="final_response_quality_v2")],
+        )
+
+    def test_resolved_final_response_quality_passes(self):
+        _evals_metric_loaders.LazyLoadedPrebuiltMetric._cache.clear()
+        resolved_metric = (
+            agentplatform_genai_types.RubricMetric.FINAL_RESPONSE_QUALITY.resolve(
+                api_client=mock.MagicMock()
+            )
+        )
+        assert resolved_metric.name == "final_response_quality_v2"
+        _evals_common._validate_managed_agent_metrics(
+            self.MANAGED_AGENT,
+            [resolved_metric],
         )
 
     def test_unsupported_metric_raises(self):
@@ -14671,6 +14781,17 @@ class TestImportEvaluationSet:
         self.mock_response.body = json.dumps({"name": "operations/123"})
         self.mock_api_client.request.return_value = self.mock_response
 
+    def _import_from_harbor_dataset(self, evals_module, **kwargs):
+        return evals_module.import_evaluation_set(
+            evaluation_set=agentplatform_genai_types.EvaluationSet(
+                display_name="harbor_set"
+            ),
+            harbor_dataset=agentplatform_genai_types.HarborDataset(
+                gcs_uri="gs://bucket/dataset"
+            ),
+            **kwargs,
+        )
+
     def _import(self, evals_module):
         return evals_module.import_evaluation_set(
             evaluation_set=agentplatform_genai_types.EvaluationSet(
@@ -14800,3 +14921,245 @@ class TestImportEvaluationSet:
                 gcs_source=gcs_source,
                 cloud_trace_source=cloud_trace_source,
             )
+
+    def test_import_evaluation_set_sends_harbor_dataset_without_gcs_destination(
+        self,
+    ):
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        self._import_from_harbor_dataset(evals_module)
+
+        request_body = self.mock_api_client.request.call_args[0][2]
+        assert request_body["harborDataset"] == {"gcs_uri": "gs://bucket/dataset"}
+        assert "gcsDestination" not in request_body
+
+    def test_import_evaluation_set_sends_import_mode_and_target_name(self):
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evals_module.import_evaluation_set(
+            evaluation_set=agentplatform_genai_types.EvaluationSet(
+                name=_IMPORTED_EVALUATION_SET_NAME
+            ),
+            harbor_dataset=agentplatform_genai_types.HarborDataset(
+                gcs_uri="gs://bucket/dataset"
+            ),
+            import_mode=agentplatform_genai_types.ImportMode.OVERWRITE,
+        )
+
+        request_body = self.mock_api_client.request.call_args[0][2]
+        assert request_body["importMode"] == "OVERWRITE"
+        assert request_body["evaluationSet"] == {"name": _IMPORTED_EVALUATION_SET_NAME}
+
+    def test_import_evaluation_set_rejects_gcs_destination_with_harbor_dataset(self):
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        with pytest.raises(ValueError, match="gcs_destination must not be set"):
+            self._import_from_harbor_dataset(
+                evals_module,
+                gcs_destination=genai_types.GcsDestination(
+                    output_uri_prefix="gs://bucket/output/"
+                ),
+            )
+
+        self.mock_api_client.request.assert_not_called()
+
+    def test_import_evaluation_set_requires_gcs_destination_without_harbor_dataset(
+        self,
+    ):
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        with pytest.raises(ValueError, match="gcs_destination is required"):
+            evals_module.import_evaluation_set(
+                evaluation_set=agentplatform_genai_types.EvaluationSet(
+                    display_name="imported_set"
+                ),
+                cloud_trace_source=agentplatform_genai_types.EvaluationSetCloudTraceSource(
+                    project_id="test-project"
+                ),
+            )
+
+        self.mock_api_client.request.assert_not_called()
+
+    def test_import_evaluation_set_rejects_harbor_dataset_with_another_source(self):
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        with pytest.raises(ValueError, match="Exactly one of"):
+            self._import_from_harbor_dataset(
+                evals_module,
+                cloud_trace_source=agentplatform_genai_types.EvaluationSetCloudTraceSource(
+                    project_id="test-project"
+                ),
+            )
+
+        self.mock_api_client.request.assert_not_called()
+
+    def test_get_import_evaluation_set_operation_gets_operation_name(self):
+        self.mock_response.body = json.dumps(_DONE_IMPORT_OPERATION)
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evals_module.get_import_evaluation_set_operation(
+            operation_name=_IMPORT_OPERATION_NAME
+        )
+
+        self.mock_api_client.request.assert_called_once()
+        call_args = self.mock_api_client.request.call_args
+        assert call_args[0][0] == "get"
+        assert call_args[0][1] == _IMPORT_OPERATION_NAME
+
+    def test_get_import_evaluation_set_operation_returns_imported_set(self):
+        self.mock_response.body = json.dumps(_DONE_IMPORT_OPERATION)
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        operation = evals_module.get_import_evaluation_set_operation(
+            operation_name=_IMPORT_OPERATION_NAME
+        )
+
+        assert isinstance(
+            operation, agentplatform_genai_types.ImportEvaluationSetOperation
+        )
+        assert operation.done
+        assert operation.response.evaluation_set == _IMPORTED_EVALUATION_SET_NAME
+
+    def test_get_import_evaluation_set_operation_returns_running_operation(self):
+        self.mock_response.body = json.dumps({"name": _IMPORT_OPERATION_NAME})
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        operation = evals_module.get_import_evaluation_set_operation(
+            operation_name=_IMPORT_OPERATION_NAME
+        )
+
+        assert not operation.done
+        assert operation.response is None
+
+
+class TestAsyncImportEvaluationSet:
+
+    def setup_method(self, method):
+        self.mock_api_client = mock.MagicMock()
+        self.mock_api_client.vertexai = True
+        self.mock_api_client.async_request = mock.AsyncMock()
+
+    @pytest.mark.asyncio
+    async def test_async_import_evaluation_set_sends_harbor_dataset_and_import_mode(
+        self,
+    ):
+        self.mock_api_client.async_request.side_effect = _http_responses(
+            {"name": _IMPORT_OPERATION_NAME}
+        )
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+
+        await async_evals_module.import_evaluation_set(
+            evaluation_set=agentplatform_genai_types.EvaluationSet(
+                name=_IMPORTED_EVALUATION_SET_NAME
+            ),
+            harbor_dataset=agentplatform_genai_types.HarborDataset(
+                gcs_uri="gs://bucket/dataset"
+            ),
+            import_mode=agentplatform_genai_types.ImportMode.OVERWRITE,
+        )
+
+        request_body = self.mock_api_client.async_request.call_args[0][2]
+        assert request_body["harborDataset"] == {"gcs_uri": "gs://bucket/dataset"}
+        assert request_body["importMode"] == "OVERWRITE"
+
+    @pytest.mark.asyncio
+    async def test_async_import_evaluation_set_rejects_gcs_destination_with_harbor_dataset(
+        self,
+    ):
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+
+        with pytest.raises(ValueError, match="gcs_destination must not be set"):
+            await async_evals_module.import_evaluation_set(
+                evaluation_set=agentplatform_genai_types.EvaluationSet(
+                    display_name="harbor_set"
+                ),
+                gcs_destination=genai_types.GcsDestination(
+                    output_uri_prefix="gs://bucket/output/"
+                ),
+                harbor_dataset=agentplatform_genai_types.HarborDataset(
+                    gcs_uri="gs://bucket/dataset"
+                ),
+            )
+
+        self.mock_api_client.async_request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_async_get_import_evaluation_set_operation_returns_imported_set(
+        self,
+    ):
+        self.mock_api_client.async_request.side_effect = _http_responses(
+            _DONE_IMPORT_OPERATION
+        )
+        async_evals_module = evals.AsyncEvals(api_client_=self.mock_api_client)
+
+        operation = await async_evals_module.get_import_evaluation_set_operation(
+            operation_name=_IMPORT_OPERATION_NAME
+        )
+
+        call_args = self.mock_api_client.async_request.call_args
+        assert call_args[0][0] == "get"
+        assert call_args[0][1] == _IMPORT_OPERATION_NAME
+        assert operation.done
+        assert operation.response.evaluation_set == _IMPORTED_EVALUATION_SET_NAME
+
+
+class TestGetEvaluationSet:
+
+    def setup_method(self, method):
+        self.mock_api_client = mock.MagicMock()
+        self.mock_api_client.vertexai = True
+        self.mock_response = mock.MagicMock()
+        self.mock_api_client.request.return_value = self.mock_response
+
+    def test_get_evaluation_set_parses_harbor_dataset(self):
+        self.mock_response.body = json.dumps(
+            {
+                "name": "projects/123/locations/us-central1/evaluationSets/456",
+                "harborDataset": {"gcsUri": "gs://bucket/dataset"},
+            }
+        )
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evaluation_set = evals_module.get_evaluation_set(
+            name="projects/123/locations/us-central1/evaluationSets/456"
+        )
+
+        assert evaluation_set.harbor_dataset == (
+            agentplatform_genai_types.HarborDataset(gcs_uri="gs://bucket/dataset")
+        )
+
+
+class TestGetEvaluationItem:
+
+    def setup_method(self, method):
+        self.mock_api_client = mock.MagicMock()
+        self.mock_api_client.vertexai = True
+        self.mock_response = mock.MagicMock()
+        self.mock_api_client.request.return_value = self.mock_response
+
+    def test_get_evaluation_item_parses_harbor_task(self):
+        self.mock_response.body = json.dumps(
+            {
+                "name": "projects/123/locations/us-central1/evaluationItems/789",
+                "evaluationItemType": "HARBOR_TASK",
+                "harborTask": {
+                    "dataset": "my-org/my-dataset",
+                    "task": "task-1",
+                    "gcsUri": "gs://bucket/dataset/task-1",
+                },
+            }
+        )
+        evals_module = evals.Evals(api_client_=self.mock_api_client)
+
+        evaluation_item = evals_module.get_evaluation_item(
+            name="projects/123/locations/us-central1/evaluationItems/789"
+        )
+
+        assert evaluation_item.evaluation_item_type == (
+            agentplatform_genai_types.EvaluationItemType.HARBOR_TASK
+        )
+        assert evaluation_item.harbor_task == agentplatform_genai_types.HarborTask(
+            dataset="my-org/my-dataset",
+            task="task-1",
+            gcs_uri="gs://bucket/dataset/task-1",
+        )

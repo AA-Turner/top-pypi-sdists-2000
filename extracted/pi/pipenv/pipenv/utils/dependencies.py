@@ -105,6 +105,11 @@ def clean_pkg_version(version):
     return pep440_version(str(version).replace("==", ""))
 
 
+def parse_categories(value):
+    """Split a category list on commas and whitespace."""
+    return re.findall(r"[^,\s]+", value or "")
+
+
 def get_lockfile_section_using_pipfile_category(category):
     if category == "dev-packages":
         return "develop"
@@ -834,11 +839,18 @@ def parse_toml_file(content):
     except tomllib.TOMLDecodeError:
         # Malformed pyproject.toml - the name cannot be determined here.
         return None
-    if "project" in toml_dict and "name" in toml_dict["project"]:
-        return toml_dict["project"]["name"]
-    if "tool" in toml_dict and "poetry" in toml_dict["tool"]:
-        # Poetry projects may omit ``name`` when it lives in ``[project]``.
-        return toml_dict["tool"]["poetry"].get("name")
+    project = toml_dict.get("project")
+    if isinstance(project, dict):
+        name = project.get("name")
+        if isinstance(name, str):
+            return name
+
+    tool = toml_dict.get("tool")
+    poetry = tool.get("poetry") if isinstance(tool, dict) else None
+    if isinstance(poetry, dict):
+        name = poetry.get("name")
+        if isinstance(name, str):
+            return name
 
     return None
 
@@ -948,7 +960,13 @@ def ensure_path_is_relative(file_path):
     they already carry the necessary ``..`` prefix.
     """
     abs_path = Path(file_path).resolve()
-    current_dir = Path.cwd()
+    # Resolve the working directory as well so that both sides use the same
+    # drive spelling.  On Windows, ``Path.cwd()`` reports the drive letter as
+    # the shell typed it (``c:`` after ``cd /d c:\proj`` in cmd.exe) and a
+    # ``subst`` or mapped drive by its letter, while ``resolve()`` returns the
+    # canonical drive; comparing the two unresolved would wrongly treat the
+    # project's own directory as a foreign drive.
+    current_dir = Path.cwd().resolve()
 
     # On Windows, different drives cannot share a relative path.
     if abs_path.drive != current_dir.drive:
@@ -2150,6 +2168,9 @@ def requirement_from_pipfile(package_name, package_spec, include_markers=True):
 
             # Build the VCS URL
             ref_str = f"@{ref}" if ref and f"@{ref}" not in vcs_url else ""
+            prefix = f"{vcs_type}+"
+            export_url = vcs_url if vcs_url.startswith(prefix) else prefix + vcs_url
+            export_url += ref_str
             egg_fragment = f"#egg={package_name}" if "#egg=" not in vcs_url else ""
 
             if (
@@ -2159,12 +2180,12 @@ def requirement_from_pipfile(package_name, package_spec, include_markers=True):
             ):
                 # Extras must not be in the #egg= fragment (pip validates it as
                 # a PEP 508 project name). Append extras after the egg fragment.
-                line = f"-e {vcs_type}+{vcs_url}{ref_str}{egg_fragment}"
+                line = f"-e {export_url}{egg_fragment}"
                 if subdirectory:
                     line += f"&subdirectory={subdirectory}"
                 line += extras
             else:
-                line = f"{package_name}{extras} @ {vcs_type}+{vcs_url}{ref_str}"
+                line = f"{package_name}{extras} @ {export_url}"
                 if subdirectory:
                     line += f"#subdirectory={subdirectory}"
                 # pip ignores markers on an editable line, so only the direct

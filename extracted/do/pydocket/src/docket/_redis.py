@@ -13,6 +13,7 @@ this module only detects those schemes and dispatches there.
 
 from __future__ import annotations
 
+import builtins
 import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime, timedelta
@@ -139,6 +140,7 @@ class Pipeline(Protocol):
         self, sha: str | bytes, numkeys: int, *keys_and_args: EncodableT
     ) -> "Pipeline": ...
     def expire(self, name: KeyT, time: ExpiryT) -> "Pipeline": ...
+    def hget(self, name: KeyT, key: str) -> "Pipeline": ...
     def hgetall(self, name: KeyT) -> "Pipeline": ...
     def hincrby(self, name: KeyT, key: KeyT, amount: int = 1) -> "Pipeline": ...
     def hset(
@@ -199,6 +201,7 @@ class Pipeline(Protocol):
     def zrange(
         self, name: KeyT, start: int, end: int, desc: bool = False
     ) -> "Pipeline": ...
+    def zrem(self, name: KeyT, *values: EncodableT) -> "Pipeline": ...
     def zremrangebyscore(
         self,
         name: KeyT,
@@ -361,7 +364,7 @@ class RedisClient(Protocol):
 
     async def sadd(self, name: KeyT, *values: EncodableT) -> int: ...
     async def srem(self, name: KeyT, *values: EncodableT) -> int: ...
-    async def smembers(self, name: KeyT) -> set[bytes]: ...
+    async def smembers(self, name: KeyT) -> builtins.set[bytes]: ...
     async def scard(self, name: KeyT) -> int: ...
 
     # ----- Sorted sets -----
@@ -388,7 +391,7 @@ class RedisClient(Protocol):
         desc: bool = False,
         *,
         withscores: Literal[True],
-        score_cast_func: type[float] = float,
+        score_cast_func: builtins.type[float] = float,
     ) -> list[tuple[bytes, float]]: ...
     @overload
     async def zrange(
@@ -398,7 +401,7 @@ class RedisClient(Protocol):
         end: int,
         desc: bool = False,
         withscores: Literal[False] = False,
-        score_cast_func: type[float] = float,
+        score_cast_func: builtins.type[float] = float,
     ) -> list[bytes]: ...
     @overload
     async def zrangebyscore(
@@ -410,7 +413,7 @@ class RedisClient(Protocol):
         num: int | None = None,
         *,
         withscores: Literal[True],
-        score_cast_func: type[float] = float,
+        score_cast_func: builtins.type[float] = float,
     ) -> list[tuple[bytes, float]]: ...
     @overload
     async def zrangebyscore(
@@ -421,7 +424,7 @@ class RedisClient(Protocol):
         start: int | None = None,
         num: int | None = None,
         withscores: Literal[False] = False,
-        score_cast_func: type[float] = float,
+        score_cast_func: builtins.type[float] = float,
     ) -> list[bytes]: ...
     async def zremrangebyscore(
         self,
@@ -905,7 +908,7 @@ class RedisConnection:
         return ReauthenticatingPool(
             host=node.host,
             port=int(node.port),
-            **(
+            **(  # ty: ignore[invalid-argument-type]
                 self._credential_kwargs
                 or {
                     "username": self._parsed.username,
@@ -951,7 +954,7 @@ class RedisConnection:
                 socket_timeout=BLOCKING_READ_SOCKET_TIMEOUT,
                 socket_connect_timeout=CONNECT_TIMEOUT,
             )
-        return ReauthenticatingPool.from_url(  # pyright: ignore[reportUnknownMemberType]
+        return ReauthenticatingPool.from_url(
             self.url,
             decode_responses=decode_responses,
             **protocol,
@@ -1005,7 +1008,7 @@ class RedisConnection:
                     connection_pool=require_open(self._pubsub_pool),
                     event_dispatcher=WithoutPubSubReauth(),
                 ) as r,
-                r.pubsub() as pubsub,  # pyright: ignore[reportUnknownMemberType]
+                r.pubsub() as pubsub,
             ):
                 with self._rotation.following_subscriber(pubsub):
                     yield cast(PubSubClient, pubsub)
@@ -1024,12 +1027,12 @@ class RedisConnection:
         """Publish a message to a pub/sub channel."""
         if self._cluster_client is not None:  # pragma: no cover
             node_client = require_open(self._node_client)
-            return cast(int, await node_client.publish(channel, message))  # pyright: ignore[reportUnknownMemberType]
+            return await node_client.publish(channel, message)
         elif self._memory_client is not None:
             return await self._memory_client.publish(channel, message)
         else:  # pragma: no cover - needs a standalone Redis server
             client = require_open(self._client)
-            return cast(int, await client.publish(channel, message))  # pyright: ignore[reportUnknownMemberType]
+            return await client.publish(channel, message)
 
     async def publish_many(self, messages: Sequence[tuple[str, str]]) -> None:
         """Publish each ``(channel, message)`` pair in one pipelined round-trip.
@@ -1060,7 +1063,7 @@ class RedisConnection:
         Yields:
             A PubSub object connected to a cluster node
         """
-        pubsub = require_open(self._node_client).pubsub()  # pyright: ignore[reportUnknownMemberType]
+        pubsub = require_open(self._node_client).pubsub()
         try:
             yield pubsub
         finally:

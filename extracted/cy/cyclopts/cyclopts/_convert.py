@@ -6,7 +6,7 @@ import sys
 import typing
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from enum import Enum, Flag
 from functools import lru_cache, partial, reduce
 from typing import (
@@ -173,6 +173,46 @@ def _datetime(type_: type[datetime], s: str) -> datetime:
         return type_.fromisoformat(s.strip().replace(" ", "T", 1))
 
 
+def _time(type_: type[time], s: str) -> time:
+    """Parse a time of day string.
+
+    Returns
+    -------
+    datetime.time
+    """
+    return type_.fromisoformat(s)
+
+
+# Separators must be consistent ("+HH:MM:SS" or "+HHMMSS"); the fraction is capped at microsecond precision.
+_UTC_OFFSET_RE = re.compile(
+    r"(?P<sign>[+-])(?P<hours>\d{2})"
+    r"(?:(?P<sep>:?)(?P<minutes>\d{2})(?:(?P=sep)(?P<seconds>\d{2})(?:\.(?P<fraction>\d{1,6}))?)?)?",
+    re.ASCII,
+)
+
+
+def _timezone(type_: type[timezone], s: str) -> timezone:
+    """Parse a UTC offset such as ``+02:00``, ``-0530`` or ``Z``, or ``UTC``.
+
+    Returns
+    -------
+    datetime.timezone
+    """
+    s = s.strip()
+    if s.upper() in ("UTC", "Z"):
+        return type_.utc
+    match = _UTC_OFFSET_RE.fullmatch(s)
+    if match is None:
+        raise ValueError(f'Unable to interpret "{s}" as a UTC offset.')
+    hours, minutes, seconds = (int(match[name] or 0) for name in ("hours", "minutes", "seconds"))
+    if minutes > 59 or seconds > 59:
+        raise ValueError(f'Unable to interpret "{s}" as a UTC offset.')
+    microseconds = int((match["fraction"] or "").ljust(6, "0"))
+    offset = timedelta(hours=hours, minutes=minutes, seconds=seconds, microseconds=microseconds)
+    # timezone() itself rejects offsets of 24 hours or more.
+    return type_(-offset if match["sign"] == "-" else offset)
+
+
 def _timedelta(type_: type[timedelta], s: str) -> timedelta:
     """Parse a timedelta string."""
     s = s.strip()
@@ -333,6 +373,8 @@ _converters: dict[Any, Callable] = {
     bytearray: _bytearray,
     date: _date,
     datetime: _datetime,
+    time: _time,
+    timezone: _timezone,
     timedelta: _timedelta,
     NoneType: _none,
     slice: _slice,

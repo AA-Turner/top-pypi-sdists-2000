@@ -44,6 +44,11 @@ Usage::
         ListUserTagsPaginator,
         ListUsersPaginator,
         ListVirtualMFADevicesPaginator,
+        ListWorkloadIdentityProviderOutboundSignersPaginator,
+        ListWorkloadIdentityProviderTagsPaginator,
+        ListWorkloadIdentityProvidersPaginator,
+        ListWorkloadIdentityTemplateTagsPaginator,
+        ListWorkloadIdentityTemplatesPaginator,
         SimulateCustomPolicyPaginator,
         SimulatePrincipalPolicyPaginator,
     )
@@ -83,6 +88,11 @@ Usage::
     list_user_tags_paginator: ListUserTagsPaginator = client.get_paginator("list_user_tags")
     list_users_paginator: ListUsersPaginator = client.get_paginator("list_users")
     list_virtual_mfa_devices_paginator: ListVirtualMFADevicesPaginator = client.get_paginator("list_virtual_mfa_devices")
+    list_workload_identity_provider_outbound_signers_paginator: ListWorkloadIdentityProviderOutboundSignersPaginator = client.get_paginator("list_workload_identity_provider_outbound_signers")
+    list_workload_identity_provider_tags_paginator: ListWorkloadIdentityProviderTagsPaginator = client.get_paginator("list_workload_identity_provider_tags")
+    list_workload_identity_providers_paginator: ListWorkloadIdentityProvidersPaginator = client.get_paginator("list_workload_identity_providers")
+    list_workload_identity_template_tags_paginator: ListWorkloadIdentityTemplateTagsPaginator = client.get_paginator("list_workload_identity_template_tags")
+    list_workload_identity_templates_paginator: ListWorkloadIdentityTemplatesPaginator = client.get_paginator("list_workload_identity_templates")
     simulate_custom_policy_paginator: SimulateCustomPolicyPaginator = client.get_paginator("simulate_custom_policy")
     simulate_principal_policy_paginator: SimulatePrincipalPolicyPaginator = client.get_paginator("simulate_principal_policy")
     ```
@@ -160,6 +170,16 @@ from .type_defs import (
     ListUserTagsResponseTypeDef,
     ListVirtualMFADevicesRequestPaginateTypeDef,
     ListVirtualMFADevicesResponseTypeDef,
+    ListWorkloadIdentityProviderOutboundSignersRequestPaginateTypeDef,
+    ListWorkloadIdentityProviderOutboundSignersResponseTypeDef,
+    ListWorkloadIdentityProvidersRequestPaginateTypeDef,
+    ListWorkloadIdentityProvidersResponseTypeDef,
+    ListWorkloadIdentityProviderTagsRequestPaginateTypeDef,
+    ListWorkloadIdentityProviderTagsResponseTypeDef,
+    ListWorkloadIdentityTemplatesRequestPaginateTypeDef,
+    ListWorkloadIdentityTemplatesResponseTypeDef,
+    ListWorkloadIdentityTemplateTagsRequestPaginateTypeDef,
+    ListWorkloadIdentityTemplateTagsResponseTypeDef,
     SimulateCustomPolicyRequestPaginateTypeDef,
     SimulatePolicyResponseTypeDef,
     SimulatePrincipalPolicyRequestPaginateTypeDef,
@@ -204,6 +224,11 @@ __all__ = (
     "ListUserTagsPaginator",
     "ListUsersPaginator",
     "ListVirtualMFADevicesPaginator",
+    "ListWorkloadIdentityProviderOutboundSignersPaginator",
+    "ListWorkloadIdentityProviderTagsPaginator",
+    "ListWorkloadIdentityProvidersPaginator",
+    "ListWorkloadIdentityTemplateTagsPaginator",
+    "ListWorkloadIdentityTemplatesPaginator",
     "SimulateCustomPolicyPaginator",
     "SimulatePrincipalPolicyPaginator",
 )
@@ -884,6 +909,123 @@ class ListVirtualMFADevicesPaginator(_ListVirtualMFADevicesPaginatorBase):
         """
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListVirtualMFADevices.html#IAM.Paginator.ListVirtualMFADevices.paginate)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listvirtualmfadevicespaginator)
+        """
+
+
+if TYPE_CHECKING:
+    _ListWorkloadIdentityProviderOutboundSignersPaginatorBase = Paginator[
+        ListWorkloadIdentityProviderOutboundSignersResponseTypeDef
+    ]
+else:
+    _ListWorkloadIdentityProviderOutboundSignersPaginatorBase = Paginator  # type: ignore[assignment]
+
+
+class ListWorkloadIdentityProviderOutboundSignersPaginator(
+    _ListWorkloadIdentityProviderOutboundSignersPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityProviderOutboundSigners.html#IAM.Paginator.ListWorkloadIdentityProviderOutboundSigners)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentityprovideroutboundsignerspaginator)
+    """
+
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[ListWorkloadIdentityProviderOutboundSignersRequestPaginateTypeDef]
+    ) -> PageIterator[ListWorkloadIdentityProviderOutboundSignersResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityProviderOutboundSigners.html#IAM.Paginator.ListWorkloadIdentityProviderOutboundSigners.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentityprovideroutboundsignerspaginator)
+        """
+
+
+if TYPE_CHECKING:
+    _ListWorkloadIdentityProviderTagsPaginatorBase = Paginator[
+        ListWorkloadIdentityProviderTagsResponseTypeDef
+    ]
+else:
+    _ListWorkloadIdentityProviderTagsPaginatorBase = Paginator  # type: ignore[assignment]
+
+
+class ListWorkloadIdentityProviderTagsPaginator(_ListWorkloadIdentityProviderTagsPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityProviderTags.html#IAM.Paginator.ListWorkloadIdentityProviderTags)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentityprovidertagspaginator)
+    """
+
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[ListWorkloadIdentityProviderTagsRequestPaginateTypeDef]
+    ) -> PageIterator[ListWorkloadIdentityProviderTagsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityProviderTags.html#IAM.Paginator.ListWorkloadIdentityProviderTags.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentityprovidertagspaginator)
+        """
+
+
+if TYPE_CHECKING:
+    _ListWorkloadIdentityProvidersPaginatorBase = Paginator[
+        ListWorkloadIdentityProvidersResponseTypeDef
+    ]
+else:
+    _ListWorkloadIdentityProvidersPaginatorBase = Paginator  # type: ignore[assignment]
+
+
+class ListWorkloadIdentityProvidersPaginator(_ListWorkloadIdentityProvidersPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityProviders.html#IAM.Paginator.ListWorkloadIdentityProviders)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentityproviderspaginator)
+    """
+
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[ListWorkloadIdentityProvidersRequestPaginateTypeDef]
+    ) -> PageIterator[ListWorkloadIdentityProvidersResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityProviders.html#IAM.Paginator.ListWorkloadIdentityProviders.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentityproviderspaginator)
+        """
+
+
+if TYPE_CHECKING:
+    _ListWorkloadIdentityTemplateTagsPaginatorBase = Paginator[
+        ListWorkloadIdentityTemplateTagsResponseTypeDef
+    ]
+else:
+    _ListWorkloadIdentityTemplateTagsPaginatorBase = Paginator  # type: ignore[assignment]
+
+
+class ListWorkloadIdentityTemplateTagsPaginator(_ListWorkloadIdentityTemplateTagsPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityTemplateTags.html#IAM.Paginator.ListWorkloadIdentityTemplateTags)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentitytemplatetagspaginator)
+    """
+
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[ListWorkloadIdentityTemplateTagsRequestPaginateTypeDef]
+    ) -> PageIterator[ListWorkloadIdentityTemplateTagsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityTemplateTags.html#IAM.Paginator.ListWorkloadIdentityTemplateTags.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentitytemplatetagspaginator)
+        """
+
+
+if TYPE_CHECKING:
+    _ListWorkloadIdentityTemplatesPaginatorBase = Paginator[
+        ListWorkloadIdentityTemplatesResponseTypeDef
+    ]
+else:
+    _ListWorkloadIdentityTemplatesPaginatorBase = Paginator  # type: ignore[assignment]
+
+
+class ListWorkloadIdentityTemplatesPaginator(_ListWorkloadIdentityTemplatesPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityTemplates.html#IAM.Paginator.ListWorkloadIdentityTemplates)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentitytemplatespaginator)
+    """
+
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[ListWorkloadIdentityTemplatesRequestPaginateTypeDef]
+    ) -> PageIterator[ListWorkloadIdentityTemplatesResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/paginator/ListWorkloadIdentityTemplates.html#IAM.Paginator.ListWorkloadIdentityTemplates.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/paginators/#listworkloadidentitytemplatespaginator)
         """
 
 

@@ -1,4 +1,4 @@
-# Generated from irish.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from irish.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,125 +7,106 @@ from .among import Among
 class IrishStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from irish.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from irish.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "á", "é", "í", "ó", "ú"}
 
-    I_p2 = 0
-    I_p1 = 0
-    I_pV = 0
-
-    def __r_mark_regions(self):
-        self.I_pV = self.limit
-        self.I_p1 = self.limit
-        self.I_p2 = self.limit
-        v_1 = self.cursor
-        try:
-            if not self.go_out_grouping(IrishStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_pV = self.cursor
-            if not self.go_in_grouping(IrishStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p1 = self.cursor
-            if not self.go_out_grouping(IrishStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(IrishStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p2 = self.cursor
-        except lab0: pass
-        self.cursor = v_1
-        return True
-
-    def __r_initial_morph(self):
-        self.bra = self.cursor
-        among_var = self.find_among(IrishStemmer.a_0)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        self.slice_from(IrishStemmer.as_0[among_var - 1])
-        return True
-
-    def __r_R1(self):
-        return self.I_p1 <= self.cursor
-
-    def __r_R2(self):
-        return self.I_p2 <= self.cursor
-
-    def __r_noun_sfx(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(IrishStemmer.a_1)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_R1():
-                return False
-            self.slice_del()
-        else:
-            if not self.__r_R2():
-                return False
-            self.slice_del()
-        return True
-
-    def __r_deriv(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(IrishStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_R2():
-                return False
-            self.slice_del()
-        elif among_var == 2:
-            self.slice_from("arc")
-        elif among_var == 3:
-            self.slice_from("gin")
-        elif among_var == 4:
-            self.slice_from("graf")
-        elif among_var == 5:
-            self.slice_from("paite")
-        else:
-            self.slice_from("óid")
-        return True
-
-    def __r_verb_sfx(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(IrishStemmer.a_3)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if self.I_pV > self.cursor:
-                return False
-            self.slice_del()
-        else:
-            if not self.__r_R1():
-                return False
-            self.slice_del()
-        return True
 
     def _stem(self):
         v_1 = self.cursor
-        self.__r_initial_morph()
+        try:
+            self.bra = self.cursor
+            among_var = self.find_among(IrishStemmer.a_0)
+            if among_var == 0:
+                raise lab0()
+            self.ket = self.cursor
+            self.slice_from(IrishStemmer.as_0[among_var - 1])
+        except lab0: pass
         self.cursor = v_1
-        self.__r_mark_regions()
+        try:
+            I_pV = self.limit
+            I_p1 = self.limit
+            I_p2 = self.limit
+            v_2 = self.cursor
+            try:
+                if not self.go_out_grouping(IrishStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_pV = self.cursor
+                if not self.go_in_grouping(IrishStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p1 = self.cursor
+                if not self.go_out_grouping(IrishStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(IrishStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p2 = self.cursor
+            except lab1: pass
+            self.cursor = v_2
+        except lab0: pass
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_2 = self.limit - self.cursor
-        self.__r_noun_sfx()
-        self.cursor = self.limit - v_2
         v_3 = self.limit - self.cursor
-        self.__r_deriv()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(IrishStemmer.a_1)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                if I_p1 > self.cursor:
+                    raise lab0()
+                self.slice_del()
+            else:
+                if I_p2 > self.cursor:
+                    raise lab0()
+                self.slice_del()
+        except lab0: pass
         self.cursor = self.limit - v_3
         v_4 = self.limit - self.cursor
-        self.__r_verb_sfx()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(IrishStemmer.a_2)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                if I_p2 > self.cursor:
+                    raise lab0()
+                self.slice_del()
+            elif among_var == 2:
+                self.slice_from("arc")
+            elif among_var == 3:
+                self.slice_from("gin")
+            elif among_var == 4:
+                self.slice_from("graf")
+            elif among_var == 5:
+                self.slice_from("paite")
+            else:
+                self.slice_from("óid")
+        except lab0: pass
         self.cursor = self.limit - v_4
+        v_5 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(IrishStemmer.a_3)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                if I_pV > self.cursor:
+                    raise lab0()
+                self.slice_del()
+            else:
+                if I_p1 > self.cursor:
+                    raise lab0()
+                self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_5
         self.cursor = self.limit_backward
         return True
 
@@ -221,3 +202,6 @@ class IrishStemmer(BaseStemmer):
 
 
 class lab0(BaseException): pass
+
+
+class lab1(BaseException): pass

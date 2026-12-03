@@ -78,7 +78,10 @@ impl RecordLayer {
         let want_close_before_decrypt = self.read_seq == SEQ_SOFT_LIMIT;
 
         let encrypted_len = encr.payload.len();
-        match self.message_decrypter.decrypt(encr, self.read_seq) {
+        match self
+            .message_decrypter
+            .decrypt(encr, self.read_seq)
+        {
             Ok(plaintext) => {
                 self.read_seq += 1;
                 if !self.has_decrypted {
@@ -109,7 +112,9 @@ impl RecordLayer {
         assert!(self.next_pre_encrypt_action() != PreEncryptAction::Refuse);
         let seq = self.write_seq;
         self.write_seq += 1;
-        self.message_encrypter.encrypt(plain, seq).unwrap()
+        self.message_encrypter
+            .encrypt(plain, seq)
+            .unwrap()
     }
 
     /// Prepare to use the given `MessageEncrypter` for future message encryption.
@@ -193,8 +198,8 @@ impl RecordLayer {
     /// "the next message processed by `encrypt_outgoing`"
     pub(crate) fn pre_encrypt_action(&self, add: u64) -> PreEncryptAction {
         match self.write_seq.saturating_add(add) {
-            v if v == self.write_seq_max => PreEncryptAction::RefreshOrClose,
             SEQ_HARD_LIMIT.. => PreEncryptAction::Refuse,
+            v if v >= self.write_seq_max => PreEncryptAction::RefreshOrClose,
             _ => PreEncryptAction::Nothing,
         }
     }
@@ -218,7 +223,8 @@ impl RecordLayer {
     }
 
     pub(crate) fn encrypted_len(&self, payload_len: usize) -> usize {
-        self.message_encrypter.encrypted_payload_len(payload_len)
+        self.message_encrypter
+            .encrypted_payload_len(payload_len)
     }
 
     fn doing_trial_decryption(&mut self, requested: usize) -> bool {
@@ -266,6 +272,28 @@ const SEQ_HARD_LIMIT: u64 = 0xffff_ffff_ffff_fffeu64;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pre_encrypt_action_checks_limits() {
+        let action = |write_seq_max, write_seq, add| {
+            let mut record_layer = RecordLayer::new();
+            record_layer.write_seq_max = write_seq_max;
+            record_layer.write_seq = write_seq;
+            record_layer.pre_encrypt_action(add)
+        };
+
+        assert_eq!(action(10, 8, 1), PreEncryptAction::Nothing);
+        assert_eq!(action(10, 8, 2), PreEncryptAction::RefreshOrClose);
+        assert_eq!(action(10, 11, 0), PreEncryptAction::RefreshOrClose);
+        assert_eq!(
+            action(SEQ_SOFT_LIMIT, SEQ_HARD_LIMIT - 1, 0),
+            PreEncryptAction::RefreshOrClose
+        );
+        assert_eq!(
+            action(SEQ_SOFT_LIMIT, SEQ_HARD_LIMIT - 1, 1),
+            PreEncryptAction::Refuse
+        );
+    }
 
     #[test]
     fn test_has_decrypted() {

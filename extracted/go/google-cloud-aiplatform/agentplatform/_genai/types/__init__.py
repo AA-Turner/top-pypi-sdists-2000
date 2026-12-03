@@ -73,6 +73,7 @@ from .common import _DeleteSandboxEnvironmentTemplateRequestParameters
 from .common import _DeleteServingProfileRequestParameters
 from .common import _DeleteSkillRequestParameters
 from .common import _DeployRequestParameters
+from .common import _DetectContentParameters
 from .common import _EvaluateInstancesRequestParameters
 from .common import _ExecuteCodeRuntimeSandboxRequestParameters
 from .common import _ExportPublisherModelRequestParameters
@@ -101,6 +102,7 @@ from .common import _GetExampleStoreOperationParameters
 from .common import _GetExampleStoreParameters
 from .common import _GetExportPublisherModelOperationParameters
 from .common import _GetGenerateMemoriesOperationParameters
+from .common import _GetImportEvaluationSetOperationParameters
 from .common import _GetImportFilesOperationParameters
 from .common import _GetMemoryBankOperationParameters
 from .common import _GetMemoryBankRequestParameters
@@ -212,6 +214,7 @@ from .common import AgentServerMode
 from .common import AggregatedMetricResult
 from .common import AggregatedMetricResultDict
 from .common import AggregatedMetricResultOrDict
+from .common import AiGeneratedLikelihood
 from .common import AnalysisConfig
 from .common import AnalysisConfigDict
 from .common import AnalysisConfigOrDict
@@ -288,6 +291,15 @@ from .common import BleuResultsOrDict
 from .common import BlurBaselineConfig
 from .common import BlurBaselineConfigDict
 from .common import BlurBaselineConfigOrDict
+from .common import C2paResult
+from .common import C2paResultDict
+from .common import C2paResultManifest
+from .common import C2paResultManifestAction
+from .common import C2paResultManifestCreationType
+from .common import C2paResultManifestDict
+from .common import C2paResultManifestOrDict
+from .common import C2paResultOrDict
+from .common import C2paResultOutcome
 from .common import CancelQueryJobResult
 from .common import CancelQueryJobResultDict
 from .common import CancelQueryJobResultOrDict
@@ -592,6 +604,12 @@ from .common import DeployRequestModelConfigOrDict
 from .common import DeployResponse
 from .common import DeployResponseDict
 from .common import DeployResponseOrDict
+from .common import DetectContentConfig
+from .common import DetectContentConfigDict
+from .common import DetectContentConfigOrDict
+from .common import DetectContentResponse
+from .common import DetectContentResponseDict
+from .common import DetectContentResponseOrDict
 from .common import DirectUploadSource
 from .common import DirectUploadSourceDict
 from .common import DirectUploadSourceOrDict
@@ -938,6 +956,9 @@ from .common import GetExampleStoreOperationConfigOrDict
 from .common import GetExportPublisherModelOperationConfig
 from .common import GetExportPublisherModelOperationConfigDict
 from .common import GetExportPublisherModelOperationConfigOrDict
+from .common import GetImportEvaluationSetOperationConfig
+from .common import GetImportEvaluationSetOperationConfigDict
+from .common import GetImportEvaluationSetOperationConfigOrDict
 from .common import GetImportFilesOperationConfig
 from .common import GetImportFilesOperationConfigDict
 from .common import GetImportFilesOperationConfigOrDict
@@ -1028,6 +1049,12 @@ from .common import GoogleDriveSourceOrDict
 from .common import GoogleDriveSourceResourceId
 from .common import GoogleDriveSourceResourceIdDict
 from .common import GoogleDriveSourceResourceIdOrDict
+from .common import HarborDataset
+from .common import HarborDatasetDict
+from .common import HarborDatasetOrDict
+from .common import HarborTask
+from .common import HarborTaskDict
+from .common import HarborTaskOrDict
 from .common import IdentityType
 from .common import Importance
 from .common import ImportDataFormat
@@ -1037,6 +1064,10 @@ from .common import ImportEvaluationSetConfigOrDict
 from .common import ImportEvaluationSetOperation
 from .common import ImportEvaluationSetOperationDict
 from .common import ImportEvaluationSetOperationOrDict
+from .common import ImportEvaluationSetResponse
+from .common import ImportEvaluationSetResponseDict
+from .common import ImportEvaluationSetResponseOrDict
+from .common import ImportMode
 from .common import ImportRagFilesConfig
 from .common import ImportRagFilesConfigDict
 from .common import ImportRagFilesConfigOrDict
@@ -2438,6 +2469,9 @@ __all__ = [
     "EvaluationItemResult",
     "EvaluationItemResultDict",
     "EvaluationItemResultOrDict",
+    "HarborTask",
+    "HarborTaskDict",
+    "HarborTaskOrDict",
     "EvaluationItem",
     "EvaluationItemDict",
     "EvaluationItemOrDict",
@@ -2591,6 +2625,9 @@ __all__ = [
     "CreateEvaluationSetConfig",
     "CreateEvaluationSetConfigDict",
     "CreateEvaluationSetConfigOrDict",
+    "HarborDataset",
+    "HarborDatasetDict",
+    "HarborDatasetOrDict",
     "EvaluationSet",
     "EvaluationSetDict",
     "EvaluationSetOrDict",
@@ -2807,9 +2844,15 @@ __all__ = [
     "ImportEvaluationSetConfig",
     "ImportEvaluationSetConfigDict",
     "ImportEvaluationSetConfigOrDict",
+    "ImportEvaluationSetResponse",
+    "ImportEvaluationSetResponseDict",
+    "ImportEvaluationSetResponseOrDict",
     "ImportEvaluationSetOperation",
     "ImportEvaluationSetOperationDict",
     "ImportEvaluationSetOperationOrDict",
+    "GetImportEvaluationSetOperationConfig",
+    "GetImportEvaluationSetOperationConfigDict",
+    "GetImportEvaluationSetOperationConfigOrDict",
     "ListEvaluationExperimentsConfig",
     "ListEvaluationExperimentsConfigDict",
     "ListEvaluationExperimentsConfigOrDict",
@@ -3104,15 +3147,15 @@ __all__ = [
     "ManagedSemanticMemoryConfigGenerationConfig",
     "ManagedSemanticMemoryConfigGenerationConfigDict",
     "ManagedSemanticMemoryConfigGenerationConfigOrDict",
-    "ManagedSemanticMemoryConfigSimilaritySearchConfig",
-    "ManagedSemanticMemoryConfigSimilaritySearchConfigDict",
-    "ManagedSemanticMemoryConfigSimilaritySearchConfigOrDict",
     "ManagedSemanticMemoryConfigTtlConfigGranularTtlConfig",
     "ManagedSemanticMemoryConfigTtlConfigGranularTtlConfigDict",
     "ManagedSemanticMemoryConfigTtlConfigGranularTtlConfigOrDict",
     "ManagedSemanticMemoryConfigTtlConfig",
     "ManagedSemanticMemoryConfigTtlConfigDict",
     "ManagedSemanticMemoryConfigTtlConfigOrDict",
+    "ManagedSemanticMemoryConfigSimilaritySearchConfig",
+    "ManagedSemanticMemoryConfigSimilaritySearchConfigDict",
+    "ManagedSemanticMemoryConfigSimilaritySearchConfigOrDict",
     "ManagedSemanticMemoryConfig",
     "ManagedSemanticMemoryConfigDict",
     "ManagedSemanticMemoryConfigOrDict",
@@ -4400,6 +4443,18 @@ __all__ = [
     "GetServingProfileOperationConfig",
     "GetServingProfileOperationConfigDict",
     "GetServingProfileOperationConfigOrDict",
+    "DetectContentConfig",
+    "DetectContentConfigDict",
+    "DetectContentConfigOrDict",
+    "C2paResultManifest",
+    "C2paResultManifestDict",
+    "C2paResultManifestOrDict",
+    "C2paResult",
+    "C2paResultDict",
+    "C2paResultOrDict",
+    "DetectContentResponse",
+    "DetectContentResponseDict",
+    "DetectContentResponseOrDict",
     "PromptOptimizerConfig",
     "PromptOptimizerConfigDict",
     "PromptOptimizerConfigOrDict",
@@ -4514,6 +4569,7 @@ __all__ = [
     "RuntimeRevision",
     "RuntimeRevisionDict",
     "RuntimeRevisionOrDict",
+    "ImportMode",
     "Strategy",
     "AcceleratorType",
     "Type",
@@ -4566,6 +4622,10 @@ __all__ = [
     "GenerateMemoriesResponseGeneratedMemoryAction",
     "RagFileState",
     "SkillRevisionState",
+    "AiGeneratedLikelihood",
+    "C2paResultOutcome",
+    "C2paResultManifestCreationType",
+    "C2paResultManifestAction",
     "PromptOptimizerMethod",
     "OptimizationMethod",
     "PromptData",
@@ -4609,6 +4669,7 @@ __all__ = [
     "_GetEvaluationSetParameters",
     "_GetEvaluationItemParameters",
     "_ImportEvaluationSetParameters",
+    "_GetImportEvaluationSetOperationParameters",
     "_ListEvaluationExperimentsParameters",
     "_ListEvaluationMetricsParameters",
     "_ListEvaluationSetsParameters",
@@ -4764,6 +4825,7 @@ __all__ = [
     "_ListServingProfilesRequestParameters",
     "_DeleteServingProfileRequestParameters",
     "_GetServingProfileOperationParameters",
+    "_DetectContentParameters",
     "evals",
     "agent_engines",
     "prompts",

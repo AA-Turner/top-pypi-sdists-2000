@@ -53,8 +53,12 @@ pub enum Error {
     /// We couldn't decrypt a message.  This is invariably fatal.
     DecryptError,
 
-    /// We couldn't encrypt a message because it was larger than the allowed message size.
-    /// This should never happen if the application is using valid record sizes.
+    /// We couldn't encrypt a message.
+    ///
+    /// This happens if the message was larger than the allowed message size (which should never
+    /// happen if the application is using valid record sizes), or if the traffic keys have been
+    /// used for as many records as the cipher suite's
+    /// [`confidentiality_limit`][crate::crypto::CipherSuiteCommon::confidentiality_limit] allows.
     EncryptError,
 
     /// The peer doesn't support a protocol version/feature we require.
@@ -237,6 +241,7 @@ impl From<InvalidMessage> for AlertDescription {
 pub enum PeerMisbehaved {
     AttemptedDowngradeToTls12WhenTls13IsSupported,
     BadCertChainExtensions,
+    CipherSuiteDifferedOnRetry,
     DisallowedEncryptedExtension,
     DuplicateClientHelloExtensions,
     DuplicateEncryptedExtensions,
@@ -247,6 +252,7 @@ pub enum PeerMisbehaved {
     EarlyDataAttemptedInSecondClientHello,
     EarlyDataExtensionWithoutResumption,
     EarlyDataOfferedWithVariedCipherSuite,
+    EchAcceptanceVariedAfterRetry,
     HandshakeHashVariedAfterRetry,
     IllegalHelloRetryRequestWithEmptyCookie,
     IllegalHelloRetryRequestWithNoChanges,
@@ -267,6 +273,7 @@ pub enum PeerMisbehaved {
     MessageInterleavedWithHandshakeMessage,
     MissingBinderInPskExtension,
     MissingKeyShare,
+    MissingPskExtensionInSecondClientHello,
     MissingPskModesExtension,
     MissingQuicTransportParameters,
     OfferedDuplicateCertificateCompressions,
@@ -702,7 +709,8 @@ impl fmt::Display for CertificateError {
                  ({} seconds ago)",
                 time.as_secs(),
                 not_after.as_secs(),
-                time.as_secs().saturating_sub(not_after.as_secs())
+                time.as_secs()
+                    .saturating_sub(not_after.as_secs())
             ),
 
             Self::NotValidYetContext { time, not_before } => write!(
@@ -712,7 +720,9 @@ impl fmt::Display for CertificateError {
                  ({} seconds in future)",
                 time.as_secs(),
                 not_before.as_secs(),
-                not_before.as_secs().saturating_sub(time.as_secs())
+                not_before
+                    .as_secs()
+                    .saturating_sub(time.as_secs())
             ),
 
             Self::ExpiredRevocationListContext { time, next_update } => write!(
@@ -723,7 +733,8 @@ impl fmt::Display for CertificateError {
                  ({} seconds ago)",
                 time.as_secs(),
                 next_update.as_secs(),
-                time.as_secs().saturating_sub(next_update.as_secs())
+                time.as_secs()
+                    .saturating_sub(next_update.as_secs())
             ),
 
             Self::InvalidPurposeContext {
@@ -1185,21 +1196,27 @@ mod tests {
         );
         assert_eq!(NotValidForName, NotValidForName);
         let context = NotValidForNameContext {
-            expected: ServerName::try_from("example.com").unwrap().to_owned(),
+            expected: ServerName::try_from("example.com")
+                .unwrap()
+                .to_owned(),
             presented: vec!["other.com".into()],
         };
         assert_eq!(context, context);
         assert_ne!(
             context,
             NotValidForNameContext {
-                expected: ServerName::try_from("example.com").unwrap().to_owned(),
+                expected: ServerName::try_from("example.com")
+                    .unwrap()
+                    .to_owned(),
                 presented: vec![]
             }
         );
         assert_ne!(
             context,
             NotValidForNameContext {
-                expected: ServerName::try_from("huh.com").unwrap().to_owned(),
+                expected: ServerName::try_from("huh.com")
+                    .unwrap()
+                    .to_owned(),
                 presented: vec!["other.com".into()],
             }
         );
@@ -1295,17 +1312,23 @@ mod tests {
             Error::AlertReceived(AlertDescription::ExportRestriction),
             super::CertificateError::Expired.into(),
             super::CertificateError::NotValidForNameContext {
-                expected: ServerName::try_from("example.com").unwrap().to_owned(),
+                expected: ServerName::try_from("example.com")
+                    .unwrap()
+                    .to_owned(),
                 presented: vec![],
             }
             .into(),
             super::CertificateError::NotValidForNameContext {
-                expected: ServerName::try_from("example.com").unwrap().to_owned(),
+                expected: ServerName::try_from("example.com")
+                    .unwrap()
+                    .to_owned(),
                 presented: vec!["DnsName(\"hello.com\")".into()],
             }
             .into(),
             super::CertificateError::NotValidForNameContext {
-                expected: ServerName::try_from("example.com").unwrap().to_owned(),
+                expected: ServerName::try_from("example.com")
+                    .unwrap()
+                    .to_owned(),
                 presented: vec![
                     "DnsName(\"hello.com\")".into(),
                     "DnsName(\"goodbye.com\")".into(),

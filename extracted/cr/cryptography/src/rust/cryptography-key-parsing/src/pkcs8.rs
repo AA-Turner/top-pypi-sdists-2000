@@ -3,16 +3,20 @@
 // for complete details.
 
 use cryptography_x509::common::{
-    AlgorithmIdentifier, AlgorithmParameters, PbeParams, Pkcs12PbeParams,
+    AlgorithmIdentifier, AlgorithmParameters, PbeParams, Pkcs12PbeParams, SubjectPublicKeyInfo,
 };
 use cryptography_x509::csr::Attributes;
 use cryptography_x509::pkcs8::EncryptedPrivateKeyInfo;
 
 #[cfg(not(CRYPTOGRAPHY_IS_BORINGSSL))]
 use crate::MIN_DH_MODULUS_SIZE;
-use crate::{ec, pbe, rsa, KeyParsingError, KeyParsingResult, ParsedPrivateKey};
+use crate::{
+    ec, pbe, rsa, KeyParsingError, KeyParsingResult, ParsedPrivateKey, ParsedPublicKey,
+    MAX_DSA_MODULUS_SIZE,
+};
 
-// RFC 5208 Section 5
+// RFC 5208 Section 5 (PrivateKeyInfo), extended by RFC 5958 Section 2
+// (OneAsymmetricKey), which adds version v2 and an optional public key.
 #[derive(asn1::Asn1Read, asn1::Asn1Write)]
 pub struct PrivateKeyInfo<'a> {
     pub version: u8,
@@ -20,7 +24,12 @@ pub struct PrivateKeyInfo<'a> {
     pub private_key: &'a [u8],
     #[implicit(0)]
     pub attributes: Option<Attributes<'a>>,
+    #[implicit(1)]
+    pub public_key: Option<asn1::BitString<'a>>,
 }
+
+const PKCS8_VERSION_V1: u8 = 0;
+const PKCS8_VERSION_V2: u8 = 1;
 
 // RFC 9935 Section 6
 #[cfg(any(
@@ -28,7 +37,9 @@ pub struct PrivateKeyInfo<'a> {
     CRYPTOGRAPHY_IS_AWSLC,
     CRYPTOGRAPHY_OPENSSL_350_OR_GREATER
 ))]
+// NO-COVERAGE-START
 #[derive(asn1::Asn1Read, asn1::Asn1Write)]
+// NO-COVERAGE-END
 pub enum MlKemPrivateKey {
     #[implicit(0)]
     Seed([u8; 64]),
@@ -40,7 +51,9 @@ pub enum MlKemPrivateKey {
     CRYPTOGRAPHY_IS_AWSLC,
     CRYPTOGRAPHY_OPENSSL_350_OR_GREATER
 ))]
+// NO-COVERAGE-START
 #[derive(asn1::Asn1Read, asn1::Asn1Write)]
+// NO-COVERAGE-END
 pub enum MlDsaPrivateKey {
     #[implicit(0)]
     Seed([u8; 32]),
@@ -48,15 +61,40 @@ pub enum MlDsaPrivateKey {
 
 pub fn parse_private_key(data: &[u8]) -> KeyParsingResult<ParsedPrivateKey> {
     let k = asn1::parse_single::<PrivateKeyInfo<'_>>(data)?;
-    if k.version != 0 {
-        return Err(crate::KeyParsingError::InvalidKey);
+    // RFC 5958 Section 2: v1 is used for keys with no public key, v2 is used
+    // when a public key is present (but the public key remains optional).
+    match (k.version, &k.public_key) {
+        (PKCS8_VERSION_V1, None) | (PKCS8_VERSION_V2, _) => {}
+        _ => return Err(crate::KeyParsingError::InvalidKey),
     }
-    match k.algorithm.params {
+    let key = parse_private_key_inner(&k)?;
+    if let Some(public_key) = k.public_key {
+        // The key is always constructed from the private key. If a public
+        // key is also present, decode it (its encoding is the same as the
+        // subjectPublicKey of a SubjectPublicKeyInfo for the same algorithm)
+        // and verify that it corresponds to the private key, so that an
+        // inconsistent key is rejected rather than silently loaded.
+        let ParsedPublicKey::Pkey(public_pkey) =
+            crate::spki::parse_public_key_info(SubjectPublicKeyInfo {
+                algorithm: k.algorithm.clone(),
+                subject_public_key: public_key,
+            })?;
+        let ParsedPrivateKey::Pkey(pkey) = &key;
+        if !pkey.public_eq(&public_pkey) {
+            return Err(KeyParsingError::InvalidKey);
+        }
+    }
+    Ok(key)
+}
+
+fn parse_private_key_inner(k: &PrivateKeyInfo<'_>) -> KeyParsingResult<ParsedPrivateKey> {
+    match &k.algorithm.params {
         AlgorithmParameters::Rsa(_) | AlgorithmParameters::RsaPss(_) => {
             rsa::parse_pkcs1_private_key(k.private_key).map(ParsedPrivateKey::Pkey)
         }
         AlgorithmParameters::Ec(ec_params) => {
-            ec::parse_pkcs1_private_key(k.private_key, Some(ec_params)).map(ParsedPrivateKey::Pkey)
+            ec::parse_pkcs1_private_key(k.private_key, Some(ec_params.clone()))
+                .map(ParsedPrivateKey::Pkey)
         }
 
         AlgorithmParameters::Dsa(dsa_params) => {
@@ -66,6 +104,20 @@ pub fn parse_private_key(data: &[u8]) -> KeyParsingResult<ParsedPrivateKey> {
             let p = openssl::bn::BigNum::from_slice(dsa_params.p.as_bytes())?;
             let q = openssl::bn::BigNum::from_slice(dsa_params.q.as_bytes())?;
             let g = openssl::bn::BigNum::from_slice(dsa_params.g.as_bytes())?;
+
+            // The modular exponentiation below is super-linear in the
+            // size of the parameters, which are not yet validated at
+            // this point, so reject oversized parameters before
+            // performing it on attacker-controlled input. 4096 bits is
+            // the largest DSA modulus supported elsewhere in this
+            // library (see `check_dsa_parameters`), and in a valid key
+            // both `g` and the private key are smaller than `p`.
+            if p.num_bits() > MAX_DSA_MODULUS_SIZE as i32
+                || g.num_bits() > p.num_bits()
+                || dsa_private_key.num_bits() > p.num_bits()
+            {
+                return Err(KeyParsingError::InvalidKey);
+            }
 
             let mut bn_ctx = openssl::bn::BigNumContext::new()?;
             let mut pub_key = openssl::bn::BigNum::new()?;
@@ -590,13 +642,14 @@ pub fn serialize_private_key(key: &ParsedPrivateKey) -> crate::KeySerializationR
     };
 
     let pki = PrivateKeyInfo {
-        version: 0,
+        version: PKCS8_VERSION_V1,
         algorithm: AlgorithmIdentifier {
             oid: asn1::DefinedByMarker::marker(),
             params,
         },
         private_key: &private_key_der,
         attributes: None,
+        public_key: None,
     };
     Ok(asn1::write_single(&pki)?)
 }

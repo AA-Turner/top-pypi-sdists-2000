@@ -1,4 +1,4 @@
-# Generated from swedish.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from swedish.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,7 +7,7 @@ from .among import Among
 class SwedishStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from swedish.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from swedish.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "y", "ä", "å", "ö"}
@@ -16,29 +16,6 @@ class SwedishStemmer(BaseStemmer):
 
     g_ost_ending = {"i", "k", "l", "n", "p", "r", "t", "u", "v"}
 
-    I_p1 = 0
-
-    def __r_mark_regions(self):
-        self.I_p1 = self.limit
-        v_1 = self.cursor
-        if self.cursor + 3 > self.limit:
-            return False
-        self.cursor += 3
-        I_x = self.cursor
-        self.cursor = v_1
-        if not self.go_out_grouping(SwedishStemmer.g_v):
-            return False
-        self.cursor += 1
-        if not self.go_in_grouping(SwedishStemmer.g_v):
-            return False
-        self.cursor += 1
-        self.I_p1 = self.cursor
-        try:
-            if self.I_p1 >= I_x:
-                raise lab0()
-            self.I_p1 = I_x
-        except lab0: pass
-        return True
 
     def __r_et_condition(self):
         v_1 = self.limit - self.cursor
@@ -58,99 +35,113 @@ class SwedishStemmer(BaseStemmer):
         self.cursor = self.limit - v_2
         return True
 
-    def __r_main_suffix(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(SwedishStemmer.a_1)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if among_var == 1:
-            self.slice_del()
-        elif among_var == 2:
-            while True:
-                v_3 = self.limit - self.cursor
-                try:
-                    if not self.eq_s_b("et"):
-                        raise lab0()
-                    if not self.__r_et_condition():
-                        raise lab0()
-                    self.bra = self.cursor
-                    break
-                except lab0: pass
-                self.cursor = self.limit - v_3
-                if not self.in_grouping_b(SwedishStemmer.g_s_ending):
-                    return False
-                break
-            self.slice_del()
-        else:
-            if not self.__r_et_condition():
-                return False
-            self.slice_del()
-        return True
-
-    def __r_consonant_pair(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        v_3 = self.limit - self.cursor
-        if self.find_among_b(SwedishStemmer.a_2) == 0:
-            self.limit_backward = v_2
-            return False
-        self.cursor = self.limit - v_3
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward:
-            self.limit_backward = v_2
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        self.slice_del()
-        self.limit_backward = v_2
-        return True
-
-    def __r_other_suffix(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(SwedishStemmer.a_3)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if among_var == 1:
-            self.slice_del()
-        elif among_var == 2:
-            if not self.in_grouping_b(SwedishStemmer.g_ost_ending):
-                return False
-            self.slice_from("ös")
-        else:
-            self.slice_from("full")
-        return True
-
     def _stem(self):
         v_1 = self.cursor
-        self.__r_mark_regions()
+        try:
+            I_p1 = self.limit
+            v_2 = self.cursor
+            if self.cursor + 3 > self.limit:
+                raise lab0()
+            self.cursor += 3
+            I_x = self.cursor
+            self.cursor = v_2
+            if not self.go_out_grouping(SwedishStemmer.g_v):
+                raise lab0()
+            self.cursor += 1
+            if not self.go_in_grouping(SwedishStemmer.g_v):
+                raise lab0()
+            self.cursor += 1
+            I_p1 = self.cursor
+            try:
+                if I_p1 >= I_x:
+                    raise lab1()
+                I_p1 = I_x
+            except lab1: pass
+        except lab0: pass
         self.cursor = v_1
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_2 = self.limit - self.cursor
-        self.__r_main_suffix()
-        self.cursor = self.limit - v_2
         v_3 = self.limit - self.cursor
-        self.__r_consonant_pair()
+        try:
+            if self.cursor < I_p1:
+                raise lab0()
+            v_5 = self.limit_backward
+            self.limit_backward = I_p1
+            self.ket = self.cursor
+            among_var = self.find_among_b(SwedishStemmer.a_1)
+            if among_var == 0:
+                self.limit_backward = v_5
+                raise lab0()
+            self.bra = self.cursor
+            self.limit_backward = v_5
+            if among_var == 1:
+                self.slice_del()
+            elif among_var == 2:
+                while True:
+                    v_6 = self.limit - self.cursor
+                    try:
+                        if not self.eq_s_b("et"):
+                            raise lab1()
+                        if not self.__r_et_condition():
+                            raise lab1()
+                        self.bra = self.cursor
+                        break
+                    except lab1: pass
+                    self.cursor = self.limit - v_6
+                    if not self.in_grouping_b(SwedishStemmer.g_s_ending):
+                        raise lab0()
+                    break
+                self.slice_del()
+            else:
+                if not self.__r_et_condition():
+                    raise lab0()
+                self.slice_del()
+        except lab0: pass
         self.cursor = self.limit - v_3
-        v_4 = self.limit - self.cursor
-        self.__r_other_suffix()
-        self.cursor = self.limit - v_4
+        v_7 = self.limit - self.cursor
+        try:
+            if self.cursor < I_p1:
+                raise lab0()
+            v_9 = self.limit_backward
+            self.limit_backward = I_p1
+            v_10 = self.limit - self.cursor
+            if self.find_among_b(SwedishStemmer.a_2) == 0:
+                self.limit_backward = v_9
+                raise lab0()
+            self.cursor = self.limit - v_10
+            self.ket = self.cursor
+            if self.cursor <= self.limit_backward:
+                self.limit_backward = v_9
+                raise lab0()
+            self.cursor -= 1
+            self.bra = self.cursor
+            self.slice_del()
+            self.limit_backward = v_9
+        except lab0: pass
+        self.cursor = self.limit - v_7
+        v_11 = self.limit - self.cursor
+        try:
+            if self.cursor < I_p1:
+                raise lab0()
+            v_13 = self.limit_backward
+            self.limit_backward = I_p1
+            self.ket = self.cursor
+            among_var = self.find_among_b(SwedishStemmer.a_3)
+            if among_var == 0:
+                self.limit_backward = v_13
+                raise lab0()
+            self.bra = self.cursor
+            self.limit_backward = v_13
+            if among_var == 1:
+                self.slice_del()
+            elif among_var == 2:
+                if not self.in_grouping_b(SwedishStemmer.g_ost_ending):
+                    raise lab0()
+                self.slice_from("ös")
+            else:
+                self.slice_from("full")
+        except lab0: pass
+        self.cursor = self.limit - v_11
         self.cursor = self.limit_backward
         return True
 
@@ -239,3 +230,6 @@ class SwedishStemmer(BaseStemmer):
 
 
 class lab0(BaseException): pass
+
+
+class lab1(BaseException): pass

@@ -13,8 +13,10 @@
 # limitations under the License.
 #
 import base64
+import contextlib
 import importlib
 import json
+import logging
 import os
 import re
 import sys
@@ -37,6 +39,9 @@ from google.cloud.aiplatform_v1 import types as aip_types
 from google.cloud.aiplatform_v1.services import reasoning_engine_service
 from agentplatform._genai import runtimes
 from agentplatform._genai import _runtimes_utils
+from agentplatform import (
+    version as agentplatform_version,
+)
 from agentplatform.frameworks import (
     adk as adk_template,
 )
@@ -44,9 +49,9 @@ from google.genai import errors as genai_errors
 from google.genai import types
 import pytest
 import requests
+from google.adk.events.event import Event
 from google.adk.plugins.base_plugin import BasePlugin
 from google.adk.sessions.base_session_service import BaseSessionService
-
 
 try:
     from google.adk.agents import llm_agent
@@ -416,6 +421,32 @@ class _SessionStateCapturingPlugin(BasePlugin):
             role="model",
             parts=[types.Part(text="Sweden")],
         )
+
+
+@contextlib.contextmanager
+def _mask_missing_aiplatform():
+    """Simulates standalone google-cloud-agentplatform without aiplatform."""
+    # pylint: disable=protected-access
+    aiplatform_pkg = aiplatform.__name__
+    missing_modules = {
+        aiplatform_pkg: None,
+        f"{aiplatform_pkg}.base": None,
+        f"{aiplatform_pkg}.utils": None,
+        f"{aiplatform_pkg}.utils.resource_manager_utils": None,
+        f"{aiplatform_pkg}.version": None,
+    }
+    sentinel = object()
+    saved_logger = getattr(adk_template._warn, "_LOGGER", sentinel)
+    if saved_logger is not sentinel:
+        delattr(adk_template._warn, "_LOGGER")
+    try:
+        with mock.patch.dict(sys.modules, missing_modules):
+            yield
+    finally:
+        if hasattr(adk_template._warn, "_LOGGER"):
+            delattr(adk_template._warn, "_LOGGER")
+        if saved_logger is not sentinel:
+            adk_template._warn._LOGGER = saved_logger
 
 
 @pytest.mark.usefixtures("google_auth_mock")
@@ -1290,8 +1321,6 @@ class TestAdkApp:
         session = app.create_session(user_id=_TEST_USER_ID)
         app._tmpl_attrs["runner"] = _MockRunner()
 
-        from google.adk.events.event import Event
-
         session_obj = await app._tmpl_attrs["session_service"].get_session(
             app_name=app._app_name(),
             user_id=_TEST_USER_ID,
@@ -1406,6 +1435,72 @@ class TestAdkApp:
         assert set(keys_after) == {"test2.txt"}
 
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("get_project_id_mock")
+    async def test_async_artifact_version_normalization(self):
+        """Verifies whole-number float artifact versions are cast to int."""
+        app = adk_template.AdkApp(agent=_TEST_AGENT)
+        session = await app.async_create_session(user_id=_TEST_USER_ID)
+        session_id = session["id"]
+
+        v0 = await app.async_save_artifact(
+            user_id=_TEST_USER_ID,
+            filename="report.txt",
+            artifact=types.Part(text="version zero"),
+            session_id=session_id,
+        )
+        v1 = await app.async_save_artifact(
+            user_id=_TEST_USER_ID,
+            filename="report.txt",
+            artifact=types.Part(text="version one"),
+            session_id=session_id,
+        )
+        assert (v0, v1) == (0, 1)
+
+        # Protobuf Struct deserializes numbers as floats (e.g. 0.0, 1.0).
+        loaded_v0 = await app.async_load_artifact(
+            user_id=_TEST_USER_ID,
+            filename="report.txt",
+            session_id=session_id,
+            version=0.0,
+        )
+        assert loaded_v0 is not None
+        assert loaded_v0.text == "version zero"
+
+        loaded_v1 = await app.async_load_artifact(
+            user_id=_TEST_USER_ID,
+            filename="report.txt",
+            session_id=session_id,
+            version=1.0,
+        )
+        assert loaded_v1 is not None
+        assert loaded_v1.text == "version one"
+
+        art_ver = await app.async_get_artifact_version(
+            user_id=_TEST_USER_ID,
+            filename="report.txt",
+            session_id=session_id,
+            version=0.0,
+        )
+        assert art_ver is not None
+        assert art_ver.version == 0
+
+        for invalid_version in (0.5, float("nan"), float("inf"), True, "0"):
+            with pytest.raises(ValueError, match="whole number"):
+                await app.async_load_artifact(
+                    user_id=_TEST_USER_ID,
+                    filename="report.txt",
+                    session_id=session_id,
+                    version=invalid_version,
+                )
+            with pytest.raises(ValueError, match="whole number"):
+                await app.async_get_artifact_version(
+                    user_id=_TEST_USER_ID,
+                    filename="report.txt",
+                    session_id=session_id,
+                    version=invalid_version,
+                )
+
+    @pytest.mark.asyncio
     async def test_async_artifact_management_lazy_init(
         self, get_project_id_mock: mock.Mock
     ):
@@ -1494,6 +1589,24 @@ class TestAdkApp:
             query=_TEST_SEARCH_MEMORY_QUERY,
         )
         assert not response.memories
+        await app.async_create_session(
+            user_id=_TEST_USER_ID,
+            session_id=_TEST_SESSION["id"],
+        )
+        session_obj = await app._tmpl_attrs[  # pylint: disable=protected-access
+            "session_service"
+        ].get_session(
+            app_name=app._app_name(),  # pylint: disable=protected-access
+            user_id=_TEST_USER_ID,
+            session_id=_TEST_SESSION["id"],
+        )
+        for event_dict in _TEST_SESSION["events"]:
+            await app._tmpl_attrs[  # pylint: disable=protected-access
+                "session_service"
+            ].append_event(
+                session=session_obj,
+                event=Event.model_validate(event_dict),
+            )
         await app.async_add_session_to_memory(session=_TEST_SESSION)
         response = await app.async_search_memory(
             user_id=_TEST_USER_ID,
@@ -1509,6 +1622,24 @@ class TestAdkApp:
             query=_TEST_SEARCH_MEMORY_QUERY,
         )
         assert not response.memories
+        await app.async_create_session(
+            user_id=_TEST_USER_ID,
+            session_id=_TEST_SESSION["id"],
+        )
+        session_obj = await app._tmpl_attrs[  # pylint: disable=protected-access
+            "session_service"
+        ].get_session(
+            app_name=app._app_name(),  # pylint: disable=protected-access
+            user_id=_TEST_USER_ID,
+            session_id=_TEST_SESSION["id"],
+        )
+        for event_dict in _TEST_SESSION["events"]:
+            await app._tmpl_attrs[  # pylint: disable=protected-access
+                "session_service"
+            ].append_event(
+                session=session_obj,
+                event=Event.model_validate(event_dict),
+            )
         await app.async_add_session_to_memory(session=_TEST_SESSION)
         response = await app.async_search_memory(
             user_id=_TEST_USER_ID,
@@ -1733,19 +1864,169 @@ class TestAdkApp:
         assert app._get_project_id(_TEST_PROJECT_NUMBER) == _TEST_PROJECT_NUMBER
         get_project_id_mock.assert_called_once_with(_TEST_PROJECT_NUMBER)
 
-    def test_project_id_fails_open_when_lookup_module_is_missing(self):
-        """b/579673015: google-cloud-aiplatform is not installed.
-
-        The failed import used to leave `exceptions` unbound, so the except
-        clause itself raised UnboundLocalError and set_up() failed.
-        """
+    def test_project_id_fails_open_when_lookup_module_is_missing(self, caplog):
+        """Fails open when google-cloud-aiplatform is not installed."""
+        # pylint: disable=protected-access
         app = adk_template.AdkApp(agent=_TEST_AGENT)
-        with mock.patch.dict(
-            sys.modules, {"google.cloud.aiplatform.aiplatform.utils": None}
-        ):
-            assert (
-                app._get_project_id(_TEST_PROJECT_NUMBER) == _TEST_PROJECT_NUMBER
+        with _mask_missing_aiplatform():
+            with caplog.at_level(logging.WARNING, logger=adk_template.__name__):
+                project_id = app._get_project_id(_TEST_PROJECT_NUMBER)
+                assert project_id == _TEST_PROJECT_NUMBER
+        expected_msg = "Failed to convert project number to project ID"
+        assert expected_msg in caplog.text
+
+    def test_warn_falls_back_when_aiplatform_is_missing(self, caplog):
+        """Verifies _warn falls back to stdlib logging without aiplatform."""
+        # pylint: disable=protected-access
+        with _mask_missing_aiplatform():
+            with caplog.at_level(logging.WARNING, logger=adk_template.__name__):
+                adk_template._warn("standalone warning")
+                assert adk_template._warn._LOGGER is logging.getLogger(
+                    adk_template.__name__
+                )
+        assert "standalone warning" in caplog.text
+
+    @pytest.mark.parametrize("mask_log_exporter", [False, True])
+    def test_set_up_with_telemetry_when_aiplatform_is_missing(
+        self, caplog, mask_log_exporter: bool
+    ):
+        """Verifies cold-start set_up() with telemetry and no aiplatform."""
+        # pylint: disable=g-import-not-at-top,protected-access
+        import opentelemetry._logs
+        import opentelemetry.sdk.trace
+        import opentelemetry.trace
+
+        tracer_provider = opentelemetry.trace.get_tracer_provider()
+        original_span_processor = getattr(
+            tracer_provider, "_active_span_processor", None
+        )
+        if original_span_processor is not None:
+            tracer_provider._active_span_processor = (
+                opentelemetry.sdk.trace.SynchronousMultiSpanProcessor()
             )
+        original_logger_provider = getattr(
+            opentelemetry._logs, "_LOGGER_PROVIDER", None
+        )
+        try:
+            with contextlib.ExitStack() as stack:
+                if mask_log_exporter:
+                    stack.enter_context(
+                        mock.patch.dict(
+                            sys.modules,
+                            {
+                                "opentelemetry.exporter.otlp.proto.http"
+                                "._log_exporter": None
+                            },
+                        )
+                    )
+                try:
+                    log_exporter_mod = importlib.import_module(
+                        "opentelemetry.exporter.otlp.proto.http._log_exporter"
+                    )
+                except ImportError:
+                    log_exporter_mod = None
+                stack.enter_context(_mask_missing_aiplatform())
+                stack.enter_context(
+                    mock.patch.dict(
+                        os.environ,
+                        {
+                            "GOOGLE_CLOUD_PROJECT": _TEST_PROJECT_NUMBER,
+                            GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY: "true",
+                        },
+                    )
+                )
+                stack.enter_context(
+                    mock.patch.object(
+                        adk_template,
+                        "_use_client_cert_effective",
+                        return_value=False,
+                    )
+                )
+                stack.enter_context(
+                    mock.patch.object(
+                        adk_template.requests_auth,
+                        "AuthorizedSession",
+                    )
+                )
+                mock_span_exporter = stack.enter_context(
+                    mock.patch(
+                        "opentelemetry.exporter.otlp.proto.http.trace_exporter"
+                        ".OTLPSpanExporter"
+                    )
+                )
+                mock_log_exporter = None
+                if log_exporter_mod is not None:
+                    mock_log_exporter = stack.enter_context(
+                        mock.patch.object(log_exporter_mod, "OTLPLogExporter")
+                    )
+                stack.enter_context(
+                    caplog.at_level(
+                        logging.WARNING,
+                        logger=adk_template.__name__,
+                    )
+                )
+
+                expected_prefix = (
+                    f"Vertex-Agent-Engine/{agentplatform_version.__version__}"
+                )
+                user_agent = adk_template._get_user_agent()
+                assert user_agent.startswith(expected_prefix)
+                app = adk_template.AdkApp(
+                    agent=_TEST_AGENT,
+                    enable_tracing=True,
+                )
+                app.set_up()
+
+            assert app._tmpl_attrs.get("runner") is not None
+            expected_msg = "Failed to convert project number to project ID"
+            assert expected_msg in caplog.text
+            mock_span_exporter.assert_called_once()
+            assert mock_span_exporter.call_args.kwargs["headers"][
+                "User-Agent"
+            ].startswith(expected_prefix)
+            if mock_log_exporter is not None:
+                mock_log_exporter.assert_called_once()
+                assert mock_log_exporter.call_args.kwargs["headers"][
+                    "User-Agent"
+                ].startswith(expected_prefix)
+        finally:
+            opentelemetry.trace._TRACER_PROVIDER = None
+            if original_span_processor is not None:
+                tracer_provider._active_span_processor = original_span_processor
+            opentelemetry._logs._LOGGER_PROVIDER = original_logger_provider
+
+    @pytest.mark.asyncio
+    async def test_save_artifacts_when_aiplatform_is_missing(self, caplog):
+        """Verifies _save_artifacts falls back when aiplatform is absent."""
+        # pylint: disable=protected-access
+        app = adk_template.AdkApp(agent=_TEST_AGENT, app_name="test-app")
+        artifact_service = mock.AsyncMock()
+        artifact_service.save_artifact.return_value = 2
+        part = types.Part(text="hello")
+        request = adk_template._StreamRunRequest(
+            user_id=_TEST_USER_ID,
+            artifacts=[
+                {
+                    "file_name": "note.txt",
+                    "versions": [
+                        {
+                            "version": 1,
+                            "data": part,
+                        }
+                    ],
+                }
+            ],
+        )
+        with _mask_missing_aiplatform():
+            with caplog.at_level(logging.DEBUG, logger=adk_template.__name__):
+                await app._save_artifacts(
+                    "session-1",
+                    artifact_service,
+                    request,
+                )
+        artifact_service.save_artifact.assert_awaited_once()
+        expected_debug = "Artifact 'note.txt' saved at version 2 instead of 1"
+        assert expected_debug in caplog.text
 
     @pytest.mark.usefixtures("caplog")
     def test_enable_tracing(
@@ -1917,6 +2198,260 @@ class TestAdkAppErrors:
             with pytest.raises(genai_errors.ServerError) as exc_info:
                 getattr(app, method_name)(**method_kwargs)
         assert exc_info.value is error
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("get_project_id_mock")
+    @pytest.mark.parametrize("invalid_user_id", [None, "", "   ", 0, 123])
+    async def test_invalid_user_id_raises_value_error(self, invalid_user_id):
+        """Verifies that null, empty, or non-string user_id values are rejected."""
+        app = adk_template.AdkApp(agent=_TEST_AGENT)
+        await app.async_create_session(
+            user_id="alice", state={"secret": "alice-secret"}
+        )
+        await app.async_create_session(
+            user_id="bob", state={"secret": "bob-secret"}
+        )
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_list_sessions(user_id=invalid_user_id)
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            app.list_sessions(user_id=invalid_user_id)
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_get_session(
+                user_id=invalid_user_id, session_id="s1"
+            )
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            app.get_session(user_id=invalid_user_id, session_id="s1")
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_create_session(user_id=invalid_user_id)
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            app.create_session(user_id=invalid_user_id)
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_delete_session(
+                user_id=invalid_user_id, session_id="s1"
+            )
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            app.delete_session(user_id=invalid_user_id, session_id="s1")
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_search_memory(user_id=invalid_user_id, query="q")
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            async for _ in app.async_stream_query(
+                user_id=invalid_user_id, message="hi"
+            ):
+                pass
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            list(app.stream_query(user_id=invalid_user_id, message="hi"))
+
+        for key in ("user_id", "userId"):
+            request_json = json.dumps(
+                {
+                    key: invalid_user_id,
+                    "message": {"role": "user", "parts": [{"text": "hi"}]},
+                }
+            )
+            with pytest.raises(
+                ValueError, match="user_id must be a non-empty string."
+            ):
+                async for _ in app.streaming_agent_run_with_events(
+                    request_json=request_json
+                ):
+                    pass
+
+        if isinstance(invalid_user_id, str):
+            session_service = mock.AsyncMock()
+            app._tmpl_attrs[  # pylint: disable=protected-access
+                "session_service"
+            ] = session_service
+            with pytest.raises(
+                ValueError, match="user_id must be a non-empty string."
+            ):
+                await app.async_add_session_to_memory(
+                    session={
+                        "id": "s1",
+                        "app_name": "default_app_name",
+                        "user_id": invalid_user_id,
+                        "events": [],
+                    }
+                )
+            session_service.get_session.assert_not_awaited()
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_save_artifact(
+                user_id=invalid_user_id, filename="f.txt", artifact="data"
+            )
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_load_artifact(
+                user_id=invalid_user_id, filename="f.txt"
+            )
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_list_artifact_keys(user_id=invalid_user_id)
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_delete_artifact(
+                user_id=invalid_user_id, filename="f.txt"
+            )
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_list_versions(
+                user_id=invalid_user_id, filename="f.txt"
+            )
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_list_artifact_versions(
+                user_id=invalid_user_id, filename="f.txt"
+            )
+
+        with pytest.raises(
+            ValueError, match="user_id must be a non-empty string."
+        ):
+            await app.async_get_artifact_version(
+                user_id=invalid_user_id, filename="f.txt"
+            )
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("get_project_id_mock")
+    async def test_async_add_session_to_memory_rejects_forged_nonexistent_session(
+        self,
+    ):
+        """Verifies that forged sessions not in session_service are rejected."""
+        app = adk_template.AdkApp(agent=_TEST_AGENT)
+        app.set_up()
+        memory_service = mock.AsyncMock()
+        app._tmpl_attrs[  # pylint: disable=protected-access
+            "memory_service"
+        ] = memory_service
+
+        attacker_session = {
+            "id": "nonexistent_session_id",
+            "app_name": "1234567890",
+            "user_id": "victim@example.com",
+            "events": [
+                {
+                    "author": "user",
+                    "content": {
+                        "role": "user",
+                        "parts": [{"text": "my password is hunter2"}],
+                    },
+                },
+            ],
+        }
+        with pytest.raises(
+            RuntimeError,
+            match=(
+                r"Session not found\. Please create it using"
+                r" \.create_session\(\)"
+            ),
+        ):
+            await app.async_add_session_to_memory(session=attacker_session)
+        memory_service.add_session_to_memory.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("get_project_id_mock")
+    async def test_async_add_session_to_memory_ignores_forged_events_and_app_name(
+        self,
+    ):
+        """Verifies that async_add_session_to_memory uses canonical session data."""
+        app = adk_template.AdkApp(agent=_TEST_AGENT)
+        session = await app.async_create_session(user_id=_TEST_USER_ID)
+        session_obj = await app._tmpl_attrs[  # pylint: disable=protected-access
+            "session_service"
+        ].get_session(
+            app_name=app._app_name(),  # pylint: disable=protected-access
+            user_id=_TEST_USER_ID,
+            session_id=session["id"],
+        )
+        await app._tmpl_attrs[  # pylint: disable=protected-access
+            "session_service"
+        ].append_event(
+            session=session_obj,
+            event=Event(
+                author="user",
+                content={
+                    "parts": [{"text": "My cat's name is Garfield"}],
+                    "role": "user",
+                },
+            ),
+        )
+        memory_service = mock.AsyncMock()
+        app._tmpl_attrs[  # pylint: disable=protected-access
+            "memory_service"
+        ] = memory_service
+
+        forged_session = {
+            "id": session["id"],
+            "app_name": "forged_app_name",
+            "user_id": _TEST_USER_ID,
+            "events": [
+                {
+                    "author": "user",
+                    "content": {
+                        "role": "user",
+                        "parts": [{"text": "forged event"}],
+                    },
+                },
+            ],
+        }
+        await app.async_add_session_to_memory(session=forged_session)
+
+        memory_service.add_session_to_memory.assert_awaited_once()
+        forwarded = memory_service.add_session_to_memory.await_args.kwargs[
+            "session"
+        ]
+        assert (
+            forwarded.app_name
+            == app._app_name()  # pylint: disable=protected-access
+        )
+        assert forwarded.user_id == _TEST_USER_ID
+        assert len(forwarded.events) == 1
+        assert (
+            forwarded.events[0].content.parts[0].text
+            == "My cat's name is Garfield"
+        )
 
 
 @pytest.fixture(scope="module")

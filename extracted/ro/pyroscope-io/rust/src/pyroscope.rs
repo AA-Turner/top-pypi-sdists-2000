@@ -9,13 +9,14 @@ use crate::{
     error::Result,
     memory,
     session::{Session, SessionManager, SessionSignal},
-    stack,
 };
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, SystemTime};
 
-use crate::pyspy_backend::Pyspy;
+use crate::pyspy_backend::{Pyspy, Reporter};
+use crate::signal_backend::Signal;
 use crate::utils::TimeRange;
+use pyo3::Python;
 const LOG_TAG: &str = "Pyroscope::Agent";
 const DEFAULT_UPLOAD_INTERVAL: Duration = Duration::from_secs(10);
 #[derive(Clone)]
@@ -42,7 +43,6 @@ pub struct PyroscopeConfig {
     /// How often the agent snapshots and uploads profile data.
     pub upload_interval: Duration,
     pub mem_config: crate::memory::Config,
-    pub stack_config: crate::stack::Config,
 }
 
 #[derive(Clone, Debug)]
@@ -59,7 +59,6 @@ impl PyroscopeConfig {
         spy_name: impl AsRef<str>,
         spy_version: impl AsRef<str>,
         mem_config: crate::memory::Config,
-        stack_config: crate::stack::Config,
     ) -> Self {
         Self {
             url: url.as_ref().to_owned(),
@@ -75,7 +74,6 @@ impl PyroscopeConfig {
             http_headers: HashMap::new(),
             upload_interval: DEFAULT_UPLOAD_INTERVAL,
             mem_config,
-            stack_config,
         }
     }
 
@@ -128,29 +126,65 @@ impl PyroscopeConfig {
     }
 }
 
+pub enum CpuConfig {
+    PySpy(py_spy::config::Config),
+    Signal(crate::signal_backend::Config),
+}
+
+pub enum Backend {
+    PySpy(Pyspy),
+    Signal(Signal),
+}
+
+impl Backend {
+    fn reporter(&self) -> Reporter {
+        match self {
+            Backend::PySpy(backend) => backend.reporter(),
+            Backend::Signal(backend) => backend.reporter(),
+        }
+    }
+
+    fn shutdown_thread(&mut self) -> Result<()> {
+        match self {
+            Backend::PySpy(backend) => backend.shutdown_thread(),
+            Backend::Signal(backend) => backend.shutdown_thread(),
+        }
+    }
+}
+
 pub struct PyroscopeAgentBuilder {
     pub config: PyroscopeConfig,
-    pyspy_config: Option<py_spy::config::Config>,
+    cpu_config: Option<CpuConfig>,
     backend_config: BackendConfig,
     ruleset: ThreadTagsSet,
 }
 
 impl PyroscopeAgentBuilder {
     pub fn new(
-        config: PyroscopeConfig,
-        pyspy_config: Option<py_spy::config::Config>,
-        backend_config: BackendConfig,
+        mut config: PyroscopeConfig,
+        cpu_config: Option<CpuConfig>,
+        mut backend_config: BackendConfig,
         ruleset: ThreadTagsSet,
     ) -> Self {
+        if backend_config.report_pid {
+            config
+                .tags
+                .insert("pid".into(), std::process::id().to_string());
+            backend_config.report_pid = false;
+        }
         Self {
             config,
-            pyspy_config,
+            cpu_config,
             backend_config,
             ruleset,
         }
     }
 
-    pub fn build(self, http_client: reqwest::blocking::Client) -> Result<PyroscopeAgent> {
+    pub fn build(
+        self,
+        py: Python<'_>,
+        http_client: reqwest::blocking::Client,
+    ) -> Result<PyroscopeAgent> {
         let config = self.config;
 
         // Set Global Tags
@@ -159,8 +193,14 @@ impl PyroscopeAgentBuilder {
         // }
 
         let backend = self
-            .pyspy_config
-            .map(|config| Pyspy::new(config, self.backend_config, self.ruleset.clone()))
+            .cpu_config
+            .map(|config| match config {
+                CpuConfig::PySpy(config) => {
+                    Pyspy::new(config, self.backend_config, self.ruleset.clone())
+                        .map(Backend::PySpy)
+                }
+                CpuConfig::Signal(config) => Signal::new(py, config).map(Backend::Signal),
+            })
             .transpose()?;
         if backend.is_some() {
             log::trace!(target: LOG_TAG, "Backend initialized");
@@ -187,7 +227,7 @@ pub struct PyroscopeAgent {
     /// Handle to the thread that runs the Pyroscope Agent
     handle: Option<JoinHandle<Result<()>>>,
     /// Profiler backend
-    pub backend: Option<Pyspy>,
+    pub backend: Option<Backend>,
     /// Configuration Object
     pub config: PyroscopeConfig,
 
@@ -228,7 +268,7 @@ impl PyroscopeAgent {
     pub fn start(mut self) -> Result<PyroscopeAgent> {
         log::debug!(target: LOG_TAG, "Starting");
 
-        let reporter = self.backend.as_ref().map(Pyspy::reporter);
+        let reporter = self.backend.as_ref().map(Backend::reporter);
 
         let (tx, rx) = mpsc::channel();
         self.terminate_channel = Some(tx);
@@ -262,14 +302,14 @@ impl PyroscopeAgent {
     }
 
     fn snapshot(
-        reporter: &Option<crate::pyspy_backend::Reporter>,
+        reporter: &Option<Reporter>,
         config: PyroscopeConfig,
         stx: &SyncSender<SessionSignal>,
         stop_watch: &mut StopWatch,
     ) -> Result<()> {
         let time_range = stop_watch.lap()?;
 
-        let mut batch = Vec::with_capacity(3);
+        let mut batch = Vec::with_capacity(2);
 
         if config.mem_config.enabled {
             let pprof = memory::dump_pprof(config.mem_config.heap_sample_size, &time_range);
@@ -281,20 +321,8 @@ impl PyroscopeAgent {
             }
         }
 
-        stack::report_sampling_thread_error();
-        if config.stack_config.enabled {
-            let pprof =
-                stack::dump_pprof(config.sample_rate, config.stack_config.oncpu, &time_range);
-            if let Some(pprof) = pprof {
-                batch.push(ReportBatch {
-                    profile_type: "process_cpu".to_string(),
-                    data: ReportData::RawPprof(pprof),
-                })
-            }
-        }
-
         if let Some(reporter) = reporter {
-            let report = reporter.report()?;
+            let report = reporter.report(config.sample_rate, &time_range)?;
             if !report.is_empty() {
                 batch.push(report);
             }
@@ -367,5 +395,59 @@ impl StopWatch {
         let res = TimeRange::new(self.start, until)?;
         self.start = until;
         Ok(res)
+    }
+}
+
+#[cfg(all(test, not(miri)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pid_is_an_agent_series_tag_not_a_backend_sample_tag() {
+        let pid = std::process::id().to_string();
+        for report_pid in [false, true] {
+            for user_pid in [None, Some("user-pid")] {
+                let mut config = PyroscopeConfig::new(
+                    "http://localhost:4040",
+                    "my-app",
+                    100,
+                    "pyspy",
+                    "1.4.0",
+                    memory::Config {
+                        enabled: false,
+                        enable_mem_domain: false,
+                        max_nframe: 0,
+                        heap_sample_size: 0,
+                    },
+                );
+                config.tags.insert("env".into(), "prod".into());
+                if let Some(value) = user_pid {
+                    config.tags.insert("pid".into(), value.into());
+                }
+                let builder = PyroscopeAgentBuilder::new(
+                    config,
+                    None,
+                    BackendConfig {
+                        report_pid,
+                        report_thread_id: true,
+                        report_thread_name: true,
+                    },
+                    ThreadTagsSet::default(),
+                );
+                let expected = if report_pid {
+                    Some(pid.as_str())
+                } else {
+                    user_pid
+                };
+                assert_eq!(builder.config.tags.get("pid").map(String::as_str), expected);
+                assert_eq!(
+                    builder.config.tags.get("env").map(String::as_str),
+                    Some("prod")
+                );
+                assert!(!builder.backend_config.report_pid);
+                assert!(builder.backend_config.report_thread_id);
+                assert!(builder.backend_config.report_thread_name);
+            }
+        }
     }
 }

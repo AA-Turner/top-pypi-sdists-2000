@@ -770,6 +770,11 @@ class WebSocketOriginTest(WebSocketBaseTestCase):
             xsrf_cookies=True,
         )
 
+    def get_http_client(self):
+        # Some tests here send handshakes with self.fetch, and the websocket
+        # handshake requires HTTP/1; force the use of SimpleAsyncHTTPClient.
+        return SimpleAsyncHTTPClient()
+
     @gen.coroutine
     def connect_with_headers(self, path, headers):
         url = "ws://127.0.0.1:%d%s" % (self.get_http_port(), path)
@@ -980,6 +985,36 @@ class CompressedMessageMemoryTest(WebSocketBaseTestCase):
             response = yield ws.read_message()
         self.assertIsNone(response)
         self.assertEqual(ws.close_code, 1009)
+
+
+class InvalidCompressedDataTest(WebSocketBaseTestCase):
+    def get_app(self):
+        return Application([("/", EchoHandler, dict(compression_options={}))])
+
+    @gen_test
+    def test_invalid_compressed_data(self):
+        # A compressed message that isn't valid deflate data closes the
+        # connection (and is not logged as an uncaught exception).
+        ws = yield self.ws_connect("/", compression_options={})
+        ws.protocol._write_frame(True, 0x1, b"\xff\xff\xff", flags=ws.protocol.RSV1)
+        response = yield ws.read_message()
+        self.assertIsNone(response)
+        self.assertEqual(ws.close_code, 1007)
+
+    @gen_test
+    def test_control_frame_between_compressed_fragments(self):
+        # Control frames may be interleaved with the fragments of a
+        # message. They are never compressed, so they must not reset the
+        # compression flag taken from the message's first frame.
+        ws = yield self.ws_connect("/", compression_options={})
+        message = "Hello world. Testing 123 123"
+        assert ws.protocol._compressor is not None
+        data = ws.protocol._compressor.compress(message.encode())
+        ws.protocol._write_frame(False, 0x1, data[:5], flags=ws.protocol.RSV1)
+        ws.protocol._write_frame(True, 0x9, b"ping")
+        ws.protocol._write_frame(True, 0x0, data[5:])
+        response = yield ws.read_message()
+        self.assertEqual(response, message)
 
 
 @abstract_base_test

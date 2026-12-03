@@ -1,4 +1,5 @@
 # cython: language_level=3
+# cython: freethreading_compatible=True
 
 """Python code for reading AVRO files"""
 
@@ -180,7 +181,8 @@ cpdef inline skip_boolean(fo):
     """A boolean is written as a single byte whose value is either 0 (false) or
     1 (true).
     """
-    fo.read(1)
+    if not fo.read(1):
+        raise EOFError
 
 
 cpdef long64 read_long(fo) except? -1:
@@ -201,6 +203,8 @@ cpdef long64 read_long(fo) except? -1:
 
     while (b & 0x80) != 0:
         c = fo.read(1)
+        if not c:
+            raise EOFError
         b = <unsigned char>(c[0])
         n |= (b & 0x7F) << shift
         shift += 7
@@ -214,10 +218,14 @@ cpdef skip_long(fo):
     cdef ulong64 b
     cdef bytes c = fo.read(1)
 
+    if not c:
+        raise EOFError
     b = <unsigned char>(c[0])
 
     while (b & 0x80) != 0:
         c = fo.read(1)
+        if not c:
+            raise EOFError
         b = <unsigned char>(c[0])
 
 
@@ -257,7 +265,8 @@ cpdef skip_float(fo):
     The float is converted into a 32-bit integer using a method equivalent to
     Java's floatToIntBits and then encoded in little-endian format.
     """
-    fo.read(4)
+    if len(fo.read(4)) < 4:
+        raise EOFError
 
 
 cdef union double_ulong64:
@@ -296,7 +305,8 @@ cpdef skip_double(fo):
     The double is converted into a 64-bit integer using a method equivalent to
     Java's doubleToLongBits and then encoded in little-endian format.
     """
-    fo.read(8)
+    if len(fo.read(8)) < 8:
+        raise EOFError
 
 
 cpdef read_bytes(fo):
@@ -311,7 +321,9 @@ cpdef read_bytes(fo):
 cpdef skip_bytes(fo):
     """Bytes are encoded as a long followed by that many bytes of data."""
     cdef long64 size = read_long(fo)
-    fo.read(<long>size)
+    out = fo.read(<long>size)
+    if len(out) != size:
+        raise EOFError(f"Expected {size} bytes, read {len(out)}")
 
 
 cpdef unicode read_utf8(fo, handle_unicode_errors="strict"):
@@ -340,7 +352,10 @@ cpdef read_fixed(fo, writer_schema):
 cpdef skip_fixed(fo, writer_schema):
     """Fixed instances are encoded using the number of bytes declared in the
     schema."""
-    fo.read(writer_schema["size"])
+    size = writer_schema["size"]
+    out = fo.read(size)
+    if len(out) < size:
+        raise EOFError(f"Expected {size} bytes, read {len(out)}")
 
 
 cpdef read_enum(fo, writer_schema, reader_schema):
@@ -630,6 +645,57 @@ cpdef skip_union(fo, writer_schema, named_schemas):
     _skip_data(fo, writer_schema[index], named_schemas)
 
 
+cpdef _read_default_value(schema, default, named_schemas):
+    """Convert a field's JSON default value into the corresponding Python
+    value, based on the (reader) schema of that field.
+
+    This mirrors what happens when the value is read off the wire. In
+    particular, per the Avro spec the JSON default for ``bytes`` and ``fixed``
+    is a string where each character stands for one byte (ISO-8859-1), so it
+    must be encoded to ``bytes`` rather than returned verbatim as ``str``.
+    """
+    record_type = extract_record_type(schema)
+
+    if record_type in ("bytes", "fixed"):
+        if isinstance(default, str):
+            return default.encode("iso-8859-1")
+        return default
+    elif record_type in ("float", "double"):
+        # Handle float values like "NaN", as the writer does
+        return float(default)
+    elif record_type == "array":
+        return [
+            _read_default_value(schema["items"], item, named_schemas)
+            for item in default
+        ]
+    elif record_type == "map":
+        return {
+            key: _read_default_value(schema["values"], value, named_schemas)
+            for key, value in default.items()
+        }
+    elif record_type == "union":
+        # The default value of a union corresponds to its first schema
+        return _read_default_value(schema[0], default, named_schemas)
+    elif record_type in ("record", "error"):
+        result = {}
+        for field in schema["fields"]:
+            if field["name"] in default:
+                value = default[field["name"]]
+            else:
+                value = field["default"]
+            result[field["name"]] = _read_default_value(
+                field["type"], value, named_schemas
+            )
+        return result
+    elif record_type not in AVRO_TYPES:
+        # Named type reference, e.g. a previously defined record/fixed/enum
+        return _read_default_value(
+            named_schemas["reader"][record_type], default, named_schemas
+        )
+    else:
+        return default
+
+
 cpdef read_record(
     fo,
     writer_schema,
@@ -694,7 +760,9 @@ cpdef read_record(
         # fill in default values
         for f_name, field in readers_field_dict.items():
             if "default" in field:
-                record[field["name"]] = field["default"]
+                record[field["name"]] = _read_default_value(
+                    field["type"], field["default"], named_schemas
+                )
             else:
                 msg = f"No default value for field {field['name']} in {reader_schema['name']}"
                 raise SchemaResolutionError(msg)

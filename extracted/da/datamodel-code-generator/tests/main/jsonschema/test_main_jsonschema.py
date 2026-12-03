@@ -7439,6 +7439,12 @@ def test_main_evaluated_alias_of_forward_reference_other_backends(
     assert_output(f"{sorted(type_hints)}\n" + "\n".join(verdicts) + "\n", name="payloads")
 
 
+_HOLDER_PAYLOADS = {
+    "": '{"first": {"parent": {}}, "event": {}, "events": [{}], "again": {}}',
+    "_container": '{"events": [{"parent": {"k": {}}}], "again": {"k": {}}}',
+}
+
+
 @pytest.mark.parametrize(
     ("shape", "output_model_type", "extra_args"),
     [
@@ -7458,14 +7464,13 @@ def test_main_evaluated_alias_of_forward_reference_other_backends(
 def test_main_evaluated_alias_of_forward_reference_modular(
     output_dir: Path, shape: str, output_model_type: str, extra_args: list[str]
 ) -> None:
-    """Keep the name of an alias of a model defined later out of ``|`` where another module names it (#7650).
+    """Write the value of an alias of a model defined later where another module names it (#7650, #7652, #7660).
 
-    ``b.py`` names ``a.EventRef``, whose value is the string ``"Event"``, through its module: ``a.EventRef | None``
-    failed at import of a pydantic dataclass and in ``typing.get_type_hints`` of the others, as ``Again | None`` did
-    for ``Again: TypeAlias = a.EventRef``; they write ``Optional`` and ``Union``. ``a.Nothing``, an alias of None, is
-    written without a second None, as in its own module. A union of containers that hold the name (``list[a.EventRef]
-    | None``) evaluates and stays as 0.105.0 wrote it. The hints of ``b.Holder`` evaluate where the namespace of
-    ``a.py`` gives ``"Event"``.
+    ``a.EventRef`` is the string ``"Event"`` at runtime, which ``b.py`` would resolve in its own namespace, where no
+    ``Event`` is: its hints write ``a.Event``, the value with the name unquoted, also in ``Again: TypeAlias``, and in
+    ``Optional`` and ``Union`` as 0.106.0 wrote the alias. ``a.Nothing``, an alias of None, is written without a second
+    None, as in its own module. The hints of ``b.Holder`` evaluate in its own module, where its required ``first`` is
+    the class ``a.Event``.
     """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / f"evaluated_alias_forward_ref_modular{shape}",
@@ -7485,11 +7490,17 @@ def test_main_evaluated_alias_of_forward_reference_modular(
     )
     with _generated_package_module(output_dir, "b") as module:
         namespace = vars(sys.modules[f"{output_dir.name}.a"])
-        type_hints = get_type_hints(module.Holder, localns=namespace)
+        type_hints = get_type_hints(module.Holder)
+        classes = sorted(
+            (name, f"{hint.__module__.rpartition('.')[2]}.{hint.__qualname__}")
+            for name, hint in type_hints.items()
+            if isinstance(hint, type)
+        )
         verdicts = [
             _decode_with_generated_model(output_model_type, namespace["Event"], payload) for payload in _PARENT_PAYLOADS
         ]
-    assert_output(f"{sorted(type_hints)}\n" + "\n".join(verdicts) + "\n", name="payloads")
+        verdicts.append(_decode_with_generated_model(output_model_type, module.Holder, _HOLDER_PAYLOADS[shape]))
+    assert_output(f"{sorted(type_hints)}\n{classes}\n" + "\n".join(verdicts) + "\n", name="payloads")
 
 
 def test_main_generate_pydantic_v2_dataclass_nested(output_file: Path) -> None:
@@ -29313,8 +29324,9 @@ def test_x_python_type_object_root(extra_args: list[str], output_file: Path) -> 
 
     A definition of type object without properties, a dict root or kept keys was an empty model. It is the root of its
     class now, as a field of the same schema takes the class (owner exception to the default rule, 2026-11-27), and
-    keeps the docstring of the class (``--use-schema-description``). An object with properties, size keywords, typed
-    values, a type that fits ``object``, a type list, no type, kept keys (``additionalProperties: true``,
+    keeps the docstring of the class (``--use-schema-description``). One whose type is a mapping that fits ``object``
+    (``Compatible``) is a root of that mapping too, unless ``--extra-fields forbid`` refuses its keys (#7667). An object
+    with properties, size keywords, typed values, a type list, no type, kept keys (``additionalProperties: true``,
     ``--extra-fields allow``, ``--allow-extra-fields``) or a configured base other than the default (``--base-class``,
     ``--base-class-map``) is written as before, and a reference to a changed definition stays a reference.
     """
@@ -29368,6 +29380,117 @@ def test_x_python_type_object_root_template_data(
         input_file_type=None,
         extra_args=["--extra-template-data", str(extra_template_data)],
     )
+
+
+@pytest.mark.parametrize(
+    ("schema", "extra_args"),
+    [
+        pytest.param("x_python_type_object_root_mapping.json", [], id="default"),
+        pytest.param("x_python_type_object_root_mapping.json", ["--use-root-model-type-alias"], id="root-type-alias"),
+        pytest.param("x_python_type_object_root_mapping.json", ["--collapse-root-models"], id="collapse-root-models"),
+        pytest.param("x_python_type_object_root_mapping.json", ["--use-type-alias"], id="type-alias"),
+        pytest.param("x_python_type_object_root_mapping.json", ["--extra-fields", "forbid"], id="extra-fields-forbid"),
+        pytest.param(
+            "x_python_type_object_root_mapping.json", ["--use-x-python-type-as-written"], id="x-python-type-as-written"
+        ),
+        pytest.param(
+            "x_python_type_object_root_mapping.json",
+            ["--output-model-type", "pydantic_v2.dataclass"],
+            id="pydantic-dataclass",
+        ),
+        pytest.param(
+            "x_python_type_object_root_mapping.json", ["--output-model-type", "dataclasses.dataclass"], id="dataclass"
+        ),
+        pytest.param(
+            "x_python_type_object_root_mapping.json", ["--output-model-type", "typing.TypedDict"], id="typed-dict"
+        ),
+        pytest.param("x_python_type_object_root_mapping.json", ["--output-model-type", "msgspec.Struct"], id="msgspec"),
+        pytest.param("x_python_type_object_root_mapping.json", ["--reuse-model"], id="reuse-model"),
+        pytest.param(
+            "x_python_type_object_root_mapping.json", ["--preset", "practical-py312-20261128"], id="practical-preset"
+        ),
+        pytest.param("x_python_type_object_root_mapping_document.json", [], id="document-root"),
+        pytest.param(
+            "x_python_type_object_root_mapping_document.json",
+            ["--use-root-model-type-alias"],
+            id="document-root-type-alias",
+        ),
+        pytest.param(
+            "x_python_type_object_root_mapping_document.json",
+            ["--output-model-type", "msgspec.Struct"],
+            id="document-root-msgspec",
+        ),
+    ],
+)
+def test_x_python_type_object_root_mapping(schema: str, extra_args: list[str], output_file: Path) -> None:
+    """Write a fieldless object whose x-python-type is a mapping class as a root of that mapping (#7667).
+
+    ``dict[str, int]``, ``typing.Dict``, ``Mapping``, ``collections.abc.MutableMapping``, a bare ``dict``, a mapping of
+    a model and an allOf of such an object were empty classes that dropped every value; each is a root of its mapping
+    now, as a class #7643 roots, on the document root too. --use-root-model-type-alias keeps each a class (#7669); the
+    backends without a root model write a type alias. A class that forbids undeclared keys (``additionalProperties:
+    false``, ``--extra-fields forbid``) over its own mapping or over a ``$ref`` base that holds one holds every value
+    it accepts and is written as before, and so is each mapping class under --reuse-model (the practical presets turn
+    it on): the class the others reuse is chosen after the roots, so a root would move their bases. So are a bare
+    ``TypedDict``, an ``Optional[...]`` text the schema's type takes, an object with typed values, an object without an
+    x-python-type and an inline field.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / schema,
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=extra_args,
+    )
+
+
+_MAPPING_ROOT_PAYLOAD = {
+    "counts": {"a": 1},
+    "pets": {"rex": {"name": "Rex"}},
+    "legacyCounts": {"b": 2},
+    "labels": {"k": "v"},
+    "scores": {"s": 1.5},
+    "anything": {"x": [1]},
+    "wrapped": {"on": True},
+}
+
+
+@pytest.mark.allow_direct_assert("the generated model's values are the payload facts under test")
+def test_x_python_type_object_root_mapping_holds_its_values(output_file: Path) -> None:
+    """Keep the values of a fieldless object whose x-python-type is a mapping, which an empty class dropped (#7667).
+
+    The roots refuse a value their mapping refuses, and the classes that forbid undeclared keys, over their own mapping
+    or over a ``$ref`` base that holds one, still refuse them.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_mapping.json",
+        output_path=output_file,
+        input_file_type=None,
+    )
+    with _generated_model(output_file, "_generated_x_python_type_object_root_mapping", "Holder") as holder:
+        assert holder.model_validate(_MAPPING_ROOT_PAYLOAD).model_dump(exclude_none=True) == _MAPPING_ROOT_PAYLOAD
+        for invalid in (
+            {"counts": {"a": "x"}},
+            {"wrapped": {"on": "maybe"}},
+            {"closed": {"a": 1}},
+            {"forbidWrapper": {"a": 1}},
+        ):
+            with pytest.raises(ValidationError):
+                holder.model_validate(invalid)
+
+
+@pytest.mark.allow_direct_assert("the generated struct's values are the payload facts under test")
+def test_x_python_type_object_root_mapping_holds_its_values_msgspec(output_file: Path) -> None:
+    """Decode the values of a fieldless object whose x-python-type is a mapping class into msgspec structs (#7667)."""
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_mapping.json",
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=["--output-model-type", "msgspec.Struct"],
+    )
+    with _generated_model(output_file, "_generated_x_python_type_object_root_mapping_msgspec", "Holder") as holder:
+        assert msgspec.to_builtins(msgspec.convert(_MAPPING_ROOT_PAYLOAD, holder)) == _MAPPING_ROOT_PAYLOAD
+        with pytest.raises(msgspec.ValidationError):
+            msgspec.convert({"counts": {"a": "x"}}, holder)
 
 
 @pytest.mark.parametrize(
@@ -29739,9 +29862,10 @@ def test_x_python_type_object_root_allof(extra_args: list[str], output_file: Pat
 def test_x_python_type_object_root_allof_kept(extra_args: list[str], output_file: Path) -> None:
     """Keep the allOf classes over an x-python-type that hold more than one class, or that a class must keep (#7618).
 
-    Two different classes, two bases, a member or base beside properties, value members (a ``Decimal`` string, a
-    compatible ``dict``), a base or wrapper another model extends, a wrapper that keeps keys, requires one, names its
-    own type or adds a typed member beside the reference, and a wrapper of an ordinary model are written as before.
+    Two different classes, two bases, a member or base beside properties, a value member (a ``Decimal`` string), a base
+    or wrapper another model extends, a wrapper that keeps keys, requires one, names its own type or adds a typed member
+    beside the reference, and a wrapper of an ordinary model are written as before. A wrapper of an object whose type is
+    a mapping (``DictValue``) is a root of that mapping (#7667).
     """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_object_root_allof_kept.json",
@@ -30513,12 +30637,32 @@ exclusiveMinimum and exclusiveMaximum that their then/else branches put on
 properties, uniqueItems array validation, and the JSON type of const and enum
 values: a boolean for a numeric value and a number for a boolean one, which
 Python's `True == 1` lets through, are rejected.
+The oneOf, anyOf and `not` groups of required names that a then or else branch
+holds, directly or through its allOf members and a `$ref` within the same
+document, are checked for the branch the condition selects, as are the required
+names of the branch. A `not` of an anyOf of required-only schemas forbids each
+group. A branch with any other form of these keywords, a conditional inside a
+branch and a `false` branch get no group check.
+A property, array item or map value typed as a class through a `$ref` whose
+siblings the draft applies, or through an allOf with a `$ref` member and no model
+of its own, is checked for the required names, oneOf, anyOf and `not` groups and
+if/then/else branches that sit beside the `$ref`, where the referenced schema
+does not hold them itself. The names are the input names of the referenced class
+once it is generated, else the names of the schema; with
+`--allow-population-by-field-name`, `--alias-generator` or
+`--use-serialization-alias` such a site gets no check. A site in a union that
+has another object branch is not checked either.
 The minContains (1 when absent) and maxContains of a contains are checked by
 counting the items the contains schema accepts, read as JSON Schema reads it,
-where that schema holds only type, const, enum, pattern, minLength, maxLength,
-minimum, maximum, exclusiveMinimum, exclusiveMaximum and multipleOf besides
-metadata; a contains with any other keyword (such as a `$ref`, `properties` or
-`format`) gets no count check.
+where that schema, its subschemas and the schemas it references hold only type,
+const, enum, pattern, minLength, maxLength, minimum, maximum, exclusiveMinimum,
+exclusiveMaximum, multipleOf, required, properties, additionalProperties,
+minProperties, maxProperties, allOf and a `$ref` within the same document
+besides metadata; a contains with any other keyword (such as `anyOf`, `oneOf`,
+`not`, `patternProperties` or `format`) gets no count check, nor does one that
+reads property names under `--allow-population-by-field-name`. An item that is
+not a JSON value, such as a model instance, may match, so it never gets an array
+rejected.
 This feature is experimental and may change as JSON Schema coverage is expanded.
 
 With standard models and templates, required names absent from generated fields
@@ -30528,9 +30672,14 @@ patterns. `--force-optional` retains its existing behavior. Custom base classes,
 custom templates, and extra template data retain their previous handling of
 undeclared required names.
 
-When generating uniqueItems validation, do not override
+When generating uniqueItems validation, presence-only conditions or
+not-required groups, do not override
 `pydantic_v2/schema_runtime_validation_helpers.jinja2`; custom helper overrides
-are unsupported and generation fails fast.""",
+are unsupported there and generation fails fast.
+For other schemas, a `--custom-template-dir` that overrides that file gets the
+checks 0.106.0 wrote, and generation warns that the oneOf, anyOf and `not`
+groups inside a then or else branch, the checks of a site typed as a referenced
+class and the groups of a `not` of an anyOf are not generated.""",
     input_schema="jsonschema/schema_validators.json",
     cli_args=[
         "--generate-schema-validators",
@@ -38949,12 +39098,14 @@ signs ``date`` with ``Show``'s ``int``, and its field stays ``Gig``'s ``int | No
 """
 _SLOTS = ["--dataclass-arguments", '{"slots": true}']
 _TARGET_2 = ["--target-pydantic-version", "2"]
+_CONSTRAINTS = ["--field-constraints"]
 _CLASS_SAMPLE = {"Place": "p", "where": "w", "Concert.where": {"name": "x"}, "x": 1}
 _REJECTED_SAMPLES = {
     "class_own_field_modules": ("venue", "Concert", {"where": 3}),
     "import_own_field_modules": ("venue", "Concert", {"when": "never"}),
     "class_self_base_modules": ("venue", "Concert", {"parent": 3}),
     "class_self_base_grandchild_modules": ("encore", "Encore", {"Event": "e", "parent": {"parent": 3}}),
+    "class_later_required_modules": ("venue", "Concert", {"Place": "p", "where": 3}),
 }
 """By directory input, a module, a dataclass of it and a payload its schema rejects, which the dataclass rejects."""
 
@@ -39216,6 +39367,13 @@ def _dataclass_bases_values(cls: type, sample: dict[str, object]) -> dict[str, o
             {"Event": "e", "title": "t", "parent": {"parent": None}},
             id="class_self_base_grandchild_modules-target2",
         ),
+        pytest.param(
+            "class_later_required_modules",
+            "pydantic_v2.dataclass",
+            _CONSTRAINTS,
+            _CLASS_SAMPLE,
+            id="class_later_required_modules",
+        ),
     ],
 )
 def test_field_name_bindings_of_dataclass_bases(
@@ -39253,7 +39411,9 @@ def test_field_name_bindings_of_dataclass_bases(
     cases with ``--target-pydantic-version 2`` the base's module writes the annotation through an alias, which is a
     ``NameError`` in the subclass's module that Pydantic tolerates. In ``class_self_base_modules`` and
     ``class_self_base_grandchild_modules`` the name is the base itself, whose alias its module binds after it, so the
-    base is built at its first use. The dataclasses of ``_REJECTED_SAMPLES`` reject the payload there as their schemas
+    base is built at its first use. In ``class_later_required_modules`` the base in another module has a required
+    ``Field()`` named like the class its subclass loads, which the subclass's module defines after it: the module binds
+    the alias after that class too. The dataclasses of ``_REJECTED_SAMPLES`` reject the payload there as their schemas
     do.
     """
     run_main_and_assert(
@@ -39298,6 +39458,9 @@ _REJECTED_PAYLOADS = {
     "class_self_base_in_list.json": {"children": [3]},
     "class_self_middle.json": {"next": 3},
     "class_subclass_self.json": {"encore": 3},
+    "class_later_required.json": {"Place": "p", "where": 3},
+    "class_later_required_grandchild.json": {"Place": "p", "where": 3},
+    "class_self_required.json": {"Concert": "c", "next": 3},
 }
 """By input, a payload its schema rejects, which the generated ``Concert`` rejects too."""
 _SELF_BASE_PAYLOAD = {"Event": "e", "parent": {"parent": None}}
@@ -39452,6 +39615,37 @@ _SELF_BASE_PAYLOAD = {"Event": "e", "parent": {"parent": None}}
             {"Concert": "d", "encore": {"Concert": "c"}},
             id="subclass_self-target2",
         ),
+        pytest.param("class_later_required.json", _CONSTRAINTS, _CLASS_PAYLOAD, id="class_later_required"),
+        pytest.param(
+            "class_later_required.json", [*_CONSTRAINTS, *_TARGET_2], _CLASS_PAYLOAD, id="class_later_required-target2"
+        ),
+        pytest.param(
+            "class_later_required.json",
+            [*_CONSTRAINTS, "--no-use-union-operator"],
+            _CLASS_PAYLOAD,
+            id="class_later_required-optional",
+        ),
+        pytest.param("class_later_required.json", _SLOTS, _CLASS_PAYLOAD, id="class_later_required-slots"),
+        pytest.param(
+            "class_later_required.json",
+            [*_CONSTRAINTS, "--target-pydantic-version", "2.12"],
+            _CLASS_PAYLOAD,
+            id="class_later_required-target2.12",
+        ),
+        pytest.param("class_later_required.json", [], _CLASS_PAYLOAD, id="class_later_required-constr"),
+        pytest.param(
+            "class_later_required_grandchild.json",
+            _CONSTRAINTS,
+            _CLASS_PAYLOAD,
+            id="class_later_required_grandchild",
+        ),
+        pytest.param(
+            "class_self_required.json",
+            _CONSTRAINTS,
+            {"Concert": "c", "next": {"Concert": "d"}},
+            id="class_self_required",
+        ),
+        pytest.param("class_later_default.json", _TARGET_2, {"where": {"name": "x"}}, id="class_later_default-target2"),
     ],
 )
 def test_field_name_bindings_of_dataclass_base_of_the_module(
@@ -39492,8 +39686,17 @@ def test_field_name_bindings_of_dataclass_base_of_the_module(
     and ``subclass_self`` cases the subclass's field hides the class whose annotation loads it (the base, a base
     between in ``self_middle``) or the subclass itself: the module binds the alias after that class, so the annotation
     is a forward reference that Pydantic resolves in the module at the first use of the class. Unset, the target admits
-    no such release and the text stays (``self_base``). The models of the ``_REJECTED_PAYLOADS`` inputs reject the
-    payload there as their schemas do.
+    no such release and the text stays (``self_base``).
+
+    In the ``class_later_required*`` cases the base has a required ``Field()`` named like a class the module defines
+    after the subclass, whose ``FieldInfo`` Pydantic 2.6 to 2.11 copy into the subclass (the base of a base in
+    ``_grandchild``), and so does a slot on Python 3.10 (``-slots``): the module binds the alias after that class,
+    which Pydantic resolves at the first use of the subclass, and ``class_self_required`` binds that of the class
+    itself. A target of 2.12 (``-target2.12``) and the ``constr`` form (``-constr``) bind nothing and keep the text, and
+    so does a later class that only the inherited default of Pydantic 2.0 binds (``class_later_default-target2``):
+    Pydantic 2.0 resolves the alias as well, and the text that stays fails on Pydantic 2.0 with the ``|`` union
+    operator, which the issue #7689 tracks. The models of the ``_REJECTED_PAYLOADS`` inputs reject the payload there
+    as their schemas do.
     """
     run_main_and_assert(
         input_path=_DATACLASS_BASES_PATH / input_name,

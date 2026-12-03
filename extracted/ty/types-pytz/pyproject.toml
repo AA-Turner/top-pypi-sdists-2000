@@ -4,7 +4,7 @@ requires = ["setuptools>=82.0.1"]
 
 [project]
 name = "types-pytz"
-version = "2026.6.0.20261122"
+version = "2026.6.0.20261202"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Typing stubs for pytz"
@@ -26,12 +26,12 @@ directory.
 
 This package was tested with the following type checkers:
 * [mypy](https://www.mypy-lang.org/) 2.4.1
-* [pyrefly](https://pyrefly.org/) 1.4.1
+* [pyrefly](https://pyrefly.org/) 1.5.0
 * [pyright](https://microsoft.github.io/pyright/) 1.1.414
-* [ty](https://docs.astral.sh/ty/) 0.0.104
+* [ty](https://docs.astral.sh/ty/) 0.0.109
 
 It was generated from typeshed commit
-[`567e5e3e4276a6b05127b6347d80f809d123e35e`](https://github.com/python/typeshed/commit/567e5e3e4276a6b05127b6347d80f809d123e35e).
+[`d6513ea3e2f203460da7bdb9469df81168a66285`](https://github.com/python/typeshed/commit/d6513ea3e2f203460da7bdb9469df81168a66285).
 """, content-type = "text/markdown" }
 classifiers = [
   "Programming Language :: Python :: 3",

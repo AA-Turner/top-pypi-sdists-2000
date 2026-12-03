@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: openai
-Version: 3.62.0
+Version: 3.62.2
 Summary: The official Python library for the openai API
 Project-URL: Homepage, https://github.com/openai/openai-python
 Project-URL: Repository, https://github.com/openai/openai-python
@@ -39,7 +39,7 @@ Provides-Extra: datalib
 Requires-Dist: numpy>=1; extra == 'datalib'
 Requires-Dist: pandas>=1.2.3; extra == 'datalib'
 Provides-Extra: realtime
-Requires-Dist: websockets<17,>=13; extra == 'realtime'
+Requires-Dist: websockets<18,>=13; extra == 'realtime'
 Provides-Extra: vertex
 Requires-Dist: google-auth[requests]<3,>=2.36; extra == 'vertex'
 Provides-Extra: voice-helpers

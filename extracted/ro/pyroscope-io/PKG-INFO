@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pyroscope-io
-Version: 1.4.0
+Version: 2.0.0
 Summary: Pyroscope Python integration
 Author-email: Tolya Korniltsev <anatoly.korniltsev@grafana.com>
 Maintainer-email: Tolyan Korniltsev <anatoly.korniltsev@grafana.com>
@@ -13,7 +13,7 @@ Classifier: Programming Language :: Python
 Classifier: Topic :: Software Development
 Classifier: Topic :: Software Development :: Debuggers
 Classifier: Topic :: Utilities
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown
 License-File: LICENSE
 Dynamic: license-file
@@ -26,9 +26,16 @@ Uses [py-spy](https://github.com/benfred/py-spy) for stack sampling and the [pyr
 
 ## Installation
 
+Requires CPython 3.11–3.15 with the GIL enabled. The experimental Signal profiler
+supports CPython 3.11–3.14 everywhere and CPython 3.15 on Linux (glibc on x86-64 and aarch64, musl).
+
 ```bash
 pip install pyroscope-io
 ```
+
+For source builds, initialize the native dependency submodules with
+`git submodule update --init --recursive`. Cargo uses the `py-spy` submodule
+as a local path dependency; its version is pinned by the parent repository.
 
 ## License
 

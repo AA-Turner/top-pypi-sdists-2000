@@ -853,7 +853,7 @@ class SetSliceTests(unittest.TestCase, Util):
         #
         #   self->ob_item <= other->ob_item <= self->ob_item + Py_SIZE(self)
         #
-        # In words: Is the other buffer inside the self buffer (which inclues
+        # In words: Is the other buffer inside the self buffer (which includes
         #           the previous case)
         a = bitarray('11111111 11000000 00000000')
         b = bitarray(buffer=memoryview(a)[1:2])
@@ -1212,7 +1212,7 @@ class GetMaskTests(unittest.TestCase, Util):
     def test_random(self):
         for a in self.randombitarrays():
             n = len(a)
-            # select items from a wehre a is 1  ->  all 1 items
+            # select items from a where a is 1  ->  all 1 items
             self.assertEqual(a[a], a.count() * bitarray('1'))
 
             mask = zeros(n)
@@ -4504,7 +4504,7 @@ class FileTests(unittest.TestCase, Util):
         msg = "cannot resize bitarray that is exporting buffers"
         self.assertRaisesMessage(BufferError, msg, a.fromfile, f)
 
-    def test_frombytes_invalid_reader(self):
+    def test_fromfile_invalid_reader(self):
         class Reader:
             def read(self, n):
                 return 12
@@ -4512,6 +4512,17 @@ class FileTests(unittest.TestCase, Util):
         f = Reader()
         self.assertRaisesMessage(TypeError, ".read() did not return "
                                  "'bytes', got 'int'", a.fromfile, f)
+        self.assertEqual(len(a), 0)
+
+    def test_fromfile_oversized_read(self):
+        class Reader:
+            def read(self, n):
+                return b'ABCDE'
+        a = bitarray()
+        f = Reader()
+        self.assertRaisesMessage(ValueError, "expected no more than 4 bytes "
+                                 "from .read(), got 5", a.fromfile, f, 4)
+        self.assertEqual(len(a), 0)
 
     def test_from_large_files(self):
         for N in range(65534, 65538):
@@ -4628,6 +4639,20 @@ class FileTests(unittest.TestCase, Util):
 
         with open(self.tmpfname, 'rb') as f:
             self.assertRaises(Exception, a.tofile, f)
+
+    def test_tofile_invalid_writer(self):
+        class Writer:
+            def write(self, blob):
+                return int(blob.decode('utf-8'))
+        w = Writer()
+        a = bitarray(b"-1")
+        self.assertRaisesMessage(ValueError, "expected to write 2 bytes, "
+                                 "got -1", a.tofile, w)
+        a = bitarray(b"1234")
+        self.assertRaisesMessage(ValueError, "expected to write 4 bytes, "
+                                 "got 1234", a.tofile, w)
+        a = bitarray(b"9223372036854775808")  # 1 << 63
+        self.assertRaises(OverflowError, a.tofile, w)
 
     def test_tofile_large(self):
         n = 100_000
@@ -4759,6 +4784,11 @@ class DecodeTreeTests(unittest.TestCase, Util):
         d = dict(alphabet_code)
         d['-'] = bitarray()
         self.assertRaises(ValueError, decodetree, d)
+
+    def test_repr(self):
+        dt = decodetree(alphabet_code)
+        self.assertEqual(repr(dt),
+                         "<bitarray.decodetree (70 nodes, 28 symbols)>")
 
     @unittest.skipIf(sys.version_info[:2] < (3, 15),
                      "frozendict introduced in Python 3.15")

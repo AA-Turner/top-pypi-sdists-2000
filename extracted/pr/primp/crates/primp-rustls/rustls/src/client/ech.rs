@@ -5,10 +5,11 @@ use alloc::vec::Vec;
 use pki_types::{DnsName, EchConfigListBytes, ServerName};
 use subtle::ConstantTimeEq;
 
+use crate::CipherSuite::TLS_EMPTY_RENEGOTIATION_INFO_SCSV;
 use crate::client::tls13;
+use crate::crypto::SecureRandom;
 use crate::crypto::hash::Hash;
 use crate::crypto::hpke::{EncapsulatedSecret, Hpke, HpkePublicKey, HpkeSealer, HpkeSuite};
-use crate::crypto::SecureRandom;
 use crate::hash_hs::{HandshakeHash, HandshakeHashBuffer};
 use crate::log::{debug, trace, warn};
 use crate::msgs::base::{Payload, PayloadU16};
@@ -24,9 +25,8 @@ use crate::msgs::message::{Message, MessagePayload};
 use crate::msgs::persist;
 use crate::msgs::persist::Retrieved;
 use crate::tls13::key_schedule::{
-    server_ech_hrr_confirmation_secret, KeyScheduleEarly, KeyScheduleHandshakeStart,
+    KeyScheduleEarly, KeyScheduleHandshakeStart, server_ech_hrr_confirmation_secret,
 };
-use crate::CipherSuite::TLS_EMPTY_RENEGOTIATION_INFO_SCSV;
 use crate::{
     AlertDescription, ClientConfig, CommonState, EncryptedClientHelloError, Error,
     PeerIncompatible, PeerMisbehaved, ProtocolVersion, Tls13CipherSuite,
@@ -138,7 +138,10 @@ impl EchConfig {
                     kem: key_config.kem_id,
                     sym: *cipher_suite,
                 };
-                if let Some(hpke) = hpke_suites.iter().find(|hpke| hpke.suite() == suite) {
+                if let Some(hpke) = hpke_suites
+                    .iter()
+                    .find(|hpke| hpke.suite() == suite)
+                {
                     debug!(
                         "selected ECH config ID {:?} suite {:?} public_name {:?}",
                         key_config.config_id, suite, contents.public_name
@@ -162,7 +165,9 @@ impl EchConfig {
         EchState::new(
             self,
             server_name.clone(),
-            config.client_auth_cert_resolver.has_certs(),
+            config
+                .client_auth_cert_resolver
+                .has_certs(),
             config.provider.secure_random,
             config.enable_sni,
         )
@@ -319,6 +324,9 @@ pub(crate) struct EchState {
     enable_sni: bool,
     // The extensions sent in the inner hello.
     sent_extensions: Vec<ExtensionType>,
+    // Whether a hello retry request accepted our ECH offer, if we received one. RFC 9849
+    // section 6.1.4 makes that decision final.
+    accepted_by_hello_retry_request: Option<bool>,
 }
 
 impl EchState {
@@ -363,6 +371,7 @@ impl EchState {
             early_data_key_schedule: None,
             enable_sni,
             sent_extensions: Vec::new(),
+            accepted_by_hello_retry_request: None,
         })
     }
 
@@ -445,9 +454,21 @@ impl EchState {
         server_hello: &ServerHelloPayload,
         server_hello_encoded: &Payload<'_>,
         hash: &'static dyn Hash,
+        server_name: &mut ServerName<'static>,
+        common: &mut CommonState,
     ) -> Result<Option<EchAccepted>, Error> {
+        // After a rejecting hello retry request the handshake continues with the outer hello
+        // without consulting the server hello, see RFC 9849 section 6.1.6.
+        if self.accepted_by_hello_retry_request == Some(false) {
+            trace!("ECH rejected by server in hello retry request");
+            *server_name = ServerName::DnsName(self.outer_name);
+            return Ok(None);
+        }
+
         // Start the inner transcript hash now that we know the hash algorithm to use.
-        let inner_transcript = self.inner_hello_transcript.start_hash(hash);
+        let inner_transcript = self
+            .inner_hello_transcript
+            .start_hash(hash);
 
         // Fork the transcript that we've started with the inner hello to use for a confirmation step.
         // We need to preserve the original inner_transcript to use if this confirmation succeeds.
@@ -477,15 +498,28 @@ impl EchState {
                     sent_extensions: self.sent_extensions,
                 }))
             }
+            // An accepting hello retry request requires an "illegal_parameter" alert here
+            // -- <https://www.rfc-editor.org/info/rfc9849/#section-6.1.5>
+            false if self.accepted_by_hello_retry_request == Some(true) => Err(common
+                .send_fatal_alert(
+                    AlertDescription::IllegalParameter,
+                    PeerMisbehaved::EchAcceptanceVariedAfterRetry,
+                )),
             false => {
                 trace!("ECH rejected by server");
+
+                // "If the server rejects ECH, the client proceeds with the handshake, authenticating
+                // for ECHConfig.contents.public_name"
+                // -- <https://www.rfc-editor.org/info/rfc9849/#section-6.1.6>
+                *server_name = ServerName::DnsName(self.outer_name);
+
                 Ok(None)
             }
         }
     }
 
     pub(crate) fn confirm_hrr_acceptance(
-        &self,
+        &mut self,
         hrr: &HelloRetryRequest,
         cs: &Tls13CipherSuite,
         common: &mut CommonState,
@@ -493,7 +527,10 @@ impl EchState {
         // The client checks for the "encrypted_client_hello" extension.
         let ech_conf = match &hrr.encrypted_client_hello {
             // If none is found, the server has implicitly rejected ECH.
-            None => return Ok(false),
+            None => {
+                self.accepted_by_hello_retry_request = Some(false);
+                return Ok(false);
+            }
             // Otherwise, if it has a length other than 8, the client aborts the
             // handshake with a "decode_error" alert.
             Some(ech_conf) if ech_conf.bytes().len() != 8 => {
@@ -521,16 +558,18 @@ impl EchState {
             confirmation_transcript.current_hash(),
         );
 
-        match ConstantTimeEq::ct_eq(derived.as_ref(), ech_conf.bytes()).into() {
+        let accepted = match ConstantTimeEq::ct_eq(derived.as_ref(), ech_conf.bytes()).into() {
             true => {
                 trace!("ECH accepted by server in hello retry request");
-                Ok(true)
+                true
             }
             false => {
                 trace!("ECH rejected by server in hello retry request");
-                Ok(false)
+                false
             }
-        }
+        };
+        self.accepted_by_hello_retry_request = Some(accepted);
+        Ok(accepted)
     }
 
     /// Update the ECH context inner hello transcript based on a received hello retry request message.
@@ -540,7 +579,10 @@ impl EchState {
     pub(crate) fn transcript_hrr_update(&mut self, hash: &'static dyn Hash, m: &Message<'_>) {
         trace!("Updating ECH inner transcript for HRR");
 
-        let inner_transcript = self.inner_hello_transcript.clone().start_hash(hash);
+        let inner_transcript = self
+            .inner_hello_transcript
+            .clone()
+            .start_hash(hash);
 
         let mut inner_transcript_buffer = inner_transcript.into_hrr_buffer();
         inner_transcript_buffer.add_message(m);
@@ -709,7 +751,8 @@ impl EchState {
         };
 
         // Update the inner transcript buffer with the inner hello message.
-        self.inner_hello_transcript.add_message(&inner_hello_msg);
+        self.inner_hello_transcript
+            .add_message(&inner_hello_msg);
 
         encoded_hello
     }
@@ -719,11 +762,13 @@ impl EchState {
         for ident in psk_offer.identities.iter_mut() {
             // "For each PSK identity advertised in the ClientHelloInner, the
             // client generates a random PSK identity with the same length."
-            self.secure_random.fill(&mut ident.identity.0)?;
+            self.secure_random
+                .fill(&mut ident.identity.0)?;
             // "It also generates a random, 32-bit, unsigned integer to use as
             // the obfuscated_ticket_age."
             let mut ticket_age = [0_u8; 4];
-            self.secure_random.fill(&mut ticket_age)?;
+            self.secure_random
+                .fill(&mut ticket_age)?;
             ident.obfuscated_ticket_age = u32::from_be_bytes(ticket_age);
         }
 
@@ -736,7 +781,8 @@ impl EchState {
                 // We can't access the wrapped binder PresharedKeyBinder's PayloadU8 mutably,
                 // so we construct new PresharedKeyBinder's from scratch with the same length.
                 let mut new_binder = vec![0; old_binder.as_ref().len()];
-                self.secure_random.fill(&mut new_binder)?;
+                self.secure_random
+                    .fill(&mut new_binder)?;
                 Ok::<PresharedKeyBinder, Error>(PresharedKeyBinder::from(new_binder))
             })
             .collect::<Result<_, _>>()?;
@@ -921,6 +967,257 @@ mod tests {
         }
     }
 
+    #[macro_rules_attribute::apply(test_for_each_provider)]
+    mod hello_retry_request {
+        use super::*;
+        use crate::common_state::Side;
+        use crate::crypto::SharedSecret;
+        use crate::msgs::base::PayloadU16;
+        use crate::msgs::handshake::{HelloRetryRequestExtensions, SupportedProtocolVersions};
+        use crate::tls13::key_schedule::KeySchedulePreHandshake;
+
+        #[test]
+        fn ech_rejection_in_server_hello_after_acceptance_in_hello_retry_request() {
+            let suite = tls13_suite();
+            let hash = suite.common.hash_provider;
+            let mut state = ech_state();
+
+            // the server accepts our offer in its hello retry request...
+            state
+                .ech_hello(outer_hello(), None, &None)
+                .unwrap();
+            let hrr = accepting_hello_retry_request(&state, suite);
+            assert!(
+                state
+                    .confirm_hrr_acceptance(&hrr, suite, &mut CommonState::new(Side::Client))
+                    .unwrap()
+            );
+            state.transcript_hrr_update(hash, &hrr_message(&hrr));
+            state
+                .ech_hello(outer_hello(), Some(&hrr), &None)
+                .unwrap();
+
+            // ...but its server hello does not confirm that acceptance
+            let server_hello = server_hello(suite);
+            let mut server_name = inner_name();
+            assert_eq!(
+                state
+                    .confirm_acceptance(
+                        &mut handshake_key_schedule(suite),
+                        &server_hello,
+                        &encode(&server_hello),
+                        hash,
+                        &mut server_name,
+                        &mut CommonState::new(Side::Client),
+                    )
+                    .err(),
+                Some(PeerMisbehaved::EchAcceptanceVariedAfterRetry.into())
+            );
+        }
+
+        #[test]
+        fn ech_acceptance_in_server_hello_after_rejection_in_hello_retry_request() {
+            let suite = tls13_suite();
+            let hash = suite.common.hash_provider;
+            let mut key_schedule = handshake_key_schedule(suite);
+
+            // without a hello retry request, a confirming server hello accepts ECH
+            let mut state = ech_state();
+            state
+                .ech_hello(outer_hello(), None, &None)
+                .unwrap();
+            let server_hello = confirming_server_hello(&state, &mut key_schedule, suite);
+            let mut server_name = inner_name();
+            assert!(
+                state
+                    .confirm_acceptance(
+                        &mut key_schedule,
+                        &server_hello,
+                        &encode(&server_hello),
+                        hash,
+                        &mut server_name,
+                        &mut CommonState::new(Side::Client),
+                    )
+                    .unwrap()
+                    .is_some()
+            );
+            assert_eq!(server_name, inner_name());
+
+            // but after a rejecting hello retry request, a confirming server hello cannot revive it
+            let mut state = ech_state();
+            state
+                .ech_hello(outer_hello(), None, &None)
+                .unwrap();
+            let hrr = hello_retry_request(suite, None);
+            assert!(
+                !state
+                    .confirm_hrr_acceptance(&hrr, suite, &mut CommonState::new(Side::Client))
+                    .unwrap()
+            );
+            state.transcript_hrr_update(hash, &hrr_message(&hrr));
+            let server_hello = confirming_server_hello(&state, &mut key_schedule, suite);
+            let mut server_name = inner_name();
+            assert!(
+                state
+                    .confirm_acceptance(
+                        &mut key_schedule,
+                        &server_hello,
+                        &encode(&server_hello),
+                        hash,
+                        &mut server_name,
+                        &mut CommonState::new(Side::Client),
+                    )
+                    .unwrap()
+                    .is_none()
+            );
+            assert_eq!(server_name, ServerName::from(public_name()));
+        }
+
+        fn tls13_suite() -> &'static Tls13CipherSuite {
+            provider::cipher_suite::TLS13_AES_128_GCM_SHA256
+                .tls13()
+                .unwrap()
+        }
+
+        fn ech_state() -> EchState {
+            let config = EchConfig {
+                config: EchConfigPayload::V18(EchConfigContents {
+                    key_config: HpkeKeyConfig {
+                        config_id: 0,
+                        kem_id: MockHpke::SUITE.kem,
+                        public_key: PayloadU16::new(vec![0; 32]),
+                        symmetric_cipher_suites: vec![MockHpke::SUITE.sym],
+                    },
+                    maximum_name_length: 255,
+                    public_name: public_name(),
+                    extensions: vec![],
+                }),
+                suite: &MockHpke,
+            };
+
+            EchState::new(&config, inner_name(), false, &FixedRandom, true).unwrap()
+        }
+
+        fn inner_name() -> ServerName<'static> {
+            ServerName::try_from("inner.example.com").unwrap()
+        }
+
+        fn public_name() -> DnsName<'static> {
+            DnsName::try_from("public.example.com").unwrap()
+        }
+
+        fn outer_hello() -> ClientHelloPayload {
+            ClientHelloPayload {
+                client_version: ProtocolVersion::TLSv1_2,
+                random: Random([0u8; 32]),
+                session_id: SessionId::empty(),
+                cipher_suites: vec![tls13_suite().common.suite],
+                compression_methods: vec![Compression::Null],
+                extensions: Box::new(ClientExtensions {
+                    server_name: Some(ServerNamePayload::from(&public_name())),
+                    supported_versions: Some(SupportedProtocolVersions {
+                        tls13: true,
+                        tls12: false,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+            }
+        }
+
+        fn hello_retry_request(
+            suite: &'static Tls13CipherSuite,
+            encrypted_client_hello: Option<Payload<'static>>,
+        ) -> HelloRetryRequest {
+            HelloRetryRequest {
+                legacy_version: ProtocolVersion::TLSv1_2,
+                session_id: SessionId::empty(),
+                cipher_suite: suite.common.suite,
+                extensions: HelloRetryRequestExtensions {
+                    cookie: Some(PayloadU16::new(vec![1, 2, 3, 4])),
+                    supported_versions: Some(ProtocolVersion::TLSv1_3),
+                    encrypted_client_hello,
+                    ..HelloRetryRequestExtensions::default()
+                },
+            }
+        }
+
+        /// A hello retry request accepting the offer in `state`, see RFC 9849 section 7.2.1.
+        fn accepting_hello_retry_request(
+            state: &EchState,
+            suite: &'static Tls13CipherSuite,
+        ) -> HelloRetryRequest {
+            let mut hrr = hello_retry_request(suite, Some(Payload::new(vec![0u8; 8])));
+            let mut transcript = state
+                .inner_hello_transcript
+                .clone()
+                .start_hash(suite.common.hash_provider);
+            transcript.rollup_for_hrr();
+            transcript.add_message(&EchState::hello_retry_request_conf(&hrr));
+            let confirmation = server_ech_hrr_confirmation_secret(
+                suite.hkdf_provider,
+                &state.inner_hello_random.0,
+                transcript.current_hash(),
+            );
+            hrr.encrypted_client_hello = Some(Payload::new(confirmation.to_vec()));
+            hrr
+        }
+
+        fn hrr_message(hrr: &HelloRetryRequest) -> Message<'static> {
+            Message {
+                version: ProtocolVersion::TLSv1_2,
+                payload: MessagePayload::handshake(HandshakeMessagePayload(
+                    HandshakePayload::HelloRetryRequest(hrr.clone()),
+                )),
+            }
+        }
+
+        fn server_hello(suite: &'static Tls13CipherSuite) -> ServerHelloPayload {
+            ServerHelloPayload {
+                legacy_version: ProtocolVersion::TLSv1_2,
+                random: Random([0x55u8; 32]),
+                session_id: SessionId::empty(),
+                cipher_suite: suite.common.suite,
+                compression_method: Compression::Null,
+                extensions: Box::new(ServerExtensions::default()),
+            }
+        }
+
+        /// A server hello accepting the offer in `state`, see RFC 9849 section 7.2.
+        fn confirming_server_hello(
+            state: &EchState,
+            key_schedule: &mut KeyScheduleHandshakeStart,
+            suite: &'static Tls13CipherSuite,
+        ) -> ServerHelloPayload {
+            let mut server_hello = server_hello(suite);
+            let mut transcript = state
+                .inner_hello_transcript
+                .clone()
+                .start_hash(suite.common.hash_provider);
+            transcript.add_message(&EchState::server_hello_conf(
+                &server_hello,
+                &encode(&server_hello),
+            ));
+            let confirmation = key_schedule.server_ech_confirmation_secret(
+                &state.inner_hello_random.0,
+                transcript.current_hash(),
+            );
+            server_hello.random.0[24..].copy_from_slice(&confirmation);
+            server_hello
+        }
+
+        fn encode(server_hello: &ServerHelloPayload) -> Payload<'static> {
+            Payload::new(
+                HandshakeMessagePayload(HandshakePayload::ServerHello(server_hello.clone()))
+                    .get_encoding(),
+            )
+        }
+
+        fn handshake_key_schedule(suite: &'static Tls13CipherSuite) -> KeyScheduleHandshakeStart {
+            KeySchedulePreHandshake::new(suite).into_handshake(SharedSecret::from(&[0u8; 32][..]))
+        }
+    }
+
     fn inner_hello_encoding_for_name(name: DnsName<'static>, enable_sni: bool) -> Vec<u8> {
         let config = EchConfig {
             config: EchConfigPayload::V18(EchConfigContents {
@@ -1049,9 +1346,9 @@ mod tests {
     struct MockHpkeSealer;
 
     impl HpkeSealer for MockHpkeSealer {
-        #[cfg_attr(coverage_nightly, coverage(off))]
-        fn seal(&mut self, _aad: &[u8], _plaintext: &[u8]) -> Result<Vec<u8>, Error> {
-            todo!()
+        fn seal(&mut self, _aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
+            // ciphertext length as if sealed with the AEAD named in `MockHpke::SUITE`
+            Ok(vec![0xff; plaintext.len() + 16])
         }
     }
 

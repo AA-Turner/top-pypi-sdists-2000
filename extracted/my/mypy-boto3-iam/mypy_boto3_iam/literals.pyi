@@ -67,6 +67,11 @@ __all__ = (
     "ListUserTagsPaginatorName",
     "ListUsersPaginatorName",
     "ListVirtualMFADevicesPaginatorName",
+    "ListWorkloadIdentityProviderOutboundSignersPaginatorName",
+    "ListWorkloadIdentityProviderTagsPaginatorName",
+    "ListWorkloadIdentityProvidersPaginatorName",
+    "ListWorkloadIdentityTemplateTagsPaginatorName",
+    "ListWorkloadIdentityTemplatesPaginatorName",
     "ManagedByTypeTypeType",
     "PaginatorName",
     "ParameterTypeTypeType",
@@ -96,6 +101,13 @@ __all__ = (
     "SummaryStateTypeType",
     "UserExistsWaiterName",
     "WaiterName",
+    "WorkloadIdentityOutboundSignerDeletionStatusTypeType",
+    "WorkloadIdentityOutboundSignerStatusTypeType",
+    "WorkloadIdentityOutboundSignerTypeTypeType",
+    "WorkloadIdentityProviderSchemeTypeType",
+    "WorkloadIdentityProviderScopeTypeType",
+    "WorkloadIdentityResourceScopeTypeType",
+    "WorkloadIdentityTemplateDeletionStatusTypeType",
 )
 
 AccessAdvisorUsageGranularityTypeType = Literal["ACTION_LEVEL", "SERVICE_LEVEL"]
@@ -119,7 +131,7 @@ ContextKeyTypeEnumType = Literal[
 DeletionTaskStatusTypeType = Literal["FAILED", "IN_PROGRESS", "NOT_STARTED", "SUCCEEDED"]
 EncodingTypeType = Literal["PEM", "SSH"]
 EntityTypeType = Literal["AWSManagedPolicy", "Group", "LocalManagedPolicy", "Role", "User"]
-FeatureTypeType = Literal["RootCredentialsManagement", "RootSessions"]
+FeatureTypeType = Literal["OrganizationIamResources", "RootCredentialsManagement", "RootSessions"]
 GetAccountAuthorizationDetailsPaginatorName = Literal["get_account_authorization_details"]
 GetGroupPaginatorName = Literal["get_group"]
 GlobalEndpointTokenVersionType = Literal["v1Token", "v2Token"]
@@ -155,6 +167,13 @@ ListUserPoliciesPaginatorName = Literal["list_user_policies"]
 ListUserTagsPaginatorName = Literal["list_user_tags"]
 ListUsersPaginatorName = Literal["list_users"]
 ListVirtualMFADevicesPaginatorName = Literal["list_virtual_mfa_devices"]
+ListWorkloadIdentityProviderOutboundSignersPaginatorName = Literal[
+    "list_workload_identity_provider_outbound_signers"
+]
+ListWorkloadIdentityProviderTagsPaginatorName = Literal["list_workload_identity_provider_tags"]
+ListWorkloadIdentityProvidersPaginatorName = Literal["list_workload_identity_providers"]
+ListWorkloadIdentityTemplateTagsPaginatorName = Literal["list_workload_identity_template_tags"]
+ListWorkloadIdentityTemplatesPaginatorName = Literal["list_workload_identity_templates"]
 ManagedByTypeTypeType = Literal["Service"]
 ParameterTypeTypeType = Literal["Arn", "ArnList", "Number", "NumberList", "String", "StringList"]
 PermissionCheckResultTypeType = Literal["ALLOWED", "DENIED", "UNSURE"]
@@ -226,6 +245,15 @@ SummaryKeyTypeType = Literal[
 ]
 SummaryStateTypeType = Literal["AVAILABLE", "FAILED", "NOT_AVAILABLE", "NOT_SUPPORTED"]
 UserExistsWaiterName = Literal["user_exists"]
+WorkloadIdentityOutboundSignerDeletionStatusTypeType = Literal["SUCCEEDED"]
+WorkloadIdentityOutboundSignerStatusTypeType = Literal[
+    "ACTIVE", "INACTIVE", "IN_TRANSITION", "VALIDATING"
+]
+WorkloadIdentityOutboundSignerTypeTypeType = Literal["JWT", "X509"]
+WorkloadIdentityProviderSchemeTypeType = Literal["NONE", "SPIFFE"]
+WorkloadIdentityProviderScopeTypeType = Literal["ACCOUNT", "ORGANIZATION"]
+WorkloadIdentityResourceScopeTypeType = Literal["ACCOUNT", "ORGANIZATION"]
+WorkloadIdentityTemplateDeletionStatusTypeType = Literal["SUCCEEDED"]
 IAMServiceName = Literal["iam"]
 ServiceName = Literal[
     "abuse-signal",
@@ -235,17 +263,21 @@ ServiceName = Literal[
     "account-access-runtime",
     "acm",
     "acm-pca",
+    "agent-discovery",
     "agent-registry",
     "agent-registry-control",
     "aiops",
     "amp",
     "amplify",
     "amplifybackend",
+    "amplifygen3",
     "amplifyuibuilder",
     "apigateway",
     "apigatewaymanagementapi",
     "apigatewayv2",
+    "apiportal",
     "appconfig",
+    "appconfigcloudextension",
     "appconfigdata",
     "appfabric",
     "appflow",
@@ -255,18 +287,21 @@ ServiceName = Literal[
     "application-signals",
     "applicationcostprofiler",
     "appmesh",
+    "appmonetization",
     "apprunner",
     "appstream",
     "appsync",
     "arc-region-switch",
     "arc-zonal-shift",
     "artifact",
+    "assurance",
     "athena",
     "auditmanager",
     "autoscaling",
     "autoscaling-plans",
     "b2bi",
     "backup",
+    "backup-external",
     "backup-gateway",
     "backupsearch",
     "batch",
@@ -299,6 +334,7 @@ ServiceName = Literal[
     "cloud9",
     "cloudcontrol",
     "clouddirectory",
+    "cloudextensions",
     "cloudformation",
     "cloudfront",
     "cloudfront-keyvaluestore",
@@ -338,10 +374,13 @@ ServiceName = Literal[
     "connecthealth",
     "connectparticipant",
     "connectscheduling",
+    "context",
     "continuum",
     "controlcatalog",
     "controltower",
     "cost-optimization-hub",
+    "credentialbroker",
+    "credentialbroker-control",
     "cur",
     "customer-profiles",
     "databrew",
@@ -379,6 +418,7 @@ ServiceName = Literal[
     "elasticache",
     "elasticbeanstalk",
     "elb",
+    "elb-proxy",
     "elbv2",
     "elementalinference",
     "emr",
@@ -535,6 +575,7 @@ ServiceName = Literal[
     "partnercentral-selling",
     "payment-cryptography",
     "payment-cryptography-data",
+    "payments",
     "pca-connector-ad",
     "pca-connector-scep",
     "pcs",
@@ -590,6 +631,7 @@ ServiceName = Literal[
     "sagemaker-a2i-runtime",
     "sagemaker-edge",
     "sagemaker-featurestore-runtime",
+    "sagemaker-gateway-runtime",
     "sagemaker-geospatial",
     "sagemaker-inference-router-runtime",
     "sagemaker-metrics",
@@ -705,6 +747,11 @@ PaginatorName = Literal[
     "list_user_tags",
     "list_users",
     "list_virtual_mfa_devices",
+    "list_workload_identity_provider_outbound_signers",
+    "list_workload_identity_provider_tags",
+    "list_workload_identity_providers",
+    "list_workload_identity_template_tags",
+    "list_workload_identity_templates",
     "simulate_custom_policy",
     "simulate_principal_policy",
 ]

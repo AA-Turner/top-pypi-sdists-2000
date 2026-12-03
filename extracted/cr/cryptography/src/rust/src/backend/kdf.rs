@@ -97,6 +97,7 @@ impl Pbkdf2Hmac {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self.derive_into_buffer(py, key_material.as_bytes(), buf.as_mut_bytes())
     }
 
@@ -131,7 +132,9 @@ impl Pbkdf2Hmac {
     }
 }
 
+// NO-COVERAGE-START
 #[pyo3::pyclass(module = "cryptography.hazmat.primitives.kdf.scrypt")]
+// NO-COVERAGE-END
 struct Scrypt {
     #[cfg(not(CRYPTOGRAPHY_IS_LIBRESSL))]
     salt: pyo3::Py<pyo3::types::PyBytes>,
@@ -275,6 +278,7 @@ impl Scrypt {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self.derive_into_buffer(py, key_material.as_bytes(), buf.as_mut_bytes())
     }
 
@@ -318,6 +322,11 @@ enum Argon2Variant {
     Argon2i,
     Argon2id,
 }
+
+// Serializes Argon2 derivations that use OpenSSL's shared thread pool. See
+// the comment in `BaseArgon2::derive_into_buffer`.
+#[cfg(CRYPTOGRAPHY_OPENSSL_320_OR_GREATER)]
+static ARGON2_THREAD_POOL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 struct BaseArgon2 {
     #[cfg(CRYPTOGRAPHY_OPENSSL_320_OR_GREATER)]
@@ -374,6 +383,19 @@ impl BaseArgon2 {
         let lanes = self.lanes;
         let memory_cost = self.memory_cost;
         py.detach(|| {
+            // With lanes > 1, OpenSSL runs the derivation on its shared
+            // thread pool, which is sized to the CPU count. Each derivation
+            // starts all its worker threads before joining any, and waiting
+            // for a free pool slot has no time limit, so two concurrent
+            // derivations can each hold part of the pool while waiting for
+            // the rest, deadlocking forever. Serialize them so that only one
+            // derivation uses the pool at a time. A single derivation never
+            // asks for more threads than the pool has.
+            let _guard = (lanes > 1).then(|| {
+                ARGON2_THREAD_POOL_LOCK
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+            });
             (derive_fn)(
                 None,
                 key_material,
@@ -669,17 +691,23 @@ impl BaseArgon2 {
     }
 }
 
+// NO-COVERAGE-START
 #[pyo3::pyclass(module = "cryptography.hazmat.primitives.kdf.argon2")]
+// NO-COVERAGE-END
 struct Argon2d {
     _base: BaseArgon2,
 }
 
+// NO-COVERAGE-START
 #[pyo3::pyclass(module = "cryptography.hazmat.primitives.kdf.argon2")]
+// NO-COVERAGE-END
 struct Argon2i {
     _base: BaseArgon2,
 }
 
+// NO-COVERAGE-START
 #[pyo3::pyclass(module = "cryptography.hazmat.primitives.kdf.argon2")]
+// NO-COVERAGE-END
 struct Argon2id {
     _base: BaseArgon2,
 }
@@ -722,6 +750,7 @@ impl Argon2d {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self._base.derive_into_buffer(
             py,
             &Argon2Variant::Argon2d,
@@ -818,6 +847,7 @@ impl Argon2i {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self._base.derive_into_buffer(
             py,
             &Argon2Variant::Argon2i,
@@ -913,6 +943,7 @@ impl Argon2id {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self._base.derive_into_buffer(
             py,
             &Argon2Variant::Argon2id,
@@ -971,7 +1002,9 @@ impl Argon2id {
     }
 }
 
+// NO-COVERAGE-START
 #[pyo3::pyclass(module = "cryptography.hazmat.primitives.kdf.hkdf", name = "HKDF")]
+// NO-COVERAGE-END
 struct Hkdf {
     algorithm: pyo3::Py<pyo3::PyAny>,
     salt: Option<pyo3::Py<pyo3::types::PyBytes>>,
@@ -1109,6 +1142,7 @@ impl Hkdf {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self.derive_into_buffer(py, key_material.as_bytes(), buf.as_mut_bytes())
     }
 
@@ -1259,6 +1293,7 @@ impl HkdfExpand {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self.derive_into_buffer(py, key_material.as_bytes(), buf.as_mut_bytes())
     }
 
@@ -1397,6 +1432,7 @@ impl X963Kdf {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self.derive_into_buffer(py, key_material.as_bytes(), buf.as_mut_bytes())
     }
 
@@ -1534,6 +1570,7 @@ impl ConcatKdfHash {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self.derive_into_buffer(py, key_material.as_bytes(), buf.as_mut_bytes())
     }
 
@@ -1694,6 +1731,7 @@ impl ConcatKdfHmac {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         self.derive_into_buffer(py, key_material.as_bytes(), buf.as_mut_bytes())
     }
 
@@ -2008,6 +2046,7 @@ impl KbkdfHmac {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         if self.used {
             return Err(exceptions::already_finalized_error());
         }
@@ -2144,6 +2183,7 @@ impl KbkdfCmac {
         key_material: CffiBuf<'_>,
         mut buf: CffiMutBuf<'_>,
     ) -> CryptographyResult<usize> {
+        crate::buf::check_no_overlap(key_material.as_bytes(), buf.as_mut_bytes())?;
         if self.used {
             return Err(exceptions::already_finalized_error());
         }

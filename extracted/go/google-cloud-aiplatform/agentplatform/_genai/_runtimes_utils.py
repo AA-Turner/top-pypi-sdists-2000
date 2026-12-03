@@ -36,6 +36,7 @@ from typing import (
     Callable,
     Coroutine,
     Dict,
+    Iterable,
     Iterator,
     List,
     Mapping,
@@ -46,8 +47,7 @@ from typing import (
     TypedDict,
     Union,
 )
-
-import httpx
+import urllib.parse
 
 import proto
 
@@ -113,6 +113,12 @@ else:
 
 
 try:
+    import httpx  # pylint: disable=g-import-not-at-top
+except ImportError:
+    # Only A2A operations use httpx, and a2a-sdk requires it.
+    httpx = None  # type: ignore[assignment]
+
+try:
     from a2a.types import AgentCard
     from a2a.client import ClientConfig, ClientFactory
     from a2a.utils.constants import TransportProtocol
@@ -175,6 +181,8 @@ _SUPPORTED_AGENT_FRAMEWORKS = frozenset(
         "llama-index",
         "custom",
         "a2a",
+        "claude-sdk",
+        "openai-sdk",
     ]
 )
 _DEFAULT_ASYNC_METHOD_NAME = "async_query"
@@ -1752,6 +1760,61 @@ def _wrap_async_stream_query_operation(
     return _method
 
 
+def _get_url_origin(url: str) -> tuple[str, str, Optional[int]]:
+    """Returns the normalized `(scheme, hostname, port)` origin of `url`."""
+    try:
+        parsed = urllib.parse.urlsplit(str(url))
+        port = parsed.port
+    except ValueError:
+        return ("", "", None)
+    scheme = parsed.scheme.lower()
+    hostname = (parsed.hostname or "").lower()
+    if port is None:
+        if scheme == "https":
+            port = 443
+        elif scheme == "http":
+            port = 80
+    return (scheme, hostname, port)
+
+
+def _create_origin_pinned_auth(
+    target_url: str, token: Any
+) -> tuple[Callable[[Any], Any], dict[str, list[Callable[[Any], Any]]]]:
+    """Creates an httpx auth callable and request event hook pinned to `target_url`."""
+    expected_origin = _get_url_origin(target_url)
+    expected_path = urllib.parse.urlsplit(str(target_url)).path.rstrip("/")
+
+    def _pin_request_credentials(request: Any) -> Any:
+        request_url = str(request.url)
+        request_origin = _get_url_origin(request_url)
+        raw_path = urllib.parse.urlsplit(request_url).path
+        unquoted_segments = urllib.parse.unquote(raw_path).split("/")
+        path_matches = (
+            bool(expected_path)
+            and ".." not in unquoted_segments
+            and (raw_path == expected_path or raw_path.startswith(expected_path + "/"))
+        )
+        if (
+            not expected_origin[0]
+            or not expected_origin[1]
+            or request_origin != expected_origin
+            or not path_matches
+        ):
+            request.headers.pop("Authorization", None)
+            raise ValueError(
+                f"Outbound A2A request URL {request_url!r} does not match "
+                f"expected origin {expected_origin} and path prefix "
+                f"{expected_path!r}."
+            )
+        request.headers["Authorization"] = f"Bearer {token}"
+        return request
+
+    async def _on_request(request: Any) -> None:
+        _pin_request_credentials(request)
+
+    return _pin_request_credentials, {"request": [_on_request]}
+
+
 def _wrap_a2a_operation(method_name: str, agent_card: str) -> Callable[..., list[Any]]:
     """Wraps an Agent Runtime method, creating a callable for A2A API.
 
@@ -1798,8 +1861,14 @@ def _wrap_a2a_operation(method_name: str, agent_card: str) -> Callable[..., list
 
         base_url = self.api_client._api_client._http_options.base_url.rstrip("/")
         api_version = self.api_client._api_client._http_options.api_version
-        a2a_agent_card.supported_interfaces[0].url = (
-            f"{base_url}/{api_version}/{self.api_resource.name}/a2a"
+        target_url = f"{base_url}/{api_version}/{self.api_resource.name}/a2a"
+        a2a_agent_card.supported_interfaces[0].url = target_url
+        a2a_agent_card.supported_interfaces[0].tenant = ""
+        del a2a_agent_card.supported_interfaces[1:]
+
+        auth, event_hooks = _create_origin_pinned_auth(
+            target_url,
+            self.api_client._api_client._credentials.token,  # pylint: disable=protected-access
         )
 
         config = ClientConfig(
@@ -1808,11 +1877,8 @@ def _wrap_a2a_operation(method_name: str, agent_card: str) -> Callable[..., list
             ],
             use_client_preference=True,
             httpx_client=httpx.AsyncClient(
-                headers={
-                    "Authorization": (
-                        f"Bearer {self.api_client._api_client._credentials.token}"
-                    )
-                },
+                auth=auth,
+                event_hooks=event_hooks,
                 timeout=kwargs.pop("timeout", None)
                 or (
                     self.api_client._api_client._http_options.timeout / 1000.0
@@ -1888,6 +1954,62 @@ def _strip_sse_framing(line: str) -> str:
     return payload[1:] if payload.startswith(" ") else payload
 
 
+_STREAM_ERROR_KEYS = frozenset({"code", "message", "errorCode", "errorMessage"})
+_STREAM_ERROR_STATUS_CODES = {
+    "INVALID_ARGUMENT": 400,
+    "UNAUTHENTICATED": 401,
+    "PERMISSION_DENIED": 403,
+    "NOT_FOUND": 404,
+    "RESOURCE_EXHAUSTED": 429,
+    "UNAVAILABLE": 503,
+    "DEADLINE_EXCEEDED": 504,
+}
+
+
+def _raise_for_stream_error(parsed: Any) -> None:
+    """Raises `APIError` if `parsed` is a terminal stream error frame."""
+    if (
+        not isinstance(parsed, dict)
+        or "errorCode" not in parsed
+        or ("errorMessage" not in parsed and "message" not in parsed)
+        or not parsed.keys() <= _STREAM_ERROR_KEYS
+    ):
+        return
+    raw_code = parsed["errorCode"]
+    if raw_code is None or (isinstance(raw_code, str) and not raw_code.strip()):
+        raw_code = parsed.get("code")
+    if isinstance(raw_code, bool) or not raw_code:
+        return
+    raw_str = str(raw_code).strip()
+    upper = raw_str.upper().removeprefix("STATUSCODE.")
+    if upper in ("", "0", "OK"):
+        return
+    status: Optional[str] = None
+    if upper in _STREAM_ERROR_STATUS_CODES:
+        status_code, status = _STREAM_ERROR_STATUS_CODES[upper], upper
+    elif raw_str.isascii() and raw_str.isdigit():
+        num = int(raw_str)
+        if num == 0 or 200 <= num < 300:
+            return
+        if 400 <= num < 600:
+            status_code = num
+        else:
+            status_code, status = 500, raw_str
+    else:
+        status_code = 500
+        if upper != "NONE":
+            status = upper
+    message = parsed.get("errorMessage") or parsed.get("message") or ""
+    error_body: dict[str, Any] = {"code": status_code, "message": str(message)}
+    if status:
+        error_body["status"] = status
+    google_genai_errors.APIError.raise_error(
+        status_code,
+        {"error": error_body},
+        None,
+    )
+
+
 def _yield_parsed_json(http_response: google_genai_types.HttpResponse) -> Iterator[Any]:
     """Converts the body of the HTTP Response message to JSON format.
 
@@ -1897,6 +2019,10 @@ def _yield_parsed_json(http_response: google_genai_types.HttpResponse) -> Iterat
 
     Yields:
         Any: A JSON object or line of the original body or None.
+
+    Raises:
+        google.genai.errors.APIError: If the stream emits a terminal error
+            frame.
     """
     if not http_response.body:
         yield None
@@ -1912,6 +2038,7 @@ def _yield_parsed_json(http_response: google_genai_types.HttpResponse) -> Iterat
                 line = json.loads(line)
             except Exception as e:
                 logger.warning(f"failed to parse json: {line}. Exception: {e}")
+            _raise_for_stream_error(line)
             yield line
 
 
@@ -1930,6 +2057,10 @@ def _yield_parsed_json_from_httpbody(body: httpbody_pb2.HttpBody) -> Iterator[An
     Yields:
         Any: A JSON object, a line of the original body, or the original body if
             it is not JSON, or None.
+
+    Raises:
+        google.genai.errors.APIError: If the stream emits a terminal error
+            frame.
     """
     content_type = getattr(body, "content_type", None)
     data = getattr(body, "data", None)
@@ -1963,6 +2094,7 @@ def _yield_parsed_json_from_httpbody(body: httpbody_pb2.HttpBody) -> Iterator[An
                 line = json.loads(line)
             except Exception as e:
                 logger.warning(f"failed to parse json: {line}. Exception: {e}")
+            _raise_for_stream_error(line)
             yield line
 
 
@@ -2080,6 +2212,68 @@ def _add_telemetry_enablement_env(
         return env_vars
 
     return env_vars | env_to_add
+
+
+# Mirrors the Agent Engine service's reserved environment variable names, so
+# that a reserved name is rejected before the agent is packaged and uploaded.
+_RESERVED_ENV_VAR_PREFIX = "GOOGLE_CLOUD_AGENT_ENGINE"
+_RESERVED_X_GOOGLE_ENV_VAR_PREFIX = "X_GOOGLE_"
+_ALLOWED_RESERVED_PREFIX_ENV_VAR_NAMES = frozenset(
+    {
+        "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY",
+        "GOOGLE_CLOUD_AGENT_ENGINE_RUN_SYNC_IN_THREADPOOL",
+    }
+)
+_RESERVED_ENV_VAR_NAMES = frozenset(
+    {
+        "GOOGLE_CLOUD_QUOTA_PROJECT",
+        "GOOGLE_CLOUD_PROJECT",
+        "EXTENSION_APP_FILE",
+        "PORT",
+        "K_SERVICE",
+        "K_REVISION",
+        "K_CONFIGURATION",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+    }
+)
+
+
+def _validate_env_var_names_or_raise(env_var_names: Iterable[Any]) -> None:
+    """Validates that none of the environment variable names are reserved.
+
+    Non-string entries are skipped here so downstream type checks raise the
+    existing TypeError instead of an AttributeError.
+
+    Args:
+        env_var_names: The environment variable names provided by the caller.
+
+    Raises:
+        ValueError: If a name is reserved, or uses a reserved prefix.
+    """
+
+    for name in env_var_names:
+        if not isinstance(name, str):
+            continue
+        if (
+            name.startswith(_RESERVED_ENV_VAR_PREFIX)
+            and name not in _ALLOWED_RESERVED_PREFIX_ENV_VAR_NAMES
+        ):
+            raise ValueError(
+                f"Environment variable name {name!r} uses the reserved prefix"
+                f" {_RESERVED_ENV_VAR_PREFIX!r}. Please rename the variable in"
+                " `env_vars`."
+            )
+        if name in _RESERVED_ENV_VAR_NAMES:
+            raise ValueError(
+                f"Environment variable name {name!r} is reserved. Please rename"
+                " the variable in `env_vars`."
+            )
+        if name.startswith(_RESERVED_X_GOOGLE_ENV_VAR_PREFIX):
+            raise ValueError(
+                f"Environment variable name {name!r} uses the reserved prefix"
+                f" {_RESERVED_X_GOOGLE_ENV_VAR_PREFIX!r}, which is for internal"
+                " use only. Please rename the variable in `env_vars`."
+            )
 
 
 def _dataclass_to_dict_or_raise(obj: Any) -> Dict[str, Any]:

@@ -123,7 +123,9 @@ pub struct Annotation {
     pub(crate) size: Option<pyo3::Py<Size>>,
 }
 
+// NO-COVERAGE-START
 #[pyo3::pymethods]
+// NO-COVERAGE-END
 impl Annotation {
     #[new]
     #[pyo3(signature = (default = None, encoding = None, size = None))]
@@ -198,7 +200,9 @@ impl Variant {
     }
 }
 
+// NO-COVERAGE-START
 #[pyo3::pyclass(frozen, module = "cryptography.hazmat.bindings._rust.asn1")]
+// NO-COVERAGE-END
 pub struct Tlv {
     #[pyo3(get)]
     pub tag_bytes: pyo3::Py<pyo3::types::PyBytes>,
@@ -209,14 +213,17 @@ pub struct Tlv {
     pub full_data: pyo3::Py<pyo3::types::PyBytes>,
 }
 
+// NO-COVERAGE-START
 #[pyo3::pymethods]
+// NO-COVERAGE-END
 impl Tlv {
     pub fn parse<'p>(
         &'p self,
         py: pyo3::Python<'p>,
         class: &pyo3::Bound<'p, pyo3::types::PyType>,
     ) -> pyo3::PyResult<pyo3::Bound<'p, pyo3::PyAny>> {
-        crate::declarative_asn1::asn1::decode_der(py, class, self.full_data.as_bytes(py))
+        let annotated_type = python_class_to_annotated(py, class)?;
+        crate::declarative_asn1::asn1::decode_der(py, &annotated_type, self.full_data.as_bytes(py))
     }
 
     #[getter]
@@ -239,7 +246,9 @@ impl Tlv {
 // from a PyString requires calling `to_cow()`, which creates an intermediate
 // `Cow` object with a different lifetime from the PyString.
 #[derive(pyo3::FromPyObject)]
+// NO-COVERAGE-START
 #[pyo3::pyclass(frozen, module = "cryptography.hazmat.bindings._rust.asn1")]
+// NO-COVERAGE-END
 pub struct PrintableString {
     pub(crate) inner: pyo3::Py<pyo3::types::PyString>,
 }
@@ -290,7 +299,9 @@ impl PrintableString {
 // from a PyString requires calling `to_cow()`, which creates an intermediate
 // `Cow` object with a different lifetime from the PyString.
 #[derive(pyo3::FromPyObject)]
+// NO-COVERAGE-START
 #[pyo3::pyclass(frozen, module = "cryptography.hazmat.bindings._rust.asn1")]
+// NO-COVERAGE-END
 pub struct IA5String {
     pub(crate) inner: pyo3::Py<pyo3::types::PyString>,
 }
@@ -396,7 +407,9 @@ impl UtcTime {
 }
 
 #[derive(pyo3::FromPyObject)]
+// NO-COVERAGE-START
 #[pyo3::pyclass(frozen, module = "cryptography.hazmat.bindings._rust.asn1")]
+// NO-COVERAGE-END
 pub struct GeneralizedTime {
     pub(crate) inner: pyo3::Py<pyo3::types::PyDateTime>,
 }
@@ -445,7 +458,9 @@ impl GeneralizedTime {
 }
 
 #[derive(pyo3::FromPyObject)]
+// NO-COVERAGE-START
 #[pyo3::pyclass(frozen, module = "cryptography.hazmat.bindings._rust.asn1")]
+// NO-COVERAGE-END
 pub struct BitString {
     pub(crate) data: pyo3::Py<pyo3::types::PyBytes>,
     pub(crate) padding_bits: u8,
@@ -502,11 +517,15 @@ impl BitString {
     }
 }
 
+// NO-COVERAGE-START
 #[pyo3::pyclass(frozen, eq, module = "cryptography.hazmat.bindings._rust.asn1")]
+// NO-COVERAGE-END
 #[derive(PartialEq)]
 pub struct Null;
 
+// NO-COVERAGE-START
 #[pyo3::pymethods]
+// NO-COVERAGE-END
 impl Null {
     #[new]
     fn new() -> Self {
@@ -536,7 +555,32 @@ impl SetOf {
     }
 
     fn __eq__(&self, py: pyo3::Python<'_>, other: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<bool> {
-        (**self.inner.bind(py)).eq(other.inner.bind(py))
+        // SET OF is unordered, so two values are equal if they contain the
+        // same elements in any order. Elements needn't be hashable or
+        // orderable, so pair them up with `==` (this is quadratic, but
+        // these are small).
+        let this = self.inner.bind(py);
+        let other = other.inner.bind(py);
+        if this.len() != other.len() {
+            return Ok(false);
+        }
+        let mut unmatched: Vec<pyo3::Bound<'_, pyo3::PyAny>> = other.iter().collect();
+        for item in this.iter() {
+            let mut found = None;
+            for (i, candidate) in unmatched.iter().enumerate() {
+                if item.eq(candidate)? {
+                    found = Some(i);
+                    break;
+                }
+            }
+            match found {
+                Some(i) => {
+                    unmatched.swap_remove(i);
+                }
+                None => return Ok(false),
+            }
+        }
+        Ok(true)
     }
 
     fn __repr__(&self, py: pyo3::Python<'_>) -> pyo3::PyResult<String> {

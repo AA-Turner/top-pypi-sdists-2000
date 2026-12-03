@@ -1,4 +1,4 @@
-# Generated from catalan.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from catalan.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,171 +7,145 @@ from .among import Among
 class CatalanStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from catalan.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from catalan.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "à", "á", "è", "é", "í", "ï", "ò", "ó", "ú", "ü"}
 
-    I_p2 = 0
-    I_p1 = 0
-
-    def __r_mark_regions(self):
-        self.I_p1 = self.limit
-        self.I_p2 = self.limit
-        v_1 = self.cursor
-        try:
-            if not self.go_out_grouping(CatalanStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(CatalanStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p1 = self.cursor
-            if not self.go_out_grouping(CatalanStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(CatalanStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p2 = self.cursor
-        except lab0: pass
-        self.cursor = v_1
-        return True
-
-    def __r_cleaning(self):
-        while True:
-            v_1 = self.cursor
-            try:
-                self.bra = self.cursor
-                among_var = self.find_among(CatalanStemmer.a_0)
-                self.ket = self.cursor
-                if among_var == 1:
-                    self.slice_from("a")
-                elif among_var == 2:
-                    self.slice_from("e")
-                elif among_var == 3:
-                    self.slice_from("i")
-                elif among_var == 4:
-                    self.slice_from("o")
-                elif among_var == 5:
-                    self.slice_from("u")
-                elif among_var == 6:
-                    self.slice_from(".")
-                else:
-                    if self.cursor >= self.limit:
-                        raise lab0()
-                    self.cursor += 1
-                continue
-            except lab0: pass
-            self.cursor = v_1
-            break
-        return True
-
-    def __r_R1(self):
-        return self.I_p1 <= self.cursor
-
-    def __r_R2(self):
-        return self.I_p2 <= self.cursor
-
-    def __r_attached_pronoun(self):
-        self.ket = self.cursor
-        if self.find_among_b(CatalanStemmer.a_1) == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_del()
-        return True
-
-    def __r_standard_suffix(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(CatalanStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_R1():
-                return False
-            self.slice_del()
-        elif among_var == 2:
-            if not self.__r_R2():
-                return False
-            self.slice_del()
-        elif among_var == 3:
-            if not self.__r_R2():
-                return False
-            self.slice_from("log")
-        elif among_var == 4:
-            if not self.__r_R2():
-                return False
-            self.slice_from("ic")
-        else:
-            if not self.__r_R1():
-                return False
-            self.slice_from("c")
-        return True
-
-    def __r_verb_suffix(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(CatalanStemmer.a_3)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_R1():
-                return False
-            self.slice_del()
-        else:
-            if not self.__r_R2():
-                return False
-            self.slice_del()
-        return True
-
-    def __r_residual_suffix(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(CatalanStemmer.a_4)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_R1():
-                return False
-            self.slice_del()
-        else:
-            if not self.__r_R1():
-                return False
-            self.slice_from("ic")
-        return True
 
     def _stem(self):
-        self.__r_mark_regions()
+        try:
+            I_p1 = self.limit
+            I_p2 = self.limit
+            v_1 = self.cursor
+            try:
+                if not self.go_out_grouping(CatalanStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(CatalanStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p1 = self.cursor
+                if not self.go_out_grouping(CatalanStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(CatalanStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p2 = self.cursor
+            except lab1: pass
+            self.cursor = v_1
+        except lab0: pass
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_1 = self.limit - self.cursor
-        self.__r_attached_pronoun()
-        self.cursor = self.limit - v_1
         v_2 = self.limit - self.cursor
         try:
-            while True:
-                v_3 = self.limit - self.cursor
-                try:
-                    if not self.__r_standard_suffix():
-                        raise lab1()
-                    break
-                except lab1: pass
-                self.cursor = self.limit - v_3
-                if not self.__r_verb_suffix():
-                    raise lab0()
-                break
+            self.ket = self.cursor
+            if self.find_among_b(CatalanStemmer.a_1) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_del()
         except lab0: pass
         self.cursor = self.limit - v_2
-        v_4 = self.limit - self.cursor
-        self.__r_residual_suffix()
-        self.cursor = self.limit - v_4
+        v_3 = self.limit - self.cursor
+        try:
+            while True:
+                v_4 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(CatalanStemmer.a_2)
+                    if among_var == 0:
+                        raise lab1()
+                    self.bra = self.cursor
+                    if among_var == 1:
+                        if I_p1 > self.cursor:
+                            raise lab1()
+                        self.slice_del()
+                    elif among_var == 2:
+                        if I_p2 > self.cursor:
+                            raise lab1()
+                        self.slice_del()
+                    elif among_var == 3:
+                        if I_p2 > self.cursor:
+                            raise lab1()
+                        self.slice_from("log")
+                    elif among_var == 4:
+                        if I_p2 > self.cursor:
+                            raise lab1()
+                        self.slice_from("ic")
+                    else:
+                        if I_p1 > self.cursor:
+                            raise lab1()
+                        self.slice_from("c")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_4
+                self.ket = self.cursor
+                among_var = self.find_among_b(CatalanStemmer.a_3)
+                if among_var == 0:
+                    raise lab0()
+                self.bra = self.cursor
+                if among_var == 1:
+                    if I_p1 > self.cursor:
+                        raise lab0()
+                    self.slice_del()
+                else:
+                    if I_p2 > self.cursor:
+                        raise lab0()
+                    self.slice_del()
+                break
+        except lab0: pass
+        self.cursor = self.limit - v_3
+        v_5 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(CatalanStemmer.a_4)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                if I_p1 > self.cursor:
+                    raise lab0()
+                self.slice_del()
+            else:
+                if I_p1 > self.cursor:
+                    raise lab0()
+                self.slice_from("ic")
+        except lab0: pass
+        self.cursor = self.limit - v_5
         self.cursor = self.limit_backward
-        v_5 = self.cursor
-        self.__r_cleaning()
-        self.cursor = v_5
+        v_6 = self.cursor
+        try:
+            while True:
+                v_7 = self.cursor
+                try:
+                    self.bra = self.cursor
+                    among_var = self.find_among(CatalanStemmer.a_0)
+                    self.ket = self.cursor
+                    if among_var == 1:
+                        self.slice_from("a")
+                    elif among_var == 2:
+                        self.slice_from("e")
+                    elif among_var == 3:
+                        self.slice_from("i")
+                    elif among_var == 4:
+                        self.slice_from("o")
+                    elif among_var == 5:
+                        self.slice_from("u")
+                    elif among_var == 6:
+                        self.slice_from(".")
+                    else:
+                        if self.cursor >= self.limit:
+                            raise lab1()
+                        self.cursor += 1
+                    continue
+                except lab1: pass
+                self.cursor = v_7
+                break
+        except lab0: pass
+        self.cursor = v_6
         return True
 
     a_0 = [

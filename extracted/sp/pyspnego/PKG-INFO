@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pyspnego
-Version: 0.12.4
+Version: 0.13.0
 Summary: Windows Negotiate Authentication Client and Server
 Author-email: Jordan Borean <jborean93@gmail.com>
 License-Expression: MIT
@@ -101,6 +101,24 @@ Since version 0.2.0, pyspnego can be used for CredSSP authentication. While this
 protocol it uses common features and code like ASN.1 structures and even Negotiate auth as part of the CredSSP process.
 Both `initiate` and `accept` usages are supported when specifying `protocol='credssp'` but there are no guarantees the
 acceptor is free of any bugs so use with caution.
+
+
+## Development
+
+Dependencies are managed with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv sync
+uv run pytest
+```
+
+Run `uv lock` after changing the dependencies in `pyproject.toml`.
+
+## Releasing
+
+1. Set the version in `src/spnego/_version.py` and push a matching `v*` tag.
+2. CI builds and tests the release and attaches it to a draft GitHub release.
+3. Publishing the draft release uploads it to PyPI.
 
 
 ## Backlog

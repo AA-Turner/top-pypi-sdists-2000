@@ -191,6 +191,7 @@ impl CipherContext {
                 )),
             ));
         }
+        crate::buf::check_no_overlap(data, buf)?;
 
         crate::backend::run_with_gil_detached(py, data.len(), || self.update_into_inner(data, buf))
     }
@@ -233,12 +234,16 @@ impl CipherContext {
         py: pyo3::Python<'p>,
     ) -> CryptographyResult<pyo3::Bound<'p, pyo3::types::PyBytes>> {
         let mut out_buf = vec![0; self.ctx.block_size()];
-        let n = self.ctx.cipher_final(&mut out_buf).or_else(|e| {
-            if e.errors().is_empty()
-                && self
-                    .py_mode
-                    .bind(py)
-                    .is_instance(&types::MODE_WITH_AUTHENTICATION_TAG.get(py)?)?
+        let n = self.ctx.cipher_final(&mut out_buf).or_else(|_| {
+            // For authenticated modes, the only way finalize can fail is a
+            // tag mismatch. Older OpenSSL versions (and BoringSSL, AWS-LC,
+            // and LibreSSL) leave the error queue empty in that case, while
+            // OpenSSL >= 4.1 pushes PROV_R_BAD_DECRYPT, so we can't key on
+            // the error queue.
+            if self
+                .py_mode
+                .bind(py)
+                .is_instance(&types::MODE_WITH_AUTHENTICATION_TAG.get(py)?)?
             {
                 return Err(CryptographyError::from(exceptions::InvalidTag::new_err(())));
             }
@@ -336,7 +341,9 @@ fn get_mut_ctx(ctx: Option<&mut CipherContext>) -> CryptographyResult<&mut Ciphe
     ctx.ok_or_else(exceptions::already_finalized_error)
 }
 
+// NO-COVERAGE-START
 #[pyo3::pymethods]
+// NO-COVERAGE-END
 impl PyCipherContext {
     fn update<'p>(
         &mut self,
@@ -380,7 +387,9 @@ impl PyCipherContext {
     }
 }
 
+// NO-COVERAGE-START
 #[pyo3::pymethods]
+// NO-COVERAGE-END
 impl PyAEADEncryptionContext {
     fn update<'p>(
         &mut self,
@@ -475,7 +484,9 @@ impl PyAEADEncryptionContext {
     }
 }
 
+// NO-COVERAGE-START
 #[pyo3::pymethods]
+// NO-COVERAGE-END
 impl PyAEADDecryptionContext {
     fn update<'p>(
         &mut self,

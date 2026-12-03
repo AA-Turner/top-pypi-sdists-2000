@@ -1,4 +1,4 @@
-# Generated from estonian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from estonian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,7 +7,7 @@ from .among import Among
 class EstonianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from estonian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from estonian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_V1 = {"a", "e", "i", "o", "u", "ä", "õ", "ö", "ü"}
@@ -18,328 +18,295 @@ class EstonianStemmer(BaseStemmer):
 
     g_GI = {"a", "c", "e", "i", "j", "l", "m", "n", "o", "q", "r", "u", "v", "w", "x", "ä", "õ", "ö", "ü"}
 
-    I_p1 = 0
-
-    def __r_mark_regions(self):
-        self.I_p1 = self.limit
-        while True:
-            v_1 = self.cursor
-            try:
-                if self.cursor + 2 > self.limit:
-                    raise lab0()
-                self.cursor += 2
-                while True:
-                    try:
-                        if self.cursor == self.limit or self.current[self.cursor] != "'":
-                            raise lab1()
-                        self.cursor += 1
-                        break
-                    except lab1: pass
-                    if self.cursor >= self.limit:
-                        raise lab0()
-                    self.cursor += 1
-                break
-            except lab0: pass
-            self.cursor = v_1
-            if not self.go_out_grouping(EstonianStemmer.g_V1):
-                return False
-            self.cursor += 1
-            if not self.go_in_grouping(EstonianStemmer.g_V1):
-                return False
-            self.cursor += 1
-            break
-        self.I_p1 = self.cursor
-        return True
-
-    def __r_emphasis(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(EstonianStemmer.a_0)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        v_3 = self.limit - self.cursor
-        if self.cursor - 4 < self.limit_backward:
-            return False
-        self.cursor -= 4
-        self.cursor = self.limit - v_3
-        if among_var == 1:
-            v_4 = self.limit - self.cursor
-            if not self.in_grouping_b(EstonianStemmer.g_GI):
-                return False
-            self.cursor = self.limit - v_4
-            v_5 = self.limit - self.cursor
-            try:
-                if not self.__r_LONGV():
-                    raise lab0()
-                return False
-            except lab0: pass
-            self.cursor = self.limit - v_5
-            self.slice_del()
-        else:
-            if not self.in_grouping_b(EstonianStemmer.g_KI):
-                return False
-            self.slice_del()
-        return True
-
-    def __r_verb(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(EstonianStemmer.a_1)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if among_var == 1:
-            self.slice_del()
-        elif among_var == 2:
-            self.slice_from("a")
-        else:
-            if not self.in_grouping_b(EstonianStemmer.g_V1):
-                return False
-            self.slice_del()
-        return True
 
     def __r_LONGV(self):
         return self.find_among_b(EstonianStemmer.a_2) != 0
 
-    def __r_i_plural(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "i":
-            self.limit_backward = v_2
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if not self.in_grouping_b(EstonianStemmer.g_RV):
-            return False
-        self.slice_del()
-        return True
-
-    def __r_special_noun_endings(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(EstonianStemmer.a_3)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        self.slice_from(EstonianStemmer.as_3[among_var - 1])
-        return True
-
-    def __r_case_ending(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(EstonianStemmer.a_4)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if among_var == 1:
-            while True:
-                try:
-                    if not self.in_grouping_b(EstonianStemmer.g_RV):
-                        raise lab0()
-                    break
-                except lab0: pass
-                if not self.__r_LONGV():
-                    return False
-                break
-        else:
-            v_3 = self.limit - self.cursor
-            if self.cursor - 4 < self.limit_backward:
-                return False
-            self.cursor -= 4
-            self.cursor = self.limit - v_3
-        self.slice_del()
-        return True
-
-    def __r_plural_three_first_cases(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(EstonianStemmer.a_6)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if among_var == 1:
-            self.slice_from("iku")
-        elif among_var == 2:
-            v_3 = self.limit - self.cursor
-            try:
-                if not self.__r_LONGV():
-                    raise lab0()
-                return False
-            except lab0: pass
-            self.cursor = self.limit - v_3
-            self.slice_del()
-        elif among_var == 3:
-            while True:
-                v_4 = self.limit - self.cursor
-                try:
-                    v_5 = self.limit - self.cursor
-                    if self.cursor - 4 < self.limit_backward:
-                        raise lab0()
-                    self.cursor -= 4
-                    self.cursor = self.limit - v_5
-                    among_var = self.find_among_b(EstonianStemmer.a_5)
-                    if among_var > 0:
-                        self.slice_from(EstonianStemmer.as_5[among_var - 1])
-                    break
-                except lab0: pass
-                self.cursor = self.limit - v_4
-                self.slice_from("t")
-                break
-        else:
-            while True:
-                try:
-                    if not self.in_grouping_b(EstonianStemmer.g_RV):
-                        raise lab0()
-                    break
-                except lab0: pass
-                if not self.__r_LONGV():
-                    return False
-                break
-            self.slice_del()
-        return True
-
-    def __r_nu(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        if self.find_among_b(EstonianStemmer.a_7) == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        self.slice_del()
-        return True
-
-    def __r_undouble_kpt(self):
-        if not self.in_grouping_b(EstonianStemmer.g_V1):
-            return False
-        if self.I_p1 > self.cursor:
-            return False
-        self.ket = self.cursor
-        among_var = self.find_among_b(EstonianStemmer.a_8)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_from(EstonianStemmer.as_8[among_var - 1])
-        return True
-
-    def __r_degrees(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(EstonianStemmer.a_9)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if among_var == 1:
-            if not self.in_grouping_b(EstonianStemmer.g_RV):
-                return False
-            self.slice_del()
-        else:
-            self.slice_del()
-        return True
-
-    def __r_substantive(self):
-        v_1 = self.limit - self.cursor
-        self.__r_special_noun_endings()
-        self.cursor = self.limit - v_1
-        v_2 = self.limit - self.cursor
-        self.__r_case_ending()
-        self.cursor = self.limit - v_2
-        v_3 = self.limit - self.cursor
-        self.__r_plural_three_first_cases()
-        self.cursor = self.limit - v_3
-        v_4 = self.limit - self.cursor
-        self.__r_degrees()
-        self.cursor = self.limit - v_4
-        v_5 = self.limit - self.cursor
-        self.__r_i_plural()
-        self.cursor = self.limit - v_5
-        v_6 = self.limit - self.cursor
-        self.__r_nu()
-        self.cursor = self.limit - v_6
-        return True
-
-    def __r_verb_exceptions(self):
-        self.bra = self.cursor
-        among_var = self.find_among(EstonianStemmer.a_10)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        if self.cursor < self.limit:
-            return False
-        self.slice_from(EstonianStemmer.as_10[among_var - 1])
-        return True
-
     def _stem(self):
         v_1 = self.cursor
         try:
-            if not self.__r_verb_exceptions():
+            self.bra = self.cursor
+            among_var = self.find_among(EstonianStemmer.a_10)
+            if among_var == 0:
                 raise lab0()
+            self.ket = self.cursor
+            if self.cursor < self.limit:
+                raise lab0()
+            self.slice_from(EstonianStemmer.as_10[among_var - 1])
             return False
         except lab0: pass
         self.cursor = v_1
         v_2 = self.cursor
-        self.__r_mark_regions()
+        try:
+            I_p1 = self.limit
+            while True:
+                v_3 = self.cursor
+                try:
+                    if self.cursor + 2 > self.limit:
+                        raise lab1()
+                    self.cursor += 2
+                    while True:
+                        try:
+                            if self.cursor == self.limit or self.current[self.cursor] != "'":
+                                raise lab2()
+                            self.cursor += 1
+                            break
+                        except lab2: pass
+                        if self.cursor >= self.limit:
+                            raise lab1()
+                        self.cursor += 1
+                    break
+                except lab1: pass
+                self.cursor = v_3
+                if not self.go_out_grouping(EstonianStemmer.g_V1):
+                    raise lab0()
+                self.cursor += 1
+                if not self.go_in_grouping(EstonianStemmer.g_V1):
+                    raise lab0()
+                self.cursor += 1
+                break
+            I_p1 = self.cursor
+        except lab0: pass
         self.cursor = v_2
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_3 = self.limit - self.cursor
-        self.__r_emphasis()
-        self.cursor = self.limit - v_3
         v_4 = self.limit - self.cursor
         try:
-            while True:
-                v_5 = self.limit - self.cursor
+            if self.cursor < I_p1:
+                raise lab0()
+            v_6 = self.limit_backward
+            self.limit_backward = I_p1
+            self.ket = self.cursor
+            among_var = self.find_among_b(EstonianStemmer.a_0)
+            if among_var == 0:
+                self.limit_backward = v_6
+                raise lab0()
+            self.bra = self.cursor
+            self.limit_backward = v_6
+            v_7 = self.limit - self.cursor
+            if self.cursor - 4 < self.limit_backward:
+                raise lab0()
+            self.cursor -= 4
+            self.cursor = self.limit - v_7
+            if among_var == 1:
+                v_8 = self.limit - self.cursor
+                if not self.in_grouping_b(EstonianStemmer.g_GI):
+                    raise lab0()
+                self.cursor = self.limit - v_8
+                v_9 = self.limit - self.cursor
                 try:
-                    if not self.__r_verb():
+                    if not self.__r_LONGV():
                         raise lab1()
-                    break
+                    raise lab0()
                 except lab1: pass
-                self.cursor = self.limit - v_5
-                self.__r_substantive()
-                break
+                self.cursor = self.limit - v_9
+                self.slice_del()
+            else:
+                if not self.in_grouping_b(EstonianStemmer.g_KI):
+                    raise lab0()
+                self.slice_del()
         except lab0: pass
         self.cursor = self.limit - v_4
-        v_6 = self.limit - self.cursor
-        self.__r_undouble_kpt()
-        self.cursor = self.limit - v_6
+        v_10 = self.limit - self.cursor
+        try:
+            while True:
+                v_11 = self.limit - self.cursor
+                try:
+                    if self.cursor < I_p1:
+                        raise lab1()
+                    v_13 = self.limit_backward
+                    self.limit_backward = I_p1
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(EstonianStemmer.a_1)
+                    if among_var == 0:
+                        self.limit_backward = v_13
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.limit_backward = v_13
+                    if among_var == 1:
+                        self.slice_del()
+                    elif among_var == 2:
+                        self.slice_from("a")
+                    else:
+                        if not self.in_grouping_b(EstonianStemmer.g_V1):
+                            raise lab1()
+                        self.slice_del()
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_11
+                v_14 = self.limit - self.cursor
+                try:
+                    if self.cursor < I_p1:
+                        raise lab1()
+                    v_16 = self.limit_backward
+                    self.limit_backward = I_p1
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(EstonianStemmer.a_3)
+                    if among_var == 0:
+                        self.limit_backward = v_16
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.limit_backward = v_16
+                    self.slice_from(EstonianStemmer.as_3[among_var - 1])
+                except lab1: pass
+                self.cursor = self.limit - v_14
+                v_17 = self.limit - self.cursor
+                try:
+                    if self.cursor < I_p1:
+                        raise lab1()
+                    v_19 = self.limit_backward
+                    self.limit_backward = I_p1
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(EstonianStemmer.a_4)
+                    if among_var == 0:
+                        self.limit_backward = v_19
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.limit_backward = v_19
+                    if among_var == 1:
+                        while True:
+                            try:
+                                if not self.in_grouping_b(EstonianStemmer.g_RV):
+                                    raise lab2()
+                                break
+                            except lab2: pass
+                            if not self.__r_LONGV():
+                                raise lab1()
+                            break
+                    else:
+                        v_20 = self.limit - self.cursor
+                        if self.cursor - 4 < self.limit_backward:
+                            raise lab1()
+                        self.cursor -= 4
+                        self.cursor = self.limit - v_20
+                    self.slice_del()
+                except lab1: pass
+                self.cursor = self.limit - v_17
+                v_21 = self.limit - self.cursor
+                try:
+                    if self.cursor < I_p1:
+                        raise lab1()
+                    v_23 = self.limit_backward
+                    self.limit_backward = I_p1
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(EstonianStemmer.a_6)
+                    if among_var == 0:
+                        self.limit_backward = v_23
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.limit_backward = v_23
+                    if among_var == 1:
+                        self.slice_from("iku")
+                    elif among_var == 2:
+                        v_24 = self.limit - self.cursor
+                        try:
+                            if not self.__r_LONGV():
+                                raise lab2()
+                            raise lab1()
+                        except lab2: pass
+                        self.cursor = self.limit - v_24
+                        self.slice_del()
+                    elif among_var == 3:
+                        while True:
+                            v_25 = self.limit - self.cursor
+                            try:
+                                v_26 = self.limit - self.cursor
+                                if self.cursor - 4 < self.limit_backward:
+                                    raise lab2()
+                                self.cursor -= 4
+                                self.cursor = self.limit - v_26
+                                among_var = self.find_among_b(EstonianStemmer.a_5)
+                                if among_var > 0:
+                                    self.slice_from(EstonianStemmer.as_5[among_var - 1])
+                                break
+                            except lab2: pass
+                            self.cursor = self.limit - v_25
+                            self.slice_from("t")
+                            break
+                    else:
+                        while True:
+                            try:
+                                if not self.in_grouping_b(EstonianStemmer.g_RV):
+                                    raise lab2()
+                                break
+                            except lab2: pass
+                            if not self.__r_LONGV():
+                                raise lab1()
+                            break
+                        self.slice_del()
+                except lab1: pass
+                self.cursor = self.limit - v_21
+                v_27 = self.limit - self.cursor
+                try:
+                    if self.cursor < I_p1:
+                        raise lab1()
+                    v_29 = self.limit_backward
+                    self.limit_backward = I_p1
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(EstonianStemmer.a_9)
+                    if among_var == 0:
+                        self.limit_backward = v_29
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.limit_backward = v_29
+                    if among_var == 1:
+                        if not self.in_grouping_b(EstonianStemmer.g_RV):
+                            raise lab1()
+                        self.slice_del()
+                    else:
+                        self.slice_del()
+                except lab1: pass
+                self.cursor = self.limit - v_27
+                v_30 = self.limit - self.cursor
+                try:
+                    if self.cursor < I_p1:
+                        raise lab1()
+                    v_32 = self.limit_backward
+                    self.limit_backward = I_p1
+                    self.ket = self.cursor
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "i":
+                        self.limit_backward = v_32
+                        raise lab1()
+                    self.cursor -= 1
+                    self.bra = self.cursor
+                    self.limit_backward = v_32
+                    if not self.in_grouping_b(EstonianStemmer.g_RV):
+                        raise lab1()
+                    self.slice_del()
+                except lab1: pass
+                self.cursor = self.limit - v_30
+                v_33 = self.limit - self.cursor
+                try:
+                    if self.cursor < I_p1:
+                        raise lab1()
+                    v_35 = self.limit_backward
+                    self.limit_backward = I_p1
+                    self.ket = self.cursor
+                    if self.find_among_b(EstonianStemmer.a_7) == 0:
+                        self.limit_backward = v_35
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.limit_backward = v_35
+                    self.slice_del()
+                except lab1: pass
+                self.cursor = self.limit - v_33
+                break
+        except lab0: pass
+        self.cursor = self.limit - v_10
+        v_36 = self.limit - self.cursor
+        try:
+            if not self.in_grouping_b(EstonianStemmer.g_V1):
+                raise lab0()
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.ket = self.cursor
+            among_var = self.find_among_b(EstonianStemmer.a_8)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_from(EstonianStemmer.as_8[among_var - 1])
+        except lab0: pass
+        self.cursor = self.limit - v_36
         self.ket = self.cursor
         if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "'":
             return False
@@ -757,3 +724,6 @@ class lab0(BaseException): pass
 
 
 class lab1(BaseException): pass
+
+
+class lab2(BaseException): pass

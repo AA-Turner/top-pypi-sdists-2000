@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: semgrep
-Version: 1.187.0
+Version: 1.188.0
 Summary: Lightweight static analysis for many languages. Find bug variants with patterns that look like source code.
 Author-email: "Semgrep Inc." <support@semgrep.com>
 License-Expression: LGPL-2.1-or-later
@@ -33,18 +33,18 @@ Requires-Dist: exceptiongroup~=1.2.0
 Requires-Dist: glom>=23.3
 Requires-Dist: jsonschema~=4.25.1
 Requires-Dist: mcp==1.29.0
-Requires-Dist: opentelemetry-api~=1.37.0
-Requires-Dist: opentelemetry-sdk~=1.37.0
-Requires-Dist: opentelemetry-exporter-otlp-proto-http~=1.37.0
-Requires-Dist: opentelemetry-instrumentation-requests~=0.58b0
-Requires-Dist: opentelemetry-instrumentation-threading~=0.58b0
+Requires-Dist: opentelemetry-api~=1.45.2
+Requires-Dist: opentelemetry-sdk~=1.45.2
+Requires-Dist: opentelemetry-exporter-otlp-proto-http~=1.45.2
+Requires-Dist: opentelemetry-instrumentation-logging~=0.66b2
+Requires-Dist: opentelemetry-instrumentation-requests~=0.66b2
+Requires-Dist: opentelemetry-instrumentation-threading~=0.66b2
 Requires-Dist: packaging>=21.0
 Requires-Dist: peewee~=3.14
 Requires-Dist: pyjwt[crypto]<3,>=2.15.0
 Requires-Dist: requests~=2.22
 Requires-Dist: rich>=13.5.2
-Requires-Dist: ruamel.yaml>=0.18.15
-Requires-Dist: ruamel.yaml.clib==0.2.15
+Requires-Dist: ruamel.yaml>=0.19.1
 Requires-Dist: semantic-version~=2.10.0
 Requires-Dist: structlog~=26.1.0
 Requires-Dist: tomli~=2.4.0

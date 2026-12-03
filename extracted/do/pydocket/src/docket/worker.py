@@ -20,26 +20,24 @@ from typing import (
     Sequence,
     TypeAlias,
     TypedDict,
-    cast,
 )
 
 import cloudpickle
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode, Tracer
 
+from ._deliveries import default_fallback_task, read_delivery
 from ._cancellation import CANCEL_MSG_CLEANUP, _wait_for_event, cancel_task, cancelling
 from ._lua import Arg, Key, redis_script
 from ._redelivery import RedeliverySweep, renew_leases
 from ._redis import RedisClient, redis_is_unavailable
 from ._telemetry import suppress_instrumentation
-from redis.asyncio import Redis
 from redis.exceptions import LockError, RedisError, ResponseError
 from typing_extensions import Self
 
 from .dependencies import (
     AdmissionBlocked,
     CompletionHandler,
-    CurrentExecution,
     Dependency,
     FailedDependency,
     FailureHandler,
@@ -47,7 +45,6 @@ from .dependencies import (
     Perpetual,
     Runtime,
     SharedContext,
-    TaskLogger,
     TaskOutcome,
     current_docket,
     current_worker,
@@ -135,20 +132,6 @@ class _ProcessingSession:
     loop_task_cancelling: int = 0
 
 
-async def default_fallback_task(
-    *args: Any,
-    execution: Execution = CurrentExecution(),
-    logger: logging.LoggerAdapter[logging.Logger] = TaskLogger(),
-    **kwargs: Any,
-) -> None:
-    """Default fallback that logs a warning and completes the task."""
-    logger.warning(
-        "Unknown task %r received - dropping. "
-        "Register via CLI (--tasks your.module:tasks) or API (docket.register(func)).",
-        execution.function_name,
-    )
-
-
 def _is_requested_retry(exception: BaseException) -> bool:
     """Whether the exception is a retry from `Retry.after()` or `Retry.at()`, or
     a group, such as one from an `asyncio.TaskGroup`, whose exceptions are all
@@ -174,7 +157,7 @@ async def _stream_due_tasks(
     batch: Arg[int],
     completed_at: Arg[str],
     ttl_seconds: Arg[int],
-) -> tuple[int, int, int]: ...
+) -> tuple[int, int, int]: ...  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
 
 
 # How many queue entries one stream_due_tasks.lua call scans, so that no one
@@ -616,7 +599,7 @@ class Worker:
 
         return ordered
 
-    async def _worker_loop(self, redis: Redis, forever: bool = False):
+    async def _worker_loop(self, redis: RedisClient, forever: bool = False):
         session = _ProcessingSession(
             stopping=asyncio.Event(),
             cancellation_ready=asyncio.Event(),
@@ -646,7 +629,7 @@ class Worker:
                 queue_len = results[1]
                 return stream_len > 0 or queue_len > 0
 
-        async def get_redeliveries(redis: Redis) -> RedisReadGroupResponse:
+        async def get_redeliveries(redis: RedisClient) -> RedisReadGroupResponse:
             logger.debug("Getting redeliveries", extra=log_context)
             with self._maybe_suppress_instrumentation():
                 redeliveries = await redelivery_sweep.claim(redis, available_slots)
@@ -654,7 +637,7 @@ class Worker:
             # messages it starts as redeliveries.
             return [(b"__redelivery__", redeliveries)]
 
-        async def get_new_deliveries(redis: Redis) -> RedisReadGroupResponse:
+        async def get_new_deliveries(redis: RedisClient) -> RedisReadGroupResponse:
             logger.debug("Getting new deliveries", extra=log_context)
             try:
                 with self._maybe_suppress_instrumentation():
@@ -670,22 +653,24 @@ class Worker:
                     await self.docket._ensure_stream_and_group()
                     return await get_new_deliveries(redis)
                 raise  # pragma: no cover
-            return result
+            return result or []
 
         async def start_task(
             message_id: RedisMessageID,
             message: RedisMessage,
             is_redelivery: bool = False,
         ) -> None:
-            # No sync: the claim in `_execute` reads the same hashes back.
-            execution = await Execution.from_message(
+            execution = await read_delivery(
                 self.docket,
+                redis,
+                message_id,
                 message,
                 redelivered=is_redelivery,
                 fallback_task=self.fallback_task,
-                message_id=message_id,
-                sync=False,
+                log_context=log_context,
             )
+            if execution is None:
+                return
 
             task = asyncio.create_task(
                 self._execute(execution, session),
@@ -766,7 +751,7 @@ class Worker:
                 # housekeeping tasks, etc.) gets started up and torn down in
                 # lockstep with the worker.  Worker stays dependency-agnostic.
                 for dep_cls in self._dependency_lifecycle_classes():
-                    cm = dep_cls.worker_lifecycle(self.docket, self)
+                    cm = dep_cls.worker_lifecycle(self.docket, self)  # ty: ignore[missing-attribute]
                     if cm is not None:
                         await dependency_stack.enter_async_context(cm)
 
@@ -893,6 +878,7 @@ class Worker:
                     len(active_tasks),
                     extra=log_context,
                 )
+            raise
         finally:
             session.stopping.set()
             if self._heartbeat_task is not None:
@@ -905,7 +891,7 @@ class Worker:
             if self._processing_session is session:  # pragma: no branch
                 self._processing_session = None
 
-    async def _scheduler_loop(self, redis: Redis) -> None:
+    async def _scheduler_loop(self, redis: RedisClient) -> None:
         session = self._processing_session
         if session is None:
             return  # pragma: no cover
@@ -920,7 +906,7 @@ class Worker:
                 while scanned >= DUE_TASKS_BATCH and not session.stopping.is_set():
                     with self._maybe_suppress_instrumentation():
                         total_work, due_work, scanned = await _stream_due_tasks(
-                            cast(RedisClient, redis),
+                            redis,
                             queue_key=self.docket.queue_key,
                             stream_key=self.docket.stream_key,
                             now_timestamp=datetime.now(timezone.utc).timestamp(),
@@ -953,7 +939,7 @@ class Worker:
 
     async def _renew_leases(
         self,
-        redis: Redis,
+        redis: RedisClient,
         active_messages: dict[asyncio.Task[None], RedisMessageID],
     ) -> None:
         """Periodically renew leases on stream messages.
@@ -978,7 +964,7 @@ class Worker:
 
             with self._maybe_suppress_instrumentation():
                 await renew_leases(
-                    cast(RedisClient, redis),
+                    redis,
                     stream_key=self.docket.stream_key,
                     group_name=self.docket.worker_group_name,
                     consumer_name=self.name,
@@ -1034,7 +1020,7 @@ class Worker:
                         )
 
                         if perpetual is not None and perpetual.automatic:
-                            key = task_function.__name__
+                            key = task_function.__name__  # ty: ignore[missing-attribute]
                             # Skip tasks that already have a live schedule entry.
                             # add() would dedup them, but evaluating
                             # ``initial_when`` first has side effects: a Cron's
@@ -1049,7 +1035,9 @@ class Worker:
             except LockError:  # pragma: no cover
                 return
 
-    async def _delete_known_task(self, redis: Redis, execution: Execution) -> None:
+    async def _delete_known_task(
+        self, redis: RedisClient, execution: Execution
+    ) -> None:
         logger.debug("Deleting known task", extra=self._log_context())
         # Delete known/stream_id from runs hash to allow task rescheduling
         runs_key = self.docket.runs_key(execution.key)
@@ -1131,6 +1119,13 @@ class Worker:
                         if isinstance(failure.error, AdmissionBlocked):
                             raise failure.error
 
+                    # Arguments that could not be unpickled fail the run as
+                    # the task would by raising, so its Retry and Perpetual
+                    # act on the failure.  This comes before the dependency
+                    # failures, which the missing arguments can cause.
+                    if execution.arguments_error is not None:
+                        raise execution.arguments_error
+
                     if dependency_failures:
                         raise ExceptionGroup(
                             (
@@ -1195,7 +1190,7 @@ class Worker:
                         result_key = None
                         if result is not None and self.docket.execution_ttl:
                             # Serialize and store result
-                            pickled_result = cloudpickle.dumps(result)  # type: ignore[arg-type]
+                            pickled_result = cloudpickle.dumps(result)
                             # Base64-encode for JSON serialization
                             encoded_result = base64.b64encode(pickled_result).decode(
                                 "ascii"
@@ -1454,7 +1449,7 @@ class Worker:
                         message = await subscription.get_message(timeout=0.1)
                         if message is None:
                             continue  # pragma: no cover - CPython gh-106749
-                        await self._handle_cancellation(message)
+                        await self._handle_cancellation(message)  # ty: ignore[invalid-argument-type]
             except RedisError:
                 if session.stopping.is_set():
                     return  # pragma: no cover

@@ -148,7 +148,7 @@ async def test_get_result_on_already_failed_task(docket: Docket, worker: Worker)
         await execution.get_result()
 
 
-async def first_state(execution: Execution) -> str:
+async def first_state(execution: Execution) -> ExecutionState:
     """Return the state in the first event that ``subscribe()`` yields."""
     async with aclosing(execution.subscribe()) as events:
         event = await anext(events)
@@ -185,7 +185,7 @@ async def test_reading_a_finished_task_opens_no_pubsub_connection(
     execution = await docket.add(returns_value)()
     await worker.run_until_finished()
 
-    subscription = Mock(wraps=docket._subscription)  # pyright: ignore[reportPrivateUsage]
+    subscription = Mock(wraps=docket._subscription)
     monkeypatch.setattr(docket, "_subscription", subscription)
     assert await read(execution) == expected
     subscription.assert_not_called()

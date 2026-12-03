@@ -283,6 +283,27 @@ class TestCobblestone:
         assert dec.update(ciphertext) == b""
         assert dec.finalize() == b"abc"
 
+    @pytest.mark.parametrize("offset", [0, 10])
+    def test_update_into_overlapping_buffer(self, variant, offset):
+        encryptor_cls, decryptor_cls, _ = variant
+        key = encryptor_cls.generate_key()
+
+        enc = encryptor_cls(key, b"")
+        buf = bytearray(HEADER_LEN + WIRE_CHUNK_SIZE)
+        with pytest.raises(ValueError, match="must not overlap"):
+            enc.update_into(memoryview(buf)[offset : offset + 100], buf)
+        # The context remains usable after the failed call.
+        ciphertext = enc.update(b"abc") + enc.finalize()
+
+        dec = decryptor_cls(key, b"")
+        buf = bytearray(len(ciphertext) + WIRE_CHUNK_SIZE)
+        buf[offset : offset + len(ciphertext)] = ciphertext
+        with pytest.raises(ValueError, match="must not overlap"):
+            dec.update_into(
+                memoryview(buf)[offset : offset + len(ciphertext)], buf
+            )
+        assert dec.update(ciphertext) + dec.finalize() == b"abc"
+
     def test_update_into_zero_output(self, variant):
         encryptor_cls, decryptor_cls, _ = variant
         key = encryptor_cls.generate_key()
@@ -345,6 +366,22 @@ class TestCobblestone:
             dec.update_into(b"", buf)
         with pytest.raises(AlreadyFinalized):
             dec.finalize()
+
+    @pytest.mark.parametrize("chunk", [0, 1])
+    def test_update_into_invalid_tag_zeroes_buffer(self, variant, chunk):
+        encryptor_cls, decryptor_cls, _ = variant
+        key = encryptor_cls.generate_key()
+        plaintext = os.urandom(2 * CHUNK_SIZE + 100)
+        ciphertext = bytearray(
+            _encrypt_all(encryptor_cls, key, b"", plaintext)
+        )
+        ciphertext[HEADER_LEN + chunk * WIRE_CHUNK_SIZE] ^= 1
+
+        dec = decryptor_cls(key, b"")
+        buf = bytearray(2 * CHUNK_SIZE)
+        with pytest.raises(InvalidTag):
+            dec.update_into(bytes(ciphertext), buf)
+        assert buf == bytearray(len(buf))
 
     def test_finalize_only_decryptor_rejects_empty_stream(self, variant):
         encryptor_cls, decryptor_cls, _ = variant

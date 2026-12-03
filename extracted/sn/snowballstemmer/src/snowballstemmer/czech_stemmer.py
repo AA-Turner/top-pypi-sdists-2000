@@ -1,4 +1,4 @@
-# Generated from czech.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from czech.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,7 +7,7 @@ from .among import Among
 class CzechStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from czech.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from czech.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "y", "á", "é", "í", "ó", "ú", "ý", "ě", "ů"}
@@ -18,43 +18,6 @@ class CzechStemmer(BaseStemmer):
 
     g_env_ending = {"b", "c", "d", "h", "k", "p", "r", "s", "t", "v", "z", "č", "š", "ž"}
 
-    I_p1 = 0
-
-    def __r_mark_regions(self):
-        v_1 = self.cursor
-        if self.cursor + 3 > self.limit:
-            return False
-        self.cursor += 3
-        I_x = self.cursor
-        self.cursor = v_1
-        self.I_p1 = self.limit
-        v_2 = self.cursor
-        try:
-            while True:
-                try:
-                    if not self.in_grouping(CzechStemmer.g_v):
-                        raise lab1()
-                    break
-                except lab1: pass
-                if self.cursor >= self.limit:
-                    raise lab0()
-                self.cursor += 1
-                if not self.go_out_grouping(CzechStemmer.g_v_or_syllabic_c):
-                    raise lab0()
-                self.cursor += 1
-                break
-            if not self.go_in_grouping(CzechStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p1 = self.cursor
-            try:
-                if self.I_p1 >= I_x:
-                    raise lab1()
-                self.I_p1 = I_x
-            except lab1: pass
-        except lab0: pass
-        self.cursor = v_2
-        return True
 
     def __r_palatalise_e(self):
         self.ket = self.cursor
@@ -76,131 +39,158 @@ class CzechStemmer(BaseStemmer):
             self.slice_from(CzechStemmer.as_1[among_var - 1])
         return True
 
-    def __r_possessive_suffix(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(CzechStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if self.I_p1 > self.cursor:
-            return False
-        if among_var == 1:
-            self.slice_del()
-        else:
-            self.slice_del()
-            v_1 = self.limit - self.cursor
-            try:
-                if not self.__r_palatalise_i():
-                    self.cursor = self.limit - v_1
-                    raise lab0()
-            except lab0: pass
-        return True
-
-    def __r_case_suffix(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(CzechStemmer.a_6)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if among_var == 1:
-            self.slice_del()
-        elif among_var == 2:
-            self.slice_del()
-            v_3 = self.limit - self.cursor
-            try:
-                if not self.__r_palatalise_e():
-                    self.cursor = self.limit - v_3
-                    raise lab0()
-            except lab0: pass
-        elif among_var == 3:
-            among_var = self.find_among_b(CzechStemmer.a_3)
-            self.slice_from(CzechStemmer.as_3[among_var - 1])
-        elif among_var == 4:
-            v_4 = self.limit - self.cursor
-            if not self.out_grouping_b(CzechStemmer.g_v):
-                return False
-            self.cursor = self.limit - v_4
-            try:
-                if not self.eq_s_b("tř"):
-                    raise lab0()
-                return False
-            except lab0: pass
-            self.slice_from("b")
-        elif among_var == 5:
-            v_5 = self.limit - self.cursor
-            if not self.out_grouping_b(CzechStemmer.g_v):
-                return False
-            self.cursor = self.limit - v_5
-            self.slice_del()
-            self.insert(self.cursor, self.cursor, "c")
-            v_6 = self.limit - self.cursor
-            try:
-                if not self.__r_palatalise_e():
-                    self.cursor = self.limit - v_6
-                    raise lab0()
-            except lab0: pass
-        elif among_var == 6:
-            v_7 = self.limit - self.cursor
-            if not self.out_grouping_b(CzechStemmer.g_v):
-                return False
-            self.cursor = self.limit - v_7
-            v_8 = self.limit - self.cursor
-            try:
-                if self.find_among_b(CzechStemmer.a_4) == 0:
-                    raise lab0()
-                return False
-            except lab0: pass
-            self.cursor = self.limit - v_8
-            self.slice_from("k")
-        elif among_var == 7:
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "n":
-                return False
-            self.cursor -= 1
-            self.bra = self.cursor
-            self.slice_from("ňk")
-        elif among_var == 8:
-            v_9 = self.limit - self.cursor
-            if not self.in_grouping_b(CzechStemmer.g_env_ending):
-                return False
-            self.cursor = self.limit - v_9
-            self.slice_from("n")
-        elif among_var == 9:
-            if self.find_among_b(CzechStemmer.a_5) == 0:
-                return False
-            self.slice_from("t")
-        elif among_var == 10:
-            if not self.in_grouping_b(CzechStemmer.g_ev_ending):
-                return False
-            self.slice_from("v")
-        elif among_var == 11:
-            self.slice_from("t")
-        else:
-            self.slice_del()
-            v_10 = self.limit - self.cursor
-            try:
-                if not self.__r_palatalise_i():
-                    self.cursor = self.limit - v_10
-                    raise lab0()
-            except lab0: pass
-        return True
-
     def _stem(self):
-        if not self.__r_mark_regions():
+        v_1 = self.cursor
+        if self.cursor + 3 > self.limit:
             return False
+        self.cursor += 3
+        I_x = self.cursor
+        self.cursor = v_1
+        I_p1 = self.limit
+        v_2 = self.cursor
+        try:
+            while True:
+                try:
+                    if not self.in_grouping(CzechStemmer.g_v):
+                        raise lab1()
+                    break
+                except lab1: pass
+                if self.cursor >= self.limit:
+                    raise lab0()
+                self.cursor += 1
+                if not self.go_out_grouping(CzechStemmer.g_v_or_syllabic_c):
+                    raise lab0()
+                self.cursor += 1
+                break
+            if not self.go_in_grouping(CzechStemmer.g_v):
+                raise lab0()
+            self.cursor += 1
+            I_p1 = self.cursor
+            try:
+                if I_p1 >= I_x:
+                    raise lab1()
+                I_p1 = I_x
+            except lab1: pass
+        except lab0: pass
+        self.cursor = v_2
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_1 = self.limit - self.cursor
-        self.__r_case_suffix()
-        self.cursor = self.limit - v_1
-        v_2 = self.limit - self.cursor
-        self.__r_possessive_suffix()
-        self.cursor = self.limit - v_2
+        v_3 = self.limit - self.cursor
+        try:
+            if self.cursor < I_p1:
+                raise lab0()
+            v_5 = self.limit_backward
+            self.limit_backward = I_p1
+            self.ket = self.cursor
+            among_var = self.find_among_b(CzechStemmer.a_6)
+            if among_var == 0:
+                self.limit_backward = v_5
+                raise lab0()
+            self.bra = self.cursor
+            self.limit_backward = v_5
+            if among_var == 1:
+                self.slice_del()
+            elif among_var == 2:
+                self.slice_del()
+                v_6 = self.limit - self.cursor
+                try:
+                    if not self.__r_palatalise_e():
+                        self.cursor = self.limit - v_6
+                        raise lab1()
+                except lab1: pass
+            elif among_var == 3:
+                among_var = self.find_among_b(CzechStemmer.a_3)
+                self.slice_from(CzechStemmer.as_3[among_var - 1])
+            elif among_var == 4:
+                v_7 = self.limit - self.cursor
+                if not self.out_grouping_b(CzechStemmer.g_v):
+                    raise lab0()
+                self.cursor = self.limit - v_7
+                try:
+                    if not self.eq_s_b("tř"):
+                        raise lab1()
+                    raise lab0()
+                except lab1: pass
+                self.slice_from("b")
+            elif among_var == 5:
+                v_8 = self.limit - self.cursor
+                if not self.out_grouping_b(CzechStemmer.g_v):
+                    raise lab0()
+                self.cursor = self.limit - v_8
+                self.slice_del()
+                self.insert(self.cursor, self.cursor, "c")
+                v_9 = self.limit - self.cursor
+                try:
+                    if not self.__r_palatalise_e():
+                        self.cursor = self.limit - v_9
+                        raise lab1()
+                except lab1: pass
+            elif among_var == 6:
+                v_10 = self.limit - self.cursor
+                if not self.out_grouping_b(CzechStemmer.g_v):
+                    raise lab0()
+                self.cursor = self.limit - v_10
+                v_11 = self.limit - self.cursor
+                try:
+                    if self.find_among_b(CzechStemmer.a_4) == 0:
+                        raise lab1()
+                    raise lab0()
+                except lab1: pass
+                self.cursor = self.limit - v_11
+                self.slice_from("k")
+            elif among_var == 7:
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "n":
+                    raise lab0()
+                self.cursor -= 1
+                self.bra = self.cursor
+                self.slice_from("ňk")
+            elif among_var == 8:
+                v_12 = self.limit - self.cursor
+                if not self.in_grouping_b(CzechStemmer.g_env_ending):
+                    raise lab0()
+                self.cursor = self.limit - v_12
+                self.slice_from("n")
+            elif among_var == 9:
+                if self.find_among_b(CzechStemmer.a_5) == 0:
+                    raise lab0()
+                self.slice_from("t")
+            elif among_var == 10:
+                if not self.in_grouping_b(CzechStemmer.g_ev_ending):
+                    raise lab0()
+                self.slice_from("v")
+            elif among_var == 11:
+                self.slice_from("t")
+            else:
+                self.slice_del()
+                v_13 = self.limit - self.cursor
+                try:
+                    if not self.__r_palatalise_i():
+                        self.cursor = self.limit - v_13
+                        raise lab1()
+                except lab1: pass
+        except lab0: pass
+        self.cursor = self.limit - v_3
+        v_14 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(CzechStemmer.a_2)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            if among_var == 1:
+                self.slice_del()
+            else:
+                self.slice_del()
+                v_15 = self.limit - self.cursor
+                try:
+                    if not self.__r_palatalise_i():
+                        self.cursor = self.limit - v_15
+                        raise lab1()
+                except lab1: pass
+        except lab0: pass
+        self.cursor = self.limit - v_14
         self.cursor = self.limit_backward
         return True
 

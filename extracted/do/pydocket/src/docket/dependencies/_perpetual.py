@@ -30,13 +30,26 @@ logger = logging.getLogger("docket.dependencies")
 async def perpetual_is_live(docket: Docket, redis: RedisClient, key: str) -> bool:
     """Whether an automatic perpetual already has a live schedule entry.
 
-    Mirrors the dedup in the scheduling script: a task is live when it's parked
-    or queued (``known`` is set) or currently running.
+    A task is live in each state where the scheduling script refuses an add
+    of its key: when ``known`` is set, as it is while the task is queued or
+    scheduled, or while it is running.  A worker on 0.33.1 or earlier writes
+    no ``known`` when it parks a run behind a concurrency limit, leaving it
+    ``scheduled`` with a waiter entry, or when a release wakes that run into
+    ``queued`` with a stream message, so those states are live too.
     """
+    # Four HGETs in one pipeline rather than HGETALL, which would also read
+    # the task's arguments on every reseed.
     runs_key = docket.runs_key(key)
-    if (await redis.hget(runs_key, "known")) is not None:
-        return True
-    return (await redis.hget(runs_key, "state")) == b"running"
+    async with redis.pipeline() as pipe:
+        for field in ("known", "state", "waiter_entry_id", "stream_id"):
+            pipe.hget(runs_key, field)
+        known, state, waiter_entry_id, stream_id = await pipe.execute()
+    return (
+        known is not None
+        or state == b"running"
+        or (state == b"scheduled" and waiter_entry_id is not None)
+        or (state == b"queued" and stream_id is not None)
+    )
 
 
 class Perpetual(CompletionHandler["Perpetual"]):
@@ -150,13 +163,16 @@ class Perpetual(CompletionHandler["Perpetual"]):
         # schedules the next run.  This runs inside this run's span, so the
         # next run's message leaves out the trace context: otherwise every run
         # would link to (or, with parent_task_spans, nest under) the one
-        # before it, and a perpetual task would grow one trace forever.
+        # before it, and a perpetual task would grow one trace forever.  A
+        # run whose arguments could not be unpickled never ran, so the next
+        # run carries the same pickled arguments.
         successor = await docket._replace(
             execution.function,
             when,
             execution.key,
             execution.generation,
             propagate_trace=False,
+            message_arguments=execution._message_arguments,
         )(
             *self.args,
             **self.kwargs,

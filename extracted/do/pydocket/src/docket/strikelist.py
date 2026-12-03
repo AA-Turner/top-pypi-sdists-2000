@@ -25,8 +25,6 @@ from typing import (
 
 import cloudpickle
 import redis.exceptions
-from redis.asyncio import Redis
-from redis.asyncio.cluster import RedisCluster
 from redis.credentials import CredentialProvider
 from typing_extensions import Self
 
@@ -36,7 +34,7 @@ from ._telemetry import suppress_instrumentation
 if TYPE_CHECKING:
     from .execution import Execution
 
-from ._redis import RedisConnection
+from ._redis import RedisClient, RedisConnection, RedisMessageID
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -306,7 +304,7 @@ class StrikeList:
             )
 
         async with self._redis.client() as r:
-            await r.xadd(self.strike_key, instruction.as_message())  # type: ignore[arg-type]
+            await r.xadd(self.strike_key, instruction.as_message())  # ty: ignore[invalid-argument-type]
 
         self.update(instruction)
 
@@ -547,7 +545,7 @@ class StrikeList:
 
         assert self._redis is not None
 
-        last_id = "0-0"
+        last_id: RedisMessageID = b"0-0"
         initial_load_complete = False
         while True:
             try:
@@ -566,11 +564,11 @@ class StrikeList:
 
     async def _read_strikes(
         self,
-        r: Redis | RedisCluster,
-        last_id: str,
+        r: RedisClient,
+        last_id: RedisMessageID,
         initial_load_complete: bool,
         strikes_in_effect: Any,
-    ) -> tuple[str, bool]:
+    ) -> tuple[RedisMessageID, bool]:
         """Read and process strike messages from Redis stream.
 
         Returns:
@@ -594,13 +592,24 @@ class StrikeList:
             self._strikes_loaded.set()
             return last_id, initial_load_complete
 
-        if not streams and initial_load_complete:  # pragma: no cover
+        if not streams:  # pragma: no cover
             return last_id, initial_load_complete
 
         for _, messages in streams:
             for message_id, message in messages:
                 last_id = message_id
-                instruction = StrikeInstruction.from_message(message)
+                # Skip an entry that cannot be read.  Raising would end this
+                # read with last_id still before the entry, so every retry
+                # would read it again and no later strike would take effect.
+                try:
+                    instruction = StrikeInstruction.from_message(message)
+                except Exception:
+                    logger.warning(
+                        "Skipping unreadable strike instruction %r",
+                        message_id,
+                        exc_info=True,
+                    )
+                    continue
                 self.update(instruction)
                 logger.info(
                     "%s %r",

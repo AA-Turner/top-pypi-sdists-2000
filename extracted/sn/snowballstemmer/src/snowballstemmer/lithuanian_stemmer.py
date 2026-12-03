@@ -1,4 +1,4 @@
-# Generated from lithuanian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from lithuanian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,56 +7,11 @@ from .among import Among
 class LithuanianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from lithuanian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from lithuanian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "y", "ą", "ė", "ę", "į", "ū", "ų"}
 
-    I_p1 = 0
-
-    def __r_step1(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        if self.find_among_b(LithuanianStemmer.a_0) == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        self.slice_del()
-        return True
-
-    def __r_step2(self):
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                if self.cursor < self.I_p1:
-                    raise lab0()
-                v_3 = self.limit_backward
-                self.limit_backward = self.I_p1
-                self.ket = self.cursor
-                if self.find_among_b(LithuanianStemmer.a_1) == 0:
-                    self.limit_backward = v_3
-                    raise lab0()
-                self.bra = self.cursor
-                self.limit_backward = v_3
-                self.slice_del()
-                continue
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            break
-        return True
-
-    def __r_fix_conflicts(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(LithuanianStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_from(LithuanianStemmer.as_2[among_var - 1])
-        return True
 
     def __r_fix_chdz(self):
         self.ket = self.cursor
@@ -67,16 +22,8 @@ class LithuanianStemmer(BaseStemmer):
         self.slice_from(LithuanianStemmer.as_3[among_var - 1])
         return True
 
-    def __r_fix_gd(self):
-        self.ket = self.cursor
-        if not self.eq_s_b("gd"):
-            return False
-        self.bra = self.cursor
-        self.slice_from("g")
-        return True
-
     def _stem(self):
-        self.I_p1 = self.limit
+        I_p1 = self.limit
         v_1 = self.cursor
         try:
             v_2 = self.cursor
@@ -85,7 +32,7 @@ class LithuanianStemmer(BaseStemmer):
                     self.cursor = v_2
                     raise lab1()
                 self.cursor += 1
-                if len(self.current) <= 6:
+                if len(self.current) < 7:
                     self.cursor = v_2
                     raise lab1()
             except lab1: pass
@@ -95,29 +42,73 @@ class LithuanianStemmer(BaseStemmer):
             if not self.go_in_grouping(LithuanianStemmer.g_v):
                 raise lab0()
             self.cursor += 1
-            self.I_p1 = self.cursor
+            I_p1 = self.cursor
         except lab0: pass
         self.cursor = v_1
         self.limit_backward = self.cursor
         self.cursor = self.limit
         v_3 = self.limit - self.cursor
-        self.__r_fix_conflicts()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(LithuanianStemmer.a_2)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_from(LithuanianStemmer.as_2[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_3
         v_4 = self.limit - self.cursor
-        self.__r_step1()
+        try:
+            if self.cursor < I_p1:
+                raise lab0()
+            v_6 = self.limit_backward
+            self.limit_backward = I_p1
+            self.ket = self.cursor
+            if self.find_among_b(LithuanianStemmer.a_0) == 0:
+                self.limit_backward = v_6
+                raise lab0()
+            self.bra = self.cursor
+            self.limit_backward = v_6
+            self.slice_del()
+        except lab0: pass
         self.cursor = self.limit - v_4
-        v_5 = self.limit - self.cursor
-        self.__r_fix_chdz()
-        self.cursor = self.limit - v_5
-        v_6 = self.limit - self.cursor
-        self.__r_step2()
-        self.cursor = self.limit - v_6
         v_7 = self.limit - self.cursor
         self.__r_fix_chdz()
         self.cursor = self.limit - v_7
         v_8 = self.limit - self.cursor
-        self.__r_fix_gd()
+        try:
+            while True:
+                v_9 = self.limit - self.cursor
+                try:
+                    if self.cursor < I_p1:
+                        raise lab1()
+                    v_11 = self.limit_backward
+                    self.limit_backward = I_p1
+                    self.ket = self.cursor
+                    if self.find_among_b(LithuanianStemmer.a_1) == 0:
+                        self.limit_backward = v_11
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.limit_backward = v_11
+                    self.slice_del()
+                    continue
+                except lab1: pass
+                self.cursor = self.limit - v_9
+                break
+        except lab0: pass
         self.cursor = self.limit - v_8
+        v_12 = self.limit - self.cursor
+        self.__r_fix_chdz()
+        self.cursor = self.limit - v_12
+        v_13 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if not self.eq_s_b("gd"):
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_from("g")
+        except lab0: pass
+        self.cursor = self.limit - v_13
         self.ket = self.cursor
         if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "'":
             return False

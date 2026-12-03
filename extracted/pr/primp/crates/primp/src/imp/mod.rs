@@ -24,7 +24,7 @@
 use http::HeaderMap;
 use rand::prelude::*;
 use rustls::client::BrowserEmulator;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 pub mod chrome;
 pub mod edge;
@@ -179,7 +179,7 @@ impl Default for Http2Data {
 }
 
 /// Browser version to impersonate (each variant maps to a TLS fingerprint and default headers).
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[allow(missing_docs)]
 pub enum Impersonate {
     // Chrome variants
@@ -193,6 +193,11 @@ pub enum Impersonate {
     ChromeV151,
     ChromeV152,
     ChromeV153,
+    ChromeV154,
+    ChromeV155,
+    ChromeV156,
+    ChromeV157,
+    ChromeV158,
     /// Random Chrome version
     Chrome,
     // Edge variants
@@ -206,6 +211,11 @@ pub enum Impersonate {
     EdgeV151,
     EdgeV152,
     EdgeV153,
+    EdgeV154,
+    EdgeV155,
+    EdgeV156,
+    EdgeV157,
+    EdgeV158,
     /// Random Edge version
     Edge,
     // Opera variants
@@ -219,6 +229,12 @@ pub enum Impersonate {
     OperaV133,
     OperaV134,
     OperaV135,
+    OperaV136,
+    OperaV137,
+    OperaV138,
+    OperaV139,
+    OperaV140,
+    OperaV141,
     /// Random Opera version
     Opera,
     // Safari variants
@@ -236,6 +252,7 @@ pub enum Impersonate {
     FirefoxV149,
     FirefoxV150,
     FirefoxV151,
+    FirefoxV153,
     /// Random Firefox version
     Firefox,
     /// Random browser and version
@@ -243,7 +260,7 @@ pub enum Impersonate {
 }
 
 /// OS platform to mimic when generating browser fingerprints.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum ImpersonateOS {
     /// Windows operating system
@@ -261,124 +278,113 @@ pub enum ImpersonateOS {
     Random,
 }
 
+/// Concrete Chrome versions available for impersonation.
+const CHROME_PROFILES: &[Impersonate] = &[
+    Impersonate::ChromeV144,
+    Impersonate::ChromeV145,
+    Impersonate::ChromeV146,
+    Impersonate::ChromeV147,
+    Impersonate::ChromeV148,
+    Impersonate::ChromeV149,
+    Impersonate::ChromeV150,
+    Impersonate::ChromeV151,
+    Impersonate::ChromeV152,
+    Impersonate::ChromeV153,
+    Impersonate::ChromeV154,
+    Impersonate::ChromeV155,
+    Impersonate::ChromeV156,
+    Impersonate::ChromeV157,
+    Impersonate::ChromeV158,
+];
+
+/// Concrete Edge versions available for impersonation.
+const EDGE_PROFILES: &[Impersonate] = &[
+    Impersonate::EdgeV144,
+    Impersonate::EdgeV145,
+    Impersonate::EdgeV146,
+    Impersonate::EdgeV147,
+    Impersonate::EdgeV148,
+    Impersonate::EdgeV149,
+    Impersonate::EdgeV150,
+    Impersonate::EdgeV151,
+    Impersonate::EdgeV152,
+    Impersonate::EdgeV153,
+    Impersonate::EdgeV154,
+    Impersonate::EdgeV155,
+    Impersonate::EdgeV156,
+    Impersonate::EdgeV157,
+    Impersonate::EdgeV158,
+];
+
+/// Concrete Opera versions available for impersonation.
+const OPERA_PROFILES: &[Impersonate] = &[
+    Impersonate::OperaV126,
+    Impersonate::OperaV127,
+    Impersonate::OperaV128,
+    Impersonate::OperaV129,
+    Impersonate::OperaV130,
+    Impersonate::OperaV131,
+    Impersonate::OperaV132,
+    Impersonate::OperaV133,
+    Impersonate::OperaV134,
+    Impersonate::OperaV135,
+    Impersonate::OperaV136,
+    Impersonate::OperaV137,
+    Impersonate::OperaV138,
+    Impersonate::OperaV139,
+    Impersonate::OperaV140,
+    Impersonate::OperaV141,
+];
+
+/// Concrete Safari versions available for impersonation.
+const SAFARI_PROFILES: &[Impersonate] = &[
+    Impersonate::SafariV18_5,
+    Impersonate::SafariV26,
+    Impersonate::SafariV26_3,
+    Impersonate::SafariV26_4,
+];
+
+/// Concrete Firefox versions available for impersonation.
+const FIREFOX_PROFILES: &[Impersonate] = &[
+    Impersonate::FirefoxV140,
+    Impersonate::FirefoxV146,
+    Impersonate::FirefoxV147,
+    Impersonate::FirefoxV148,
+    Impersonate::FirefoxV149,
+    Impersonate::FirefoxV150,
+    Impersonate::FirefoxV151,
+    Impersonate::FirefoxV153,
+];
+
+/// Every concrete impersonatable browser version (excludes the random pickers).
+/// Used by `random_impersonate` and the profile-coverage test.
+///
+/// Built by concatenating the per-family lists so it cannot drift from the
+/// profiles that actually exist.
+pub(crate) static ALL_PROFILES: LazyLock<Vec<Impersonate>> = LazyLock::new(|| {
+    [
+        CHROME_PROFILES,
+        EDGE_PROFILES,
+        OPERA_PROFILES,
+        SAFARI_PROFILES,
+        FIREFOX_PROFILES,
+    ]
+    .concat()
+});
+
 /// Picks a random `Impersonate` variant across all available browser versions.
 pub fn random_impersonate() -> Impersonate {
-    const IMPERSONATE_VARIANTS: &[Impersonate] = &[
-        Impersonate::ChromeV144,
-        Impersonate::ChromeV145,
-        Impersonate::ChromeV146,
-        Impersonate::ChromeV147,
-        Impersonate::ChromeV148,
-        Impersonate::ChromeV149,
-        Impersonate::ChromeV150,
-        Impersonate::ChromeV151,
-        Impersonate::ChromeV152,
-        Impersonate::ChromeV153,
-        Impersonate::EdgeV144,
-        Impersonate::EdgeV145,
-        Impersonate::EdgeV146,
-        Impersonate::EdgeV147,
-        Impersonate::EdgeV148,
-        Impersonate::EdgeV149,
-        Impersonate::EdgeV150,
-        Impersonate::EdgeV151,
-        Impersonate::EdgeV152,
-        Impersonate::EdgeV153,
-        Impersonate::OperaV126,
-        Impersonate::OperaV127,
-        Impersonate::OperaV128,
-        Impersonate::OperaV129,
-        Impersonate::OperaV130,
-        Impersonate::OperaV131,
-        Impersonate::OperaV132,
-        Impersonate::OperaV133,
-        Impersonate::OperaV134,
-        Impersonate::OperaV135,
-        Impersonate::SafariV18_5,
-        Impersonate::SafariV26,
-        Impersonate::SafariV26_3,
-        Impersonate::SafariV26_4,
-        Impersonate::FirefoxV140,
-        Impersonate::FirefoxV146,
-        Impersonate::FirefoxV147,
-        Impersonate::FirefoxV148,
-        Impersonate::FirefoxV149,
-        Impersonate::FirefoxV150,
-        Impersonate::FirefoxV151,
-    ];
-
-    *IMPERSONATE_VARIANTS.choose(&mut rand::rng()).unwrap()
+    *ALL_PROFILES.choose(&mut rand::rng()).unwrap()
 }
 
 /// Resolves an unnumbered `Impersonate` variant to a random specific version.
 pub fn resolve_impersonate(version: Impersonate) -> Impersonate {
     match version {
-        Impersonate::Chrome => {
-            const CHROME: &[Impersonate] = &[
-                Impersonate::ChromeV144,
-                Impersonate::ChromeV145,
-                Impersonate::ChromeV146,
-                Impersonate::ChromeV147,
-                Impersonate::ChromeV148,
-                Impersonate::ChromeV149,
-                Impersonate::ChromeV150,
-                Impersonate::ChromeV151,
-                Impersonate::ChromeV152,
-                Impersonate::ChromeV153,
-            ];
-            *CHROME.choose(&mut rand::rng()).unwrap()
-        }
-        Impersonate::Edge => {
-            const EDGE: &[Impersonate] = &[
-                Impersonate::EdgeV144,
-                Impersonate::EdgeV145,
-                Impersonate::EdgeV146,
-                Impersonate::EdgeV147,
-                Impersonate::EdgeV148,
-                Impersonate::EdgeV149,
-                Impersonate::EdgeV150,
-                Impersonate::EdgeV151,
-                Impersonate::EdgeV152,
-                Impersonate::EdgeV153,
-            ];
-            *EDGE.choose(&mut rand::rng()).unwrap()
-        }
-        Impersonate::Opera => {
-            const OPERA: &[Impersonate] = &[
-                Impersonate::OperaV126,
-                Impersonate::OperaV127,
-                Impersonate::OperaV128,
-                Impersonate::OperaV129,
-                Impersonate::OperaV130,
-                Impersonate::OperaV131,
-                Impersonate::OperaV132,
-                Impersonate::OperaV133,
-                Impersonate::OperaV134,
-                Impersonate::OperaV135,
-            ];
-            *OPERA.choose(&mut rand::rng()).unwrap()
-        }
-        Impersonate::Safari => {
-            const SAFARI: &[Impersonate] = &[
-                Impersonate::SafariV18_5,
-                Impersonate::SafariV26,
-                Impersonate::SafariV26_3,
-                Impersonate::SafariV26_4,
-            ];
-            *SAFARI.choose(&mut rand::rng()).unwrap()
-        }
-        Impersonate::Firefox => {
-            const FIREFOX: &[Impersonate] = &[
-                Impersonate::FirefoxV140,
-                Impersonate::FirefoxV146,
-                Impersonate::FirefoxV147,
-                Impersonate::FirefoxV148,
-                Impersonate::FirefoxV149,
-                Impersonate::FirefoxV150,
-                Impersonate::FirefoxV151,
-            ];
-            *FIREFOX.choose(&mut rand::rng()).unwrap()
-        }
+        Impersonate::Chrome => *CHROME_PROFILES.choose(&mut rand::rng()).unwrap(),
+        Impersonate::Edge => *EDGE_PROFILES.choose(&mut rand::rng()).unwrap(),
+        Impersonate::Opera => *OPERA_PROFILES.choose(&mut rand::rng()).unwrap(),
+        Impersonate::Safari => *SAFARI_PROFILES.choose(&mut rand::rng()).unwrap(),
+        Impersonate::Firefox => *FIREFOX_PROFILES.choose(&mut rand::rng()).unwrap(),
         Impersonate::Random => random_impersonate(),
         other => other,
     }
@@ -415,7 +421,7 @@ pub(crate) fn os_platform(os: ImpersonateOS) -> &'static str {
 }
 
 /// Standard Chrome/Edge/Opera header order with sec-ch-ua first.
-pub(crate) fn header_order_sec_chua_first() -> &'static Vec<http::HeaderName> {
+pub(crate) fn header_order_sec_ch_ua_first() -> &'static Vec<http::HeaderName> {
     static ORDER: OnceLock<Vec<http::HeaderName>> = OnceLock::new();
     ORDER.get_or_init(|| {
         vec![
@@ -436,9 +442,11 @@ pub(crate) fn header_order_sec_chua_first() -> &'static Vec<http::HeaderName> {
     })
 }
 
-/// Chrome 148-149 / Edge 146-148 header order with sec-ch-ua after sec-fetch-*.
-/// (Chrome 150 reverts to sec-ch-ua first with `sec-purpose`;
-/// Edge 149+ reverts to sec-ch-ua first.)
+/// Header order with sec-ch-ua after sec-fetch-* ("upgrade-first").
+/// Chrome sends it on 148-149, 152-155 and 157-158; Edge on 146-148 and 152-158.
+/// Chrome 150 reverts to sec-ch-ua first with `sec-purpose`;
+/// Chrome 151 and 156 are sec-ch-ua first without `sec-purpose`;
+/// Edge 149-151 reverts to sec-ch-ua first.
 pub(crate) fn header_order_upgrade_first_sec_chua_last() -> &'static Vec<http::HeaderName> {
     static ORDER: OnceLock<Vec<http::HeaderName>> = OnceLock::new();
     ORDER.get_or_init(|| {
@@ -460,7 +468,7 @@ pub(crate) fn header_order_upgrade_first_sec_chua_last() -> &'static Vec<http::H
     })
 }
 
-/// Opera 131+ header order with cache-control first.
+/// Opera 131-132 header order with cache-control first.
 pub(crate) fn header_order_cache_control_first() -> &'static Vec<http::HeaderName> {
     static ORDER: OnceLock<Vec<http::HeaderName>> = OnceLock::new();
     ORDER.get_or_init(|| {
@@ -483,6 +491,253 @@ pub(crate) fn header_order_cache_control_first() -> &'static Vec<http::HeaderNam
     })
 }
 
+/// Which `headers_order` a profile sends (capture-verified per version).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HeadersKind {
+    SecChUaFirst,
+    UpgradeFirst,
+    CacheControlFirst,
+    Chrome150,
+}
+
+/// Chromium-based families sharing the same UA/headers scaffolding.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ChromiumFamily {
+    Chrome,
+    Edge,
+    Opera,
+}
+
+/// Per-version captured data for a Chromium-based profile.
+pub(crate) struct ChromiumRow {
+    /// Major version passed to `BrowserVersion::new(major, 0, 0)`.
+    pub major: u16,
+    /// Full version in the browser suffix: `Edg/`, `OPR/`, or `Chrome/` for Chrome itself.
+    pub browser_full: &'static str,
+    /// Version of the Chromium base in the desktop/Android UA.
+    pub chrome_full: &'static str,
+    /// Raw `sec-ch-ua` header value from the capture.
+    pub sec_ch_ua: &'static str,
+    /// Header ordering variant.
+    pub kind: HeadersKind,
+    /// Android device token in the UA (`K`, `Pixel 3 XL`, `SM-G970F`).
+    pub android_device: &'static str,
+    /// iOS version token in the UA (`18_7` / `18_7_4` / `17_0`).
+    pub ios_system: &'static str,
+    /// macOS token in the UA (`10_15_7` / Opera's `15_7_3`).
+    pub macos_desc: &'static str,
+    /// `Accept` header override, when this version's capture differs from
+    /// the shared Chromium base value.
+    pub accept: Option<&'static str>,
+    /// Constructor for this family's TLS emulator.
+    pub emulator: fn(u16) -> BrowserEmulator,
+}
+
+/// Shared Chrome/Edge/Opera base headers (identical captures).
+pub(crate) fn chromium_base_headers() -> &'static HeaderMap {
+    static BASE: OnceLock<HeaderMap> = OnceLock::new();
+    BASE.get_or_init(|| {
+        let mut headers = HeaderMap::with_capacity(13);
+        headers.insert(http::header::ACCEPT, http::HeaderValue::from_static("text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"));
+        headers.insert("accept-encoding", http::HeaderValue::from_static("gzip, deflate, br, zstd"));
+        headers.insert("accept-language", http::HeaderValue::from_static("en-US,en;q=0.9"));
+        headers.insert("upgrade-insecure-requests", http::HeaderValue::from_static("1"));
+        headers.insert("sec-fetch-site", http::HeaderValue::from_static("none"));
+        headers.insert("sec-fetch-mode", http::HeaderValue::from_static("navigate"));
+        headers.insert("sec-fetch-dest", http::HeaderValue::from_static("document"));
+        headers.insert("sec-fetch-user", http::HeaderValue::from_static("?1"));
+        headers.insert("priority", http::HeaderValue::from_static("u=0, i"));
+        headers
+    })
+}
+
+/// Builds the User-Agent string for a Chromium-based version and OS.
+pub(crate) fn chromium_user_agent(
+    family: ChromiumFamily,
+    row: &ChromiumRow,
+    os: ImpersonateOS,
+) -> String {
+    let chrome = format!("Chrome/{}", row.chrome_full);
+    let (desktop_suffix, android_suffix) = match family {
+        ChromiumFamily::Chrome => (String::new(), String::new()),
+        ChromiumFamily::Edge => (
+            format!(" Edg/{}", row.browser_full),
+            format!(" EdgA/{}", row.browser_full),
+        ),
+        ChromiumFamily::Opera => (
+            format!(" OPR/{}", row.browser_full),
+            format!(" OPR/{}", row.browser_full),
+        ),
+    };
+    match os {
+        ImpersonateOS::Windows => format!(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) {chrome} Safari/537.36{desktop_suffix}"
+        ),
+        ImpersonateOS::MacOS => format!(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X {}) AppleWebKit/537.36 (KHTML, like Gecko) {chrome} Safari/537.36{desktop_suffix}",
+            row.macos_desc
+        ),
+        ImpersonateOS::Linux => format!(
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) {chrome} Safari/537.36{desktop_suffix}"
+        ),
+        ImpersonateOS::Android => format!(
+            "Mozilla/5.0 (Linux; Android 10; {}) AppleWebKit/537.36 (KHTML, like Gecko) {chrome} Mobile Safari/537.36{android_suffix}",
+            row.android_device
+        ),
+        ImpersonateOS::IOS => match family {
+            ChromiumFamily::Chrome => format!(
+                "Mozilla/5.0 (iPhone; CPU iPhone OS {} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/{} Mobile/15E148 Safari/604.1",
+                row.ios_system, row.browser_full
+            ),
+            ChromiumFamily::Edge => format!(
+                "Mozilla/5.0 (iPhone; CPU iPhone OS {} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/{} Mobile/15E148 Safari/605.1.15",
+                row.ios_system, row.browser_full
+            ),
+            ChromiumFamily::Opera => format!(
+                "Mozilla/5.0 (iPhone; CPU iPhone OS {} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) OPiOS/{} Mobile/15E148 Safari/605.1.15",
+                row.ios_system, row.browser_full
+            ),
+        },
+        _ => unreachable!(),
+    }
+}
+
+/// Builds the default headers for a Chromium-based profile.
+pub(crate) fn chromium_headers(
+    row: &ChromiumRow,
+    os: ImpersonateOS,
+    user_agent: &str,
+) -> HeaderMap {
+    let mut headers = chromium_base_headers().clone();
+    headers.insert(
+        http::header::USER_AGENT,
+        http::HeaderValue::from_str(user_agent).expect("user-agent is a valid header value"),
+    );
+    if let Some(accept) = row.accept {
+        headers.insert(http::header::ACCEPT, http::HeaderValue::from_static(accept));
+    }
+    headers.insert("sec-ch-ua", http::HeaderValue::from_static(row.sec_ch_ua));
+    headers.insert(
+        "sec-ch-ua-mobile",
+        http::HeaderValue::from_static(
+            if matches!(os, ImpersonateOS::Android | ImpersonateOS::IOS) {
+                "?1"
+            } else {
+                "?0"
+            },
+        ),
+    );
+    headers.insert(
+        "sec-ch-ua-platform",
+        http::HeaderValue::from_static(os_platform(os)),
+    );
+    if matches!(row.kind, HeadersKind::Chrome150) {
+        headers.insert(
+            "sec-purpose",
+            http::HeaderValue::from_static("prefetch;prerender"),
+        );
+    }
+    if matches!(row.kind, HeadersKind::CacheControlFirst) {
+        headers.insert("cache-control", http::HeaderValue::from_static("max-age=0"));
+    }
+    headers
+}
+
+/// Chrome/Edge/Opera all send this identical SETTINGS order.
+fn chromium_settings_order() -> &'static SettingsOrder {
+    static ORDER: OnceLock<SettingsOrder> = OnceLock::new();
+    ORDER.get_or_init(|| {
+        SettingsOrder::builder()
+            .push(SettingId::HeaderTableSize)
+            .push(SettingId::EnablePush)
+            .push(SettingId::InitialWindowSize)
+            .push(SettingId::MaxHeaderListSize)
+            .build_without_extend()
+    })
+}
+
+/// Chrome/Edge/Opera all send this identical pseudo-header order.
+fn chromium_pseudo_order() -> &'static PseudoOrder {
+    static ORDER: OnceLock<PseudoOrder> = OnceLock::new();
+    ORDER.get_or_init(|| {
+        PseudoOrder::builder()
+            .push(PseudoId::Method)
+            .push(PseudoId::Authority)
+            .push(PseudoId::Scheme)
+            .push(PseudoId::Path)
+            .build_without_extend()
+    })
+}
+
+/// Chrome 150 order + `sec-purpose` after `user-agent`.
+pub(crate) fn header_order_chrome150() -> &'static Vec<http::HeaderName> {
+    static ORDER: OnceLock<Vec<http::HeaderName>> = OnceLock::new();
+    ORDER.get_or_init(|| {
+        vec![
+            http::HeaderName::from_static("sec-ch-ua"),
+            http::HeaderName::from_static("sec-ch-ua-mobile"),
+            http::HeaderName::from_static("sec-ch-ua-platform"),
+            http::HeaderName::from_static("upgrade-insecure-requests"),
+            http::HeaderName::from_static("user-agent"),
+            http::HeaderName::from_static("sec-purpose"),
+            http::HeaderName::from_static("accept"),
+            http::HeaderName::from_static("sec-fetch-site"),
+            http::HeaderName::from_static("sec-fetch-mode"),
+            http::HeaderName::from_static("sec-fetch-user"),
+            http::HeaderName::from_static("sec-fetch-dest"),
+            http::HeaderName::from_static("accept-encoding"),
+            http::HeaderName::from_static("accept-language"),
+            http::HeaderName::from_static("priority"),
+        ]
+    })
+}
+
+/// HTTP/2 settings shared by Chrome/Edge/Opera (identical constants, per-version
+/// header order and the window sizes come from the capture).
+pub(crate) fn chromium_http2(kind: HeadersKind) -> Http2Data {
+    let headers_order = match kind {
+        HeadersKind::SecChUaFirst => header_order_sec_ch_ua_first(),
+        HeadersKind::UpgradeFirst => header_order_upgrade_first_sec_chua_last(),
+        HeadersKind::CacheControlFirst => header_order_cache_control_first(),
+        HeadersKind::Chrome150 => header_order_chrome150(),
+    };
+    Http2Data {
+        settings_order: Some(chromium_settings_order().clone()),
+        headers_pseudo_order: Some(chromium_pseudo_order().clone()),
+        headers_order: Some(headers_order.clone()),
+        headers_priority: Some((255, 0, true)),
+        initial_stream_window_size: Some(CHROME_INITIAL_STREAM_WINDOW),
+        initial_connection_window_size: Some(CHROME_INITIAL_CONNECTION_WINDOW),
+        max_header_list_size: Some(CHROME_MAX_HEADER_LIST_SIZE),
+        header_table_size: Some(CHROME_HEADER_TABLE_SIZE),
+        ..Default::default()
+    }
+}
+
+/// Full `BrowserSettings` for a Chromium-based profile.
+pub(crate) fn chromium_settings(
+    family: ChromiumFamily,
+    os: ImpersonateOS,
+    browser_emulator: Arc<BrowserEmulator>,
+    row: &ChromiumRow,
+) -> BrowserSettings {
+    let os = if matches!(os, ImpersonateOS::Random) {
+        random_impersonate_os()
+    } else {
+        os
+    };
+    let user_agent = chromium_user_agent(family, row, os);
+    BrowserSettings {
+        browser_emulator,
+        http2: chromium_http2(row.kind),
+        headers: chromium_headers(row, os, &user_agent),
+        gzip: true,
+        brotli: true,
+        zstd: true,
+        deflate: true,
+    }
+}
+
 /// Resolves browser settings (TLS, HTTP/2, headers) for the requested version and OS.
 pub fn get_browser_settings(
     version: Impersonate,
@@ -501,7 +756,12 @@ pub fn get_browser_settings(
         | Impersonate::ChromeV150
         | Impersonate::ChromeV151
         | Impersonate::ChromeV152
-        | Impersonate::ChromeV153 => chrome::build_chrome_settings(version, os_type),
+        | Impersonate::ChromeV153
+        | Impersonate::ChromeV154
+        | Impersonate::ChromeV155
+        | Impersonate::ChromeV156
+        | Impersonate::ChromeV157
+        | Impersonate::ChromeV158 => chrome::build_chrome_settings(version, os_type),
         Impersonate::EdgeV144
         | Impersonate::EdgeV145
         | Impersonate::EdgeV146
@@ -511,7 +771,12 @@ pub fn get_browser_settings(
         | Impersonate::EdgeV150
         | Impersonate::EdgeV151
         | Impersonate::EdgeV152
-        | Impersonate::EdgeV153 => edge::build_edge_settings(version, os_type),
+        | Impersonate::EdgeV153
+        | Impersonate::EdgeV154
+        | Impersonate::EdgeV155
+        | Impersonate::EdgeV156
+        | Impersonate::EdgeV157
+        | Impersonate::EdgeV158 => edge::build_edge_settings(version, os_type),
         Impersonate::OperaV126
         | Impersonate::OperaV127
         | Impersonate::OperaV128
@@ -521,7 +786,13 @@ pub fn get_browser_settings(
         | Impersonate::OperaV132
         | Impersonate::OperaV133
         | Impersonate::OperaV134
-        | Impersonate::OperaV135 => opera::build_opera_settings(version, os_type),
+        | Impersonate::OperaV135
+        | Impersonate::OperaV136
+        | Impersonate::OperaV137
+        | Impersonate::OperaV138
+        | Impersonate::OperaV139
+        | Impersonate::OperaV140
+        | Impersonate::OperaV141 => opera::build_opera_settings(version, os_type),
         Impersonate::SafariV26
         | Impersonate::SafariV26_3
         | Impersonate::SafariV26_4
@@ -532,7 +803,8 @@ pub fn get_browser_settings(
         | Impersonate::FirefoxV148
         | Impersonate::FirefoxV149
         | Impersonate::FirefoxV150
-        | Impersonate::FirefoxV151 => firefox::build_firefox_settings(version, os_type),
+        | Impersonate::FirefoxV151
+        | Impersonate::FirefoxV153 => firefox::build_firefox_settings(version, os_type),
         _ => unreachable!(),
     }
 }
@@ -663,4 +935,31 @@ pub(crate) fn extract_ja4_os(imp: Impersonate, os: Option<ImpersonateOS>) -> (St
     };
 
     (ja4, ja4_ro)
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::{get_browser_settings, Impersonate, ImpersonateOS, ALL_PROFILES};
+
+    /// Every profile in `ALL_PROFILES` must hit a populated row table (not the
+    /// `expect`-panic path in each family's `profile()`), for desktop OSes and
+    /// for Safari's iOS arm (which selects a different emulator constructor).
+    #[test]
+    fn every_profile_builds_settings() {
+        for &variant in ALL_PROFILES.iter() {
+            let _ = get_browser_settings(variant, Some(ImpersonateOS::Linux));
+            let _ = get_browser_settings(variant, Some(ImpersonateOS::MacOS));
+        }
+        for &variant in ALL_PROFILES.iter() {
+            if matches!(
+                variant,
+                Impersonate::SafariV18_5
+                    | Impersonate::SafariV26
+                    | Impersonate::SafariV26_3
+                    | Impersonate::SafariV26_4
+            ) {
+                let _ = get_browser_settings(variant, Some(ImpersonateOS::IOS));
+            }
+        }
+    }
 }

@@ -147,6 +147,7 @@ from datamodel_code_generator.types import (
     NONE,
     DataType,
     Nullable,
+    _copy_data_type,
     _hint_null,
     chain_as_tuple,
 )
@@ -186,6 +187,19 @@ def overrides_builtin_templates(directory: Path) -> bool:
     return directory.resolve() != TEMPLATE_DIR.resolve()
 
 
+_SCHEMA_RUNTIME_VALIDATION_HELPERS_TEMPLATE_FILE_PATH = "pydantic_v2/schema_runtime_validation_helpers.jinja2"
+"""The helper template of ``BaseModel.SCHEMA_RUNTIME_VALIDATION_HELPERS_TEMPLATE_FILE_PATH``, which the parser reads."""
+
+
+def _overrides_runtime_validation_helper(directory: Path | None) -> bool:
+    """Return whether a custom template directory writes its own schema runtime validation helper template."""
+    return (
+        directory is not None
+        and overrides_builtin_templates(directory)
+        and (directory / _SCHEMA_RUNTIME_VALIDATION_HELPERS_TEMPLATE_FILE_PATH).is_file()
+    )
+
+
 _ADDITIONAL_PROPERTIES_REFERENCE_CLASSES_TEMPLATE_DATA_KEY = "additionalPropertiesReferenceClasses"
 _ADDITIONAL_PROPERTIES_TEMPLATE_DATA_KEY = "additionalProperties"
 _ADDITIONAL_PROPERTIES_TYPE_TEMPLATE_DATA_KEY = "additionalPropertiesType"
@@ -197,6 +211,9 @@ _REDECLARED_FIELDS_KEY: Final = "redeclared_python_rejected_fields"
 _HINT_BODY_TYPES_KEY: Final = "_hint_body_types"
 """The copy a field keeps of each type naming a model that its hint writes from a type alias body, beside the type, by
 the ``id`` of the type (``GenerationStore.record_hint_body_types``)."""
+_HINT_ALIAS_VALUES_KEY: Final = "_hint_alias_values"
+"""The values of the evaluated type aliases that the hint of a field writes in their place, by the ``id`` of the
+reference to the alias (``GenerationStore.record_hint_alias_values``)."""
 # This key remains part of the legacy template contract, including custom outputs.
 _USE_TYPED_DICT_BACKPORT_TEMPLATE_DATA_KEY = "use_typeddict_backport"
 _USE_CLOSED_TYPED_DICT_TEMPLATE_DATA_KEY = "use_closed_typed_dict"
@@ -869,8 +886,11 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
     def type_hint(self) -> str:
         """Get the type hint string for this field, including nullability.
 
-        From B2 it renders the expression of the hint that the parse kept for the field (``frozen_field_hint``).
+        From B2 it renders the expression of the hint that the parse kept for the field (``frozen_field_hint``), unless
+        the hint writes a copy of the field's type (``_hint_data_type``).
         """
+        if (written := self._hint_data_type()) is not self.data_type:
+            return self._type_hint_from_data_type(written)
         return self._type_hint_from_data_type(self.data_type, expression=frozen_field_hint(self))
 
     def _type_hint_from_data_type(self, data_type: DataType, *, base: bool = False, expression: object = None) -> str:
@@ -950,11 +970,13 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
         needs_annotated: bool,
         data_type: DataType | None = None,
     ) -> tuple[Import, ...]:
-        """Collect type-hint imports, reading rendered nullability without writing it.
+        """Collect type-hint imports, of the type the hint writes by default, reading rendered nullability.
 
         ``needs_annotated`` is passed in so subclasses can precompute it.
         """
-        return _field_imports.collect_field_imports(self, needs_annotated=needs_annotated, data_type=data_type)
+        return _field_imports.collect_field_imports(
+            self, needs_annotated=needs_annotated, data_type=data_type or self._hint_data_type()
+        )
 
     def _collect_field_imports_without_type_hint(self, *, data_type: DataType) -> tuple[Import, ...]:
         return _field_imports.collect_field_imports_without_type_hint(self, data_type=data_type)
@@ -964,13 +986,18 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
         return _field_imports.import_state_data_type(self)
 
     def _hint_data_type(self) -> DataType:
-        """Return the type the field's hint writes: its own, unless its backend writes a copy of it."""
-        return self.data_type
+        """Return the type the field's hint writes: its own, unless it writes the values of aliases in their place.
+
+        Those are the evaluated aliases of other modules whose values quote a name (``_hint_alias_values``).
+        """
+        return _alias_values_written(self.data_type, self, None)
 
     @property
     def _alias_body_named_types(self) -> list[DataType]:
-        """The types naming a model that the hint writes from the bodies of type aliases: none of its own."""
-        return []
+        """The types naming a model that the hint writes from the values of aliases (``_hint_alias_values``)."""
+        named: list[DataType] = []
+        _alias_values_written(self.data_type, self, named)
+        return named
 
     def _write_own_pre_render_nullability(self) -> None:
         """Write the pre-render nullability of the field's own type when its hint renders that type."""
@@ -1874,7 +1901,7 @@ def _merge_config_of_generated_bases(extra_template_data: defaultdict[str, dict[
     extra_template_data[ALL_MODEL][_MERGE_CONFIG_OF_GENERATED_BASES_TEMPLATE_DATA_KEY] = True
 
 
-def _set_nested_model_default_factory_order(models: list[DataModel], metadata: NestedFactoryMetadata) -> None:
+def _set_nested_model_default_factory_order(models: Sequence[DataModel], metadata: NestedFactoryMetadata) -> None:
     """Publish the declaration order and the reference cycle of each model for the nested model factories."""
     for model in models:
         model.__dict__[_NESTED_MODEL_DEFAULT_FACTORY_ORDER_KEY] = metadata.order[id(model)]
@@ -3971,7 +3998,13 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
             rules
             and any(
                 getattr(rules, name, None)
-                for name in ("pattern_properties", "required_groups", "conditional_required", "conditional_bounds")
+                for name in (
+                    "pattern_properties",
+                    "required_groups",
+                    "conditional_required",
+                    "conditional_bounds",
+                    "required_group_paths",
+                )
             )
         )
 
@@ -4189,6 +4222,55 @@ def _hint_body_types(field: DataModelFieldBase) -> Mapping[int, tuple[DataType, 
     By the ``id`` of the type; none until the hint is decided (``GenerationStore.record_hint_body_types``).
     """
     return field.__dict__.get(_HINT_BODY_TYPES_KEY, {})
+
+
+def _hint_alias_values(field: DataModelFieldBase) -> Mapping[int, DataType]:
+    """Return the values of the evaluated type aliases that the hint of a field writes in their place.
+
+    By the ``id`` of the reference to the alias; none until the hint is decided
+    (``GenerationStore.record_hint_alias_values``).
+    """
+    return field.__dict__.get(_HINT_ALIAS_VALUES_KEY, {})
+
+
+def _hint_replaced_alias_types(field: DataModelFieldBase) -> Iterator[DataType]:
+    """Yield the types of the field's own type naming the aliases whose values its hint writes in their place.
+
+    The module keeps the names it binds them by (``_hint_alias_values``), as it did before the hint wrote the values.
+    """
+    if aliases := _hint_alias_values(field):
+        yield from (data_type for data_type in field.data_type.all_data_types if id(data_type.reference) in aliases)
+
+
+def _alias_values_written(
+    data_type: DataType,
+    field: DataModelFieldBase,
+    named: list[DataType] | None,
+    in_value: frozenset[int] = frozenset(),
+) -> DataType:
+    """Return ``data_type``, or the copy of it that writes the value of each alias of ``_hint_alias_values``.
+
+    Each type naming such an alias is written as a copy of the alias's value, which writes the aliases it names the same
+    way; in a value, each other type naming a model is the field's copy of it (``_hint_body_types``), which ``named``
+    collects, so that it names the model as the module of the field does. ``in_value`` holds the aliases a copy is in,
+    so an alias met again is named, not written. A field whose hint writes no alias value keeps ``data_type``; one that
+    does names those aliases in its own type, the one its values were read from.
+    """
+    if not ((aliases := _hint_alias_values(field)) or in_value):
+        return data_type
+    own = _hint_body_types(field)
+    replacements: dict[int, DataType] = {}
+    for nested in data_type.all_data_types:
+        if (reference := nested.reference) is None:
+            continue
+        if (value := aliases.get(id(reference))) is not None and id(reference) not in in_value:
+            replacements[id(nested)] = _alias_values_written(value, field, named, in_value | {id(reference)})
+        elif in_value:
+            if named is not None:
+                named.append(nested)
+            if (pair := own.get(id(nested))) is not None:
+                replacements[id(nested)] = pair[1]
+    return _copy_data_type(data_type, register_references=False, link_parents=False, replacements=replacements)
 
 
 def _hint_body_named_types(field: DataModelFieldBase) -> list[DataType]:

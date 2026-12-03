@@ -26,36 +26,59 @@ R = TypeVar("R")
 F = TypeVar("F", bound=Callable[..., Any])
 
 
-# Process-local copy of the active mutant. Tests that scrub os.environ
-# (``patch.dict(..., clear=True)``) must not be able to disable it. See #511.
-_mutant_under_test: str | None = None
+# The active mutant, "" for none. The trampoline reads it on every call of a mutated
+# function, so it lives in a module global: a lookup in os.environ costs about ten times as
+# much. A process that mutmut does not set up itself, such as a pytest-xdist worker or a
+# subprocess that a test starts, inherits it through MUTANT_UNDER_TEST, read once here.
+# Tests that scrub os.environ (``patch.dict(..., clear=True)``) cannot disable it. See #511.
+_mutant_under_test: str = os.environ.get("MUTANT_UNDER_TEST", "")
 
 
-def set_mutant_under_test(name: str | None) -> None:
-    """Record the active mutant in process-local state.
+def set_mutant_under_test(name: str) -> None:
+    """Make ``name`` the active mutant of this process and of the processes it starts.
 
-    ``None`` clears the override so the trampoline falls back to ``os.environ``.
-    A string value is also mirrored into ``MUTANT_UNDER_TEST`` for compatibility.
+    ``MUTANT_UNDER_TEST`` is written as well, so a process started afterwards imports
+    the same value. Changing the env var alone does not change the active mutant.
     """
     global _mutant_under_test
     _mutant_under_test = name
-    if name is not None:
-        os.environ["MUTANT_UNDER_TEST"] = name
+    os.environ["MUTANT_UNDER_TEST"] = name
 
 
 def get_mutant_under_test() -> str:
-    """Return the active mutant name.
+    """Return the active mutant name, "" for none."""
+    return _mutant_under_test
 
-    If ``MUTANT_UNDER_TEST`` is in the environment, that value wins so
-    existing tests and callers that only set the env var keep working.
-    If the key is missing (for example after ``patch.dict(..., clear=True)``),
-    fall back to the process-local copy set by ``set_mutant_under_test``.
+
+# The dependency tracking depth of the stats run, -1 for no limit. A module global for the
+# same reasons as ``_mutant_under_test``.
+_dependency_tracking_depth: int = int(os.environ.get("MUTMUT_DEPENDENCY_DEPTH", "-1"))
+
+
+def set_dependency_tracking_depth(depth: int) -> None:
+    """Set the dependency tracking depth of the stats run in this process and the processes it starts."""
+    global _dependency_tracking_depth
+    _dependency_tracking_depth = depth
+    os.environ["MUTMUT_DEPENDENCY_DEPTH"] = str(depth)
+
+
+def get_dependency_tracking_depth() -> int:
+    """Return the dependency tracking depth of the stats run, -1 for no limit."""
+    return _dependency_tracking_depth
+
+
+def get_class_attribute(owner: Any, name: str) -> Any:
+    """Return ``owner.name`` without calling a ``__getattribute__`` of the metaclass.
+
+    Mutated code reads its generated methods from the class. A metaclass can override
+    ``__getattribute__`` to refuse names it does not know, e.g. to deprecate a class, which
+    would make the mutated module fail to import. ``type.__getattribute__`` is what
+    ``owner.name`` runs for any metaclass that does not override it. A class decorator can
+    replace the class with another object; that object is read normally.
     """
-    if "MUTANT_UNDER_TEST" in os.environ:
-        return os.environ["MUTANT_UNDER_TEST"]
-    if _mutant_under_test is not None:
-        return _mutant_under_test
-    return ""
+    if isinstance(owner, type):
+        return type.__getattribute__(owner, name)
+    return getattr(owner, name)
 
 
 def wrap_in_trampoline(
@@ -64,11 +87,16 @@ def wrap_in_trampoline(
     def mutmut_mutated(decorated_func: Callable[P, R]) -> Callable[P, R]:
         """Wrap the ``decorated_func`` in a trampoline.
         The trampoline forwards calls based on the active mutant
-        (see ``get_mutant_under_test``), either to a copy of the original method,
+        (see ``set_mutant_under_test``), either to a copy of the original method,
         or to the currently active mutated method.
         """
 
+        # The qualified name of the original function, built on the first call in the stats run.
+        # It cannot be built here: the mutants dict is filled after the function is defined.
+        orig_qual_name: str | None = None
+
         def trampoline(*args: P.args, **kwargs: P.kwargs) -> R:
+            nonlocal orig_qual_name
             # orig_func is the non-mutated implementation.
             # we do not use `decorated_func` directly,
             # because using the func via SomeClass.foo makes it easier for classmethod wrapping
@@ -77,12 +105,13 @@ def wrap_in_trampoline(
 
             if is_classmethod:
                 # for @classmethod, the first arg is cls
-                # with getattr(cls, 'some_method'), we get cls.some_method
+                # with get_class_attribute(cls, 'some_method'), we get cls.some_method
                 # which is necessary to get the method bound to the subclass, even if it's declared on the parent class
                 call_args = list(args[1:])
-                orig_func = getattr(args[0], orig_func.__name__)
+                orig_func = get_class_attribute(args[0], orig_func.__name__)
 
-            mutant_under_test = get_mutant_under_test()
+            # Read the module globals directly: a function call per trampoline call is measurable.
+            mutant_under_test = _mutant_under_test
 
             if mutant_under_test == "fail":
                 raise MutmutProgrammaticFailException(
@@ -90,9 +119,11 @@ def wrap_in_trampoline(
                 )
 
             if mutant_under_test == "stats":
-                orig_qual_name = f"{orig_func.__module__}.{mangled_name_from_mutant_name(orig_func.__name__)}"
+                if orig_qual_name is None:
+                    orig = mutants_dict["_mutmut_orig"]
+                    orig_qual_name = f"{orig.__module__}.{mangled_name_from_mutant_name(orig.__name__)}"
                 caller_name, depth = MutmutCallStack.get()
-                max_depth = int(os.environ.get("MUTMUT_DEPENDENCY_DEPTH", "-1"))
+                max_depth = _dependency_tracking_depth
                 if max_depth == -1 or depth < max_depth:
                     record_trampoline_hit(orig_qual_name, caller=caller_name)
                     token = MutmutCallStack.set((orig_qual_name, depth + 1))
@@ -116,7 +147,7 @@ def wrap_in_trampoline(
                 return orig_func(*call_args, **kwargs)
 
             if is_classmethod:
-                mutated_func = getattr(args[0], mutated_func.__name__)
+                mutated_func = get_class_attribute(args[0], mutated_func.__name__)
             return mutated_func(*call_args, **kwargs)
 
         # ensure that inspect calls still produce the same result for the trampoline

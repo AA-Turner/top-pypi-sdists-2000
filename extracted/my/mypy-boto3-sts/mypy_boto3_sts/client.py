@@ -40,6 +40,8 @@ from .type_defs import (
     GetAccessKeyInfoRequestTypeDef,
     GetAccessKeyInfoResponseTypeDef,
     GetCallerIdentityResponseTypeDef,
+    GetCertificateRequestTypeDef,
+    GetCertificateResponseTypeDef,
     GetDelegatedAccessTokenRequestTypeDef,
     GetDelegatedAccessTokenResponseTypeDef,
     GetFederationTokenRequestTypeDef,
@@ -48,8 +50,12 @@ from .type_defs import (
     GetScopedCredentialsResponseTypeDef,
     GetSessionTokenRequestTypeDef,
     GetSessionTokenResponseTypeDef,
+    GetTrustBundlesRequestTypeDef,
+    GetTrustBundlesResponseTypeDef,
     GetWebIdentityTokenRequestTypeDef,
     GetWebIdentityTokenResponseTypeDef,
+    IssueWorkloadIdentityContextRequestTypeDef,
+    IssueWorkloadIdentityContextResponseTypeDef,
 )
 
 if sys.version_info >= (3, 12):
@@ -68,16 +74,22 @@ class Exceptions(BaseClientExceptions):
     IDPCommunicationErrorException: type[BotocoreClientError]
     IDPRejectedClaimException: type[BotocoreClientError]
     InsufficientSessionLifetimeException: type[BotocoreClientError]
+    InvalidAttestationDocumentException: type[BotocoreClientError]
     InvalidAuthorizationMessageException: type[BotocoreClientError]
     InvalidContextAssertionException: type[BotocoreClientError]
     InvalidIdentityTokenException: type[BotocoreClientError]
     InvalidSubjectCredentialsException: type[BotocoreClientError]
+    InvalidWorkloadIdentityConfigurationException: type[BotocoreClientError]
     JWTPayloadSizeExceededException: type[BotocoreClientError]
+    MalformedCertificateSigningRequestException: type[BotocoreClientError]
     MalformedPolicyDocumentException: type[BotocoreClientError]
     OutboundWebIdentityFederationDisabledException: type[BotocoreClientError]
     PackedPolicyTooLargeException: type[BotocoreClientError]
     RegionDisabledException: type[BotocoreClientError]
+    RegionalSignerUnavailableException: type[BotocoreClientError]
+    ResourceNotFoundException: type[BotocoreClientError]
     SessionDurationEscalationException: type[BotocoreClientError]
+    SignerNotConfiguredException: type[BotocoreClientError]
 
 
 class STSClient(BaseClient):
@@ -185,6 +197,17 @@ class STSClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_sts/client/#get_caller_identity)
         """
 
+    def get_certificate(
+        self, **kwargs: Unpack[GetCertificateRequestTypeDef]
+    ) -> GetCertificateResponseTypeDef:
+        """
+        Returns an X.509 SPIFFE Verifiable Identity Document (X509-SVID) for the
+        workload identity of the calling session.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/sts/client/get_certificate.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_sts/client/#get_certificate)
+        """
+
     def get_delegated_access_token(
         self, **kwargs: Unpack[GetDelegatedAccessTokenRequestTypeDef]
     ) -> GetDelegatedAccessTokenResponseTypeDef:
@@ -229,6 +252,16 @@ class STSClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_sts/client/#get_session_token)
         """
 
+    def get_trust_bundles(
+        self, **kwargs: Unpack[GetTrustBundlesRequestTypeDef]
+    ) -> GetTrustBundlesResponseTypeDef:
+        """
+        Returns the trust bundles for a workload identity provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/sts/client/get_trust_bundles.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_sts/client/#get_trust_bundles)
+        """
+
     def get_web_identity_token(
         self, **kwargs: Unpack[GetWebIdentityTokenRequestTypeDef]
     ) -> GetWebIdentityTokenResponseTypeDef:
@@ -240,4 +273,15 @@ class STSClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/sts/client/get_web_identity_token.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_sts/client/#get_web_identity_token)
+        """
+
+    def issue_workload_identity_context(
+        self, **kwargs: Unpack[IssueWorkloadIdentityContextRequestTypeDef]
+    ) -> IssueWorkloadIdentityContextResponseTypeDef:
+        """
+        Issues a workload identity context for a workload that an Amazon Web Services
+        service runs for you.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/sts/client/issue_workload_identity_context.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_sts/client/#issue_workload_identity_context)
         """

@@ -55,6 +55,14 @@ class TestBaseManager:
         assert self.bm.eio_sid_from_sid('x', '/foo') is None
         assert self.bm.eio_sid_from_sid(sid, '/bar') is None
 
+    def test_connect_twice(self):
+        sid = self.bm.pre_connect('123', '/foo')
+        assert sid is not None
+        assert self.bm.pre_connect('123', '/foo') is None
+        assert self.bm.connect(sid, '/foo') is sid
+        assert self.bm.pre_connect('123', '/foo') is None
+        assert self.bm.connect('123', '/foo') is None
+
     def test_pre_disconnect(self):
         sid1 = self.bm.connect('123', '/foo')
         sid2 = self.bm.connect('456', '/foo')
@@ -112,6 +120,16 @@ class TestBaseManager:
         assert dict(self.bm.rooms['/'][sid3]) == {sid3: '456'}
         assert dict(self.bm.rooms['/foo'][None]) == {sid4: '456'}
         assert dict(self.bm.rooms['/foo'][sid4]) == {sid4: '456'}
+
+    def test_disconnect_pre_connected(self):
+        sid = self.bm.pre_connect('123', '/')
+        self.bm.enter_room(sid, '/', 'bar')
+        assert self.bm.pending_connect['/'] == [sid]
+        assert not self.bm.is_connected(sid, '/')
+        assert self.bm.is_pre_connected(sid, '/')
+        self.bm.disconnect(sid, '/')
+        assert '/' not in self.bm.rooms
+        assert '/' not in self.bm.pending_connect
 
     def test_disconnect_all(self):
         sid1 = self.bm.connect('123', '/foo')

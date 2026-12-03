@@ -1,4 +1,4 @@
-# Generated from norwegian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from norwegian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,17 +7,16 @@ from .among import Among
 class NorwegianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from norwegian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from norwegian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "y", "å", "æ", "ê", "ò", "ó", "ô", "ø"}
 
     g_s_ending = {"b", "c", "d", "f", "g", "h", "j", "l", "m", "n", "o", "p", "t", "v", "y", "z"}
 
-    I_p1 = 0
 
-    def __r_mark_regions(self):
-        self.I_p1 = self.limit
+    def _stem(self):
+        I_p1 = self.limit
         v_1 = self.cursor
         try:
             while True:
@@ -43,7 +42,7 @@ class NorwegianStemmer(BaseStemmer):
                     raise lab0()
                 self.cursor += 1
                 break
-            self.I_p1 = self.cursor
+            I_p1 = self.cursor
         except lab0: pass
         self.cursor = v_1
         v_3 = self.cursor
@@ -51,112 +50,101 @@ class NorwegianStemmer(BaseStemmer):
             return False
         self.cursor += 3
         try:
-            if self.I_p1 >= self.cursor:
+            if I_p1 >= self.cursor:
                 raise lab0()
-            self.I_p1 = self.cursor
+            I_p1 = self.cursor
         except lab0: pass
         self.cursor = v_3
-        return True
-
-    def __r_main_suffix(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        among_var = self.find_among_b(NorwegianStemmer.a_1)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        if among_var == 1:
-            self.slice_del()
-        elif among_var == 2:
-            among_var = self.find_among_b(NorwegianStemmer.a_0)
-            if among_var == 1:
-                self.slice_del()
-        elif among_var == 3:
-            while True:
-                v_3 = self.limit - self.cursor
-                try:
-                    if not self.in_grouping_b(NorwegianStemmer.g_s_ending):
-                        raise lab0()
-                    break
-                except lab0: pass
-                self.cursor = self.limit - v_3
-                try:
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "r":
-                        raise lab0()
-                    self.cursor -= 1
-                    try:
-                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "e":
-                            raise lab1()
-                        self.cursor -= 1
-                        raise lab0()
-                    except lab1: pass
-                    break
-                except lab0: pass
-                self.cursor = self.limit - v_3
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "k":
-                    return False
-                self.cursor -= 1
-                if not self.out_grouping_b(NorwegianStemmer.g_v):
-                    return False
-                break
-            self.slice_del()
-        else:
-            self.slice_from("er")
-        return True
-
-    def __r_consonant_pair(self):
-        v_1 = self.limit - self.cursor
-        if self.cursor < self.I_p1:
-            return False
-        v_3 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        if self.find_among_b(NorwegianStemmer.a_2) == 0:
-            self.limit_backward = v_3
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_3
-        self.cursor = self.limit - v_1
-        if self.cursor <= self.limit_backward:
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        self.slice_del()
-        return True
-
-    def __r_other_suffix(self):
-        if self.cursor < self.I_p1:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_p1
-        self.ket = self.cursor
-        if self.find_among_b(NorwegianStemmer.a_3) == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        self.limit_backward = v_2
-        self.slice_del()
-        return True
-
-    def _stem(self):
-        if not self.__r_mark_regions():
-            return False
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_1 = self.limit - self.cursor
-        self.__r_main_suffix()
-        self.cursor = self.limit - v_1
-        v_2 = self.limit - self.cursor
-        self.__r_consonant_pair()
-        self.cursor = self.limit - v_2
-        v_3 = self.limit - self.cursor
-        self.__r_other_suffix()
-        self.cursor = self.limit - v_3
+        v_4 = self.limit - self.cursor
+        try:
+            if self.cursor < I_p1:
+                raise lab0()
+            v_6 = self.limit_backward
+            self.limit_backward = I_p1
+            self.ket = self.cursor
+            among_var = self.find_among_b(NorwegianStemmer.a_1)
+            if among_var == 0:
+                self.limit_backward = v_6
+                raise lab0()
+            self.bra = self.cursor
+            self.limit_backward = v_6
+            if among_var == 1:
+                self.slice_del()
+            elif among_var == 2:
+                among_var = self.find_among_b(NorwegianStemmer.a_0)
+                if among_var == 1:
+                    self.slice_del()
+            elif among_var == 3:
+                while True:
+                    v_7 = self.limit - self.cursor
+                    try:
+                        if not self.in_grouping_b(NorwegianStemmer.g_s_ending):
+                            raise lab1()
+                        break
+                    except lab1: pass
+                    self.cursor = self.limit - v_7
+                    try:
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "r":
+                            raise lab1()
+                        self.cursor -= 1
+                        try:
+                            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "e":
+                                raise lab2()
+                            self.cursor -= 1
+                            raise lab1()
+                        except lab2: pass
+                        break
+                    except lab1: pass
+                    self.cursor = self.limit - v_7
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "k":
+                        raise lab0()
+                    self.cursor -= 1
+                    if not self.out_grouping_b(NorwegianStemmer.g_v):
+                        raise lab0()
+                    break
+                self.slice_del()
+            else:
+                self.slice_from("er")
+        except lab0: pass
+        self.cursor = self.limit - v_4
+        v_8 = self.limit - self.cursor
+        try:
+            v_9 = self.limit - self.cursor
+            if self.cursor < I_p1:
+                raise lab0()
+            v_11 = self.limit_backward
+            self.limit_backward = I_p1
+            self.ket = self.cursor
+            if self.find_among_b(NorwegianStemmer.a_2) == 0:
+                self.limit_backward = v_11
+                raise lab0()
+            self.bra = self.cursor
+            self.limit_backward = v_11
+            self.cursor = self.limit - v_9
+            if self.cursor <= self.limit_backward:
+                raise lab0()
+            self.cursor -= 1
+            self.bra = self.cursor
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_8
+        v_12 = self.limit - self.cursor
+        try:
+            if self.cursor < I_p1:
+                raise lab0()
+            v_14 = self.limit_backward
+            self.limit_backward = I_p1
+            self.ket = self.cursor
+            if self.find_among_b(NorwegianStemmer.a_3) == 0:
+                self.limit_backward = v_14
+                raise lab0()
+            self.bra = self.cursor
+            self.limit_backward = v_14
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_12
         self.ket = self.cursor
         if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "'":
             return False

@@ -39,6 +39,8 @@ pub(crate) fn public_key_from_pkey(
     }
 }
 
+// We don't reject all-zeros keys -- there's no threat model in which accepting
+// them is a risk.
 #[pyo3::pyfunction]
 fn from_private_bytes(data: CffiBuf<'_>) -> pyo3::PyResult<X25519PrivateKey> {
     let pkey =
@@ -60,7 +62,9 @@ pub(crate) fn from_public_bytes(data: &[u8]) -> pyo3::PyResult<X25519PublicKey> 
     Ok(X25519PublicKey { pkey })
 }
 
+// NO-COVERAGE-START
 #[pyo3::pymethods]
+// NO-COVERAGE-END
 impl X25519PrivateKey {
     fn exchange<'p>(
         &self,

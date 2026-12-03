@@ -5,6 +5,7 @@ import datetime
 import functools
 import sys
 import typing
+import warnings
 from base64 import b16encode
 from collections.abc import Sequence
 from functools import partial
@@ -21,7 +22,6 @@ else:
 
 from cryptography import utils, x509
 from cryptography.hazmat.primitives.asymmetric import (
-    dsa,
     ec,
     ed448,
     ed25519,
@@ -72,16 +72,28 @@ __all__ = [
     "load_publickey",
 ]
 
+# cryptography deprecated DSA in 51.0.0, and accessing these names emits a
+# warning. We only use them to describe the types of keys we accept, so don't
+# warn users who aren't using DSA.
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", utils.CryptographyDeprecationWarning)
+    from cryptography.hazmat.primitives.asymmetric.dsa import (
+        DSAPrivateKey as _DSAPrivateKey,
+    )
+    from cryptography.hazmat.primitives.asymmetric.dsa import (
+        DSAPublicKey as _DSAPublicKey,
+    )
+
 
 _PrivateKey = Union[
-    dsa.DSAPrivateKey,
+    _DSAPrivateKey,
     ec.EllipticCurvePrivateKey,
     ed25519.Ed25519PrivateKey,
     ed448.Ed448PrivateKey,
     rsa.RSAPrivateKey,
 ]
 _PublicKey = Union[
-    dsa.DSAPublicKey,
+    _DSAPublicKey,
     ec.EllipticCurvePublicKey,
     ed25519.Ed25519PublicKey,
     ed448.Ed448PublicKey,
@@ -203,12 +215,14 @@ def _get_asn1_time(timestamp: Any) -> bytes | None:
         format.  Or C{None} if the object contains no time value.
     """
     string_timestamp = _ffi.cast("ASN1_STRING*", timestamp)
-    if _lib.ASN1_STRING_length(string_timestamp) == 0:
+    string_length = _lib.ASN1_STRING_length(string_timestamp)
+    if string_length == 0:
         return None
     elif (
         _lib.ASN1_STRING_type(string_timestamp) == _lib.V_ASN1_GENERALIZEDTIME
     ):
-        return _ffi.string(_lib.ASN1_STRING_get0_data(string_timestamp))
+        string_data = _lib.ASN1_STRING_get0_data(string_timestamp)
+        return _ffi.buffer(string_data, string_length)[:]
     else:
         generalized_timestamp = _ffi.new("ASN1_GENERALIZEDTIME**")
         _lib.ASN1_TIME_to_generalizedtime(timestamp, generalized_timestamp)
@@ -216,7 +230,8 @@ def _get_asn1_time(timestamp: Any) -> bytes | None:
 
         string_timestamp = _ffi.cast("ASN1_STRING*", generalized_timestamp[0])
         string_data = _lib.ASN1_STRING_get0_data(string_timestamp)
-        string_result = _ffi.string(string_data)
+        string_length = _lib.ASN1_STRING_length(string_timestamp)
+        string_result = _ffi.buffer(string_data, string_length)[:]
         _lib.ASN1_GENERALIZEDTIME_free(generalized_timestamp[0])
         return string_result
 
@@ -285,8 +300,8 @@ class PKey:
         if not isinstance(
             crypto_key,
             (
-                dsa.DSAPrivateKey,
-                dsa.DSAPublicKey,
+                _DSAPrivateKey,
+                _DSAPublicKey,
                 ec.EllipticCurvePrivateKey,
                 ec.EllipticCurvePublicKey,
                 ed25519.Ed25519PrivateKey,
@@ -309,7 +324,7 @@ class PKey:
         if isinstance(
             crypto_key,
             (
-                dsa.DSAPublicKey,
+                _DSAPublicKey,
                 ec.EllipticCurvePublicKey,
                 ed25519.Ed25519PublicKey,
                 ed448.Ed448PublicKey,
@@ -1001,14 +1016,18 @@ class X509:
         if not isinstance(serial, int):
             raise TypeError("serial must be an integer")
 
-        hex_serial = hex(serial)[2:]
+        if serial < 0:
+            raise ValueError("serial must be non-negative")
+
+        hex_serial = f"{serial:x}"
         hex_serial_bytes = hex_serial.encode("ascii")
 
         bignum_serial = _ffi.new("BIGNUM**")
 
-        # BN_hex2bn stores the result in &bignum.
+        # BN_hex2bn returns the count of characters consumed, or 0 on error --
+        # not a pointer, so it must not be compared against NULL.
         result = _lib.BN_hex2bn(bignum_serial, hex_serial_bytes)
-        _openssl_assert(result != _ffi.NULL)
+        _openssl_assert(result != 0)
 
         asn1_serial = _lib.BN_to_ASN1_INTEGER(bignum_serial[0], _ffi.NULL)
         _lib.BN_free(bignum_serial[0])

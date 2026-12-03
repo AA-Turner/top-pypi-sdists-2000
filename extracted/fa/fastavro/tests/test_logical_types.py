@@ -1,6 +1,7 @@
 import io
 
 import fastavro
+from fastavro import _logical_writers_py
 from fastavro.__main__ import CleanJSONEncoder
 import json
 import pytest
@@ -210,6 +211,28 @@ def test_bytes_decimal_precision():
         serialize(schema_bytes_decimal, data1)
 
 
+@pytest.mark.parametrize("decimal_type", ["bytes", "fixed"])
+def test_decimal_precision_counts_scale_digits(decimal_type):
+    """precision limits the digits of the unscaled value, so integer digits
+    and the zeros added to reach the scale both count"""
+    schema = {
+        "name": "n",
+        "type": decimal_type,
+        "logicalType": "decimal",
+        "precision": 4,
+        "scale": 2,
+    }
+    if decimal_type == "fixed":
+        schema["size"] = 8
+
+    for data in [Decimal("123"), Decimal("-100"), Decimal("1E+2")]:
+        with pytest.raises(ValueError):
+            serialize(schema, data)
+
+    for data in [Decimal("99"), Decimal("-99.99"), Decimal("0"), Decimal("0.00")]:
+        assert deserialize(schema, serialize(schema, data)) == data
+
+
 schema_bytes_decimal_leftmost = {
     "name": "n",
     "namespace": "namespace",
@@ -252,6 +275,29 @@ def test_fixed_decimal_zero():
     data2 = deserialize(schema_fixed_decimal, binary)
     assert data1 == data2
     assert len(binary) == schema_fixed_decimal["size"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        Decimal("-0"),
+        Decimal("-0.0"),
+        Decimal("-0.000"),
+        # rounding a small negative amount to the schema scale gives -0.000
+        Decimal("-0.0004").quantize(Decimal("0.001")),
+    ],
+)
+def test_fixed_decimal_negative_zero(data):
+    """A negative zero has an unscaled value of 0, so like with bytes decimals
+    it has to be written as zero and not as a negative number"""
+    expected_binary = b"\x00" * schema_fixed_decimal["size"]
+    binary = serialize(schema_fixed_decimal, data)
+    assert binary == expected_binary
+    assert deserialize(schema_fixed_decimal, binary) == data
+    assert (
+        _logical_writers_py.prepare_fixed_decimal(data, schema_fixed_decimal)
+        == expected_binary
+    )
 
 
 def test_fixed_decimal_positive():
@@ -571,3 +617,49 @@ def test_custom_logical_type_json_reader():
     sio = io.StringIO(json.dumps(custom_json_object))
     re1 = fastavro.json_reader(fo=sio, schema=custom_schema)
     assert next(re1) == {"issue_json": {"key": "value"}}
+
+
+duration_schema = {
+    "name": "Time since",
+    "type": "record",
+    "fields": [
+        {
+            "name": "since",
+            "type": {
+                "type": "fixed",
+                "name": "Duration",
+                "size": 12,
+                "logicalType": "duration",
+            },
+        }
+    ],
+}
+
+
+def test_duration():
+    data1 = {
+        "since": datetime.timedelta(
+            days=40, hours=1, minutes=5, seconds=10, milliseconds=570
+        )
+    }
+    binary = serialize(duration_schema, data1)
+    data2 = deserialize(duration_schema, binary)
+
+    assert isinstance(data2, dict)
+    td1, td2 = data1["since"], data2["since"]
+
+    assert isinstance(td2, datetime.timedelta)
+    assert td2.total_seconds() == td1.total_seconds()
+
+
+def test_duration_raw_bytes():
+    one_hour = b"\x00\x00\x00\x00\x00\x00\x00\x00\x80\xee\x36\x00"
+    seconds_per_hour = 3600
+    data1 = {"since": one_hour}
+    binary = serialize(duration_schema, data1)
+    data2 = deserialize(duration_schema, binary)
+    assert isinstance(data2, dict)
+
+    td2 = data2["since"]
+    assert isinstance(td2, datetime.timedelta)
+    assert td2.total_seconds() == seconds_per_hour

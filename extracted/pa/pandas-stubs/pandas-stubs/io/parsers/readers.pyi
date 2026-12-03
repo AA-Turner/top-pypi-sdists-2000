@@ -37,10 +37,10 @@ from pandas._typing import (
 def read_csv(
     filepath_or_buffer: FilePath | ReadCsvBuffer[bytes] | ReadCsvBuffer[str],
     *,
-    sep: str | None = ...,
-    delimiter: str | None = None,
+    sep: str | NoDefault | None = ...,
+    delimiter: str | NoDefault | None = ...,
     header: int | Sequence[int] | Literal["infer"] | None = "infer",
-    names: ListLikeHashable | None = ...,
+    names: ListLikeHashable | NoDefault | None = ...,
     index_col: int | str | Sequence[str | int] | Literal[False] | None = None,
     usecols: UsecolsArgType[HashableT] = None,
     dtype: DtypeArg | Mapping[HashableT1, DtypeArg] | None = None,
@@ -92,10 +92,10 @@ def read_csv(
 def read_csv(
     filepath_or_buffer: FilePath | ReadCsvBuffer[bytes] | ReadCsvBuffer[str],
     *,
-    sep: str | None = ...,
-    delimiter: str | None = None,
+    sep: str | NoDefault | None = ...,
+    delimiter: str | NoDefault | None = ...,
     header: int | Sequence[int] | Literal["infer"] | None = "infer",
-    names: ListLikeHashable | None = ...,
+    names: ListLikeHashable | NoDefault | None = ...,
     index_col: int | str | Sequence[str | int] | Literal[False] | None = None,
     usecols: UsecolsArgType[HashableT] = None,
     dtype: DtypeArg | Mapping[HashableT1, DtypeArg] | None = None,
@@ -147,10 +147,10 @@ def read_csv(
 def read_csv(
     filepath_or_buffer: FilePath | ReadCsvBuffer[bytes] | ReadCsvBuffer[str],
     *,
-    sep: str | None = ...,
-    delimiter: str | None = ...,
+    sep: str | NoDefault | None = ...,
+    delimiter: str | NoDefault | None = ...,
     header: int | Sequence[int] | Literal["infer"] | None = ...,
-    names: ListLikeHashable | None = ...,
+    names: ListLikeHashable | NoDefault | None = ...,
     index_col: int | str | Sequence[str | int] | Literal[False] | None = ...,
     usecols: UsecolsArgType[HashableT] = ...,
     dtype: DtypeArg | Mapping[HashableT1, DtypeArg] | None = ...,
@@ -202,10 +202,10 @@ def read_csv(
 def read_table(
     filepath_or_buffer: FilePath | ReadCsvBuffer[bytes] | ReadCsvBuffer[str],
     *,
-    sep: str | None = ...,
-    delimiter: str | None = None,
+    sep: str | NoDefault | None = ...,
+    delimiter: str | NoDefault | None = ...,
     header: int | Sequence[int] | Literal["infer"] | None = "infer",
-    names: ListLikeHashable | None = ...,
+    names: ListLikeHashable | NoDefault | None = ...,
     index_col: int | str | Sequence[str | int] | Literal[False] | None = None,
     usecols: UsecolsArgType[HashableT] = None,
     dtype: DtypeArg | Mapping[HashableT1, DtypeArg] | None = None,
@@ -234,7 +234,6 @@ def read_table(
         | Mapping[str, Sequence[int | str]]
         | None
     ) = None,
-    keep_date_col: bool = False,
     date_format: dict[Hashable, str] | str | None = None,
     dayfirst: bool = False,
     cache_dates: bool = True,
@@ -265,10 +264,10 @@ def read_table(
 def read_table(
     filepath_or_buffer: FilePath | ReadCsvBuffer[bytes] | ReadCsvBuffer[str],
     *,
-    sep: str | None = ...,
-    delimiter: str | None = None,
+    sep: str | NoDefault | None = ...,
+    delimiter: str | NoDefault | None = ...,
     header: int | Sequence[int] | Literal["infer"] | None = "infer",
-    names: ListLikeHashable | None = ...,
+    names: ListLikeHashable | NoDefault | None = ...,
     index_col: int | str | Sequence[str | int] | Literal[False] | None = None,
     usecols: UsecolsArgType[HashableT] = None,
     dtype: DtypeArg | Mapping[HashableT1, DtypeArg] | None = None,
@@ -297,7 +296,6 @@ def read_table(
         | Mapping[str, Sequence[int | str]]
         | None
     ) = None,
-    keep_date_col: bool = False,
     date_format: dict[Hashable, str] | str | None = None,
     dayfirst: bool = False,
     cache_dates: bool = True,
@@ -328,10 +326,10 @@ def read_table(
 def read_table(
     filepath_or_buffer: FilePath | ReadCsvBuffer[bytes] | ReadCsvBuffer[str],
     *,
-    sep: str | None = ...,
-    delimiter: str | None = None,
+    sep: str | NoDefault | None = ...,
+    delimiter: str | NoDefault | None = ...,
     header: int | Sequence[int] | Literal["infer"] | None = "infer",
-    names: ListLikeHashable | None = ...,
+    names: ListLikeHashable | NoDefault | None = ...,
     index_col: int | str | Sequence[str | int] | Literal[False] | None = None,
     usecols: UsecolsArgType[HashableT] = None,
     dtype: DtypeArg | Mapping[HashableT1, DtypeArg] | None = None,
@@ -360,7 +358,6 @@ def read_table(
         | Mapping[str, Sequence[int | str]]
         | None
     ) = None,
-    keep_date_col: bool = False,
     date_format: dict[Hashable, str] | str | None = None,
     dayfirst: bool = False,
     cache_dates: bool = True,

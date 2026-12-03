@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: wandb
-Version: 0.31.2
+Version: 0.31.3
 Summary: A CLI and library for interacting with the Weights & Biases API.
 Project-URL: Source, https://github.com/wandb/wandb
 Project-URL: Bug Reports, https://github.com/wandb/wandb/issues
@@ -59,7 +59,7 @@ Requires-Dist: protobuf!=5.28.0,!=5.29.0,<8,>=5
 Requires-Dist: pydantic<3,>=2.6
 Requires-Dist: pyyaml
 Requires-Dist: requests<3,>=2.0.0
-Requires-Dist: typing-extensions<5,>=4.8
+Requires-Dist: typing-extensions<5,>=4.10
 Requires-Dist: xxhash>=3.0.0
 Provides-Extra: aws
 Requires-Dist: boto3; extra == 'aws'

@@ -16,6 +16,7 @@
 import asyncio
 from collections.abc import Awaitable
 import enum
+import logging
 import os
 import threading
 from typing import (
@@ -240,9 +241,14 @@ class _StreamRunRequest:
         )
         # The authorizations of the user, keyed by authorization ID.
 
-        self.user_id: Optional[str] = kwargs.get("user_id") or kwargs.get(
-            "userId", _DEFAULT_USER_ID
-        )
+        if kwargs.get("user_id") is not None:
+            self.user_id: Optional[str] = kwargs["user_id"]
+        elif kwargs.get("userId") is not None:
+            self.user_id = kwargs["userId"]
+        elif "user_id" in kwargs or "userId" in kwargs:
+            self.user_id = None
+        else:
+            self.user_id = _DEFAULT_USER_ID
         # The user ID.
 
         self.session_id: Optional[str] = kwargs.get("session_id") or kwargs.get(
@@ -287,13 +293,22 @@ class _StreamingRunResponse:
         return result
 
 
-def _warn(msg: str):
-    if not hasattr(_warn, "_LOGGER"):
+def _get_logger():
+    """Returns the SDK logger when available, or a stdlib logger."""
+    # pylint: disable=g-import-not-at-top
+    try:
         from google.cloud.aiplatform import base
 
-        _warn._LOGGER = base.Logger(
-            __name__
-        )  # pyright: ignore[reportFunctionMemberAccess]
+        return base.Logger(__name__)
+    except ImportError:
+        return logging.getLogger(__name__)
+
+
+def _warn(msg: str):
+    # pylint: disable=protected-access
+    if not hasattr(_warn, "_LOGGER"):
+        logger = _get_logger()
+        _warn._LOGGER = logger  # pyright: ignore[reportFunctionMemberAccess]
 
     _warn._LOGGER.warning(msg)  # pyright: ignore[reportFunctionMemberAccess]
 
@@ -588,6 +603,38 @@ def _run_coroutine_on_thread(coroutine_fn: Callable[[], Awaitable[Any]]) -> Any:
     return outcome.get("result")
 
 
+def _validate_user_id(user_id: Any) -> None:
+    """Validates that user_id is a non-empty string."""
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("user_id must be a non-empty string.")
+
+
+def _normalize_artifact_version(version: Any) -> Optional[int]:
+    """Converts a whole-number artifact version to an int.
+
+    Protobuf Struct deserializes JSON numbers as Python floats (e.g. ``0.0``),
+    which breaks ADK artifact services expecting an ``int`` or ``None``.
+
+    Args:
+        version: Optional artifact version (int or whole-number float).
+
+    Returns:
+        The integer version, or None if version is None.
+
+    Raises:
+        ValueError: If version is not None and not a whole number.
+    """
+    if version is None:
+        return None
+    if isinstance(version, bool):
+        raise ValueError("version must be a whole number.")
+    if isinstance(version, int):
+        return version
+    if isinstance(version, float) and version.is_integer():
+        return int(version)
+    raise ValueError(f"version must be a whole number, got {version!r}.")
+
+
 def _validate_run_config(run_config: Optional[Dict[str, Any]]):
     """Validates the run config."""
     from google.adk.agents.run_config import RunConfig
@@ -634,7 +681,11 @@ def _warn_if_telemetry_api_disabled():
 
 def _get_user_agent() -> str:
     """Returns the User-Agent to send on OTLP exports."""
-    from google.cloud.aiplatform import version as aip_version
+    # pylint: disable=g-import-not-at-top
+    try:
+        from google.cloud.aiplatform import version as aip_version
+    except ImportError:
+        from agentplatform import version as aip_version
 
     user_agent = f"Vertex-Agent-Engine/{aip_version.__version__}"
     try:
@@ -1028,10 +1079,7 @@ class AdkApp:
                         artifact=version_data.data,
                     )
                     if saved_version != version_data.version:
-                        from google.cloud.aiplatform import base
-
-                        _LOGGER = base.Logger(__name__)
-                        _LOGGER.debug(
+                        _get_logger().debug(
                             "Artifact '%s' saved at version %s instead of %s",
                             artifact.file_name,
                             saved_version,
@@ -1372,6 +1420,7 @@ class AdkApp:
         from agentplatform._genai import _runtimes_utils
         from google.genai import types
 
+        _validate_user_id(user_id)
         if isinstance(message, Dict):
             content = types.Content.model_validate(message)
         elif isinstance(message, str):
@@ -1497,6 +1546,7 @@ class AdkApp:
         from agentplatform._genai import _runtimes_utils
         from google.genai import types
 
+        _validate_user_id(user_id)
         if isinstance(message, Dict):
             content = types.Content.model_validate(message)
         elif isinstance(message, str):
@@ -1554,6 +1604,7 @@ class AdkApp:
         from google.genai.errors import ClientError
 
         request = _StreamRunRequest(**json.loads(request_json))
+        _validate_user_id(request.user_id)
         if not any(
             self._tmpl_attrs.get(service)
             for service in (
@@ -1688,6 +1739,7 @@ class AdkApp:
         Raises:
             RuntimeError: If the session is not found.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("session_service"):
             self.set_up()
         session = await self._tmpl_attrs.get("session_service").get_session(
@@ -1742,6 +1794,7 @@ class AdkApp:
         Returns:
             ListSessionsResponse: The list of sessions.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("session_service"):
             self.set_up()
         return await self._tmpl_attrs.get("session_service").list_sessions(
@@ -1798,6 +1851,7 @@ class AdkApp:
         Returns:
             Session: The newly created session instance.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("session_service"):
             self.set_up()
         session = await self._tmpl_attrs.get("session_service").create_session(
@@ -1858,6 +1912,7 @@ class AdkApp:
                 Optional. Additional keyword arguments to pass to the
                 session service.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("session_service"):
             self.set_up()
         await self._tmpl_attrs.get("session_service").delete_session(
@@ -1897,11 +1952,19 @@ class AdkApp:
     async def async_add_session_to_memory(self, *, session: Dict[str, Any]):
         """Generates memories.
 
+        Always reloads the canonical session from `session_service` (ignoring
+        caller-supplied `events` and `app_name`).
+
         Args:
             session (Dict[str, Any]):
                 Required. The session to use for generating memories. It should
                 be a dictionary representing an ADK Session object, e.g.
                 session.model_dump(mode="json").
+
+        Raises:
+            TypeError: If session is not a Session object or dictionary.
+            ValueError: If session.user_id is not a non-empty string.
+            RuntimeError: If the session is not found in session_service.
         """
         from google.adk.sessions.session import Session
 
@@ -1909,12 +1972,12 @@ class AdkApp:
             session = Session.model_validate(session)
         elif not isinstance(session, Session):
             raise TypeError("session must be a Session object.")
-        if not session.events:
-            # Get the latest version of the session in case it was updated.
-            session = await self.async_get_session(
-                user_id=session.user_id,
-                session_id=session.id,
-            )
+        # Always fetch the canonical session from the session service rather
+        # than trusting caller-supplied events or app_name.
+        session = await self.async_get_session(
+            user_id=session.user_id,
+            session_id=session.id,
+        )
         if not self._tmpl_attrs.get("memory_service"):
             self.set_up()
         return await self._tmpl_attrs.get("memory_service").add_session_to_memory(
@@ -1931,6 +1994,7 @@ class AdkApp:
         Returns:
             A SearchMemoryResponse containing the matching memories.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("memory_service"):
             self.set_up()
         return await self._tmpl_attrs.get("memory_service").search_memory(
@@ -1969,6 +2033,7 @@ class AdkApp:
         Returns:
             int: The revision ID.
         """
+        _validate_user_id(user_id)
         if isinstance(artifact, str):
             try:
                 from google.genai import types
@@ -2018,6 +2083,8 @@ class AdkApp:
         Returns:
             Optional[types.Part]: The artifact or None if not found.
         """
+        _validate_user_id(user_id)
+        normalized_version = _normalize_artifact_version(version)
         if not self._tmpl_attrs.get("artifact_service"):
             self.set_up()
         return await self._tmpl_attrs.get("artifact_service").load_artifact(
@@ -2025,7 +2092,7 @@ class AdkApp:
             user_id=user_id,
             filename=filename,
             session_id=session_id,
-            version=version,
+            version=normalized_version,
             **kwargs,
         )
 
@@ -2050,6 +2117,7 @@ class AdkApp:
         Returns:
             list[str]: A list of artifact filenames.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("artifact_service"):
             self.set_up()
         return await self._tmpl_attrs.get("artifact_service").list_artifact_keys(
@@ -2080,6 +2148,7 @@ class AdkApp:
                 Optional. Additional keyword arguments to pass to the
                 artifact service.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("artifact_service"):
             self.set_up()
         await self._tmpl_attrs.get("artifact_service").delete_artifact(
@@ -2114,6 +2183,7 @@ class AdkApp:
         Returns:
             list[int]: A list of all available versions of the artifact.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("artifact_service"):
             self.set_up()
         return await self._tmpl_attrs.get("artifact_service").list_versions(
@@ -2148,6 +2218,7 @@ class AdkApp:
         Returns:
             list[ArtifactVersion]: A list of ArtifactVersion objects.
         """
+        _validate_user_id(user_id)
         if not self._tmpl_attrs.get("artifact_service"):
             self.set_up()
         return await self._tmpl_attrs.get("artifact_service").list_artifact_versions(
@@ -2185,6 +2256,8 @@ class AdkApp:
         Returns:
             Optional[ArtifactVersion]: An ArtifactVersion object or None.
         """
+        _validate_user_id(user_id)
+        normalized_version = _normalize_artifact_version(version)
         if not self._tmpl_attrs.get("artifact_service"):
             self.set_up()
         return await self._tmpl_attrs.get("artifact_service").get_artifact_version(
@@ -2192,7 +2265,7 @@ class AdkApp:
             user_id=user_id,
             filename=filename,
             session_id=session_id,
-            version=version,
+            version=normalized_version,
             **kwargs,
         )
 

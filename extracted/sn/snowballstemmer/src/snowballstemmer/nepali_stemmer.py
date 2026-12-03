@@ -1,4 +1,4 @@
-# Generated from nepali.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from nepali.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,91 +7,82 @@ from .among import Among
 class NepaliStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from nepali.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from nepali.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
-
-    def __r_remove_category_1(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(NepaliStemmer.a_0)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            self.slice_del()
-        else:
-            while True:
-                try:
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u090F":
-                        raise lab0()
-                    self.cursor -= 1
-                    break
-                except lab0: pass
-                try:
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u0947":
-                        raise lab0()
-                    self.cursor -= 1
-                    break
-                except lab0: pass
-                self.slice_del()
-                break
-        return True
-
-    def __r_remove_category_2(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(NepaliStemmer.a_1)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            while True:
-                try:
-                    if not self.eq_s_b("\u092F\u094C"):
-                        raise lab0()
-                    break
-                except lab0: pass
-                try:
-                    if not self.eq_s_b("\u091B\u094C"):
-                        raise lab0()
-                    break
-                except lab0: pass
-                try:
-                    if not self.eq_s_b("\u0928\u094C"):
-                        raise lab0()
-                    break
-                except lab0: pass
-                if not self.eq_s_b("\u0925\u0947"):
-                    return False
-                break
-            self.slice_del()
-        else:
-            if not self.eq_s_b("\u0924\u094D\u0930"):
-                return False
-            self.slice_del()
-        return True
-
-    def __r_remove_category_3(self):
-        self.ket = self.cursor
-        if self.find_among_b(NepaliStemmer.a_2) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
 
     def _stem(self):
         self.limit_backward = self.cursor
         self.cursor = self.limit
         v_1 = self.limit - self.cursor
-        self.__r_remove_category_1()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(NepaliStemmer.a_0)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                self.slice_del()
+            else:
+                while True:
+                    try:
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u090F":
+                            raise lab1()
+                        self.cursor -= 1
+                        break
+                    except lab1: pass
+                    try:
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u0947":
+                            raise lab1()
+                        self.cursor -= 1
+                        break
+                    except lab1: pass
+                    self.slice_del()
+                    break
+        except lab0: pass
         self.cursor = self.limit - v_1
         while True:
             v_2 = self.limit - self.cursor
             try:
                 v_3 = self.limit - self.cursor
-                self.__r_remove_category_2()
+                try:
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(NepaliStemmer.a_1)
+                    if among_var == 0:
+                        raise lab1()
+                    self.bra = self.cursor
+                    if among_var == 1:
+                        while True:
+                            try:
+                                if not self.eq_s_b("\u092F\u094C"):
+                                    raise lab2()
+                                break
+                            except lab2: pass
+                            try:
+                                if not self.eq_s_b("\u091B\u094C"):
+                                    raise lab2()
+                                break
+                            except lab2: pass
+                            try:
+                                if not self.eq_s_b("\u0928\u094C"):
+                                    raise lab2()
+                                break
+                            except lab2: pass
+                            if not self.eq_s_b("\u0925\u0947"):
+                                raise lab1()
+                            break
+                        self.slice_del()
+                    else:
+                        if not self.eq_s_b("\u0924\u094D\u0930"):
+                            raise lab1()
+                        self.slice_del()
+                except lab1: pass
                 self.cursor = self.limit - v_3
-                if not self.__r_remove_category_3():
+                self.ket = self.cursor
+                if self.find_among_b(NepaliStemmer.a_2) == 0:
                     raise lab0()
+                self.bra = self.cursor
+                self.slice_del()
                 continue
             except lab0: pass
             self.cursor = self.limit - v_2
@@ -221,3 +212,9 @@ class NepaliStemmer(BaseStemmer):
 
 
 class lab0(BaseException): pass
+
+
+class lab1(BaseException): pass
+
+
+class lab2(BaseException): pass

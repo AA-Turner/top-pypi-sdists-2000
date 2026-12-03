@@ -238,7 +238,10 @@ def write_record(encoder, datum, schema, named_schemas, fname, options):
     that they are declared. In other words, a record is encoded as just the
     concatenation of the encodings of its fields.  Field values are encoded per
     their schema."""
-    extras = set(datum) - set(field["name"] for field in schema["fields"])
+    # "-type" is the documented union-branch hint, not a field. The
+    # validation module already treats it as reserved rather than as data,
+    # so the strict writers must not report it as an extra field.
+    extras = set(datum) - set(field["name"] for field in schema["fields"]) - {"-type"}
     if (options.get("strict") or options.get("strict_allow_default")) and extras:
         raise ValueError(
             f'record contains more fields than the schema specifies: {", ".join(extras)}'
@@ -342,12 +345,12 @@ def null_write_block(encoder, block_bytes, compression_level):
 
 def deflate_write_block(encoder, block_bytes, compression_level):
     """Write block in "deflate" codec."""
-    # The first two characters and last character are zlib
-    # wrappers around deflate data.
+    # The first two bytes and last four bytes are zlib
+    # wrappers around deflate data (RFC 1950).
     if compression_level is not None:
-        data = zlib.compress(block_bytes, compression_level)[2:-1]
+        data = zlib.compress(block_bytes, compression_level)[2:-4]
     else:
-        data = zlib.compress(block_bytes)[2:-1]
+        data = zlib.compress(block_bytes)[2:-4]
     encoder.write_long(len(data))
     encoder._fo.write(data)
 
@@ -604,9 +607,11 @@ class JSONWriter(GenericWriter):
             self.validate_fn(
                 record, self.schema, self._named_schemas, "", True, self.options
             )
+        self.encoder.write_record_start()
         write_data(
             self.encoder, record, self.schema, self._named_schemas, "", self.options
         )
+        self.encoder.drain()
 
     def flush(self):
         self.encoder.flush()

@@ -1,4 +1,4 @@
-# Generated from hungarian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from hungarian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,51 +7,11 @@ from .among import Among
 class HungarianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from hungarian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from hungarian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "á", "é", "í", "ó", "ö", "ú", "ü", "ő", "ű"}
 
-    I_p1 = 0
-
-    def __r_mark_regions(self):
-        self.I_p1 = self.limit
-        while True:
-            v_1 = self.cursor
-            try:
-                if not self.in_grouping(HungarianStemmer.g_v):
-                    raise lab0()
-                v_2 = self.cursor
-                try:
-                    if not self.go_in_grouping(HungarianStemmer.g_v):
-                        raise lab1()
-                    self.cursor += 1
-                    self.I_p1 = self.cursor
-                except lab1: pass
-                self.cursor = v_2
-                break
-            except lab0: pass
-            self.cursor = v_1
-            if not self.go_out_grouping(HungarianStemmer.g_v):
-                return False
-            self.cursor += 1
-            self.I_p1 = self.cursor
-            break
-        return True
-
-    def __r_R1(self):
-        return self.I_p1 <= self.cursor
-
-    def __r_v_ending(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(HungarianStemmer.a_0)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(HungarianStemmer.as_0[among_var - 1])
-        return True
 
     def __r_double(self):
         v_1 = self.limit - self.cursor
@@ -72,139 +32,156 @@ class HungarianStemmer(BaseStemmer):
         self.slice_del()
         return True
 
-    def __r_instrum(self):
-        self.ket = self.cursor
-        if self.find_among_b(HungarianStemmer.a_2) == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        if not self.__r_double():
-            return False
-        self.slice_del()
-        return self.__r_undouble()
-
-    def __r_case(self):
-        self.ket = self.cursor
-        if self.find_among_b(HungarianStemmer.a_3) == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_del()
-        return self.__r_v_ending()
-
-    def __r_case_special(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(HungarianStemmer.a_4)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(HungarianStemmer.as_4[among_var - 1])
-        return True
-
-    def __r_case_other(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(HungarianStemmer.a_5)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(HungarianStemmer.as_5[among_var - 1])
-        return True
-
-    def __r_factive(self):
-        self.ket = self.cursor
-        if self.find_among_b(HungarianStemmer.a_6) == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        if not self.__r_double():
-            return False
-        self.slice_del()
-        return self.__r_undouble()
-
-    def __r_plural(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(HungarianStemmer.a_7)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(HungarianStemmer.as_7[among_var - 1])
-        return True
-
-    def __r_owned(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(HungarianStemmer.a_8)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(HungarianStemmer.as_8[among_var - 1])
-        return True
-
-    def __r_sing_owner(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(HungarianStemmer.a_9)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(HungarianStemmer.as_9[among_var - 1])
-        return True
-
-    def __r_plur_owner(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(HungarianStemmer.a_10)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(HungarianStemmer.as_10[among_var - 1])
-        return True
-
     def _stem(self):
         v_1 = self.cursor
-        self.__r_mark_regions()
+        try:
+            I_p1 = self.limit
+            while True:
+                v_2 = self.cursor
+                try:
+                    if not self.in_grouping(HungarianStemmer.g_v):
+                        raise lab1()
+                    v_3 = self.cursor
+                    try:
+                        if not self.go_in_grouping(HungarianStemmer.g_v):
+                            raise lab2()
+                        self.cursor += 1
+                        I_p1 = self.cursor
+                    except lab2: pass
+                    self.cursor = v_3
+                    break
+                except lab1: pass
+                self.cursor = v_2
+                if not self.go_out_grouping(HungarianStemmer.g_v):
+                    raise lab0()
+                self.cursor += 1
+                I_p1 = self.cursor
+                break
+        except lab0: pass
         self.cursor = v_1
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_2 = self.limit - self.cursor
-        self.__r_instrum()
-        self.cursor = self.limit - v_2
-        v_3 = self.limit - self.cursor
-        self.__r_case()
-        self.cursor = self.limit - v_3
         v_4 = self.limit - self.cursor
-        self.__r_case_special()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(HungarianStemmer.a_2) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            if not self.__r_double():
+                raise lab0()
+            self.slice_del()
+            if not self.__r_undouble():
+                raise lab0()
+        except lab0: pass
         self.cursor = self.limit - v_4
         v_5 = self.limit - self.cursor
-        self.__r_case_other()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(HungarianStemmer.a_3) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_del()
+            self.ket = self.cursor
+            among_var = self.find_among_b(HungarianStemmer.a_0)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(HungarianStemmer.as_0[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_5
         v_6 = self.limit - self.cursor
-        self.__r_factive()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(HungarianStemmer.a_4)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(HungarianStemmer.as_4[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_6
         v_7 = self.limit - self.cursor
-        self.__r_owned()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(HungarianStemmer.a_5)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(HungarianStemmer.as_5[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_7
         v_8 = self.limit - self.cursor
-        self.__r_sing_owner()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(HungarianStemmer.a_6) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            if not self.__r_double():
+                raise lab0()
+            self.slice_del()
+            if not self.__r_undouble():
+                raise lab0()
+        except lab0: pass
         self.cursor = self.limit - v_8
         v_9 = self.limit - self.cursor
-        self.__r_plur_owner()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(HungarianStemmer.a_8)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(HungarianStemmer.as_8[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_9
         v_10 = self.limit - self.cursor
-        self.__r_plural()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(HungarianStemmer.a_9)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(HungarianStemmer.as_9[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_10
+        v_11 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(HungarianStemmer.a_10)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(HungarianStemmer.as_10[among_var - 1])
+        except lab0: pass
+        self.cursor = self.limit - v_11
+        v_12 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(HungarianStemmer.a_7)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(HungarianStemmer.as_7[among_var - 1])
+        except lab0: pass
+        self.cursor = self.limit - v_12
         self.cursor = self.limit_backward
         return True
 
@@ -427,3 +404,6 @@ class lab0(BaseException): pass
 
 
 class lab1(BaseException): pass
+
+
+class lab2(BaseException): pass

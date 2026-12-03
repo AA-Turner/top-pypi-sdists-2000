@@ -92,6 +92,15 @@ logger = logging.getLogger("agentplatform_genai.types")
 MetricSubclass = TypeVar("MetricSubclass", bound="Metric")
 
 
+class ImportMode(_common.CaseInSensitiveEnum):
+    """If set, `evaluation_set.name` selects an existing EvaluationSet to import into, and its other fields are ignored."""
+
+    IMPORT_MODE_UNSPECIFIED = "IMPORT_MODE_UNSPECIFIED"
+    """Creates a new EvaluationSet. `evaluation_set.name` is ignored."""
+    OVERWRITE = "OVERWRITE"
+    """Replaces the items of the EvaluationSet named by `evaluation_set.name`. Supported only for `harbor_dataset`, into a set that was imported from a Harbor dataset."""
+
+
 class Strategy(_common.CaseInSensitiveEnum):
     """This determines which type of scheduling strategy to use."""
 
@@ -210,14 +219,14 @@ class ManagedTopicEnum(_common.CaseInSensitiveEnum):
 
 
 class IdentityType(_common.CaseInSensitiveEnum):
-    """The identity type to use for the Reasoning Engine. If not specified, the `service_account` field will be used if set, otherwise the default Vertex AI Reasoning Engine Service Agent in the project will be used."""
+    """The identity type to use for the Reasoning Engine."""
 
     IDENTITY_TYPE_UNSPECIFIED = "IDENTITY_TYPE_UNSPECIFIED"
-    """Default value. Use a custom service account if the `service_account` field is set, otherwise use the default Vertex AI Reasoning Engine Service Agent in the project. Same behavior as SERVICE_ACCOUNT."""
+    """Default value. Use a custom service account if the `service_account` field is set, otherwise use the default Vertex AI Reasoning Engine Service Agent in the project. Same behavior as `SERVICE_ACCOUNT`. WARNING: The default service agent is shared across all Reasoning Engines in the project that do not specify an isolated identity or custom service account; see `identity_type` for security guidance."""
     SERVICE_ACCOUNT = "SERVICE_ACCOUNT"
-    """Use a custom service account if the `service_account` field is set, otherwise use the default Vertex AI Reasoning Engine Service Agent in the project."""
+    """Use a custom service account if the `service_account` field is set, otherwise use the default Vertex AI Reasoning Engine Service Agent in the project. WARNING: The default service agent is shared across all Reasoning Engines in the project that do not specify an isolated identity or custom service account; see `identity_type` for security guidance."""
     AGENT_IDENTITY = "AGENT_IDENTITY"
-    """Use Agent Identity. The `service_account` field must not be set."""
+    """Use Agent Identity. The `service_account` field must not be set. Restrict `aiplatform.reasoningEngines.update` permissions on the engine because any principal permitted to update it can run code as its identity."""
 
 
 class AgentServerMode(_common.CaseInSensitiveEnum):
@@ -682,6 +691,8 @@ class ServingProfileScope(_common.CaseInSensitiveEnum):
     """The scope for Interactions API."""
     RESPONSE_API = "RESPONSE_API"
     """The scope for Response API."""
+    VOICES_API = "VOICES_API"
+    """The scope for Voices API."""
 
 
 class EvaluationExperimentMergeStrategy(_common.CaseInSensitiveEnum):
@@ -704,6 +715,8 @@ class EvaluationItemType(_common.CaseInSensitiveEnum):
     """The EvaluationItem is a request to evaluate."""
     RESULT = "RESULT"
     """The EvaluationItem is the result of evaluation."""
+    HARBOR_TASK = "HARBOR_TASK"
+    """The EvaluationItem is a Harbor task. Only `import_evaluation_set` creates items of this type, from a Harbor dataset."""
 
 
 class SamplingMethod(_common.CaseInSensitiveEnum):
@@ -808,6 +821,130 @@ class SkillRevisionState(_common.CaseInSensitiveEnum):
     """The Skill Revision was created, but failed to process."""
     DELETING = "DELETING"
     """The Skill Revision is being deleted."""
+
+
+class AiGeneratedLikelihood(_common.CaseInSensitiveEnum):
+    """Categorical likelihood that the content was generated or modified by AI."""
+
+    AI_GENERATED_LIKELIHOOD_UNSPECIFIED = "AI_GENERATED_LIKELIHOOD_UNSPECIFIED"
+    """Default unspecified likelihood."""
+    VERY_LOW = "VERY_LOW"
+    """Very low likelihood that the content is AI-generated or AI-modified."""
+    LOW = "LOW"
+    """Low likelihood that the content is AI-generated or AI-modified."""
+    MEDIUM = "MEDIUM"
+    """Medium likelihood that the content is AI-generated or AI-modified."""
+    HIGH = "HIGH"
+    """High likelihood that the content is AI-generated or AI-modified."""
+    VERY_HIGH = "VERY_HIGH"
+    """Very high likelihood that the content is AI-generated or AI-modified."""
+
+
+class C2paResultOutcome(_common.CaseInSensitiveEnum):
+    """Outcome of C2PA Content Credentials verification."""
+
+    OUTCOME_UNSPECIFIED = "OUTCOME_UNSPECIFIED"
+    """Default unspecified outcome."""
+    VALID_MANIFEST = "VALID_MANIFEST"
+    """Valid C2PA Content Credentials manifest detected and verified."""
+    NOT_DETECTED = "NOT_DETECTED"
+    """No C2PA Content Credentials manifest found in the media."""
+    INVALID_MANIFEST = "INVALID_MANIFEST"
+    """C2PA manifest was found but failed cryptographic or structural validation."""
+    UNSUPPORTED_FORMAT = "UNSUPPORTED_FORMAT"
+    """Media format is not supported for C2PA extraction."""
+
+
+class C2paResultManifestCreationType(_common.CaseInSensitiveEnum):
+    """IPTC Digital Source Type creation classification recorded in the C2PA manifest."""
+
+    CREATION_TYPE_UNSPECIFIED = "CREATION_TYPE_UNSPECIFIED"
+    """Default unspecified creation type."""
+    MEDIA_OF_UNKNOWN_PROVENANCE = "MEDIA_OF_UNKNOWN_PROVENANCE"
+    """Media of unknown provenance."""
+    BLANK_FILE = "BLANK_FILE"
+    """Blank file."""
+    REAL_LIFE_CAPTURE = "REAL_LIFE_CAPTURE"
+    """Real-life capture (e.g., camera or microphone)."""
+    REAL_LIFE_CAPTURE_WITH_IN_LINE_NON_GENAI_ENHANCEMENTS = (
+        "REAL_LIFE_CAPTURE_WITH_IN_LINE_NON_GENAI_ENHANCEMENTS"
+    )
+    """Real-life capture with in-line non-GenAI enhancements."""
+    REAL_LIFE_STITCHED_CAPTURE = "REAL_LIFE_STITCHED_CAPTURE"
+    """Real-life stitched capture (e.g., panorama)."""
+    PARTLY_GENAI_CREATION = "PARTLY_GENAI_CREATION"
+    """Partly GenAI creation."""
+    FULLY_GENAI_CREATION = "FULLY_GENAI_CREATION"
+    """Fully GenAI creation."""
+    NON_GENAI_DIGITAL_CREATION = "NON_GENAI_DIGITAL_CREATION"
+    """Non-GenAI digital creation."""
+    COMPOSITION_WHICH_MAY_CONTAIN_GENAI_CONTENT = (
+        "COMPOSITION_WHICH_MAY_CONTAIN_GENAI_CONTENT"
+    )
+    """Composition which may contain GenAI content."""
+    DIGITAL_ART_WHICH_MAY_CONTAIN_GENAI_CONTENT = (
+        "DIGITAL_ART_WHICH_MAY_CONTAIN_GENAI_CONTENT"
+    )
+    """Digital art which may contain GenAI content."""
+    SCREEN_CAPTURE_WHICH_MAY_CONTAIN_GENAI_CONTENT = (
+        "SCREEN_CAPTURE_WHICH_MAY_CONTAIN_GENAI_CONTENT"
+    )
+    """Screen capture which may contain GenAI content."""
+
+
+class C2paResultManifestAction(_common.CaseInSensitiveEnum):
+    """C2PA edit action recorded in the manifest history."""
+
+    ACTION_UNSPECIFIED = "ACTION_UNSPECIFIED"
+    """Default unspecified action."""
+    ADJUSTED_COLOR_USING_GENAI_TOOLS = "ADJUSTED_COLOR_USING_GENAI_TOOLS"
+    """Adjusted color using GenAI tools."""
+    ADJUSTED_COLOR_USING_NON_GENAI_TOOLS = "ADJUSTED_COLOR_USING_NON_GENAI_TOOLS"
+    """Adjusted color using non-GenAI tools."""
+    ADJUSTED_COLOR_USING_TOOLS_POSSIBLY_POWERED_BY_GENAI = (
+        "ADJUSTED_COLOR_USING_TOOLS_POSSIBLY_POWERED_BY_GENAI"
+    )
+    """Adjusted color using tools possibly powered by GenAI."""
+    CHANGED_ORIENTATION = "CHANGED_ORIENTATION"
+    """Changed orientation."""
+    CROPPED_USING_GENAI_TOOLS = "CROPPED_USING_GENAI_TOOLS"
+    """Cropped using GenAI tools."""
+    CROPPED_USING_NON_GENAI_TOOLS = "CROPPED_USING_NON_GENAI_TOOLS"
+    """Cropped using non-GenAI tools."""
+    CROPPED_USING_TOOLS_POSSIBLY_POWERED_BY_GENAI = (
+        "CROPPED_USING_TOOLS_POSSIBLY_POWERED_BY_GENAI"
+    )
+    """Cropped using tools possibly powered by GenAI."""
+    DELETED_CONTENT_USING_GENAI_TOOLS = "DELETED_CONTENT_USING_GENAI_TOOLS"
+    """Deleted content using GenAI tools."""
+    DELETED_CONTENT_USING_NON_GENAI_TOOLS = "DELETED_CONTENT_USING_NON_GENAI_TOOLS"
+    """Deleted content using non-GenAI tools."""
+    DELETED_CONTENT_USING_TOOLS_POSSIBLY_POWERED_BY_GENAI = (
+        "DELETED_CONTENT_USING_TOOLS_POSSIBLY_POWERED_BY_GENAI"
+    )
+    """Deleted content using tools possibly powered by GenAI."""
+    EDITED_USING_GENAI_TOOLS = "EDITED_USING_GENAI_TOOLS"
+    """Edited using GenAI tools."""
+    EDITED_USING_NON_GENAI_TOOLS = "EDITED_USING_NON_GENAI_TOOLS"
+    """Edited using non-GenAI tools."""
+    EDITED_USING_TOOLS_POSSIBLY_POWERED_BY_GENAI = (
+        "EDITED_USING_TOOLS_POSSIBLY_POWERED_BY_GENAI"
+    )
+    """Edited using tools possibly powered by GenAI."""
+    EDITED_METADATA = "EDITED_METADATA"
+    """Edited metadata."""
+    ENHANCED_WITHOUT_CHANGING_CONTENT = "ENHANCED_WITHOUT_CHANGING_CONTENT"
+    """Enhanced without changing content."""
+    STYLIZED_USING_GENAI_FILTERS = "STYLIZED_USING_GENAI_FILTERS"
+    """Stylized using GenAI filters."""
+    STYLIZED_USING_NON_GENAI_FILTERS = "STYLIZED_USING_NON_GENAI_FILTERS"
+    """Stylized using non-GenAI filters."""
+    STYLIZED_USING_FILTERS_POSSIBLY_POWERED_BY_GENAI = (
+        "STYLIZED_USING_FILTERS_POSSIBLY_POWERED_BY_GENAI"
+    )
+    """Stylized using filters possibly powered by GenAI."""
+    REMOVED_SENSITIVE_METADATA = "REMOVED_SENSITIVE_METADATA"
+    """Removed sensitive metadata."""
 
 
 class PromptOptimizerMethod(_common.CaseInSensitiveEnum):
@@ -1252,6 +1389,39 @@ class EvaluationItemResultDict(TypedDict, total=False):
 EvaluationItemResultOrDict = Union[EvaluationItemResult, EvaluationItemResultDict]
 
 
+class HarborTask(_common.BaseModel):
+    """Represents a Harbor task."""
+
+    dataset: Optional[str] = Field(
+        default=None,
+        description="""Required. Harbor dataset name this task belongs to, in `org/name` format without a version, e.g. "my-org/swebench-verified".""",
+    )
+    task: Optional[str] = Field(
+        default=None,
+        description="""Required. The Harbor task name, e.g. "django__django-15098".""",
+    )
+    gcs_uri: Optional[str] = Field(
+        default=None,
+        description="""The GCS folder containing the Harbor task, e.g. "gs://BUCKET/PATH".""",
+    )
+
+
+class HarborTaskDict(TypedDict, total=False):
+    """Represents a Harbor task."""
+
+    dataset: Optional[str]
+    """Required. Harbor dataset name this task belongs to, in `org/name` format without a version, e.g. "my-org/swebench-verified"."""
+
+    task: Optional[str]
+    """Required. The Harbor task name, e.g. "django__django-15098"."""
+
+    gcs_uri: Optional[str]
+    """The GCS folder containing the Harbor task, e.g. "gs://BUCKET/PATH"."""
+
+
+HarborTaskOrDict = Union[HarborTask, HarborTaskDict]
+
+
 class EvaluationItem(_common.BaseModel):
     """EvaluationItem is a single evaluation request or result.
 
@@ -1289,6 +1459,10 @@ class EvaluationItem(_common.BaseModel):
     )
     error: Optional[genai_types.GoogleRpcStatus] = Field(
         default=None, description="""Error for the evaluation item."""
+    )
+    harbor_task: Optional[HarborTask] = Field(
+        default=None,
+        description="""Output only. The Harbor task. Set when `evaluation_item_type` is `HARBOR_TASK`.""",
     )
 
     # TODO(b/448806531): Remove all the overridden _from_response methods once the
@@ -1343,6 +1517,9 @@ class EvaluationItemDict(TypedDict, total=False):
 
     error: Optional[genai_types.GoogleRpcStatus]
     """Error for the evaluation item."""
+
+    harbor_task: Optional[HarborTaskDict]
+    """Output only. The Harbor task. Set when `evaluation_item_type` is `HARBOR_TASK`."""
 
 
 EvaluationItemOrDict = Union[EvaluationItem, EvaluationItemDict]
@@ -2547,7 +2724,7 @@ class AgentRunConfig(_common.BaseModel):
 class AgentRunConfigDict(TypedDict, total=False):
     """Configuration for an Agent Run."""
 
-    session_input: Optional[evals_types.SessionInput]
+    session_input: Optional[evals_types.SessionInputDict]
     """The session input to get agent running results."""
 
     agent_engine: Optional[str]
@@ -3958,6 +4135,25 @@ _CreateEvaluationSetParametersOrDict = Union[
 ]
 
 
+class HarborDataset(_common.BaseModel):
+    """Metadata for a Harbor dataset."""
+
+    gcs_uri: Optional[str] = Field(
+        default=None,
+        description="""Optional. The GCS folder containing the Harbor dataset, e.g. "gs://BUCKET/PATH".""",
+    )
+
+
+class HarborDatasetDict(TypedDict, total=False):
+    """Metadata for a Harbor dataset."""
+
+    gcs_uri: Optional[str]
+    """Optional. The GCS folder containing the Harbor dataset, e.g. "gs://BUCKET/PATH"."""
+
+
+HarborDatasetOrDict = Union[HarborDataset, HarborDatasetDict]
+
+
 class EvaluationSet(_common.BaseModel):
     """Represents an evaluation set."""
 
@@ -3985,6 +4181,10 @@ class EvaluationSet(_common.BaseModel):
         description="""Customer-managed encryption key spec for this EvaluationSet.
       If set, this EvaluationSet will be secured by this key.""",
     )
+    harbor_dataset: Optional[HarborDataset] = Field(
+        default=None,
+        description="""Output only. The Harbor dataset that the items of this evaluation set were imported from.""",
+    )
 
 
 class EvaluationSetDict(TypedDict, total=False):
@@ -4011,6 +4211,9 @@ class EvaluationSetDict(TypedDict, total=False):
     encryption_spec: Optional[genai_types.EncryptionSpec]
     """Customer-managed encryption key spec for this EvaluationSet.
       If set, this EvaluationSet will be secured by this key."""
+
+    harbor_dataset: Optional[HarborDatasetDict]
+    """Output only. The Harbor dataset that the items of this evaluation set were imported from."""
 
 
 EvaluationSetOrDict = Union[EvaluationSet, EvaluationSetDict]
@@ -6345,7 +6548,8 @@ class _ImportEvaluationSetParameters(_common.BaseModel):
     gcs_destination: Optional[genai_types.GcsDestination] = Field(
         default=None,
         description="""The Cloud Storage location where the resulting EvaluationItem
-      payloads will be stored.""",
+      payloads will be stored. Required for every source except
+      'harbor_dataset', which must not set it.""",
     )
     gcs_source: Optional[EvaluationSetGcsSource] = Field(
         default=None, description="""Google Cloud Storage location."""
@@ -6356,6 +6560,17 @@ class _ImportEvaluationSetParameters(_common.BaseModel):
     cloud_trace_source: Optional[EvaluationSetCloudTraceSource] = Field(
         default=None,
         description="""Source for loading data directly from Cloud Trace.""",
+    )
+    harbor_dataset: Optional[HarborDataset] = Field(
+        default=None,
+        description="""A Harbor dataset in Cloud Storage. 'gcs_destination' must not be
+      set with this source.""",
+    )
+    import_mode: Optional[ImportMode] = Field(
+        default=None,
+        description="""The mode of the import. If set, 'evaluation_set.name' selects an
+      existing EvaluationSet to import into, and its other fields are
+      ignored.""",
     )
     config: Optional[ImportEvaluationSetConfig] = Field(
         default=None, description=""""""
@@ -6372,7 +6587,8 @@ class _ImportEvaluationSetParametersDict(TypedDict, total=False):
 
     gcs_destination: Optional[genai_types.GcsDestination]
     """The Cloud Storage location where the resulting EvaluationItem
-      payloads will be stored."""
+      payloads will be stored. Required for every source except
+      'harbor_dataset', which must not set it."""
 
     gcs_source: Optional[EvaluationSetGcsSourceDict]
     """Google Cloud Storage location."""
@@ -6383,12 +6599,41 @@ class _ImportEvaluationSetParametersDict(TypedDict, total=False):
     cloud_trace_source: Optional[EvaluationSetCloudTraceSourceDict]
     """Source for loading data directly from Cloud Trace."""
 
+    harbor_dataset: Optional[HarborDatasetDict]
+    """A Harbor dataset in Cloud Storage. 'gcs_destination' must not be
+      set with this source."""
+
+    import_mode: Optional[ImportMode]
+    """The mode of the import. If set, 'evaluation_set.name' selects an
+      existing EvaluationSet to import into, and its other fields are
+      ignored."""
+
     config: Optional[ImportEvaluationSetConfigDict]
     """"""
 
 
 _ImportEvaluationSetParametersOrDict = Union[
     _ImportEvaluationSetParameters, _ImportEvaluationSetParametersDict
+]
+
+
+class ImportEvaluationSetResponse(_common.BaseModel):
+    """Response of an evaluation set import."""
+
+    evaluation_set: Optional[str] = Field(
+        default=None, description="""The resource name of the EvaluationSet."""
+    )
+
+
+class ImportEvaluationSetResponseDict(TypedDict, total=False):
+    """Response of an evaluation set import."""
+
+    evaluation_set: Optional[str]
+    """The resource name of the EvaluationSet."""
+
+
+ImportEvaluationSetResponseOrDict = Union[
+    ImportEvaluationSetResponse, ImportEvaluationSetResponseDict
 ]
 
 
@@ -6411,6 +6656,10 @@ class ImportEvaluationSetOperation(_common.BaseModel):
         default=None,
         description="""The error result of the operation in case of failure or cancellation.""",
     )
+    response: Optional[ImportEvaluationSetResponse] = Field(
+        default=None,
+        description="""The result of the import. Set when the operation succeeds.""",
+    )
 
 
 class ImportEvaluationSetOperationDict(TypedDict, total=False):
@@ -6428,9 +6677,59 @@ class ImportEvaluationSetOperationDict(TypedDict, total=False):
     error: Optional[dict[str, Any]]
     """The error result of the operation in case of failure or cancellation."""
 
+    response: Optional[ImportEvaluationSetResponseDict]
+    """The result of the import. Set when the operation succeeds."""
+
 
 ImportEvaluationSetOperationOrDict = Union[
     ImportEvaluationSetOperation, ImportEvaluationSetOperationDict
+]
+
+
+class GetImportEvaluationSetOperationConfig(_common.BaseModel):
+    """Config for getting an evaluation set import operation."""
+
+    http_options: Optional[genai_types.HttpOptions] = Field(
+        default=None, description="""Used to override HTTP request options."""
+    )
+
+
+class GetImportEvaluationSetOperationConfigDict(TypedDict, total=False):
+    """Config for getting an evaluation set import operation."""
+
+    http_options: Optional[genai_types.HttpOptions]
+    """Used to override HTTP request options."""
+
+
+GetImportEvaluationSetOperationConfigOrDict = Union[
+    GetImportEvaluationSetOperationConfig, GetImportEvaluationSetOperationConfigDict
+]
+
+
+class _GetImportEvaluationSetOperationParameters(_common.BaseModel):
+    """Parameters for getting an evaluation set import operation."""
+
+    operation_name: Optional[str] = Field(
+        default=None, description="""The server-assigned name for the operation."""
+    )
+    config: Optional[GetImportEvaluationSetOperationConfig] = Field(
+        default=None, description="""Used to override the default configuration."""
+    )
+
+
+class _GetImportEvaluationSetOperationParametersDict(TypedDict, total=False):
+    """Parameters for getting an evaluation set import operation."""
+
+    operation_name: Optional[str]
+    """The server-assigned name for the operation."""
+
+    config: Optional[GetImportEvaluationSetOperationConfigDict]
+    """Used to override the default configuration."""
+
+
+_GetImportEvaluationSetOperationParametersOrDict = Union[
+    _GetImportEvaluationSetOperationParameters,
+    _GetImportEvaluationSetOperationParametersDict,
 ]
 
 
@@ -8768,7 +9067,7 @@ class ReasoningEngineSpecDeploymentSpec(_common.BaseModel):
     )
     secret_env: Optional[list[SecretEnvVar]] = Field(
         default=None,
-        description="""Optional. Environment variables where the value is a secret in Cloud Secret Manager. To use this feature, add 'Secret Manager Secret Accessor' role (roles/secretmanager.secretAccessor) to AI Platform Reasoning Engine Service Agent.""",
+        description="""Optional. Environment variables where the value is a secret in Secret Manager. Secrets must be global secrets in the same project as the Reasoning Engine. At startup (and during deployment validation for service-account-based deployments), the Reasoning Engine accesses the referenced secrets using its configured runtime identity. Grant the Secret Manager Secret Accessor role (`roles/secretmanager.secretAccessor`) on the specific secret to an isolated per-agent identity (`identity_type = AGENT_IDENTITY`) or a dedicated custom `service_account`. When using `AGENT_IDENTITY`, create the Reasoning Engine first without `secret_env`, grant access to its provisioned agent identity (prepend `principal://` to `effective_identity`), and then update the Reasoning Engine to add `secret_env`. WARNING: Avoid granting secret access to the default Vertex AI Reasoning Engine Service Agent (`service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`), which is shared across all Reasoning Engines in the project that do not specify an isolated identity or custom service account; any principal with permission to deploy or update agents in the project can access secrets granted to it. Also restrict `aiplatform.reasoningEngines.update` permissions on `AGENT_IDENTITY` engines.""",
     )
     agent_gateway_config: Optional[
         ReasoningEngineSpecDeploymentSpecAgentGatewayConfig
@@ -8807,7 +9106,7 @@ class ReasoningEngineSpecDeploymentSpecDict(TypedDict, total=False):
     """Optional. Resource limits for each container. Only 'cpu' and 'memory' keys are supported. Defaults to {"cpu": "4", "memory": "4Gi"}. * The only supported values for CPU are '1', '2', '4', '6' and '8'. For more information, go to https://cloud.google.com/run/docs/configuring/cpu. * The only supported values for memory are '1Gi', '2Gi', ... '32 Gi'. * For required cpu on different memory values, go to https://cloud.google.com/run/docs/configuring/memory-limits"""
 
     secret_env: Optional[list[SecretEnvVarDict]]
-    """Optional. Environment variables where the value is a secret in Cloud Secret Manager. To use this feature, add 'Secret Manager Secret Accessor' role (roles/secretmanager.secretAccessor) to AI Platform Reasoning Engine Service Agent."""
+    """Optional. Environment variables where the value is a secret in Secret Manager. Secrets must be global secrets in the same project as the Reasoning Engine. At startup (and during deployment validation for service-account-based deployments), the Reasoning Engine accesses the referenced secrets using its configured runtime identity. Grant the Secret Manager Secret Accessor role (`roles/secretmanager.secretAccessor`) on the specific secret to an isolated per-agent identity (`identity_type = AGENT_IDENTITY`) or a dedicated custom `service_account`. When using `AGENT_IDENTITY`, create the Reasoning Engine first without `secret_env`, grant access to its provisioned agent identity (prepend `principal://` to `effective_identity`), and then update the Reasoning Engine to add `secret_env`. WARNING: Avoid granting secret access to the default Vertex AI Reasoning Engine Service Agent (`service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`), which is shared across all Reasoning Engines in the project that do not specify an isolated identity or custom service account; any principal with permission to deploy or update agents in the project can access secrets granted to it. Also restrict `aiplatform.reasoningEngines.update` permissions on `AGENT_IDENTITY` engines."""
 
     agent_gateway_config: Optional[
         ReasoningEngineSpecDeploymentSpecAgentGatewayConfigDict
@@ -9203,7 +9502,7 @@ class ReasoningEngineSpecBuildSpec(_common.BaseModel):
 
     service_account: Optional[str] = Field(
         default=None,
-        description="""Optional. The service account that Cloud Build uses to run the build. This field is only applicable when `worker_pool` is specified (i.e., for custom worker pools). If `worker_pool` is not specified, this field is ignored and the build runs using the Google-managed service agent. Format: `projects/{project}/serviceAccounts/{service_account}` or `{service_account}@{project}.iam.gserviceaccount.com`""",
+        description="""Optional. The service account that Cloud Build uses to run the build. This field is only applicable when `worker_pool` is specified (i.e., for private pools). If `worker_pool` is not specified, this field is ignored and the build runs using the Google-managed service agent. Format: `projects/{project}/serviceAccounts/{service_account}` or `{service_account}@{project}.iam.gserviceaccount.com`""",
     )
     worker_pool: Optional[str] = Field(
         default=None,
@@ -9215,7 +9514,7 @@ class ReasoningEngineSpecBuildSpecDict(TypedDict, total=False):
     """Specification for building container image."""
 
     service_account: Optional[str]
-    """Optional. The service account that Cloud Build uses to run the build. This field is only applicable when `worker_pool` is specified (i.e., for custom worker pools). If `worker_pool` is not specified, this field is ignored and the build runs using the Google-managed service agent. Format: `projects/{project}/serviceAccounts/{service_account}` or `{service_account}@{project}.iam.gserviceaccount.com`"""
+    """Optional. The service account that Cloud Build uses to run the build. This field is only applicable when `worker_pool` is specified (i.e., for private pools). If `worker_pool` is not specified, this field is ignored and the build runs using the Google-managed service agent. Format: `projects/{project}/serviceAccounts/{service_account}` or `{service_account}@{project}.iam.gserviceaccount.com`"""
 
     worker_pool: Optional[str]
     """Optional. Identifier. The resource name of the Cloud Build WorkerPool to use for the build. Format: `projects/{project}/locations/{location}/workerPools/{worker_pool}`"""
@@ -9247,11 +9546,11 @@ class ReasoningEngineSpec(_common.BaseModel):
     )
     effective_identity: Optional[str] = Field(
         default=None,
-        description="""Output only. The identity to use for the Reasoning Engine. It can contain one of the following values: * service-{project}@gcp-sa-aiplatform-re.googleapis.com (for SERVICE_AGENT identity type) * {name}@{project}.gserviceaccount.com (for SERVICE_ACCOUNT identity type) * agents.global.{org}.system.id.goog/resources/aiplatform/projects/{project}/locations/{location}/reasoningEngines/{reasoning_engine} (for AGENT_IDENTITY identity type)""",
+        description="""Output only. The identity to use for the Reasoning Engine. It can contain one of the following values: * `service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com` (for the default service agent when `identity_type` is `IDENTITY_TYPE_UNSPECIFIED` or `SERVICE_ACCOUNT` and `service_account` is not set) * `{name}@{project}.iam.gserviceaccount.com` (for a custom `service_account` when `identity_type` is `IDENTITY_TYPE_UNSPECIFIED` or `SERVICE_ACCOUNT`) * `agents.global.org-{org}.system.id.goog/resources/aiplatform/projects/{project}/locations/{location}/reasoningEngines/{reasoning_engine}` (or `agents.global.proj-{project_number}.system.id.goog/...` for org-less projects; for `AGENT_IDENTITY` identity type -- prepend `principal://` when used in IAM policy bindings)""",
     )
     identity_type: Optional[IdentityType] = Field(
         default=None,
-        description="""Optional. The identity type to use for the Reasoning Engine. If not specified, the `service_account` field will be used if set, otherwise the default Vertex AI Reasoning Engine Service Agent in the project will be used.""",
+        description="""Optional. The identity type to use for the Reasoning Engine. If not specified, the `service_account` field will be used if set, otherwise the default Vertex AI Reasoning Engine Service Agent in the project will be used. WARNING: The default Vertex AI Reasoning Engine Service Agent (`service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`) is shared across all Reasoning Engines in the project that do not specify an isolated identity or custom service account. Any permissions or secrets granted to it can be accessed by any principal permitted to deploy or update agents in the project (even without using `secret_env`, by calling APIs directly from agent code). Prefer `AGENT_IDENTITY` (and restrict `aiplatform.reasoningEngines.update` permissions on the engine) or a dedicated custom `service_account` when granting access to sensitive resources such as Secret Manager secrets.""",
     )
     package_spec: Optional[ReasoningEngineSpecPackageSpec] = Field(
         default=None,
@@ -9259,7 +9558,7 @@ class ReasoningEngineSpec(_common.BaseModel):
     )
     service_account: Optional[str] = Field(
         default=None,
-        description="""Optional. The service account that the Reasoning Engine artifact runs as. It should have "roles/storage.objectViewer" for reading the user project's Cloud Storage and "roles/aiplatform.user" for using Vertex extensions. If not specified, the Vertex AI Reasoning Engine Service Agent in the project will be used.""",
+        description="""Optional. The service account that the Reasoning Engine artifact runs as. It should have "roles/storage.objectViewer" for reading the user project's Cloud Storage and "roles/aiplatform.user" for using Vertex extensions. If not specified and `identity_type` is not `AGENT_IDENTITY`, the default Vertex AI Reasoning Engine Service Agent in the project will be used. WARNING: The default Vertex AI Reasoning Engine Service Agent (`service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`) is shared across all Reasoning Engines in the project that do not specify an isolated identity or custom service account. Any permissions or secrets granted to it can be accessed by any principal permitted to deploy or update agents in the project (even without using `secret_env`, by calling APIs directly from agent code). For sensitive resources such as Secret Manager secrets, use `identity_type = AGENT_IDENTITY` (restricting `aiplatform.reasoningEngines.update` access to that engine) or a dedicated custom `service_account`.""",
     )
     source_code_spec: Optional[ReasoningEngineSpecSourceCodeSpec] = Field(
         default=None,
@@ -9291,16 +9590,16 @@ class ReasoningEngineSpecDict(TypedDict, total=False):
     """Optional. The specification of a Reasoning Engine deployment."""
 
     effective_identity: Optional[str]
-    """Output only. The identity to use for the Reasoning Engine. It can contain one of the following values: * service-{project}@gcp-sa-aiplatform-re.googleapis.com (for SERVICE_AGENT identity type) * {name}@{project}.gserviceaccount.com (for SERVICE_ACCOUNT identity type) * agents.global.{org}.system.id.goog/resources/aiplatform/projects/{project}/locations/{location}/reasoningEngines/{reasoning_engine} (for AGENT_IDENTITY identity type)"""
+    """Output only. The identity to use for the Reasoning Engine. It can contain one of the following values: * `service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com` (for the default service agent when `identity_type` is `IDENTITY_TYPE_UNSPECIFIED` or `SERVICE_ACCOUNT` and `service_account` is not set) * `{name}@{project}.iam.gserviceaccount.com` (for a custom `service_account` when `identity_type` is `IDENTITY_TYPE_UNSPECIFIED` or `SERVICE_ACCOUNT`) * `agents.global.org-{org}.system.id.goog/resources/aiplatform/projects/{project}/locations/{location}/reasoningEngines/{reasoning_engine}` (or `agents.global.proj-{project_number}.system.id.goog/...` for org-less projects; for `AGENT_IDENTITY` identity type -- prepend `principal://` when used in IAM policy bindings)"""
 
     identity_type: Optional[IdentityType]
-    """Optional. The identity type to use for the Reasoning Engine. If not specified, the `service_account` field will be used if set, otherwise the default Vertex AI Reasoning Engine Service Agent in the project will be used."""
+    """Optional. The identity type to use for the Reasoning Engine. If not specified, the `service_account` field will be used if set, otherwise the default Vertex AI Reasoning Engine Service Agent in the project will be used. WARNING: The default Vertex AI Reasoning Engine Service Agent (`service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`) is shared across all Reasoning Engines in the project that do not specify an isolated identity or custom service account. Any permissions or secrets granted to it can be accessed by any principal permitted to deploy or update agents in the project (even without using `secret_env`, by calling APIs directly from agent code). Prefer `AGENT_IDENTITY` (and restrict `aiplatform.reasoningEngines.update` permissions on the engine) or a dedicated custom `service_account` when granting access to sensitive resources such as Secret Manager secrets."""
 
     package_spec: Optional[ReasoningEngineSpecPackageSpecDict]
     """Optional. User provided package spec of the ReasoningEngine. Ignored when users directly specify a deployment image through `deployment_spec.first_party_image_override`, but keeping the field_behavior to avoid introducing breaking changes. The `deployment_source` field should not be set if `package_spec` is specified."""
 
     service_account: Optional[str]
-    """Optional. The service account that the Reasoning Engine artifact runs as. It should have "roles/storage.objectViewer" for reading the user project's Cloud Storage and "roles/aiplatform.user" for using Vertex extensions. If not specified, the Vertex AI Reasoning Engine Service Agent in the project will be used."""
+    """Optional. The service account that the Reasoning Engine artifact runs as. It should have "roles/storage.objectViewer" for reading the user project's Cloud Storage and "roles/aiplatform.user" for using Vertex extensions. If not specified and `identity_type` is not `AGENT_IDENTITY`, the default Vertex AI Reasoning Engine Service Agent in the project will be used. WARNING: The default Vertex AI Reasoning Engine Service Agent (`service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`) is shared across all Reasoning Engines in the project that do not specify an isolated identity or custom service account. Any permissions or secrets granted to it can be accessed by any principal permitted to deploy or update agents in the project (even without using `secret_env`, by calling APIs directly from agent code). For sensitive resources such as Secret Manager secrets, use `identity_type = AGENT_IDENTITY` (restricting `aiplatform.reasoningEngines.update` access to that engine) or a dedicated custom `service_account`."""
 
     source_code_spec: Optional[ReasoningEngineSpecSourceCodeSpecDict]
     """Deploy from source code files with a defined entrypoint."""
@@ -9747,13 +10046,22 @@ class CreateRuntimeConfig(_common.BaseModel):
       """,
     )
     agent_framework: Optional[
-        Literal["google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom"]
+        Literal[
+            "google-adk",
+            "langchain",
+            "langgraph",
+            "ag2",
+            "llama-index",
+            "custom",
+            "claude-sdk",
+            "openai-sdk",
+        ]
     ] = Field(
         default=None,
         description="""The agent framework to be used for the Agent Runtime.
       The OSS agent framework used to develop the agent.
       Currently supported values: "google-adk", "langchain", "langgraph",
-      "ag2", "llama-index", "custom".
+      "ag2", "llama-index", "custom", "claude-sdk", "openai-sdk".
       If not specified:
       - If `agent` is specified, the agent framework will be auto-detected.
       - If `source_packages` is specified, the agent framework will
@@ -9900,12 +10208,21 @@ class CreateRuntimeConfigDict(TypedDict, total=False):
       """
 
     agent_framework: Optional[
-        Literal["google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom"]
+        Literal[
+            "google-adk",
+            "langchain",
+            "langgraph",
+            "ag2",
+            "llama-index",
+            "custom",
+            "claude-sdk",
+            "openai-sdk",
+        ]
     ]
     """The agent framework to be used for the Agent Runtime.
       The OSS agent framework used to develop the agent.
       Currently supported values: "google-adk", "langchain", "langgraph",
-      "ag2", "llama-index", "custom".
+      "ag2", "llama-index", "custom", "claude-sdk", "openai-sdk".
       If not specified:
       - If `agent` is specified, the agent framework will be auto-detected.
       - If `source_packages` is specified, the agent framework will
@@ -10425,13 +10742,22 @@ class UpdateRuntimeConfig(_common.BaseModel):
       """,
     )
     agent_framework: Optional[
-        Literal["google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom"]
+        Literal[
+            "google-adk",
+            "langchain",
+            "langgraph",
+            "ag2",
+            "llama-index",
+            "custom",
+            "claude-sdk",
+            "openai-sdk",
+        ]
     ] = Field(
         default=None,
         description="""The agent framework to be used for the Agent Runtime.
       The OSS agent framework used to develop the agent.
       Currently supported values: "google-adk", "langchain", "langgraph",
-      "ag2", "llama-index", "custom".
+      "ag2", "llama-index", "custom", "claude-sdk", "openai-sdk".
       If not specified:
       - If `agent` is specified, the agent framework will be auto-detected.
       - If `source_packages` is specified, the agent framework will
@@ -10587,12 +10913,21 @@ class UpdateRuntimeConfigDict(TypedDict, total=False):
       """
 
     agent_framework: Optional[
-        Literal["google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom"]
+        Literal[
+            "google-adk",
+            "langchain",
+            "langgraph",
+            "ag2",
+            "llama-index",
+            "custom",
+            "claude-sdk",
+            "openai-sdk",
+        ]
     ]
     """The agent framework to be used for the Agent Runtime.
       The OSS agent framework used to develop the agent.
       Currently supported values: "google-adk", "langchain", "langgraph",
-      "ag2", "llama-index", "custom".
+      "ag2", "llama-index", "custom", "claude-sdk", "openai-sdk".
       If not specified:
       - If `agent` is specified, the agent framework will be auto-detected.
       - If `source_packages` is specified, the agent framework will
@@ -11107,32 +11442,26 @@ _CreateMemoryBankRequestParametersOrDict = Union[
 
 
 class ManagedSemanticMemoryConfigGenerationConfig(_common.BaseModel):
-    """The configuration for generating memories."""
+    """Represents configuration for LLMs calls."""
 
     model: Optional[str] = Field(
         default=None,
-        description="""The model used to generate memories.
-
-      Format:
-      `projects/{project}/locations/{location}/publishers/google/models/{model}`.""",
+        description="""Optional. The model used to generate memories. Format: `projects/{project}/locations/{location}/publishers/google/models/{model}`.""",
     )
     generation_trigger_config: Optional[MemoryGenerationTriggerConfig] = Field(
         default=None,
-        description="""The configuration for triggering memory generation.""",
+        description="""Optional. Specifies the default trigger configuration for generating memories using `IngestEvents`.""",
     )
 
 
 class ManagedSemanticMemoryConfigGenerationConfigDict(TypedDict, total=False):
-    """The configuration for generating memories."""
+    """Represents configuration for LLMs calls."""
 
     model: Optional[str]
-    """The model used to generate memories.
-
-      Format:
-      `projects/{project}/locations/{location}/publishers/google/models/{model}`."""
+    """Optional. The model used to generate memories. Format: `projects/{project}/locations/{location}/publishers/google/models/{model}`."""
 
     generation_trigger_config: Optional[MemoryGenerationTriggerConfigDict]
-    """The configuration for triggering memory generation."""
+    """Optional. Specifies the default trigger configuration for generating memories using `IngestEvents`."""
 
 
 ManagedSemanticMemoryConfigGenerationConfigOrDict = Union[
@@ -11141,51 +11470,20 @@ ManagedSemanticMemoryConfigGenerationConfigOrDict = Union[
 ]
 
 
-class ManagedSemanticMemoryConfigSimilaritySearchConfig(_common.BaseModel):
-    """The configuration for similarity search."""
-
-    embedding_model: Optional[str] = Field(
-        default=None,
-        description="""The model used to generate embeddings to look up similar memories.
-      Format:
-      `projects/{project}/locations/{location}/publishers/google/models/{model}`.""",
-    )
-
-
-class ManagedSemanticMemoryConfigSimilaritySearchConfigDict(TypedDict, total=False):
-    """The configuration for similarity search."""
-
-    embedding_model: Optional[str]
-    """The model used to generate embeddings to look up similar memories.
-      Format:
-      `projects/{project}/locations/{location}/publishers/google/models/{model}`."""
-
-
-ManagedSemanticMemoryConfigSimilaritySearchConfigOrDict = Union[
-    ManagedSemanticMemoryConfigSimilaritySearchConfig,
-    ManagedSemanticMemoryConfigSimilaritySearchConfigDict,
-]
-
-
 class ManagedSemanticMemoryConfigTtlConfigGranularTtlConfig(_common.BaseModel):
     """The configuration for granular TTL."""
 
     create_ttl: Optional[str] = Field(
         default=None,
-        description="""Optional. The TTL duration for memories uploaded via
-      CreateMemory.""",
+        description="""Optional. The TTL duration for memories uploaded via CreateMemory.""",
     )
     generate_created_ttl: Optional[str] = Field(
         default=None,
-        description="""Optional. The TTL duration for memories generated via
-      GenerateMemories.""",
+        description="""Optional. The TTL duration for memories newly generated via GenerateMemories (GenerateMemoriesResponse.GeneratedMemory.Action.CREATED).""",
     )
     generate_updated_ttl: Optional[str] = Field(
         default=None,
-        description="""Optional. The TTL duration for memories updated via
-      GenerateMemories (GenerateMemoriesResponse.GeneratedMemory.Action.UPDATED).
-      In the case of an UPDATE action, the `expire_time` of the existing memory
-      will be updated to the new value (now + TTL).""",
+        description="""Optional. The TTL duration for memories updated via GenerateMemories (GenerateMemoriesResponse.GeneratedMemory.Action.UPDATED). In the case of an UPDATE action, the `expire_time` of the existing memory will be updated to the new value (now + TTL).""",
     )
 
 
@@ -11193,18 +11491,13 @@ class ManagedSemanticMemoryConfigTtlConfigGranularTtlConfigDict(TypedDict, total
     """The configuration for granular TTL."""
 
     create_ttl: Optional[str]
-    """Optional. The TTL duration for memories uploaded via
-      CreateMemory."""
+    """Optional. The TTL duration for memories uploaded via CreateMemory."""
 
     generate_created_ttl: Optional[str]
-    """Optional. The TTL duration for memories generated via
-      GenerateMemories."""
+    """Optional. The TTL duration for memories newly generated via GenerateMemories (GenerateMemoriesResponse.GeneratedMemory.Action.CREATED)."""
 
     generate_updated_ttl: Optional[str]
-    """Optional. The TTL duration for memories updated via
-      GenerateMemories (GenerateMemoriesResponse.GeneratedMemory.Action.UPDATED).
-      In the case of an UPDATE action, the `expire_time` of the existing memory
-      will be updated to the new value (now + TTL)."""
+    """Optional. The TTL duration for memories updated via GenerateMemories (GenerateMemoriesResponse.GeneratedMemory.Action.UPDATED). In the case of an UPDATE action, the `expire_time` of the existing memory will be updated to the new value (now + TTL)."""
 
 
 ManagedSemanticMemoryConfigTtlConfigGranularTtlConfigOrDict = Union[
@@ -11218,14 +11511,17 @@ class ManagedSemanticMemoryConfigTtlConfig(_common.BaseModel):
 
     default_ttl: Optional[str] = Field(
         default=None,
-        description="""The default TTL for memories in the Memory Bank. If not set, TTL will not be applied automatically. The TTL can be explicitly set by modifying the `expire_time` of each Memory resource.""",
+        description="""Optional. The default TTL duration of the memories in the Memory Bank. This applies to all operations that create or update a memory.""",
     )
     granular_ttl_config: Optional[
         ManagedSemanticMemoryConfigTtlConfigGranularTtlConfig
-    ] = Field(default=None, description="""The granular TTL config for memories.""")
+    ] = Field(
+        default=None,
+        description="""Optional. The granular TTL configuration of the memories in the Memory Bank.""",
+    )
     memory_revision_default_ttl: Optional[str] = Field(
         default=None,
-        description="""The default TTL for memory revisions in the Memory Bank. If not set, TTL will not be applied automatically. The TTL can be explicitly set by modifying the `expire_time` of each Memory resource.""",
+        description="""Optional. The default TTL duration of the memory revisions in the Memory Bank. This applies to all operations that create a memory revision. If not set, a default TTL of 365 days will be used.""",
     )
 
 
@@ -11233,15 +11529,15 @@ class ManagedSemanticMemoryConfigTtlConfigDict(TypedDict, total=False):
     """The configuration for automatic TTL ('time-to-live') of the memories."""
 
     default_ttl: Optional[str]
-    """The default TTL for memories in the Memory Bank. If not set, TTL will not be applied automatically. The TTL can be explicitly set by modifying the `expire_time` of each Memory resource."""
+    """Optional. The default TTL duration of the memories in the Memory Bank. This applies to all operations that create or update a memory."""
 
     granular_ttl_config: Optional[
         ManagedSemanticMemoryConfigTtlConfigGranularTtlConfigDict
     ]
-    """The granular TTL config for memories."""
+    """Optional. The granular TTL configuration of the memories in the Memory Bank."""
 
     memory_revision_default_ttl: Optional[str]
-    """The default TTL for memory revisions in the Memory Bank. If not set, TTL will not be applied automatically. The TTL can be explicitly set by modifying the `expire_time` of each Memory resource."""
+    """Optional. The default TTL duration of the memory revisions in the Memory Bank. This applies to all operations that create a memory revision. If not set, a default TTL of 365 days will be used."""
 
 
 ManagedSemanticMemoryConfigTtlConfigOrDict = Union[
@@ -11249,39 +11545,56 @@ ManagedSemanticMemoryConfigTtlConfigOrDict = Union[
 ]
 
 
+class ManagedSemanticMemoryConfigSimilaritySearchConfig(_common.BaseModel):
+    """Represents configuration for similarity search."""
+
+    embedding_model: Optional[str] = Field(
+        default=None,
+        description="""Required. The model used to generate embeddings to look up similar memories. Format: `projects/{project}/locations/{location}/publishers/google/models/{model}`.""",
+    )
+
+
+class ManagedSemanticMemoryConfigSimilaritySearchConfigDict(TypedDict, total=False):
+    """Represents configuration for similarity search."""
+
+    embedding_model: Optional[str]
+    """Required. The model used to generate embeddings to look up similar memories. Format: `projects/{project}/locations/{location}/publishers/google/models/{model}`."""
+
+
+ManagedSemanticMemoryConfigSimilaritySearchConfigOrDict = Union[
+    ManagedSemanticMemoryConfigSimilaritySearchConfig,
+    ManagedSemanticMemoryConfigSimilaritySearchConfigDict,
+]
+
+
 class ManagedSemanticMemoryConfig(_common.BaseModel):
     """The configuration for managed semantic memory."""
 
     generation_config: Optional[ManagedSemanticMemoryConfigGenerationConfig] = Field(
-        default=None, description="""Represents configuration for LLMs calls."""
+        default=None,
+        description="""Optional. Represents configuration for LLMs calls.""",
     )
     ttl_config: Optional[ManagedSemanticMemoryConfigTtlConfig] = Field(
         default=None,
-        description="""Configuration for automatic TTL ('time-to-live') of the memories in
-      the Memory Bank. If not set, TTL will not be applied automatically. The
-      TTL can be explicitly set by modifying the `expire_time` of each Memory
-      resource.""",
+        description="""Optional. Configuration for automatic TTL ("time-to-live") of the memories in the Memory Bank. If not set, TTL will not be applied automatically. The TTL can be explicitly set by modifying the `expire_time` of each Memory resource.""",
     )
     disable_memory_revisions: Optional[bool] = Field(
         default=None,
-        description="""If true, no memory revisions will be created for any requests to
-      Memory Bank.""",
+        description="""If true, no memory revisions will be created for any requests to Memory Bank.""",
     )
     similarity_search_config: Optional[
         ManagedSemanticMemoryConfigSimilaritySearchConfig
     ] = Field(
         default=None,
-        description="""Configuration for how to perform similarity search on memories.""",
+        description="""Optional. Configuration for how to perform similarity search on memories. If not set, Memory Bank will use the default embedding model `text-embedding-005`.""",
     )
     unstructured_memory_configs: Optional[list[MemoryBankCustomizationConfig]] = Field(
         default=None,
-        description="""Configuration for how to customize Memory Bank behavior for a
-      particular scope for unstructured memories.""",
+        description="""Optional. Configuration for how to customize Memory Bank behavior for a particular scope for unstructured memories.""",
     )
     structured_memory_configs: Optional[list[StructuredMemoryConfig]] = Field(
         default=None,
-        description="""Configuration for organizing structured memories for a particular
-      scope.""",
+        description="""Optional. Configuration for organizing structured memories for a particular scope.""",
     )
 
 
@@ -11289,30 +11602,24 @@ class ManagedSemanticMemoryConfigDict(TypedDict, total=False):
     """The configuration for managed semantic memory."""
 
     generation_config: Optional[ManagedSemanticMemoryConfigGenerationConfigDict]
-    """Represents configuration for LLMs calls."""
+    """Optional. Represents configuration for LLMs calls."""
 
     ttl_config: Optional[ManagedSemanticMemoryConfigTtlConfigDict]
-    """Configuration for automatic TTL ('time-to-live') of the memories in
-      the Memory Bank. If not set, TTL will not be applied automatically. The
-      TTL can be explicitly set by modifying the `expire_time` of each Memory
-      resource."""
+    """Optional. Configuration for automatic TTL ("time-to-live") of the memories in the Memory Bank. If not set, TTL will not be applied automatically. The TTL can be explicitly set by modifying the `expire_time` of each Memory resource."""
 
     disable_memory_revisions: Optional[bool]
-    """If true, no memory revisions will be created for any requests to
-      Memory Bank."""
+    """If true, no memory revisions will be created for any requests to Memory Bank."""
 
     similarity_search_config: Optional[
         ManagedSemanticMemoryConfigSimilaritySearchConfigDict
     ]
-    """Configuration for how to perform similarity search on memories."""
+    """Optional. Configuration for how to perform similarity search on memories. If not set, Memory Bank will use the default embedding model `text-embedding-005`."""
 
     unstructured_memory_configs: Optional[list[MemoryBankCustomizationConfigDict]]
-    """Configuration for how to customize Memory Bank behavior for a
-      particular scope for unstructured memories."""
+    """Optional. Configuration for how to customize Memory Bank behavior for a particular scope for unstructured memories."""
 
     structured_memory_configs: Optional[list[StructuredMemoryConfigDict]]
-    """Configuration for organizing structured memories for a particular
-      scope."""
+    """Optional. Configuration for organizing structured memories for a particular scope."""
 
 
 ManagedSemanticMemoryConfigOrDict = Union[
@@ -11325,28 +11632,33 @@ class MemoryBank(_common.BaseModel):
 
     name: Optional[str] = Field(
         default=None,
-        description="""Required. Represents the ID of the schema. Must be 1-63 characters, start with a lowercase letter, and consist of lowercase letters, numbers, and hyphens.""",
+        description="""Identifier. The resource name of the Memory Bank. Format: `projects/{project}/locations/{location}/memoryBanks/{memory_bank}`""",
     )
     managed_semantic_memory_config: Optional[ManagedSemanticMemoryConfig] = Field(
         default=None,
-        description="""Represents the configuration for managed memories in Memory Bank. If not set, then the default configuration will be used.""",
+        description="""Optional. The configuration for managed memories in Memory Bank. If not set, then the default configuration will be used.""",
     )
     display_name: Optional[str] = Field(
-        default=None, description="""Represents the display name of the Memory Bank."""
+        default=None, description="""Optional. The display name of the Memory Bank."""
     )
     description: Optional[str] = Field(
-        default=None, description="""Represents the description of the Memory Bank."""
+        default=None, description="""Optional. The description of the Memory Bank."""
     )
     create_time: Optional[datetime.datetime] = Field(
-        default=None, description="""Timestamp when this Memory Bank was created."""
+        default=None,
+        description="""Output only. The timestamp when this Memory Bank was created.""",
     )
     update_time: Optional[datetime.datetime] = Field(
         default=None,
-        description="""Timestamp when this Memory Bank was most recently updated.""",
+        description="""Output only. The timestamp when this Memory Bank was most recently updated.""",
     )
     encryption_spec: Optional[genai_types.EncryptionSpec] = Field(
         default=None,
-        description="""Customer-managed encryption key spec for a Memory Bank. If set, this Memory Bank and all sub-resources of this Memory Bank will be secured by this key.""",
+        description="""Optional. Customer-managed encryption key spec for a MemoryBank. If set, this MemoryBank and all sub-resources of this MemoryBank will be secured by this key.""",
+    )
+    labels: Optional[dict[str, str]] = Field(
+        default=None,
+        description="""Optional. Labels for the Memory Bank. These labels are not propagated to billing usage records.""",
     )
 
 
@@ -11354,25 +11666,28 @@ class MemoryBankDict(TypedDict, total=False):
     """A memory bank."""
 
     name: Optional[str]
-    """Required. Represents the ID of the schema. Must be 1-63 characters, start with a lowercase letter, and consist of lowercase letters, numbers, and hyphens."""
+    """Identifier. The resource name of the Memory Bank. Format: `projects/{project}/locations/{location}/memoryBanks/{memory_bank}`"""
 
     managed_semantic_memory_config: Optional[ManagedSemanticMemoryConfigDict]
-    """Represents the configuration for managed memories in Memory Bank. If not set, then the default configuration will be used."""
+    """Optional. The configuration for managed memories in Memory Bank. If not set, then the default configuration will be used."""
 
     display_name: Optional[str]
-    """Represents the display name of the Memory Bank."""
+    """Optional. The display name of the Memory Bank."""
 
     description: Optional[str]
-    """Represents the description of the Memory Bank."""
+    """Optional. The description of the Memory Bank."""
 
     create_time: Optional[datetime.datetime]
-    """Timestamp when this Memory Bank was created."""
+    """Output only. The timestamp when this Memory Bank was created."""
 
     update_time: Optional[datetime.datetime]
-    """Timestamp when this Memory Bank was most recently updated."""
+    """Output only. The timestamp when this Memory Bank was most recently updated."""
 
     encryption_spec: Optional[genai_types.EncryptionSpecDict]
-    """Customer-managed encryption key spec for a Memory Bank. If set, this Memory Bank and all sub-resources of this Memory Bank will be secured by this key."""
+    """Optional. Customer-managed encryption key spec for a MemoryBank. If set, this MemoryBank and all sub-resources of this MemoryBank will be secured by this key."""
+
+    labels: Optional[dict[str, str]]
+    """Optional. Labels for the Memory Bank. These labels are not propagated to billing usage records."""
 
 
 MemoryBankOrDict = Union[MemoryBank, MemoryBankDict]
@@ -31122,6 +31437,190 @@ _GetServingProfileOperationParametersOrDict = Union[
 ]
 
 
+class DetectContentConfig(_common.BaseModel):
+    """Config for detecting AI-generated content."""
+
+    http_options: Optional[genai_types.HttpOptions] = Field(
+        default=None, description="""Used to override HTTP request options."""
+    )
+
+
+class DetectContentConfigDict(TypedDict, total=False):
+    """Config for detecting AI-generated content."""
+
+    http_options: Optional[genai_types.HttpOptions]
+    """Used to override HTTP request options."""
+
+
+DetectContentConfigOrDict = Union[DetectContentConfig, DetectContentConfigDict]
+
+
+class _DetectContentParameters(_common.BaseModel):
+    """Parameters for the detect_content method."""
+
+    model: Optional[str] = Field(
+        default=None,
+        description="""The name of the publisher model requested to serve the prediction.
+      Format: ``ai-content-detection``,
+      ``ai-content-detection@{version}``,
+      ``publishers/google/models/ai-content-detection``, or
+      ``projects/{project}/locations/{location}/publishers/{publisher}/models/{model}``.""",
+    )
+    content: Optional[genai_types.ContentUnion] = Field(
+        default=None,
+        description="""Required. The image to analyze. Must contain exactly one
+      ``inline_data`` part with ``mime_type`` ``image/jpeg``, ``image/png``,
+      or ``image/webp``, at most 20 MiB.""",
+    )
+    config: Optional[DetectContentConfig] = Field(
+        default=None, description="""Configuration that contains optional parameters."""
+    )
+
+
+class _DetectContentParametersDict(TypedDict, total=False):
+    """Parameters for the detect_content method."""
+
+    model: Optional[str]
+    """The name of the publisher model requested to serve the prediction.
+      Format: ``ai-content-detection``,
+      ``ai-content-detection@{version}``,
+      ``publishers/google/models/ai-content-detection``, or
+      ``projects/{project}/locations/{location}/publishers/{publisher}/models/{model}``."""
+
+    content: Optional[genai_types.ContentUnionDict]
+    """Required. The image to analyze. Must contain exactly one
+      ``inline_data`` part with ``mime_type`` ``image/jpeg``, ``image/png``,
+      or ``image/webp``, at most 20 MiB."""
+
+    config: Optional[DetectContentConfigDict]
+    """Configuration that contains optional parameters."""
+
+
+_DetectContentParametersOrDict = Union[
+    _DetectContentParameters, _DetectContentParametersDict
+]
+
+
+class C2paResultManifest(_common.BaseModel):
+    """Verified C2PA manifest metadata extracted from the media."""
+
+    creation_types: Optional[list[C2paResultManifestCreationType]] = Field(
+        default=None,
+        description="""Output only. Creation types asserted in the C2PA manifest.""",
+    )
+    actions: Optional[list[C2paResultManifestAction]] = Field(
+        default=None,
+        description="""Output only. Actions recorded in the C2PA manifest.""",
+    )
+    signer_organization: Optional[str] = Field(
+        default=None,
+        description="""Output only. Organization of the entity that signed the C2PA manifest.""",
+    )
+    signer_common_name: Optional[str] = Field(
+        default=None,
+        description="""Output only. Common name of the certificate that signed the C2PA manifest.""",
+    )
+    claim_generator: Optional[str] = Field(
+        default=None,
+        description="""Output only. Claim generator software or hardware recorded in the C2PA manifest.""",
+    )
+    sign_time: Optional[datetime.datetime] = Field(
+        default=None,
+        description="""Output only. Timestamp when the C2PA manifest was signed.""",
+    )
+
+
+class C2paResultManifestDict(TypedDict, total=False):
+    """Verified C2PA manifest metadata extracted from the media."""
+
+    creation_types: Optional[list[C2paResultManifestCreationType]]
+    """Output only. Creation types asserted in the C2PA manifest."""
+
+    actions: Optional[list[C2paResultManifestAction]]
+    """Output only. Actions recorded in the C2PA manifest."""
+
+    signer_organization: Optional[str]
+    """Output only. Organization of the entity that signed the C2PA manifest."""
+
+    signer_common_name: Optional[str]
+    """Output only. Common name of the certificate that signed the C2PA manifest."""
+
+    claim_generator: Optional[str]
+    """Output only. Claim generator software or hardware recorded in the C2PA manifest."""
+
+    sign_time: Optional[datetime.datetime]
+    """Output only. Timestamp when the C2PA manifest was signed."""
+
+
+C2paResultManifestOrDict = Union[C2paResultManifest, C2paResultManifestDict]
+
+
+class C2paResult(_common.BaseModel):
+    """C2PA Content Credentials verification result for a media part."""
+
+    outcome: Optional[C2paResultOutcome] = Field(
+        default=None,
+        description="""Output only. Verification outcome for C2PA Content Credentials.""",
+    )
+    manifest: Optional[C2paResultManifest] = Field(
+        default=None,
+        description="""Output only. Verified C2PA manifest details, populated when outcome is VALID_MANIFEST.""",
+    )
+
+
+class C2paResultDict(TypedDict, total=False):
+    """C2PA Content Credentials verification result for a media part."""
+
+    outcome: Optional[C2paResultOutcome]
+    """Output only. Verification outcome for C2PA Content Credentials."""
+
+    manifest: Optional[C2paResultManifestDict]
+    """Output only. Verified C2PA manifest details, populated when outcome is VALID_MANIFEST."""
+
+
+C2paResultOrDict = Union[C2paResult, C2paResultDict]
+
+
+class DetectContentResponse(_common.BaseModel):
+    """Response message for PredictionService.DetectContent."""
+
+    ai_generated_likelihood: Optional[AiGeneratedLikelihood] = Field(
+        default=None,
+        description="""Output only. Categorical likelihood that the content was generated or modified by AI.""",
+    )
+    c2pa: Optional[list[C2paResult]] = Field(
+        default=None,
+        description="""Output only. C2PA Content Credentials verification results.""",
+    )
+    response_id: Optional[str] = Field(
+        default=None,
+        description="""Output only. Unique identifier for the detection response.""",
+    )
+    model_version: Optional[str] = Field(
+        default=None,
+        description="""Output only. Version of the detection pipeline that produced the verdict (for example, ``ai-content-detection@001``).""",
+    )
+
+
+class DetectContentResponseDict(TypedDict, total=False):
+    """Response message for PredictionService.DetectContent."""
+
+    ai_generated_likelihood: Optional[AiGeneratedLikelihood]
+    """Output only. Categorical likelihood that the content was generated or modified by AI."""
+
+    c2pa: Optional[list[C2paResultDict]]
+    """Output only. C2PA Content Credentials verification results."""
+
+    response_id: Optional[str]
+    """Output only. Unique identifier for the detection response."""
+
+    model_version: Optional[str]
+    """Output only. Version of the detection pipeline that produced the verdict (for example, ``ai-content-detection@001``)."""
+
+
+DetectContentResponseOrDict = Union[DetectContentResponse, DetectContentResponseDict]
+
+
 class PromptOptimizerConfig(_common.BaseModel):
     """VAPO Prompt Optimizer Config."""
 
@@ -33042,6 +33541,10 @@ class ListMemoryBanksResponse(_common.BaseModel):
     memory_banks: Optional[list[MemoryBank]] = Field(
         default=None, description="""The list of Memory Banks."""
     )
+    next_page_token: Optional[str] = Field(
+        default=None,
+        description="""A token, which can be sent as `page_token` to retrieve the next page. If this field is omitted, there are no subsequent pages.""",
+    )
 
 
 class ListMemoryBanksResponseDict(TypedDict, total=False):
@@ -33049,6 +33552,9 @@ class ListMemoryBanksResponseDict(TypedDict, total=False):
 
     memory_banks: Optional[list[MemoryBankDict]]
     """The list of Memory Banks."""
+
+    next_page_token: Optional[str]
+    """A token, which can be sent as `page_token` to retrieve the next page. If this field is omitted, there are no subsequent pages."""
 
 
 ListMemoryBanksResponseOrDict = Union[
@@ -33201,16 +33707,50 @@ class AgentRuntimeConfig(_common.BaseModel):
         description="""The environment variables to be set when running the Agent Runtime.
 
       If it is a dictionary, the keys are the environment variable names, and
-      the values are the corresponding values.""",
+      the values are the corresponding values (strings or Secret Manager
+      references of the form `{'secret': '<secret_id>', 'version': '<version>'}`).
+
+      When referencing Secret Manager secrets, grant
+      `roles/secretmanager.secretAccessor` on the specific secret to an isolated
+      `AGENT_IDENTITY` (create the Agent Runtime first without secrets, grant
+      access to `principal://{effective_identity}`, then update) or a dedicated
+      custom `service_account`. Avoid granting secret access to the shared
+      default Vertex AI Reasoning Engine Service Agent.""",
     )
     service_account: Optional[str] = Field(
         default=None,
         description="""The service account to be used for the Agent Runtime.
 
-      If not specified, the default Reasoning Engine P6SA service agent will be used.""",
+      When creating an Agent Runtime, if not specified and `identity_type` is
+      not `AGENT_IDENTITY`, the default Vertex AI Reasoning Engine Service
+      Agent
+      (`service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`)
+      will be used; when updating, omitting it preserves the existing service
+      account.
+
+      WARNING: The default service agent is shared across all Agent Runtimes in
+      the project that do not specify an isolated identity or custom service
+      account, so any principal with permission to deploy or update agents in
+      the project can access permissions or secrets granted to it. Prefer
+      `identity_type='AGENT_IDENTITY'` (restricting
+      `aiplatform.reasoningEngines.update` permissions on the runtime) or a
+      dedicated custom `service_account` for sensitive resources such as Secret
+      Manager secrets.""",
     )
     identity_type: Optional[IdentityType] = Field(
-        default=None, description="""The identity type to use for the Agent Runtime."""
+        default=None,
+        description="""The identity type to use for the Agent Runtime.
+
+      Set to `AGENT_IDENTITY` to run the Agent Runtime under a resource-scoped
+      per-agent identity (`service_account` must not be set), or
+      `SERVICE_ACCOUNT` to use `service_account` (if set) or the shared default
+      Vertex AI Reasoning Engine Service Agent.
+
+      WARNING: Avoid granting sensitive permissions or Secret Manager secrets to
+      the shared default service agent. Prefer `AGENT_IDENTITY` (restricting
+      `aiplatform.reasoningEngines.update` permissions on the runtime, since
+      any principal permitted to update it can run code as its identity) or a
+      dedicated custom `service_account`.""",
     )
     context_spec: Optional[ReasoningEngineContextSpec] = Field(
         default=None,
@@ -33321,13 +33861,22 @@ class AgentRuntimeConfig(_common.BaseModel):
       """,
     )
     agent_framework: Optional[
-        Literal["google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom"]
+        Literal[
+            "google-adk",
+            "langchain",
+            "langgraph",
+            "ag2",
+            "llama-index",
+            "custom",
+            "claude-sdk",
+            "openai-sdk",
+        ]
     ] = Field(
         default=None,
         description="""The agent framework to be used for the Agent Runtime.
       The OSS agent framework used to develop the agent.
       Currently supported values: "google-adk", "langchain", "langgraph",
-      "ag2", "llama-index", "custom".
+      "ag2", "llama-index", "custom", "claude-sdk", "openai-sdk".
       If not specified:
       - If `agent` is specified, the agent framework will be auto-detected.
       - If `source_packages` is specified, the agent framework will
@@ -33430,15 +33979,48 @@ class AgentRuntimeConfigDict(TypedDict, total=False):
     """The environment variables to be set when running the Agent Runtime.
 
       If it is a dictionary, the keys are the environment variable names, and
-      the values are the corresponding values."""
+      the values are the corresponding values (strings or Secret Manager
+      references of the form `{'secret': '<secret_id>', 'version': '<version>'}`).
+
+      When referencing Secret Manager secrets, grant
+      `roles/secretmanager.secretAccessor` on the specific secret to an isolated
+      `AGENT_IDENTITY` (create the Agent Runtime first without secrets, grant
+      access to `principal://{effective_identity}`, then update) or a dedicated
+      custom `service_account`. Avoid granting secret access to the shared
+      default Vertex AI Reasoning Engine Service Agent."""
 
     service_account: Optional[str]
     """The service account to be used for the Agent Runtime.
 
-      If not specified, the default Reasoning Engine P6SA service agent will be used."""
+      When creating an Agent Runtime, if not specified and `identity_type` is
+      not `AGENT_IDENTITY`, the default Vertex AI Reasoning Engine Service
+      Agent
+      (`service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`)
+      will be used; when updating, omitting it preserves the existing service
+      account.
+
+      WARNING: The default service agent is shared across all Agent Runtimes in
+      the project that do not specify an isolated identity or custom service
+      account, so any principal with permission to deploy or update agents in
+      the project can access permissions or secrets granted to it. Prefer
+      `identity_type='AGENT_IDENTITY'` (restricting
+      `aiplatform.reasoningEngines.update` permissions on the runtime) or a
+      dedicated custom `service_account` for sensitive resources such as Secret
+      Manager secrets."""
 
     identity_type: Optional[IdentityType]
-    """The identity type to use for the Agent Runtime."""
+    """The identity type to use for the Agent Runtime.
+
+      Set to `AGENT_IDENTITY` to run the Agent Runtime under a resource-scoped
+      per-agent identity (`service_account` must not be set), or
+      `SERVICE_ACCOUNT` to use `service_account` (if set) or the shared default
+      Vertex AI Reasoning Engine Service Agent.
+
+      WARNING: Avoid granting sensitive permissions or Secret Manager secrets to
+      the shared default service agent. Prefer `AGENT_IDENTITY` (restricting
+      `aiplatform.reasoningEngines.update` permissions on the runtime, since
+      any principal permitted to update it can run code as its identity) or a
+      dedicated custom `service_account`."""
 
     context_spec: Optional[ReasoningEngineContextSpecDict]
     """The context spec to be used for the Agent Runtime."""
@@ -33535,12 +34117,21 @@ class AgentRuntimeConfigDict(TypedDict, total=False):
       """
 
     agent_framework: Optional[
-        Literal["google-adk", "langchain", "langgraph", "ag2", "llama-index", "custom"]
+        Literal[
+            "google-adk",
+            "langchain",
+            "langgraph",
+            "ag2",
+            "llama-index",
+            "custom",
+            "claude-sdk",
+            "openai-sdk",
+        ]
     ]
     """The agent framework to be used for the Agent Runtime.
       The OSS agent framework used to develop the agent.
       Currently supported values: "google-adk", "langchain", "langgraph",
-      "ag2", "llama-index", "custom".
+      "ag2", "llama-index", "custom", "claude-sdk", "openai-sdk".
       If not specified:
       - If `agent` is specified, the agent framework will be auto-detected.
       - If `source_packages` is specified, the agent framework will

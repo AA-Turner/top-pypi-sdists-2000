@@ -32,7 +32,8 @@ that holds it (``attribution = "lexical"``), as the guards of those records do:
   (`scripts._decision_home_reads.checked_homes`), read at run time (called, subclassed, handed on or read as a value:
   ``references = "reads"``; an annotation and a name imported only under ``if TYPE_CHECKING:`` read none, and a name
   bound to the home by itself counts only where it is read by name, not through ``self``, ``cls`` or its class) only by
-  the home modules and the adapter sites of their rows, where a class site's own body counts as the code around it; the
+  the home modules and the callers of their rows (a def or class, a module, a directory or a layer:
+  `decision_home_contracts`), where a class caller's own body counts as the code around it; the
   parse methods that dispatch tables hold, callable only where the tables are built; and the outputs that builder
   records mark (a call of a class or function, binding a parameter to a constant where the mark asks for one: an
   argument-list target such as ``DataType(is_dict=True)``), built only by the builder and its parts, and under the
@@ -104,6 +105,9 @@ that holds it (``attribution = "lexical"``), as the guards of those records do:
   at its default: most passes reach calls and writes heki cannot resolve, where a boundary reports nothing, so they
   check the declarations only through the calls heki follows, beside the finality check of the test suite
   (``tests/checks/finality.py``), which holds every rule.
+- ``effect-boundaries`` (``EFF201``) ``pass-when``: the ``when`` of every pass of the tables, a lambda or a function
+  given by name, reads only the options of the run (`WHEN_OPTIONS`), through the helpers it calls too, so that nothing
+  produced gates a pass; what it cannot judge is reported, and the baseline never holds one of its sites.
 - ``effect-boundaries`` (``EFF201``): no function or module body of the package reads the environment it runs in
   (the interpreter's version, the platform, a variable, an installed package), guarded imports included: output that
   depends on the environment cost review rounds.
@@ -114,14 +118,20 @@ is written once in the kind's defaults table (`kind_defaults`); a table that lea
 heki documents for it (`HEKI_KEY_DEFAULTS`).
 
 Each effect boundary's report carries the help of its kind, ``BOUNDARY_ADVICE`` of ``scripts/check_ratchets.py``
-(``ENVIRONMENT_ADVICE``, ``PASS_ADVICE``, ``GLUE_ADVICE``, ``DECISION_READ_ADVICE``): the ratchet key that counts
-the baseline sites of these boundaries, one key per kind (``allowlist:heki-baseline:EFF201:<kind>``), prints the same
-help for the kind whose sites rose.
+(``ENVIRONMENT_ADVICE``, ``PASS_ADVICE``, ``GLUE_ADVICE``, ``DECISION_READ_ADVICE``, ``WHEN_ADVICE``): the ratchet key
+that counts the baseline sites of these boundaries, one key per kind (``allowlist:heki-baseline:EFF201:<kind>``), prints
+the same help for the kind whose sites rose.
 
 - ``call-owners`` (``MUT204``) ``deep-warnings``: a call in the parser, model and type modules that passes a
   ``stacklevel`` above 2, or one heki cannot bound, is allowed only in the functions of `DEEP_WARNINGS`, each in a group
   whose reason is the frame the location names (``[groups]``); an entry that allows no call any more is an error
-  (``unused-allowances``), so a warning the pipeline would attribute to its own frames shows.
+  (``unused-allowances``), so a warning the pipeline would attribute to its own frames shows. The baseline never holds
+  one of its sites (``baseline = "never"``: ``--update-baseline`` leaves them out and an entry of them is an error).
+- ``call-owners`` (``MUT204``) ``hash-split``: a string is cut at ``#``, or searched for it, only in the reference home
+  ``_json_pointer.py`` (`HASH_SPLIT_TARGETS` of ``scripts/check_ratchets.py``: ``split``, ``partition``, ``find``,
+  ``index`` and their right-hand forms, the separator by position, by keyword or through the unbound ``str`` method,
+  also a constant that holds ``#``). Each call is judged in the scope that holds it. The baseline keeps today's sites,
+  which ``scripts/check_ratchets.py`` counts under ``source-rule:hash-split``.
 
 The file also sets ``required-version`` to at least the heki that the ``heki`` dependency group of pyproject.toml pins,
 so an older heki stops with a clear error instead of failing on a key it does not know.
@@ -154,8 +164,16 @@ from scripts._package_layers import (
 )
 from scripts._source_model import bases
 from scripts.check_generation_store_usage import GENERATION_STORE_MUTATION_METHODS, PARSER_STATE_OWNERS
-from scripts.check_ratchets import DECISION_READ_ADVICE, ENVIRONMENT_ADVICE, GLUE_ADVICE, PASS_ADVICE
-from scripts.decision_homes import BUILDER_HOMES, DECISION_HOMES, Home, Mark
+from scripts.check_ratchets import (
+    DECISION_READ_ADVICE,
+    ENVIRONMENT_ADVICE,
+    GLUE_ADVICE,
+    HASH_SPLIT_ADVICE,
+    HASH_SPLIT_TARGETS,
+    PASS_ADVICE,
+    WHEN_ADVICE,
+)
+from scripts.decision_homes import BUILDER_HOMES, DECISION_HOMES, LAYER, Caller, Home, Mark
 from scripts.fact_tables import (
     ATTRIBUTE_FACTS,
     DECISION_ACCESSORS,
@@ -177,7 +195,7 @@ from scripts.fact_tables import (
     holds_render_facts,
 )
 from scripts.pass_decls import DECISION_DECLS, PASS_DECLS
-from scripts.where import ASSIGNS, PACKAGE, PACKAGE_DIR, Page, Repo
+from scripts.where import ASSIGNS, DEFS, PACKAGE, PACKAGE_DIR, Page, Repo
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -687,16 +705,48 @@ def store_member_contracts(repo: Repo) -> list[str]:
     return contracts
 
 
+def _whole_packages(modules: set[str], every: set[str]) -> list[str]:
+    """Return the patterns of some modules of the package: a package whose every module is among them as one."""
+    packages = [
+        package
+        for package in modules
+        if len(below := _under(package, every)) > 1 and all(module in modules for module in below)
+    ]
+    tops = [package for package in packages if not any(package.startswith(f"{other}.") for other in packages)]
+    rest = [module for module in modules if not any(_under(top, [module]) for top in tops)]
+    return sorted([*(f"{top}{{,.*}}:*" for top in tops), *(f"{module}:*" for module in rest)])
+
+
+def _caller_patterns(repo: Repo, caller: Caller, layers: Mapping[str, list[str]]) -> list[str]:
+    """Return the scopes a caller of a decision home names.
+
+    A def names itself and its inner scopes, a module itself, a directory or a layer every module in it; a name no code
+    runs in (a constant, a class attribute) names none.
+    """
+    if caller.name:
+        path = f"{PACKAGE_DIR}{caller.path}"
+        found = repo.definitions(caller.name, path) if path in repo.names else []
+        runs = any(found.qualname == caller.name and found.kind in DEFS for found in found)
+        return _scope(_module(caller.path), caller.name) if runs else []
+    if caller.path.startswith(LAYER):
+        every = {module for found in layers.values() for module in found}
+        return _whole_packages(set(layers.get(caller.path.removeprefix(LAYER), [])), every)
+    if caller.path.endswith("/"):
+        return [f"{_module(f'{caller.path}__init__.py')}{{,.*}}:*"]
+    return _scope(_module(caller.path), "")
+
+
 def decision_home_contracts(repo: Repo, records: Iterable[DecisionHome] = DECISION_HOMES) -> list[str]:
     """Return a ``call-owners`` contract per def or class home of records that `checked_homes` returns.
 
-    A run-time read of the home outside the home modules and the adapter sites of every row that holds it is a
-    finding, in the scope that makes it.
+    A run-time read of the home outside the home modules and the callers of every row that holds it is a finding, in
+    the scope that makes it; an unrouted place is no caller.
     """
     contracts: dict[Home, str] = {}
-    for home, _, modules, sites in checked_homes(repo, records):
+    layers = import_layers(repo)
+    for home, _, modules, callers in checked_homes(repo, records):
         allowed = {f"{_module(module)}:*" for module in modules}
-        allowed.update(pattern for site in sites for pattern in _scope(_module(site.path), site.name))
+        allowed.update(pattern for caller in callers for pattern in _caller_patterns(repo, caller, layers))
         contracts[home] = _table(
             "call-owners",
             name=f"home:{home.path}:{home.name}",
@@ -1626,7 +1676,31 @@ def deep_warning_contracts(records: Mapping[tuple[str, str], str] = DEEP_WARNING
             attribution="lexical",
             subclasses=False,
             unused_allowances="error",
+            baseline="never",
             message=DEEP_WARNING_ADVICE,
+        )
+    ]
+
+
+REFERENCE_HOME = f"{PACKAGE}._json_pointer"
+"""The module that cuts reference keys, locations and URIs at ``#`` for the package (RFC 6901 JSON pointers)."""
+
+
+def hash_split_contracts() -> list[str]:
+    """Return the contract that keeps every cut of a string at ``#`` (`HASH_SPLIT_TARGETS`) in the reference home.
+
+    Each call is judged in the scope that holds it, so the report names the function that cuts, not its callers.
+    """
+    return [
+        _table(
+            "call-owners",
+            name="hash-split",
+            targets=list(HASH_SPLIT_TARGETS),
+            allowed_callers=[f"{REFERENCE_HOME}:*"],
+            references="calls",
+            attribution="lexical",
+            subclasses=False,
+            message=HASH_SPLIT_ADVICE,
         )
     ]
 
@@ -1665,10 +1739,70 @@ PARSER_CLASS = f"{PACKAGE}.parser.base.Parser"
 """The parser a table step's ``self`` is: a method it calls is any parser class's method of that name."""
 MODEL_CLASS = f"{PACKAGE}.model.base.DataModel"
 """The model class a table step's ``self.data_model_type`` is."""
-STEP_CLASSES = {f"{PACKAGE}.parser._pipeline.PassSpec": "pass", f"{PACKAGE}.parser._pipeline.HookCall": "hook"}
+PASS_CLASS = f"{PACKAGE}.parser._pipeline.PassSpec"
+"""The step of one pass: its name, its run and its ``when``, by position or keyword."""
+STEP_CLASSES = {PASS_CLASS: "pass", f"{PACKAGE}.parser._pipeline.HookCall": "hook"}
 DECISION_CLASS = f"{PACKAGE}.parser._phases.DecisionPass"
 LATE = f"{PACKAGE}.parser._pipeline.late"
 """The marker of a step whose function the parser instance looks up when the step runs."""
+WHEN_HOST = f"{PACKAGE}.parser._passes._tables.PipelineHost"
+"""The class of the first parameter of a ``when``: the parser, as the tables take it."""
+WHEN_STATE = f"{PACKAGE}.parser._passes._state"
+"""The module of the classes of the second parameter of a ``when``: the run state the tables hand their steps."""
+WHEN_OPTION_VIEWS = ("_ParseArgs", "ParseConfigView")
+"""The classes of `WHEN_STATE` that hold the arguments and the configuration of the run: options, all they hold."""
+WHEN_OPTIONS = (
+    *(
+        f"{PARSER_CLASS}.{name}"
+        for name in (
+            "_import_overrides",
+            "_model_type_override_imports",
+            "_output_model_context",
+            "_run_context",
+            "_tag_capabilities",
+            "collapse_root_models",
+            "custom_template_dir",
+            "data_model_field_type",
+            "data_model_type",
+            "deserialize_default_value_types",
+            "generate_schema_validators",
+            "generic_base_class_config",
+            "keep_model_order",
+            "order_constructor_fields_by_final_names",
+            "order_constructor_fields_by_written_defaults",
+            "reuse_model",
+            "reuse_scope",
+            "run_context",
+            "set_default_enum_member",
+            "type_overrides",
+            "use_annotated",
+            "use_default_factory_for_optional_nested_models",
+            "use_generic_base_class",
+            "use_one_literal_as_default",
+            "use_root_model_sequence_interface",
+            "use_unique_items_as_set",
+            "use_unique_items_as_set_by_value",
+        )
+    ),
+    "*.args",
+    "*.config",
+    "*.suppress_settle_diagnostics",
+    "*.with_import",
+    f"{PACKAGE}.enums:DefaultValueType",
+    f"{PACKAGE}.enums:ReuseScope",
+    f"{PACKAGE}._naming_hint:_NAMING_HINT",
+    f"{PACKAGE}.parser.base:_DEFAULT_PARSER_RUN_CONTEXT",
+    f"{PACKAGE}.parser._passes:imports",
+    f"{PACKAGE}.parser._passes:modules",
+    f"{WHEN_STATE}:_PYDANTIC_FLOORS",
+)
+"""What a ``when`` may read, as heki names reads: the attributes of the parser that ``Parser.__init__`` sets from the
+configuration and the constants of the output classes it holds, among them the run context that says whether the run
+records model names; the settings of the run state and what a ``when`` reads of the arguments and the configuration
+they hold (``*.name``: heki reads the state of a step as one of the classes of `WHEN_STATE`, so it judges such a read,
+and a read below it, by the name alone); and the module names a ``when`` reaches, the module objects of the helpers it
+calls among them. The other attributes of each class an entry names, of the run state, and every module variable of
+the package are what the run produces, which no ``when`` reads (`when_contracts`)."""
 FREEZE_PHASES = {FreezePoint.B1: Phase.RENDER_PREPARATION, FreezePoint.B2: Phase.IMPORTS}
 """The first phase in which the facts final at each freeze point are frozen.
 
@@ -1824,6 +1958,24 @@ class _TableSteps:
                 found[step] = (kind, self.run(call.args[1]))
         return found
 
+    def gate_functions(self) -> list[str]:
+        """Return the scopes of the functions the passes of the tables take as their ``when`` by name, not as a lambda.
+
+        A ``PassSpec`` takes its ``when`` third or by keyword, also called through its subscripted class.
+        """
+        found: set[str] = set()
+        for call in ast.walk(self.model.tree):
+            if not isinstance(call, ast.Call):
+                continue
+            func = call.func.value if isinstance(call.func, ast.Subscript) else call.func
+            if self.model.origin(func) != PASS_CLASS:
+                continue
+            keywords = {keyword.arg: keyword.value for keyword in call.keywords}
+            when = next(iter(call.args[2:3]), keywords.get("when"))
+            if when is not None and id(when) not in self.lambdas:
+                found.update(self._callee(when, None))
+        return sorted(found)
+
     def decisions(self, decls: Mapping[str, PassDecl]) -> dict[str, list[str]]:
         """Return the scope of the function each decision runs: its ``DecisionPass`` in the module it declares."""
         found: dict[str, list[str]] = {}
@@ -1948,6 +2100,45 @@ def finality_contracts(
     return contracts
 
 
+def when_contracts(repo: Repo, options: Iterable[str] = WHEN_OPTIONS) -> list[str]:
+    """Return the effect boundary that holds the ``when`` of every pass of the tables to the options of the run.
+
+    Its scopes are the ``when`` lambdas of every ``PassSpec`` of the tables, by position or keyword, also of a
+    subscripted ``PassSpec[...]`` and inside the bodies of module loops and segments, and the functions a ``PassSpec``
+    takes as its ``when`` by name. A lambda's first parameter is the parser (`WHEN_HOST`) and its second a class of the
+    run state (`WHEN_STATE`). What it reaches, through the helpers it calls too, reads ``options`` only of the class of
+    each ``Class.attr`` entry, of the run state but `WHEN_OPTION_VIEWS`, and of the module variables of the package.
+    Nothing it cannot judge passes (``unresolved``), an entry that allows nothing is an error, and the baseline never
+    holds one of its sites. Its ``lambda-parameters`` types the lambdas for every contract, so a read the other
+    contracts judge in a ``when`` (a ``_tables.py`` module variable of the model class: MUT203, no longer MUT206)
+    belongs to the baseline of those.
+    """
+    steps = _TableSteps(repo)
+    allowed = sorted(options)
+    owners = {entry.rpartition(".")[0] for entry in allowed if ":" not in entry and not entry.startswith("*.")}
+    state = [name for name in steps.classes.modules.get(WHEN_STATE, []) if name not in WHEN_OPTION_VIEWS]
+    universe = [
+        *(f"{owner}.*" for owner in sorted(owners)),
+        *(f"{WHEN_STATE}.{name}.*" for name in sorted(state)),
+        f"{PACKAGE}.*:*",
+        f"{PACKAGE}:*",
+    ]
+    return [
+        _table(
+            "effect-boundaries",
+            name="pass-when",
+            scopes=[f"{_module(TABLES)}:{PASS_CLASS.rpartition('.')[2]}(when)<lambda>", *steps.gate_functions()],
+            lambda_parameters=[WHEN_HOST, f"{WHEN_STATE}.*"],
+            read_universe=universe,
+            allow_reads=allowed,
+            unresolved="report",
+            unused_allowances="error",
+            baseline="never",
+            message=WHEN_ADVICE,
+        )
+    ]
+
+
 def required_version() -> str:
     """Return the ``required-version`` of the contracts: at least the heki that the ``heki`` dependency group pins."""
     group = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["dependency-groups"]["heki"]
@@ -1975,7 +2166,9 @@ def generate() -> str:
                 *shared_object_contracts(repo),
                 *environment_contracts(),
                 *deep_warning_contracts(),
+                *hash_split_contracts(),
                 *finality_contracts(repo),
+                *when_contracts(repo),
             ])
         )
     )

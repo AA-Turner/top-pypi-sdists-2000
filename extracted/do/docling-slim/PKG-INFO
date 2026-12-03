@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: docling-slim
-Version: 2.155.0
+Version: 2.156.0
 Summary: Modular version of the Docling package: SDK and CLI for parsing PDF, DOCX, HTML, and more, to a unified document representation for powering downstream workflows such as gen AI applications.
 Project-URL: homepage, https://github.com/docling-project/docling
 Project-URL: repository, https://github.com/docling-project/docling
@@ -25,7 +25,7 @@ Classifier: Programming Language :: Python :: 3.14
 Classifier: Topic :: Scientific/Engineering :: Artificial Intelligence
 Requires-Python: <4.0,>=3.10
 Requires-Dist: certifi>=2024.7.4
-Requires-Dist: docling-core<3.0.0,>=2.108.0
+Requires-Dist: docling-core<3.0.0,>=2.109.0
 Requires-Dist: filetype<2.0.0,>=1.2.0
 Requires-Dist: langcodes<4.0.0,>=3.5.0
 Requires-Dist: pluggy<2.0.0,>=1.0.0
@@ -39,7 +39,7 @@ Requires-Dist: accelerate<2.0.0,>=1.2.1; extra == 'all'
 Requires-Dist: arelle-release<3.0.0,>=2.38.17; extra == 'all'
 Requires-Dist: beautifulsoup4<5.0.0,>=4.12.3; extra == 'all'
 Requires-Dist: defusedxml<0.8.0,>=0.7.1; extra == 'all'
-Requires-Dist: docling-core[chunking]<3.0.0,>=2.108.0; extra == 'all'
+Requires-Dist: docling-core[chunking]<3.0.0,>=2.109.0; extra == 'all'
 Requires-Dist: docling-ibm-models<5,>=4.0.2; extra == 'all'
 Requires-Dist: docling-parse<8.0.0,>=7.28.0; extra == 'all'
 Requires-Dist: easyocr<2.0,>=1.7; extra == 'all'
@@ -120,7 +120,7 @@ Requires-Dist: torchaudio<3.0.0,>=2.2.2; extra == 'feat-asr-transformers'
 Requires-Dist: transformers<6.0.0,>=5.16.0; extra == 'feat-asr-transformers'
 Requires-Dist: whisper-s2t-reborn<2.0.0,>=1.8.0; (sys_platform != 'darwin' or platform_machine != 'arm64') and extra == 'feat-asr-transformers'
 Provides-Extra: feat-chunking
-Requires-Dist: docling-core[chunking]<3.0.0,>=2.108.0; extra == 'feat-chunking'
+Requires-Dist: docling-core[chunking]<3.0.0,>=2.109.0; extra == 'feat-chunking'
 Provides-Extra: feat-ocr-easyocr
 Requires-Dist: easyocr<2.0,>=1.7; extra == 'feat-ocr-easyocr'
 Requires-Dist: scikit-image>=0.19; extra == 'feat-ocr-easyocr'
@@ -243,7 +243,7 @@ Provides-Extra: standard
 Requires-Dist: accelerate<2,>=1.0.0; extra == 'standard'
 Requires-Dist: beautifulsoup4<5.0.0,>=4.12.3; extra == 'standard'
 Requires-Dist: defusedxml<0.8.0,>=0.7.1; extra == 'standard'
-Requires-Dist: docling-core[chunking]<3.0.0,>=2.108.0; extra == 'standard'
+Requires-Dist: docling-core[chunking]<3.0.0,>=2.109.0; extra == 'standard'
 Requires-Dist: docling-ibm-models<5,>=4.0.2; extra == 'standard'
 Requires-Dist: docling-parse<8.0.0,>=7.28.0; extra == 'standard'
 Requires-Dist: httpx<1.0.0,>=0.28; extra == 'standard'

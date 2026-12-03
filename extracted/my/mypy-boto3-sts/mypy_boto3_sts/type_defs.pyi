@@ -20,7 +20,7 @@ import sys
 from collections.abc import Sequence
 from datetime import datetime
 
-from .literals import WebIdentityTokenSubjectModeTypeType
+from .literals import WebIdentityTokenSubjectModeTypeType, WebIdentityTokenTypeTypeType
 
 if sys.version_info >= (3, 12):
     from typing import NotRequired, TypedDict
@@ -44,6 +44,8 @@ __all__ = (
     "GetAccessKeyInfoRequestTypeDef",
     "GetAccessKeyInfoResponseTypeDef",
     "GetCallerIdentityResponseTypeDef",
+    "GetCertificateRequestTypeDef",
+    "GetCertificateResponseTypeDef",
     "GetDelegatedAccessTokenRequestTypeDef",
     "GetDelegatedAccessTokenResponseTypeDef",
     "GetFederationTokenRequestTypeDef",
@@ -52,8 +54,12 @@ __all__ = (
     "GetScopedCredentialsResponseTypeDef",
     "GetSessionTokenRequestTypeDef",
     "GetSessionTokenResponseTypeDef",
+    "GetTrustBundlesRequestTypeDef",
+    "GetTrustBundlesResponseTypeDef",
     "GetWebIdentityTokenRequestTypeDef",
     "GetWebIdentityTokenResponseTypeDef",
+    "IssueWorkloadIdentityContextRequestTypeDef",
+    "IssueWorkloadIdentityContextResponseTypeDef",
     "OriginIdentityTypeDef",
     "PolicyDescriptorTypeTypeDef",
     "ProvidedContextTypeDef",
@@ -61,6 +67,7 @@ __all__ = (
     "ScopedSessionTypeDef",
     "TagTypeDef",
     "TransactionContextTypeDef",
+    "TrustBundleEntryTypeDef",
     "TrustedIdentityPropagationContextTypeDef",
 )
 
@@ -102,6 +109,10 @@ class FederatedUserTypeDef(TypedDict):
 class GetAccessKeyInfoRequestTypeDef(TypedDict):
     AccessKeyId: str
 
+class GetCertificateRequestTypeDef(TypedDict):
+    CertificateSigningRequest: str
+    MaxDurationSeconds: NotRequired[int]
+
 class GetDelegatedAccessTokenRequestTypeDef(TypedDict):
     TradeInToken: str
 
@@ -120,6 +131,20 @@ class GetSessionTokenRequestTypeDef(TypedDict):
     SerialNumber: NotRequired[str]
     TokenCode: NotRequired[str]
     MinimumSessionTokenSize: NotRequired[int]
+
+class GetTrustBundlesRequestTypeDef(TypedDict):
+    ProviderArn: str
+
+class TrustBundleEntryTypeDef(TypedDict):
+    TrustDomain: str
+    Bundle: str
+
+class IssueWorkloadIdentityContextRequestTypeDef(TypedDict):
+    AttestationDocument: str
+    WorkloadIdentityTemplateArn: NotRequired[str]
+    TargetRoleArn: NotRequired[str]
+    DurationSeconds: NotRequired[int]
+    SessionDurationSeconds: NotRequired[int]
 
 class OriginIdentityTypeDef(TypedDict):
     Subject: NotRequired[str]
@@ -185,6 +210,7 @@ class GetWebIdentityTokenRequestTypeDef(TypedDict):
     Scope: NotRequired[str]
     SubjectMode: NotRequired[WebIdentityTokenSubjectModeTypeType]
     Tags: NotRequired[Sequence[TagTypeDef]]
+    TokenType: NotRequired[WebIdentityTokenTypeTypeType]
 
 class AssumeRoleResponseTypeDef(TypedDict):
     Credentials: CredentialsTypeDef
@@ -216,6 +242,14 @@ class GetCallerIdentityResponseTypeDef(TypedDict):
     Arn: str
     ResponseMetadata: ResponseMetadataTypeDef
 
+class GetCertificateResponseTypeDef(TypedDict):
+    Certificate: str
+    CertificateChain: str
+    NotBefore: datetime
+    NotAfter: datetime
+    Subject: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
 class GetDelegatedAccessTokenResponseTypeDef(TypedDict):
     Credentials: CredentialsTypeDef
     PackedPolicySize: int
@@ -233,6 +267,14 @@ class GetWebIdentityTokenResponseTypeDef(TypedDict):
     Expiration: datetime
     ResponseMetadata: ResponseMetadataTypeDef
 
+class IssueWorkloadIdentityContextResponseTypeDef(TypedDict):
+    ProvidedContext: ProvidedContextTypeDef
+    Subject: str
+    Audience: str
+    Expiration: datetime
+    SessionExpiration: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
+
 class GetFederationTokenResponseTypeDef(TypedDict):
     Credentials: CredentialsTypeDef
     FederatedUser: FederatedUserTypeDef
@@ -248,6 +290,10 @@ class GetScopedCredentialsResponseTypeDef(TypedDict):
     SessionTokenSize: int
     ScopedPoliciesCount: int
     SourceIdentity: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class GetTrustBundlesResponseTypeDef(TypedDict):
+    TrustBundles: list[TrustBundleEntryTypeDef]
     ResponseMetadata: ResponseMetadataTypeDef
 
 class TrustedIdentityPropagationContextTypeDef(TypedDict):

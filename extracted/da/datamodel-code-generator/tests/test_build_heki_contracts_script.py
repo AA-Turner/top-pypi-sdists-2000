@@ -23,7 +23,7 @@ import pytest
 import tomllib
 
 from scripts import build_heki_contracts, check_ratchets
-from scripts.decision_homes import BuilderHome, DecisionHome, Home, Mark
+from scripts.decision_homes import BuilderHome, Caller, DecisionHome, Home, Mark
 from scripts.fact_tables import (
     ATTRIBUTE_FACTS,
     Access,
@@ -126,24 +126,6 @@ def test_the_package_has_no_heki_finding_beyond_the_baseline(tmp_path: Path) -> 
     )
 
 
-@pytest.mark.allow_direct_assert("the guard of the contracts must fail the test, not be stored as an expected output")
-def test_the_baseline_allows_no_deep_warning() -> None:
-    """The baseline holds no site of the deep-warnings contract: ``DEEP_WARNINGS`` is the only allowance.
-
-    The removed checker had no baseline, and an entry here would count under the shared ``allowlist:heki-baseline``,
-    where an unrelated cleanup in the same change pays for it.
-    """
-    entries = tomllib.loads(BASELINE.read_text(encoding="utf-8")).get("entries", [])
-
-    deep = [entry for entry in entries if entry.get("target") in build_heki_contracts.DEEP_STACKLEVELS]
-
-    assert not deep, (
-        "the heki baseline allows a deep warning: list the function in DEEP_WARNINGS of "
-        "scripts/build_heki_contracts.py with the frame its stacklevel names, then regenerate scripts/heki.toml and "
-        f"the baseline\n{deep}"
-    )
-
-
 MODULE_LEVEL_CYCLES = """\
 [lint]
 select = ["IMP101"]
@@ -228,7 +210,7 @@ def _record_reports(
 
 
 @needs("heki")
-@pytest.mark.parametrize("case", ["cached_properties", "fact_writes", "import_cycles", "shared_objects"])
+@pytest.mark.parametrize("case", ["cached_properties", "fact_writes", "hash_split", "import_cycles", "shared_objects"])
 def test_heki_reports_the_seeded_violations(tmp_path: Path, case: str) -> None:
     """The contracts of the repository report what the docstrings of each seeded package say, and nothing else."""
     _seeded(case, tmp_path)
@@ -557,8 +539,8 @@ SEEDED_HOME_RECORD = DecisionHome(
         Home("core.py", "Detail"),
     ),
     core="",
-    adapters="",
-    sites=(Home("adapter.py", "site"), Home("adapter.py", "Site"), Home("whole.py")),
+    callers=(Caller("adapter.py", "site"), Caller("adapter.py", "Site"), Caller("whole.py"), Caller("parts/")),
+    unrouted=(Caller("through.py"),),
 )
 
 
@@ -1131,6 +1113,37 @@ def test_heki_reports_a_pass_that_writes_beyond_its_declaration(tmp_path: Path) 
             "passes",
             tmp_path,
             lambda repo: build_heki_contracts.finality_contracts(repo, SEEDED_PASS_DECLS, {}, SEEDED_PASS_ROWS),
+        )
+    )
+
+
+SEEDED_WHEN_OPTIONS = (
+    f"{build_heki_contracts.PARSER_CLASS}.use_annotated",
+    f"{build_heki_contracts.PARSER_CLASS}.run_context",
+    f"{build_heki_contracts.PARSER_CLASS}._run_context",
+    f"{build_heki_contracts.PACKAGE}.parser.base:_DEFAULT_RUN_CONTEXT",
+    "*.args",
+    "*.config",
+    "*.with_import",
+    f"{build_heki_contracts.PACKAGE}.parser._passes:helpers",
+    f"{build_heki_contracts.WHEN_STATE}:_FLOORS",
+)
+"""The options of the seeded ``when`` gates: two attributes of the parser, the one of its resolver, the settings of the
+run state, the module of the helpers and one context variable."""
+
+
+@needs("heki")
+def test_heki_reports_a_when_that_reads_what_the_run_produces(tmp_path: Path) -> None:
+    """A pass's ``when`` that reads what the run produces is reported, and one that reads options is not.
+
+    A produced fact of the parser, its resolver (as a whole too: `bool(self.model_resolver)`), the run state or a
+    module is reported, and so is a read by a name the builder cannot judge (`getattr`), given by position or keyword,
+    through a subscripted ``PassSpec``, in a module loop or a segment, through a helper, or in a function given by name;
+    the run of a pass and the modules of a loop are no gates.
+    """
+    assert_output(
+        _record_reports(
+            "when_gates", tmp_path, lambda repo: build_heki_contracts.when_contracts(repo, SEEDED_WHEN_OPTIONS)
         )
     )
 

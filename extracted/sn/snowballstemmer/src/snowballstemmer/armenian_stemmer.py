@@ -1,4 +1,4 @@
-# Generated from armenian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from armenian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,92 +7,80 @@ from .among import Among
 class ArmenianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from armenian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from armenian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"ա", "ե", "է", "ը", "ի", "ո", "ւ", "օ"}
 
-    I_p2 = 0
-    I_pV = 0
-
-    def __r_mark_regions(self):
-        self.I_pV = self.limit
-        self.I_p2 = self.limit
-        v_1 = self.cursor
-        try:
-            if not self.go_out_grouping(ArmenianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_pV = self.cursor
-            if not self.go_in_grouping(ArmenianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_out_grouping(ArmenianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(ArmenianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p2 = self.cursor
-        except lab0: pass
-        self.cursor = v_1
-        return True
-
-    def __r_adjective(self):
-        self.ket = self.cursor
-        if self.find_among_b(ArmenianStemmer.a_0) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
-
-    def __r_verb(self):
-        self.ket = self.cursor
-        if self.find_among_b(ArmenianStemmer.a_1) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
-
-    def __r_noun(self):
-        self.ket = self.cursor
-        if self.find_among_b(ArmenianStemmer.a_2) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
-
-    def __r_ending(self):
-        self.ket = self.cursor
-        if self.find_among_b(ArmenianStemmer.a_3) == 0:
-            return False
-        self.bra = self.cursor
-        if self.I_p2 > self.cursor:
-            return False
-        self.slice_del()
-        return True
 
     def _stem(self):
-        self.__r_mark_regions()
+        try:
+            I_pV = self.limit
+            I_p2 = self.limit
+            v_1 = self.cursor
+            try:
+                if not self.go_out_grouping(ArmenianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_pV = self.cursor
+                if not self.go_in_grouping(ArmenianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_out_grouping(ArmenianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(ArmenianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p2 = self.cursor
+            except lab1: pass
+            self.cursor = v_1
+        except lab0: pass
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        if self.cursor < self.I_pV:
+        if self.cursor < I_pV:
             return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_pV
-        v_3 = self.limit - self.cursor
-        self.__r_ending()
-        self.cursor = self.limit - v_3
+        v_3 = self.limit_backward
+        self.limit_backward = I_pV
         v_4 = self.limit - self.cursor
-        self.__r_verb()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(ArmenianStemmer.a_3) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p2 > self.cursor:
+                raise lab0()
+            self.slice_del()
+        except lab0: pass
         self.cursor = self.limit - v_4
         v_5 = self.limit - self.cursor
-        self.__r_adjective()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(ArmenianStemmer.a_1) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+        except lab0: pass
         self.cursor = self.limit - v_5
         v_6 = self.limit - self.cursor
-        self.__r_noun()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(ArmenianStemmer.a_0) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+        except lab0: pass
         self.cursor = self.limit - v_6
-        self.limit_backward = v_2
+        v_7 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(ArmenianStemmer.a_2) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_7
+        self.limit_backward = v_3
         self.cursor = self.limit_backward
         return True
 
@@ -301,3 +289,6 @@ class ArmenianStemmer(BaseStemmer):
 
 
 class lab0(BaseException): pass
+
+
+class lab1(BaseException): pass

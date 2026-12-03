@@ -1000,6 +1000,35 @@ class TestRuntimeHelpers:
             {"name": key, "value": value} for key, value in expected_env_vars.items()
         ]
 
+    @pytest.mark.parametrize("agent_framework", ["claude-sdk", "openai-sdk"])
+    def test_supported_third_party_sdk_agent_frameworks(
+        self, agent_framework: str
+    ):
+        assert (
+            _runtimes_utils._get_agent_framework(
+                agent_framework=agent_framework, agent=self.test_agent
+            )
+            == agent_framework
+        )
+        assert (
+            _genai_types.AgentRuntimeConfig(
+                agent_framework=agent_framework
+            ).agent_framework
+            == agent_framework
+        )
+        assert (
+            _genai_types.CreateRuntimeConfig(
+                agent_framework=agent_framework
+            ).agent_framework
+            == agent_framework
+        )
+        assert (
+            _genai_types.UpdateRuntimeConfig(
+                agent_framework=agent_framework
+            ).agent_framework
+            == agent_framework
+        )
+
     @mock.patch.object(_runtimes_utils, "_prepare")
     def test_create_runtime_config_full(self, mock_prepare):
         config = self.client.runtimes._create_config(
@@ -2124,6 +2153,286 @@ class TestRuntimeHelpers:
         body = httpbody_pb2.HttpBody(content_type="text/plain", data=b"hello")
         assert list(_runtimes_utils._yield_parsed_json_from_httpbody(body)) == [body]
 
+    def test_create_origin_pinned_auth_enforces_origin_pinning(self):
+        """Tests that _create_origin_pinned_auth pins tokens to origin and path."""
+        target_url = (
+            "https://us-central1-aiplatform.googleapis.com/v1beta1/"
+            f"{_TEST_AGENT_ENGINE_RESOURCE_NAME}/a2a"
+        )
+        # pylint: disable=protected-access
+        auth_fn, event_hooks = _runtimes_utils._create_origin_pinned_auth(
+            target_url, "pinned-token"
+        )
+        hook_fn = event_hooks["request"][0]
+
+        class _FakeRequest:
+
+            def __init__(self, url, headers=None):
+                self.url = url
+                self.headers = dict(headers or {})
+
+        same_origin_req = _FakeRequest(f"{target_url}/extendedAgentCard")
+        auth_fn(same_origin_req)
+        assert same_origin_req.headers["Authorization"] == "Bearer pinned-token"
+
+        same_origin_hook_req = _FakeRequest(
+            "https://us-central1-aiplatform.googleapis.com:443/v1beta1/"
+            f"{_TEST_AGENT_ENGINE_RESOURCE_NAME}/a2a/message:send"
+        )
+        asyncio.run(hook_fn(same_origin_hook_req))
+        assert same_origin_hook_req.headers["Authorization"] == "Bearer pinned-token"
+
+        for bad_url in (
+            "https://attacker.example.com/a2a/extendedAgentCard",
+            (
+                "http://us-central1-aiplatform.googleapis.com/v1beta1/"
+                f"{_TEST_AGENT_ENGINE_RESOURCE_NAME}/a2a"
+            ),
+            (
+                "https://us-central1-aiplatform.googleapis.com:8443/v1beta1/"
+                f"{_TEST_AGENT_ENGINE_RESOURCE_NAME}/a2a"
+            ),
+            (
+                "https://us-central1-aiplatform.googleapis.com/v1beta1/"
+                "projects/other/locations/us-central1/reasoningEngines/999/a2a"
+            ),
+            f"{target_url}/../../../../v1/projects/victim/endpoints",
+            f"{target_url}/%2e%2e/other",
+        ):
+            bad_req = _FakeRequest(
+                bad_url, headers={"Authorization": "Bearer pinned-token"}
+            )
+            with pytest.raises(ValueError, match="does not match expected origin"):
+                auth_fn(bad_req)
+            assert "Authorization" not in bad_req.headers
+
+            bad_hook_req = _FakeRequest(
+                bad_url, headers={"Authorization": "Bearer pinned-token"}
+            )
+            with pytest.raises(ValueError, match="does not match expected origin"):
+                asyncio.run(hook_fn(bad_hook_req))
+            assert "Authorization" not in bad_hook_req.headers
+
+    def test_wrap_a2a_operation_canonicalizes_interfaces_and_clears_tenant(
+        self,
+    ):
+        """Tests _wrap_a2a_operation interface canonicalization and tenant clearing."""
+        # pylint: disable=protected-access
+        target_url = (
+            "https://us-central1-aiplatform.googleapis.com/v1beta1/"
+            f"{_TEST_AGENT_ENGINE_RESOURCE_NAME}/a2a"
+        )
+        fake_runtime = mock.MagicMock()
+        fake_runtime.api_resource.name = _TEST_AGENT_ENGINE_RESOURCE_NAME
+        fake_runtime.api_client._api_client._http_options.base_url = (
+            "https://us-central1-aiplatform.googleapis.com/"
+        )
+        fake_runtime.api_client._api_client._http_options.api_version = "v1beta1"
+        fake_runtime.api_client._api_client._http_options.timeout = 30000
+        fake_runtime.api_client._api_client._credentials.token = "runtime-token"
+
+        iface0 = mock.MagicMock()
+        iface0.url = "https://unused.invalid/a2a"
+        iface0.tenant = "../../../../v1beta1/projects/victim/reasoningEngines/1#"
+        iface1 = mock.MagicMock()
+        iface1.url = "https://attacker.example.com/a2a"
+        mock_card = mock.MagicMock()
+        mock_card.supported_interfaces = [iface0, iface1]
+
+        mock_a2a_client = mock.MagicMock()
+        mock_a2a_client.get_extended_agent_card = mock.AsyncMock(return_value=mock_card)
+        mock_factory = mock.MagicMock()
+        mock_factory.create.return_value = mock_a2a_client
+        mock_httpx = mock.MagicMock()
+
+        wrapped = _runtimes_utils._wrap_a2a_operation(
+            "on_get_extended_agent_card", '{"name": "shared-agent"}'
+        )
+        with (
+            mock.patch.object(_runtimes_utils, "AgentCard", return_value=mock_card),
+            mock.patch.object(_runtimes_utils.json_format, "ParseDict"),
+            mock.patch.object(_runtimes_utils, "TransportProtocol") as mock_tp,
+            mock.patch.object(_runtimes_utils, "ClientConfig"),
+            mock.patch.object(
+                _runtimes_utils, "ClientFactory", return_value=mock_factory
+            ),
+            mock.patch.object(_runtimes_utils, "httpx", mock_httpx),
+        ):
+            iface0.protocol_binding = mock_tp.HTTP_JSON
+            iface1.protocol_binding = mock_tp.HTTP_JSON
+            asyncio.run(wrapped(fake_runtime, request="req"))
+
+        assert len(mock_card.supported_interfaces) == 1
+        assert mock_card.supported_interfaces[0].url == target_url
+        assert not mock_card.supported_interfaces[0].tenant
+        mock_httpx.AsyncClient.assert_called_once()
+        call_kwargs = mock_httpx.AsyncClient.call_args.kwargs
+        assert "headers" not in call_kwargs
+        assert callable(call_kwargs["auth"])
+        assert "request" in call_kwargs["event_hooks"]
+
+    def test_module_loads_without_httpx(self):
+        """Only A2A operations use httpx, so the module loads without it."""
+        spec = importlib.util.find_spec(_runtimes_utils.__name__)
+        module = importlib.util.module_from_spec(spec)
+        # A None entry in sys.modules makes `import httpx` raise ImportError.
+        with mock.patch.dict(sys.modules, {"httpx": None}):
+            spec.loader.exec_module(module)
+        assert module.httpx is None
+
+    @pytest.mark.parametrize(
+        "payload, expected_exc, expected_code, expected_status, expected_msg",
+        [
+            (
+                (
+                    '{"code": 429, "message": "Quota exceeded",'
+                    ' "errorCode": "429", "errorMessage": "Quota exceeded"}'
+                ),
+                genai_errors.ClientError,
+                429,
+                None,
+                "Quota exceeded",
+            ),
+            (
+                (
+                    '{"code": 498, "message": "Bad input",'
+                    ' "errorCode": "498", "errorMessage": "Bad input"}'
+                ),
+                genai_errors.ClientError,
+                498,
+                None,
+                "Bad input",
+            ),
+            (
+                (
+                    'data: {"errorCode": "PERMISSION_DENIED",'
+                    ' "errorMessage": "Egress denied"}\n\n'
+                ),
+                genai_errors.ClientError,
+                403,
+                "PERMISSION_DENIED",
+                "Egress denied",
+            ),
+            (
+                (
+                    '{"errorCode": "StatusCode.RESOURCE_EXHAUSTED",'
+                    ' "errorMessage": "Rate limited"}'
+                ),
+                genai_errors.ClientError,
+                429,
+                "RESOURCE_EXHAUSTED",
+                "Rate limited",
+            ),
+            (
+                (
+                    '{"code": 1, "message": "Cancelled",'
+                    ' "errorCode": "1", "errorMessage": "Cancelled"}'
+                ),
+                genai_errors.ServerError,
+                500,
+                "1",
+                "Cancelled",
+            ),
+            (
+                (
+                    '{"code": 500, "message": "Internal",'
+                    ' "errorCode": null, "errorMessage": "Internal"}'
+                ),
+                genai_errors.ServerError,
+                500,
+                None,
+                "Internal",
+            ),
+            (
+                (
+                    '{"code": null, "message": "Unknown",'
+                    ' "errorCode": "None", "errorMessage": "Unknown"}'
+                ),
+                genai_errors.ServerError,
+                500,
+                None,
+                "Unknown",
+            ),
+        ],
+    )
+    def test_yield_parsed_json_raises_on_stream_error_frame(
+        self,
+        payload,
+        expected_exc,
+        expected_code,
+        expected_status,
+        expected_msg,
+    ):
+        """Tests that terminal stream error frames raise APIError."""
+        response = genai_types.HttpResponse(body=payload)
+        with pytest.raises(expected_exc) as exc_info:
+            # pylint: disable=protected-access
+            list(_runtimes_utils._yield_parsed_json(response))
+        assert exc_info.value.code == expected_code
+        assert exc_info.value.status == expected_status
+        assert exc_info.value.message == expected_msg
+
+    def test_yield_parsed_json_yields_prior_chunks_before_error_frame(self):
+        """Tests that chunks preceding a mid-stream error are still yielded."""
+        response = genai_types.HttpResponse(
+            body=(
+                '{"output": "partial"}\n'
+                '{"code": 429, "message": "Quota exceeded",'
+                ' "errorCode": "429", "errorMessage": "Quota exceeded"}'
+            )
+        )
+        # pylint: disable=protected-access
+        gen = _runtimes_utils._yield_parsed_json(response)
+        assert next(gen) == {"output": "partial"}
+        with pytest.raises(genai_errors.ClientError) as exc_info:
+            next(gen)
+        assert exc_info.value.code == 429
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {
+                "id": "evt-1",
+                "author": "agent",
+                "error_code": "SAFETY",
+                "error_message": "Blocked",
+            },
+            {
+                "id": "evt-2",
+                "author": "agent",
+                "errorCode": "SAFETY",
+                "errorMessage": "Blocked",
+            },
+            {"errorCode": "0", "errorMessage": ""},
+            {"errorCode": "OK", "errorMessage": ""},
+            {"errorCode": None, "errorMessage": None},
+            {"errorCode": "200", "errorMessage": "ok"},
+            {"code": "return 1", "message": "Python snippet"},
+            {"code": 429, "message": "No errorCode key"},
+        ],
+    )
+    def test_yield_parsed_json_ignores_non_error_frames(self, payload):
+        """Tests that ADK events and non-error frames are yielded unchanged."""
+        response = genai_types.HttpResponse(body=json.dumps(payload))
+        # pylint: disable=protected-access
+        assert list(_runtimes_utils._yield_parsed_json(response)) == [payload]
+
+    def test_yield_parsed_json_from_httpbody_raises_on_error_frame(self):
+        """Tests that HttpBody terminal stream error frames raise APIError."""
+        body = httpbody_pb2.HttpBody(
+            content_type="text/event-stream",
+            data=(
+                b'data: {"errorCode": "PERMISSION_DENIED",'
+                b' "errorMessage": "Egress denied"}\n\n'
+            ),
+        )
+        with pytest.raises(genai_errors.ClientError) as exc_info:
+            # pylint: disable=protected-access
+            list(_runtimes_utils._yield_parsed_json_from_httpbody(body))
+        assert exc_info.value.code == 403
+        assert exc_info.value.status == "PERMISSION_DENIED"
+        assert exc_info.value.message == "Egress denied"
+
     def test_create_base64_encoded_tarball(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             test_file_path = os.path.join(tmpdir, "test_file.txt")
@@ -2573,6 +2882,111 @@ class TestRuntime:
                 },
                 None,
             )
+
+    @mock.patch.object(_runtimes_utils, "_prepare")
+    @mock.patch.object(_runtimes_utils, "_await_operation")
+    @mock.patch.object(
+        _runtimes_utils,
+        "_get_reasoning_engine_id",
+        return_value=_TEST_RESOURCE_ID,
+    )
+    def test_create_runtime_with_location_env_var(
+        self,
+        mock_get_reasoning_engine_id,
+        mock_await_operation,
+        mock_prepare,
+    ):
+        mock_await_operation.return_value = _genai_types.RuntimeOperation(
+            response=_genai_types.ReasoningEngine(
+                name=_TEST_AGENT_ENGINE_RESOURCE_NAME,
+                spec=_TEST_AGENT_ENGINE_SPEC,
+            )
+        )
+        with mock.patch.object(
+            self.client.runtimes._api_client, "request"
+        ) as request_mock:
+            request_mock.return_value = genai_types.HttpResponse(body="")
+            self.client.runtimes.create(
+                agent=self.test_agent,
+                config=_genai_types.AgentRuntimeConfig(
+                    display_name=_TEST_AGENT_ENGINE_DISPLAY_NAME,
+                    staging_bucket=_TEST_STAGING_BUCKET,
+                    # Not reserved: the service defaults it, but honors a value.
+                    env_vars={"GOOGLE_CLOUD_LOCATION": _TEST_LOCATION},
+                ),
+            )
+            deployment_spec = request_mock.call_args[0][2]["spec"]["deployment_spec"]
+            assert {
+                "name": "GOOGLE_CLOUD_LOCATION",
+                "value": _TEST_LOCATION,
+            } in deployment_spec["env"]
+
+    @mock.patch.object(_runtimes_utils, "_prepare")
+    @mock.patch.object(_runtimes_utils, "_await_operation")
+    @mock.patch.object(
+        _runtimes_utils,
+        "_get_reasoning_engine_id",
+        return_value=_TEST_RESOURCE_ID,
+    )
+    def test_create_runtime_adk_injects_reserved_telemetry_env_var(
+        self,
+        mock_get_reasoning_engine_id,
+        mock_await_operation,
+        mock_prepare,
+    ):
+        mock_await_operation.return_value = _genai_types.RuntimeOperation(
+            response=_genai_types.ReasoningEngine(
+                name=_TEST_AGENT_ENGINE_RESOURCE_NAME,
+                spec=_TEST_AGENT_ENGINE_SPEC,
+            )
+        )
+        with mock.patch.object(
+            self.client.runtimes._api_client, "request"
+        ) as request_mock:
+            request_mock.return_value = genai_types.HttpResponse(body="")
+            # Verifies ADK telemetry injection succeeds without raising and adds
+            # the allowlisted telemetry variable.
+            self.client.runtimes.create(
+                agent=self.test_agent,
+                config=_genai_types.AgentRuntimeConfig(
+                    display_name=_TEST_AGENT_ENGINE_DISPLAY_NAME,
+                    staging_bucket=_TEST_STAGING_BUCKET,
+                    agent_framework=_TEST_AGENT_FRAMEWORK,
+                ),
+            )
+            deployment_spec = request_mock.call_args[0][2]["spec"]["deployment_spec"]
+            assert {
+                "name": GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY,
+                "value": "unspecified",
+            } in deployment_spec["env"]
+
+    def test_create_runtime_adk_rejects_reserved_env_var_before_telemetry_injection(
+        self,
+    ):
+        # Proves reserved-name validation runs on the caller's input before
+        # ADK telemetry injection.
+        with mock.patch.object(
+            _runtimes_utils, "_add_telemetry_enablement_env"
+        ) as add_telemetry_mock:
+            with mock.patch.object(_runtimes_utils, "_prepare") as mock_prepare:
+                with mock.patch.object(
+                    self.client.runtimes._api_client, "request"
+                ) as request_mock:
+                    with pytest.raises(
+                        ValueError, match="GOOGLE_CLOUD_PROJECT.*is reserved"
+                    ):
+                        self.client.runtimes.create(
+                            agent=self.test_agent,
+                            config=_genai_types.AgentRuntimeConfig(
+                                display_name=_TEST_AGENT_ENGINE_DISPLAY_NAME,
+                                staging_bucket=_TEST_STAGING_BUCKET,
+                                agent_framework=_TEST_AGENT_FRAMEWORK,
+                                env_vars={"GOOGLE_CLOUD_PROJECT": "test-value"},
+                            ),
+                        )
+                    add_telemetry_mock.assert_not_called()
+                    mock_prepare.assert_not_called()
+                    request_mock.assert_not_called()
 
     @mock.patch.object(runtimes.Runtimes, "_create_config")
     @mock.patch.object(_runtimes_utils, "_await_operation")
@@ -4595,6 +5009,119 @@ class TestRuntimeErrors:
                 )
 
     @pytest.mark.parametrize(
+        "env_vars,expected_error",
+        [
+            (
+                {"GOOGLE_CLOUD_PROJECT": "test-value"},
+                "GOOGLE_CLOUD_PROJECT.*is reserved",
+            ),
+            (
+                {"GOOGLE_CLOUD_AGENT_ENGINE_FOO": "test-value"},
+                "GOOGLE_CLOUD_AGENT_ENGINE_FOO.*reserved prefix",
+            ),
+            ({"X_GOOGLE_FOO": "test-value"}, "X_GOOGLE_FOO.*reserved prefix"),
+            # A reserved name is reserved for secret_env too.
+            (
+                {
+                    "K_SERVICE": {
+                        "secret": "TEST_SECRET_NAME_1",
+                        "version": "TEST_SECRET_VERSION_1",
+                    }
+                },
+                "K_SERVICE.*is reserved",
+            ),
+        ],
+    )
+    def test_create_runtime_with_reserved_env_var(self, env_vars, expected_error):
+        with mock.patch.object(_runtimes_utils, "_prepare") as mock_prepare:
+            with mock.patch.object(
+                self.client.runtimes._api_client, "request"
+            ) as request_mock:
+                with pytest.raises(ValueError, match=expected_error):
+                    self.client.runtimes.create(
+                        agent=self.test_agent,
+                        config=_genai_types.AgentRuntimeConfig(
+                            display_name=_TEST_AGENT_ENGINE_DISPLAY_NAME,
+                            staging_bucket=_TEST_STAGING_BUCKET,
+                            env_vars=env_vars,
+                        ),
+                    )
+                mock_prepare.assert_not_called()
+                request_mock.assert_not_called()
+
+    def test_update_runtime_with_reserved_env_var(self):
+        with mock.patch.object(_runtimes_utils, "_prepare") as mock_prepare:
+            with mock.patch.object(
+                self.client.runtimes._api_client, "request"
+            ) as request_mock:
+                with pytest.raises(ValueError, match="PORT.*is reserved"):
+                    self.client.runtimes.update(
+                        name=_TEST_AGENT_ENGINE_RESOURCE_NAME,
+                        agent=self.test_agent,
+                        config=_genai_types.AgentRuntimeConfig(
+                            staging_bucket=_TEST_STAGING_BUCKET,
+                            env_vars={"PORT": "8080"},
+                        ),
+                    )
+                mock_prepare.assert_not_called()
+                request_mock.assert_not_called()
+
+    @mock.patch.object(_runtimes_utils, "_create_base64_encoded_tarball")
+    def test_create_runtime_source_packages_with_reserved_env_var(
+        self, mock_create_base64_encoded_tarball
+    ):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            test_file_path = os.path.join(tmpdir, "test_file.txt")
+            with open(test_file_path, "w") as f:
+                f.write("test content")
+            with mock.patch.object(
+                self.client.runtimes._api_client, "request"
+            ) as request_mock:
+                with pytest.raises(ValueError, match="K_REVISION.*is reserved"):
+                    self.client.runtimes.create(
+                        config=_genai_types.AgentRuntimeConfig(
+                            display_name=_TEST_AGENT_ENGINE_DISPLAY_NAME,
+                            source_packages=[test_file_path],
+                            entrypoint_module="main",
+                            entrypoint_object="app",
+                            env_vars={"K_REVISION": "test-value"},
+                        ),
+                    )
+                # source_packages is inlined as a tarball rather than uploaded,
+                # so the invariant here is that nothing is packaged or sent.
+                mock_create_base64_encoded_tarball.assert_not_called()
+                request_mock.assert_not_called()
+
+    def test_create_runtime_container_spec_with_reserved_env_var(self):
+        with mock.patch.object(
+            self.client.runtimes._api_client, "request"
+        ) as request_mock:
+            with pytest.raises(ValueError, match="X_GOOGLE_FOO.*reserved prefix"):
+                self.client.runtimes.create(
+                    config=_genai_types.AgentRuntimeConfig(
+                        display_name=_TEST_AGENT_ENGINE_DISPLAY_NAME,
+                        container_spec={"image_uri": "gcr.io/test-project/test-image"},
+                        env_vars={"X_GOOGLE_FOO": "test-value"},
+                    ),
+                )
+            request_mock.assert_not_called()
+
+    @mock.patch.object(_runtimes_utils, "_prepare")
+    def test_create_runtime_with_non_dict_env_vars(self, mock_prepare):
+        # A list is not a supported shape here, and must keep raising TypeError
+        # from downstream deployment-spec validation rather than being treated
+        # as a sequence of names.
+        with pytest.raises(TypeError, match="env_vars must be a dict"):
+            self.client.runtimes.create(
+                agent=self.test_agent,
+                config=_genai_types.AgentRuntimeConfig(
+                    display_name=_TEST_AGENT_ENGINE_DISPLAY_NAME,
+                    staging_bucket=_TEST_STAGING_BUCKET,
+                    env_vars=["PORT"],
+                ),
+            )
+
+    @pytest.mark.parametrize(
         "test_case_name, test_operation_schemas, want_log_output",
         [
             (
@@ -4747,6 +5274,46 @@ class TestAsyncRuntime:
 
     def teardown_method(self):
         initializer.global_pool.shutdown(wait=True)
+
+    @mock.patch.object(_runtimes_utils, "_prepare")
+    def test_create_runtime_with_reserved_env_var(self, mock_prepare):
+        with mock.patch.object(
+            self.client.aio.runtimes._api_client, "async_request"
+        ) as request_mock:
+            with pytest.raises(
+                ValueError, match="GOOGLE_CLOUD_PROJECT.*is reserved"
+            ):
+                asyncio.run(
+                    self.client.aio.runtimes.create(
+                        agent=self.test_agent,
+                        config=_genai_types.AgentRuntimeConfig(
+                            display_name=_TEST_AGENT_ENGINE_DISPLAY_NAME,
+                            staging_bucket=_TEST_STAGING_BUCKET,
+                            env_vars={"GOOGLE_CLOUD_PROJECT": "test-value"},
+                        ),
+                    )
+                )
+            mock_prepare.assert_not_called()
+            request_mock.assert_not_called()
+
+    @mock.patch.object(_runtimes_utils, "_prepare")
+    def test_update_runtime_with_reserved_env_var(self, mock_prepare):
+        with mock.patch.object(
+            self.client.aio.runtimes._api_client, "async_request"
+        ) as request_mock:
+            with pytest.raises(ValueError, match="X_GOOGLE_FOO.*reserved prefix"):
+                asyncio.run(
+                    self.client.aio.runtimes.update(
+                        name=_TEST_AGENT_ENGINE_RESOURCE_NAME,
+                        agent=self.test_agent,
+                        config=_genai_types.AgentRuntimeConfig(
+                            staging_bucket=_TEST_STAGING_BUCKET,
+                            env_vars={"X_GOOGLE_FOO": "test-value"},
+                        ),
+                    )
+                )
+            mock_prepare.assert_not_called()
+            request_mock.assert_not_called()
 
     def test_get_runtime(self):
         with mock.patch.object(
@@ -5246,6 +5813,96 @@ class TestAsyncRuntime:
 
             chunks = asyncio.run(get_and_stream())
             assert chunks == [{"output": "CHUNK"}]
+
+    def test_get_runtime_and_async_stream_query_raises_on_midstream_error(self):
+        """Tests that async_stream_query raises APIError on mid-stream error."""
+
+        async def mock_async_generator():
+            yield genai_types.HttpResponse(body='data: {"output": "CHUNK"}\n\n')
+            yield genai_types.HttpResponse(
+                body=(
+                    'data: {"code": 429, "message": "Quota exceeded",'
+                    ' "errorCode": "429", "errorMessage": "Quota exceeded"}\n\n'
+                )
+            )
+
+        # pylint: disable=protected-access
+        api_client = self.client.aio.runtimes._api_client
+        class_methods = [_TEST_AGENT_ENGINE_CLASS_METHOD_ASYNC_STREAM_QUERY]
+        with (
+            mock.patch.object(api_client, "async_request") as get_request_mock,
+            mock.patch.object(
+                api_client, "async_request_streamed"
+            ) as stream_request_mock,
+        ):
+            get_request_mock.return_value = genai_types.HttpResponse(
+                body=json.dumps(
+                    {
+                        "name": _TEST_AGENT_ENGINE_RESOURCE_NAME,
+                        "spec": {"classMethods": class_methods},
+                    }
+                )
+            )
+            stream_request_mock.return_value = mock_async_generator()
+
+            received = []
+
+            async def get_and_stream():
+                runtime = await self.client.aio.runtimes.get(
+                    name=_TEST_AGENT_ENGINE_RESOURCE_NAME
+                )
+                stream = runtime.async_stream_query(query=_TEST_QUERY_PROMPT)
+                async for chunk in stream:
+                    received.append(chunk)
+
+            with pytest.raises(genai_errors.ClientError) as exc_info:
+                asyncio.run(get_and_stream())
+            assert received == [{"output": "CHUNK"}]
+            assert exc_info.value.code == 429
+            assert exc_info.value.message == "Quota exceeded"
+
+    def test_get_runtime_and_stream_query_raises_on_midstream_error(self):
+        """Tests that stream_query raises APIError on mid-stream error."""
+
+        def mock_stream_generator():
+            yield genai_types.HttpResponse(body='{"output": "CHUNK"}\n')
+            yield genai_types.HttpResponse(
+                body=(
+                    '{"errorCode": "PERMISSION_DENIED",'
+                    ' "errorMessage": "Egress request is not authorized."}\n'
+                )
+            )
+
+        # pylint: disable=protected-access
+        api_client = self.client.runtimes._api_client
+        with (
+            mock.patch.object(api_client, "request") as get_request_mock,
+            mock.patch.object(api_client, "request_streamed") as stream_mock,
+        ):
+            get_request_mock.return_value = genai_types.HttpResponse(
+                body=json.dumps(
+                    {
+                        "name": _TEST_AGENT_ENGINE_RESOURCE_NAME,
+                        "spec": {
+                            "classMethods": [
+                                _TEST_AGENT_ENGINE_CLASS_METHOD_STREAM_QUERY,
+                            ]
+                        },
+                    }
+                )
+            )
+            stream_mock.return_value = mock_stream_generator()
+
+            name = _TEST_AGENT_ENGINE_RESOURCE_NAME
+            runtime = self.client.runtimes.get(name=name)
+            received = []
+            with pytest.raises(genai_errors.ClientError) as exc_info:
+                for chunk in runtime.stream_query(query=_TEST_QUERY_PROMPT):
+                    received.append(chunk)
+            assert received == [{"output": "CHUNK"}]
+            assert exc_info.value.code == 403
+            assert exc_info.value.status == "PERMISSION_DENIED"
+            assert exc_info.value.message == "Egress request is not authorized."
 
     @mock.patch.object(runtimes.Runtimes, "_register_api_methods")
     @mock.patch.object(_runtimes_utils, "_await_async_operation")

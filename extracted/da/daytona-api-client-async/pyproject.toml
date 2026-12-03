@@ -1,6 +1,6 @@
 [project]
 name = "daytona_api_client_async"
-version = "0.234.1"
+version = "0.234.2"
 description = "Daytona"
 authors = [
   {name = "Daytona Platforms Inc.",email = "support@daytona.com"},
@@ -14,7 +14,7 @@ dependencies = [
   "python-dateutil (>=2.9.0.post0)",
   "aiohttp (>=3.14.5)",
   "aiohttp-retry (>=2.9.1)",
-  "pydantic (>=2.14.3)",
+  "pydantic (>=2.8.0)",
   "typing-extensions (>=4.16.0)",
 ]
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from enum import Enum
 from itertools import starmap
@@ -46,8 +47,9 @@ from datamodel_code_generator._runtime.model_codecs.media import (
     FieldPlan,
     charset,
     declaring,
-    essence,
     media_kind,
+    media_range,
+    most_specific,
     normalized,
 )
 from datamodel_code_generator._target_contract import (
@@ -927,7 +929,7 @@ class Planner:  # noqa: PLR0904
         return use
 
     def parameter(
-        self, operation: OperationContract, declaration: WireDeclaration, repeated: set[str]
+        self, operation: OperationContract, declaration: WireDeclaration, repeated: AbstractSet[str]
     ) -> ParameterSpec:
         """Decide how the server receives one effective parameter: natively when FastAPI reads its style and type."""
         location, name = parameter_place(declaration)
@@ -1690,9 +1692,15 @@ def _registration(responses: tuple[ResponseSpec, ...], primary: PrimarySpec | No
 
 
 def default_media(response: ResponseSpec) -> MediaSpec | None:
-    """Return the media a response takes without a choice: JSON, then +json, then the first declared."""
+    """Return the media a response takes without a choice: JSON, then another JSON type, then the first declared.
+
+    JSON is the declaration `application/json` falls under, a range left out (`most_specific`): `application/json`,
+    else the first with parameters such as `application/json; charset=utf-8`. Another JSON type is a `+json` one.
+    """
+    concrete = [item.media_type for item in response.media if not media_range(item.media_type)]
+    json = most_specific(JSON_MEDIA_TYPE, concrete)
     return (
-        next((item for item in response.media if item.media_type == JSON_MEDIA_TYPE), None)
-        or next((item for item in response.media if essence(item.media_type).endswith("+json")), None)
+        next((item for item in response.media if item.media_type == json), None)
+        or next((item for item in response.media if media_kind(item.media_type) == "json"), None)
         or next(iter(response.media), None)
     )

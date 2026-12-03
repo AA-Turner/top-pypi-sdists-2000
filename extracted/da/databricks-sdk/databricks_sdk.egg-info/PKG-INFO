@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: databricks-sdk
-Version: 0.171.0
+Version: 0.172.0
 Summary: Databricks SDK for Python (Beta)
 Project-URL: Documentation, https://databricks-sdk-py.readthedocs.io
 Keywords: databricks,sdk
@@ -235,6 +235,8 @@ By default, the Databricks SDK for Python initially tries [Databricks token auth
 - For Azure DevOps OIDC authentication, the `token_audience` is irrelevant as the audience is always set to `api://AzureADTokenExchange`. Also, the `System.AccessToken` pipeline variable required for OIDC request must be exposed as the `SYSTEM_ACCESSTOKEN` environment variable, following [Pipeline variables](https://learn.microsoft.com/en-us/azure/devops/pipelines/build/variables?view=azure-devops&tabs=yaml#systemaccesstoken)
 
 During initialization, the SDK automatically resolves missing configuration fields (`account_id`, `workspace_id`, `cloud`, and `discovery_url`). Any explicitly provided values take precedence and are never overwritten. If the auto discovery fails, the SDK falls back to the explicit configuration. It is recommended to always set explicit configuration.
+
+The `host` may also be a URL copied from the Databricks UI. The SDK reads the workspace ID from `?w=` or `?o=`, then keeps only the scheme and the host in `host` (the path, the query and the fragment are removed). If both `?w=` and `?o=` are present, `?w=` is used. Only `?w=` can hold a non-numeric workspace identifier. The URL is the last fallback: arguments, environment variables, the config file and host metadata take precedence. Other query parameters, such as `?a=`, are ignored.
 
 | Argument         | Description                                                                                                                                                                                                                                                               | Environment variable    |
 |------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------|

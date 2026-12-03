@@ -37,7 +37,9 @@ from uncalled_for.introspection import (
     get_signature as _uncalled_for_get_signature,
 )
 
+from . import _unpickling as unpickling
 from ._execution_progress import ExecutionProgress, ProgressEvent, StateEvent
+from ._execution_state import ExecutionState
 from ._execution_scripts import _claim, _schedule, _terminal
 from ._redis import (
     RedisClient,
@@ -81,7 +83,7 @@ def pickle_exception(exception: BaseException) -> bytes:
     """Pickle a task's exception for result storage, or an UnpicklableException
     that describes it when the exception itself cannot be pickled."""
     try:
-        return cloudpickle.dumps(exception)  # type: ignore[arg-type]
+        return cloudpickle.dumps(exception)
     except Exception as pickling_error:
         logger.warning(
             "The exception %s could not be pickled (%s: %s); storing its text instead",
@@ -166,7 +168,7 @@ async def schedule_many(
     for chunk_start in range(0, len(executions), per_round_trip):
         chunk = executions[chunk_start : chunk_start + per_round_trip]
         per_execution: list[tuple[Execution, dict[str, Any], bool]] = [
-            (execution, *execution._schedule_script_args(replace))  # pyright: ignore[reportPrivateUsage]
+            (execution, *execution._schedule_script_args(replace))
             for execution in chunk
         ]
 
@@ -182,35 +184,13 @@ async def schedule_many(
                 execution.disposition = Disposition.FAILED
                 execution.schedule_exception = reply
             else:
-                execution._apply_schedule_reply(reply, is_immediate)  # pyright: ignore[reportPrivateUsage]
+                execution._apply_schedule_reply(reply, is_immediate)
 
 
 def get_signature(function: Callable[..., Any]) -> inspect.Signature:
     signature = _uncalled_for_get_signature(function)
     CACHE_SIZE.set(len(_signature_cache), {"cache": "signature"})
     return signature
-
-
-class ExecutionState(enum.Enum):
-    """Lifecycle states for task execution."""
-
-    SCHEDULED = "scheduled"
-    """Task is scheduled and waiting in the queue for its execution time."""
-
-    QUEUED = "queued"
-    """Task has been moved to the stream and is ready to be claimed by a worker."""
-
-    RUNNING = "running"
-    """Task is currently being executed by a worker."""
-
-    COMPLETED = "completed"
-    """Task execution finished successfully."""
-
-    FAILED = "failed"
-    """Task execution failed."""
-
-    CANCELLED = "cancelled"
-    """Task was explicitly cancelled before completion."""
 
 
 class Disposition(enum.Enum):
@@ -294,7 +274,7 @@ class Execution:
         # Task definition (immutable)
         self._docket = docket
         self._function = function
-        self._function_name = function_name or function.__name__
+        self._function_name = function_name or function.__name__  # ty: ignore[missing-attribute]
         self._args = args
         self._kwargs = kwargs
         self._key = key
@@ -324,6 +304,18 @@ class Execution:
         # reads it because a superseded task's state is also CANCELLED when the
         # newer generation was cancelled.
         self._refused_as_cancelled: bool = False
+
+        # The error that unpickling the stream message's arguments raised, or
+        # None when they were unpickled.  ``from_message`` sets it, and the
+        # worker raises it in place of calling the task, so the run fails the
+        # way a task that raised fails.
+        self.arguments_error: Exception | None = None
+
+        # The args and kwargs bytes of a stream message whose arguments could
+        # not be unpickled.  ``as_message`` writes them in place of the empty
+        # arguments this execution holds, so a retry, or a Perpetual's next
+        # run, carries the same arguments as the message.
+        self._message_arguments: tuple[bytes, bytes] | None = None
 
         # Lifecycle state (mutable)
         self.state: ExecutionState = ExecutionState.SCHEDULED
@@ -404,8 +396,12 @@ class Execution:
             b"key": self.key.encode(),
             b"when": self.when.isoformat().encode(),
             b"function": self.function_name.encode(),
-            b"args": cloudpickle.dumps(self.args),
-            b"kwargs": cloudpickle.dumps(self.kwargs),
+            b"args": cloudpickle.dumps(self.args)
+            if self._message_arguments is None
+            else self._message_arguments[0],
+            b"kwargs": cloudpickle.dumps(self.kwargs)
+            if self._message_arguments is None
+            else self._message_arguments[1],
             b"attempt": str(self.attempt).encode(),
             b"generation": str(self.generation).encode(),
         }
@@ -425,8 +421,15 @@ class Execution:
         ``sync`` reads the current lifecycle state back from Redis.  A worker
         about to claim the task passes ``sync=False``, because ``claim()``
         fills in the same attributes from its own reply a moment later.
+
+        Arguments that cannot be unpickled do not raise here.  The execution
+        has no arguments, ``arguments_error`` holds the error, and the
+        message's bytes are kept for the messages this execution writes.  A
+        worker raises the error in place of calling the task.  A function name
+        that is not UTF-8 is decoded with replacement characters, and so names
+        no registered task.
         """
-        function_name = message[b"function"].decode()
+        function_name = message[b"function"].decode(errors="replace")
         if not (function := docket.tasks.get(function_name)):
             if fallback_task is None:
                 raise ValueError(
@@ -434,11 +437,19 @@ class Execution:
                 )
             function = fallback_task
 
+        arguments_error: Exception | None = None
+        try:
+            args = unpickling.loads(message[b"args"])
+            kwargs = unpickling.loads(message[b"kwargs"])
+        except Exception as error:
+            args, kwargs = (), {}
+            arguments_error = error
+
         instance = cls(
             docket=docket,
             function=function,
-            args=cloudpickle.loads(message[b"args"]),
-            kwargs=cloudpickle.loads(message[b"kwargs"]),
+            args=args,
+            kwargs=kwargs,
             key=message[b"key"].decode(),
             when=datetime.fromisoformat(message[b"when"].decode()),
             attempt=int(message[b"attempt"].decode()),
@@ -448,6 +459,9 @@ class Execution:
             generation=int(message.get(b"generation", b"0")),
             message_id=message_id,
         )
+        instance.arguments_error = arguments_error
+        if arguments_error is not None:
+            instance._message_arguments = (message[b"args"], message[b"kwargs"])
         if sync:
             await instance.sync()
         return instance
@@ -616,6 +630,9 @@ class Execution:
             "stream_id_key": self.docket.stream_id_key(key),
             "runs_key": self._redis_key,
             "state_channel": self.docket.key(f"state:{key}"),
+            "waiter_index": self.docket.waiter_index_key,
+            "parked_total": self.docket.parked_total_key,
+            "progress_key": self.docket.key(f"progress:{key}"),
             "task_key": key,
             "when_timestamp": when.timestamp(),
             "is_immediate": is_immediate,
@@ -728,7 +745,7 @@ class Execution:
                 )
 
         self._apply_runs_data(_hash_reply(runs_data))
-        self.progress._apply(_hash_reply(progress_data))  # pyright: ignore[reportPrivateUsage]
+        self.progress._apply(_hash_reply(progress_data))
         self._refused_as_cancelled = status == b"CANCELLED"
 
         if status in (b"SUPERSEDED", b"CANCELLED"):
@@ -913,7 +930,7 @@ class Execution:
                 async def wait_for_completion():
                     async for event in self.subscribe():  # pragma: no branch
                         if event["type"] == "state":
-                            state = ExecutionState(event["state"])
+                            state = event["state"]
                             if state in terminal_states:
                                 # Sync to get latest data including result key
                                 await self.sync()
@@ -1001,11 +1018,11 @@ class Execution:
             async with self.docket.redis() as redis:
                 async with redis.pipeline() as pipe:  # pragma: no branch
                     pipe.hgetall(self._redis_key)
-                    self.progress._read(pipe)  # pyright: ignore[reportPrivateUsage]
+                    self.progress._read(pipe)
                     data, progress_data = await pipe.execute()
 
         self._apply_runs_data(data)
-        self.progress._apply(progress_data)  # pyright: ignore[reportPrivateUsage]
+        self.progress._apply(progress_data)
 
     async def is_superseded(self) -> bool:
         """Check whether a newer schedule has superseded this execution.

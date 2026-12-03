@@ -1,4 +1,4 @@
-# Generated from basque.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from basque.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,28 +7,48 @@ from .among import Among
 class BasqueStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from basque.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from basque.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u"}
 
-    I_p2 = 0
-    I_p1 = 0
-    I_pV = 0
 
-    def __r_mark_regions(self):
-        self.I_pV = self.limit
-        self.I_p1 = self.limit
-        self.I_p2 = self.limit
-        v_1 = self.cursor
+    def _stem(self):
         try:
-            while True:
-                v_2 = self.cursor
-                try:
-                    if not self.in_grouping(BasqueStemmer.g_v):
+            I_pV = self.limit
+            I_p1 = self.limit
+            I_p2 = self.limit
+            v_1 = self.cursor
+            try:
+                while True:
+                    v_2 = self.cursor
+                    try:
+                        if not self.in_grouping(BasqueStemmer.g_v):
+                            raise lab2()
+                        while True:
+                            v_3 = self.cursor
+                            try:
+                                if not self.out_grouping(BasqueStemmer.g_v):
+                                    raise lab3()
+                                if not self.go_out_grouping(BasqueStemmer.g_v):
+                                    raise lab3()
+                                self.cursor += 1
+                                break
+                            except lab3: pass
+                            self.cursor = v_3
+                            if not self.in_grouping(BasqueStemmer.g_v):
+                                raise lab2()
+                            if not self.go_in_grouping(BasqueStemmer.g_v):
+                                raise lab2()
+                            self.cursor += 1
+                            break
+                        break
+                    except lab2: pass
+                    self.cursor = v_2
+                    if not self.out_grouping(BasqueStemmer.g_v):
                         raise lab1()
                     while True:
-                        v_3 = self.cursor
+                        v_4 = self.cursor
                         try:
                             if not self.out_grouping(BasqueStemmer.g_v):
                                 raise lab2()
@@ -37,146 +57,103 @@ class BasqueStemmer(BaseStemmer):
                             self.cursor += 1
                             break
                         except lab2: pass
-                        self.cursor = v_3
+                        self.cursor = v_4
                         if not self.in_grouping(BasqueStemmer.g_v):
                             raise lab1()
-                        if not self.go_in_grouping(BasqueStemmer.g_v):
+                        if self.cursor >= self.limit:
                             raise lab1()
                         self.cursor += 1
                         break
                     break
-                except lab1: pass
-                self.cursor = v_2
-                if not self.out_grouping(BasqueStemmer.g_v):
-                    raise lab0()
-                while True:
-                    v_4 = self.cursor
-                    try:
-                        if not self.out_grouping(BasqueStemmer.g_v):
-                            raise lab1()
-                        if not self.go_out_grouping(BasqueStemmer.g_v):
-                            raise lab1()
-                        self.cursor += 1
-                        break
-                    except lab1: pass
-                    self.cursor = v_4
-                    if not self.in_grouping(BasqueStemmer.g_v):
-                        raise lab0()
-                    if self.cursor >= self.limit:
-                        raise lab0()
-                    self.cursor += 1
-                    break
-                break
-            self.I_pV = self.cursor
+                I_pV = self.cursor
+            except lab1: pass
+            self.cursor = v_1
+            v_5 = self.cursor
+            try:
+                if not self.go_out_grouping(BasqueStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(BasqueStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p1 = self.cursor
+                if not self.go_out_grouping(BasqueStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(BasqueStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p2 = self.cursor
+            except lab1: pass
+            self.cursor = v_5
         except lab0: pass
-        self.cursor = v_1
-        v_5 = self.cursor
-        try:
-            if not self.go_out_grouping(BasqueStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(BasqueStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p1 = self.cursor
-            if not self.go_out_grouping(BasqueStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(BasqueStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p2 = self.cursor
-        except lab0: pass
-        self.cursor = v_5
-        return True
-
-    def __r_RV(self):
-        return self.I_pV <= self.cursor
-
-    def __r_R2(self):
-        return self.I_p2 <= self.cursor
-
-    def __r_aditzak(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(BasqueStemmer.a_0)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_RV():
-                return False
-            self.slice_del()
-        elif among_var == 2:
-            if not self.__r_R2():
-                return False
-            self.slice_del()
-        return True
-
-    def __r_izenak(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(BasqueStemmer.a_1)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_RV():
-                return False
-            self.slice_del()
-        elif among_var == 2:
-            if not self.__r_R2():
-                return False
-            self.slice_del()
-        elif among_var == 3:
-            self.slice_from("jok")
-        elif among_var == 4:
-            if self.I_p1 > self.cursor:
-                return False
-            self.slice_del()
-        elif among_var == 5:
-            self.slice_from("tra")
-        elif among_var == 6:
-            self.slice_from("minutu")
-        return True
-
-    def __r_adjetiboak(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(BasqueStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_RV():
-                return False
-            self.slice_del()
-        else:
-            self.slice_from("z")
-        return True
-
-    def _stem(self):
-        self.__r_mark_regions()
         self.limit_backward = self.cursor
         self.cursor = self.limit
         while True:
-            v_1 = self.limit - self.cursor
+            v_6 = self.limit - self.cursor
             try:
-                if not self.__r_aditzak():
+                self.ket = self.cursor
+                among_var = self.find_among_b(BasqueStemmer.a_0)
+                if among_var == 0:
                     raise lab0()
+                self.bra = self.cursor
+                if among_var == 1:
+                    if I_pV > self.cursor:
+                        raise lab0()
+                    self.slice_del()
+                elif among_var == 2:
+                    if I_p2 > self.cursor:
+                        raise lab0()
+                    self.slice_del()
                 continue
             except lab0: pass
-            self.cursor = self.limit - v_1
+            self.cursor = self.limit - v_6
             break
         while True:
-            v_2 = self.limit - self.cursor
+            v_7 = self.limit - self.cursor
             try:
-                if not self.__r_izenak():
+                self.ket = self.cursor
+                among_var = self.find_among_b(BasqueStemmer.a_1)
+                if among_var == 0:
                     raise lab0()
+                self.bra = self.cursor
+                if among_var == 1:
+                    if I_pV > self.cursor:
+                        raise lab0()
+                    self.slice_del()
+                elif among_var == 2:
+                    if I_p2 > self.cursor:
+                        raise lab0()
+                    self.slice_del()
+                elif among_var == 3:
+                    self.slice_from("jok")
+                elif among_var == 4:
+                    if I_p1 > self.cursor:
+                        raise lab0()
+                    self.slice_del()
+                elif among_var == 5:
+                    self.slice_from("tra")
+                elif among_var == 6:
+                    self.slice_from("minutu")
                 continue
             except lab0: pass
-            self.cursor = self.limit - v_2
+            self.cursor = self.limit - v_7
             break
-        v_3 = self.limit - self.cursor
-        self.__r_adjetiboak()
-        self.cursor = self.limit - v_3
+        v_8 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(BasqueStemmer.a_2)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                if I_pV > self.cursor:
+                    raise lab0()
+                self.slice_del()
+            else:
+                self.slice_from("z")
+        except lab0: pass
+        self.cursor = self.limit - v_8
         self.cursor = self.limit_backward
         return True
 
@@ -620,3 +597,6 @@ class lab1(BaseException): pass
 
 
 class lab2(BaseException): pass
+
+
+class lab3(BaseException): pass

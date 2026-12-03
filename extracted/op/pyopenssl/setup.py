@@ -72,7 +72,6 @@ if __name__ == "__main__":
         classifiers=[
             "Development Status :: 6 - Mature",
             "Intended Audience :: Developers",
-            "License :: OSI Approved :: Apache Software License",
             "Operating System :: MacOS :: MacOS X",
             "Operating System :: Microsoft :: Windows",
             "Operating System :: POSIX",
@@ -82,6 +81,7 @@ if __name__ == "__main__":
             "Programming Language :: Python :: 3.11",
             "Programming Language :: Python :: 3.12",
             "Programming Language :: Python :: 3.13",
+            "Programming Language :: Python :: 3.14",
             "Programming Language :: Python :: Implementation :: CPython",
             "Programming Language :: Python :: Implementation :: PyPy",
             "Topic :: Security :: Cryptography",
@@ -92,7 +92,7 @@ if __name__ == "__main__":
         packages=find_packages(where="src"),
         package_dir={"": "src"},
         install_requires=[
-            "cryptography>=49.0.0,<51",
+            "cryptography>=49.0.0,<52",
             "typing-extensions>=4.9; python_version < '3.13'",
         ],
         extras_require={

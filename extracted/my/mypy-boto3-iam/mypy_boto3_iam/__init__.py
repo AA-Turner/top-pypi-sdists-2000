@@ -46,6 +46,11 @@ Usage::
         ListUserTagsPaginator,
         ListUsersPaginator,
         ListVirtualMFADevicesPaginator,
+        ListWorkloadIdentityProviderOutboundSignersPaginator,
+        ListWorkloadIdentityProviderTagsPaginator,
+        ListWorkloadIdentityProvidersPaginator,
+        ListWorkloadIdentityTemplateTagsPaginator,
+        ListWorkloadIdentityTemplatesPaginator,
         PolicyExistsWaiter,
         RoleExistsWaiter,
         ServiceResource,
@@ -96,6 +101,11 @@ Usage::
     list_user_tags_paginator: ListUserTagsPaginator = client.get_paginator("list_user_tags")
     list_users_paginator: ListUsersPaginator = client.get_paginator("list_users")
     list_virtual_mfa_devices_paginator: ListVirtualMFADevicesPaginator = client.get_paginator("list_virtual_mfa_devices")
+    list_workload_identity_provider_outbound_signers_paginator: ListWorkloadIdentityProviderOutboundSignersPaginator = client.get_paginator("list_workload_identity_provider_outbound_signers")
+    list_workload_identity_provider_tags_paginator: ListWorkloadIdentityProviderTagsPaginator = client.get_paginator("list_workload_identity_provider_tags")
+    list_workload_identity_providers_paginator: ListWorkloadIdentityProvidersPaginator = client.get_paginator("list_workload_identity_providers")
+    list_workload_identity_template_tags_paginator: ListWorkloadIdentityTemplateTagsPaginator = client.get_paginator("list_workload_identity_template_tags")
+    list_workload_identity_templates_paginator: ListWorkloadIdentityTemplatesPaginator = client.get_paginator("list_workload_identity_templates")
     simulate_custom_policy_paginator: SimulateCustomPolicyPaginator = client.get_paginator("simulate_custom_policy")
     simulate_principal_policy_paginator: SimulatePrincipalPolicyPaginator = client.get_paginator("simulate_principal_policy")
     ```
@@ -135,6 +145,11 @@ from .paginator import (
     ListUsersPaginator,
     ListUserTagsPaginator,
     ListVirtualMFADevicesPaginator,
+    ListWorkloadIdentityProviderOutboundSignersPaginator,
+    ListWorkloadIdentityProvidersPaginator,
+    ListWorkloadIdentityProviderTagsPaginator,
+    ListWorkloadIdentityTemplatesPaginator,
+    ListWorkloadIdentityTemplateTagsPaginator,
     SimulateCustomPolicyPaginator,
     SimulatePrincipalPolicyPaginator,
 )
@@ -194,6 +209,11 @@ __all__ = (
     "ListUserTagsPaginator",
     "ListUsersPaginator",
     "ListVirtualMFADevicesPaginator",
+    "ListWorkloadIdentityProviderOutboundSignersPaginator",
+    "ListWorkloadIdentityProviderTagsPaginator",
+    "ListWorkloadIdentityProvidersPaginator",
+    "ListWorkloadIdentityTemplateTagsPaginator",
+    "ListWorkloadIdentityTemplatesPaginator",
     "PolicyExistsWaiter",
     "RoleExistsWaiter",
     "ServiceResource",

@@ -9,7 +9,7 @@
 
 #define PY_SSIZE_T_CLEAN
 #include "Python.h"
-#include "pythoncapi_compat.h"
+#include "compat.h"
 #include "bitarray.h"
 
 /* set during module initialization */
@@ -80,6 +80,11 @@ resize_lite(bitarrayobject *self, Py_ssize_t nbits)
 {
     const Py_ssize_t newsize = BYTES(nbits);
     char *item;
+
+    if (nbits < 0) {
+        PyErr_Format(PyExc_OverflowError, "bitarray resize %zd", nbits);
+        return -1;
+    }
 
     assert(self->allocated >= Py_SIZE(self));
     assert(self->readonly == 0);
@@ -172,7 +177,7 @@ count_n_lock_held(bitarrayobject *a, Py_ssize_t n, int vi)
 
     /* by counting big blocks we save comparisons and updates */
 #define BLOCK_BITS  4096      /* block size: 4096 bits = 64 words */
-    while (i + BLOCK_BITS < nbits) {
+    while (nbits - i > BLOCK_BITS) {
         m = popcnt_words(wbuff + i / 64, BLOCK_BITS / 64);
         if (!vi)
             m = BLOCK_BITS - m;
@@ -183,7 +188,7 @@ count_n_lock_held(bitarrayobject *a, Py_ssize_t n, int vi)
     }
 #undef BLOCK_BITS
 
-    while (i + 64 < nbits) {  /* count blocks of single (64-bit) words */
+    while (nbits - i > 64) {  /* count blocks of single (64-bit) words */
         m = popcnt_64(wbuff[i / 64]);
         if (!vi)
             m = 64 - m;
@@ -754,8 +759,11 @@ deserialize(PyObject *module, PyObject *buffer)
         PyErr_Format(PyExc_ValueError, "invalid header byte: 0x%02x", head);
         goto error;
     }
+    nbits = bytes2bits(view.len - 1, head & 0x07);
+    if (nbits < 0)
+        goto error;
+
     /* create bitarray of desired length */
-    nbits = 8 * (view.len - 1) - ((Py_ssize_t) (head & 0x07));
     a = new_bitarray(nbits, Py_None, -1);
     if (a == NULL)
         goto error;
@@ -801,18 +809,18 @@ hex_to_int(char c)
 /* return hexadecimal string from bitarray,
    on failure set exception and return NULL */
 static char *
-ba2hex_lock_held(bitarrayobject *a, Py_ssize_t group, char *sep)
+ba2hex_lock_held(bitarrayobject *a, Py_ssize_t group, const char *sep)
 {
     const int be = IS_BE(a);
-    size_t strsize = a->nbits / 4, j, nsep;
-    Py_ssize_t i;
+    size_t nsep, j;
+    Py_ssize_t strsize, i;
     char *buff = a->ob_item, *str;
 
-    nsep = (group && strsize) ? strlen(sep) : 0;  /* 0 means no grouping */
-    if (nsep)
-        strsize += nsep * ((strsize - 1) / group);
+    strsize = strsize_with_sep(a->nbits / 4, group, sep, &nsep);
+    if (strsize < 0)
+        return NULL;
 
-    str = PyMem_New(char, strsize + 1);
+    str = PyMem_New(char, (size_t) strsize + 1);
     if (str == NULL) {
         PyErr_NoMemory();
         return NULL;
@@ -826,7 +834,7 @@ ba2hex_lock_held(bitarrayobject *a, Py_ssize_t group, char *sep)
         }
         str[j++] = hexdigits[(i + be) % 2 ? c >> 4 : 0x0f & c];
     }
-    assert(j == strsize);
+    assert(j == (size_t) strsize);
     str[strsize] = 0;  /* terminate string */
     return str;
 }
@@ -923,12 +931,18 @@ hex2ba(PyObject *module, PyObject *args, PyObject *kwds)
     static char *kwlist[] = {"", "endian", NULL};
     PyObject *endian = Py_None;
     Py_buffer hexstr;
-    bitarrayobject *a;
+    bitarrayobject *a = NULL;
     int ret;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwds, "s*|O:hex2ba", kwlist,
                                      &hexstr, &endian))
         return NULL;
+
+    if (hexstr.len > PY_SSIZE_T_MAX / 4) {
+        PyErr_Format(PyExc_OverflowError, "cannot convert %zd hexadecimal "
+                     "digits to bitarray", hexstr.len);
+        goto error;
+    }
 
     a = new_bitarray(4 * hexstr.len, endian, 0);
     if (a == NULL)
@@ -1017,12 +1031,12 @@ base_to_length(int n)
 /* return ASCII string from bitarray and base length m,
    on failure set exception and return NULL */
 static char *
-ba2base_lock_held(bitarrayobject *a, int m, Py_ssize_t group, char *sep)
+ba2base_lock_held(bitarrayobject *a, int m, Py_ssize_t group, const char *sep)
 {
     const int le = IS_LE(a);
     const char *alphabet;
-    size_t strsize = a->nbits / m, j, nsep;
-    Py_ssize_t i;
+    size_t nsep, j;
+    Py_ssize_t strsize, i;
     char *str;
 
     assert(1 <= m && m <= 6 && a->nbits % m == 0);
@@ -1033,11 +1047,11 @@ ba2base_lock_held(bitarrayobject *a, int m, Py_ssize_t group, char *sep)
     default: alphabet = hexdigits;
     }
 
-    nsep = (group && strsize) ? strlen(sep) : 0;  /* 0 means no grouping */
-    if (nsep)
-        strsize += nsep * ((strsize - 1) / group);
+    strsize = strsize_with_sep(a->nbits / m, group, sep, &nsep);
+    if (strsize < 0)
+        return NULL;
 
-    str = PyMem_New(char, strsize + 1);
+    str = PyMem_New(char, (size_t) strsize + 1);
     if (str == NULL) {
         PyErr_NoMemory();
         return NULL;
@@ -1056,7 +1070,7 @@ ba2base_lock_held(bitarrayobject *a, int m, Py_ssize_t group, char *sep)
         assert(x >> m == 0);
         str[j++] = alphabet[x];
     }
-    assert(j == strsize);
+    assert(j == (size_t) strsize);
     str[strsize] = 0;  /* terminate string */
     return str;
 }
@@ -1169,6 +1183,12 @@ base2ba(PyObject *module, PyObject *args, PyObject *kwds)
     if (m < 0)
         goto error;
 
+    if (asciistr.len > PY_SSIZE_T_MAX / m) {
+        PyErr_Format(PyExc_OverflowError, "cannot convert ASCII string of "
+                     "size %zd to bitarray", asciistr.len);
+        goto error;
+    }
+
     a = new_bitarray(m * asciistr.len, endian, (m == 4) ? 0 : -1);
     if (a == NULL)
         goto error;
@@ -1262,7 +1282,7 @@ read_n(PyObject *iter, int n)
         i |= ((Py_ssize_t) c) << (8 * j);
     }
     if (i < 0) {
-        PyErr_Format(PyExc_ValueError,
+        PyErr_Format(PyExc_OverflowError,
                      "read %d bytes got negative value: %zd", n, i);
         return -1;
     }
@@ -1942,15 +1962,18 @@ sc_decode_header(PyObject *iter, int *endian, Py_ssize_t *nbits)
 static Py_ssize_t
 sc_read_raw(bitarrayobject *a, Py_ssize_t offset, PyObject *iter, int k)
 {
-    char *buff = a->ob_item + offset;
+    char *buff;
     int i;
 
     assert(1 <= k && k <= 32 * 128);
-    if (offset + k > Py_SIZE(a)) {
-        PyErr_Format(PyExc_ValueError, "decode error (raw): %zd + %d > %zd",
+
+    if (offset > Py_SIZE(a) || k > Py_SIZE(a) - offset) {
+        PyErr_Format(PyExc_ValueError,
+                     "decode error (raw): %zd + %d > %zd",
                      offset, k, Py_SIZE(a));
         return -1;
     }
+    buff = a->ob_item + offset;
     for (i = 0; i < k; i++) {
         int c = next_char(iter);
         if (c < 0)
@@ -1974,6 +1997,10 @@ sc_read_sparse(bitarrayobject *a, Py_ssize_t offset, PyObject *iter,
         if (i < 0)
             return -1;
 
+        if (offset > (PY_SSIZE_T_MAX - i) / 8) {
+            PyErr_SetString(PyExc_OverflowError, "index overflow");
+            return -1;
+        }
         i += 8 * offset;
         /* also check for negative value as offset might cause overflow */
         if (i < 0 || i >= a->nbits) {
@@ -2044,6 +2071,10 @@ sc_decode(PyObject *module, PyObject *obj)
     while ((increase = sc_decode_block(a, offset, iter))) {
         if (increase < 0)
             goto error;
+        if (increase > PY_SSIZE_T_MAX - offset) {
+            PyErr_SetString(PyExc_OverflowError, "offset overflow");
+            goto error;
+        }
         offset += increase;
     }
     Py_DECREF(iter);
@@ -2313,9 +2344,16 @@ vl_decode_core(bitarrayobject *a, PyObject *iter)
             return -1;
 
         /* ensure bitarray is large enough to accommodate seven more bits */
-        if (i + 7 > a->nbits && resize_lite(a, a->nbits + ALLOC_BITS) < 0)
-            return -1;
-        assert(i + 6 < a->nbits);
+        if (a->nbits - i < 7) {
+            if (a->nbits > PY_SSIZE_T_MAX - ALLOC_BITS) {
+                PyErr_SetString(PyExc_OverflowError,
+                                "decoded bitarray too large");
+                return -1;
+            }
+            if (resize_lite(a, a->nbits + ALLOC_BITS) < 0)
+                return -1;
+        }
+        assert(a->nbits - i >= 7);
 
         for (k = 0; k < 7; k++, i++)
             setbit(a, i, (0x40 >> k) & c);
@@ -2484,6 +2522,10 @@ set_count(int *count, PyObject *sequence)
             return -1;
         }
         count[i] = (int) c;
+        if (c > PY_SSIZE_T_MAX - res) {
+            PyErr_SetString(PyExc_OverflowError, "sum overflow");
+            return -1;
+        }
         res += c;
     }
     return res;
@@ -2868,7 +2910,7 @@ static PyModuleDef moduledef = {
 PyMODINIT_FUNC
 PyInit__util(void)
 {
-    PyObject *m;
+    PyObject *module;
 
     setup_misc_tables();
     setup_digit_table();
@@ -2878,25 +2920,24 @@ PyInit__util(void)
     if (bitarray_type == NULL)
         return NULL;
 
-    if ((m = PyModule_Create(&moduledef)) == NULL)
+    if ((module = PyModule_Create(&moduledef)) == NULL)
         return NULL;
 
 #ifdef Py_GIL_DISABLED
-    if (PyUnstable_Module_SetGIL(m, Py_MOD_GIL_NOT_USED) < 0)
+    if (PyUnstable_Module_SetGIL(module, Py_MOD_GIL_NOT_USED) < 0)
         goto error;
 #endif
 
     if (PyType_Ready(&CHDI_Type) < 0)
         goto error;
-    Py_SET_TYPE(&CHDI_Type, &PyType_Type);
 
 #ifndef NDEBUG  /* expose segment size in debug mode for testing */
-    if (PyModule_AddIntConstant(m, "_SEGSIZE", SEGSIZE) < 0)
+    if (PyModule_AddIntConstant(module, "_SEGSIZE", SEGSIZE) < 0)
         goto error;
 #endif
 
-    return m;
+    return module;
  error:
-    Py_DECREF(m);
+    Py_DECREF(module);
     return NULL;
 }

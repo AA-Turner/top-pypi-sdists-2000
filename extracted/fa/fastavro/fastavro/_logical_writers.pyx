@@ -1,9 +1,11 @@
 # cython: language_level=3
+# cython: freethreading_compatible=True
 
 import datetime
 
 import decimal
 import os
+import struct
 import uuid
 
 from libc.time cimport tm, mktime
@@ -21,6 +23,7 @@ cdef long64 MCS_PER_HOUR = const.MCS_PER_HOUR
 cdef long64 MLS_PER_SECOND = const.MLS_PER_SECOND
 cdef long64 MLS_PER_MINUTE = const.MLS_PER_MINUTE
 cdef long64 MLS_PER_HOUR = const.MLS_PER_HOUR
+cdef unsigned int DAYS_PER_MONTH = const.DAYS_PER_MONTH
 
 cdef is_windows = os.name == "nt"
 epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
@@ -146,6 +149,11 @@ cpdef prepare_bytes_decimal(object data, schema):
         raise ValueError(
             "Scale provided in schema does not match the decimal")
 
+    # the scaled (unscaled integer) value must also fit in the precision
+    if any(digits) and len(digits) + delta > precision:
+        raise ValueError(
+            "The decimal precision is bigger than allowed by schema")
+
     unscaled_datum = 0
     for digit in digits:
         unscaled_datum = (unscaled_datum * 10) + digit
@@ -181,6 +189,12 @@ cpdef prepare_fixed_decimal(object data, schema):
             "Scale provided in schema does not match the decimal")
 
     delta = exp + scale
+
+    # the scaled (unscaled integer) value must also fit in the precision
+    if any(digits) and len(digits) + delta > precision:
+        raise ValueError(
+            "The decimal precision is bigger than allowed by schema")
+
     if delta > 0:
         digits = digits + (0,) * delta
 
@@ -208,7 +222,8 @@ cpdef prepare_fixed_decimal(object data, schema):
 
     tmp = bytearray()
 
-    if sign:
+    # a negative zero (e.g. Decimal("-0.00")) is written as zero
+    if sign and unscaled_datum:
         unscaled_datum = (1 << bits_req) - unscaled_datum
         unscaled_datum = mask | unscaled_datum
         for index in range(size - 1, -1, -1):
@@ -247,6 +262,20 @@ cpdef prepare_time_micros(object data, schema):
     else:
         return data
 
+cpdef prepare_duration(object data, schema):
+    cdef int total_days
+    cdef int months
+    cdef int days
+    cdef int milliseconds
+
+    if isinstance(data, datetime.timedelta):
+        total_days = data.days
+        months = total_days // DAYS_PER_MONTH
+        days = total_days % DAYS_PER_MONTH
+        milliseconds = data.seconds * 1000 + data.microseconds // 1000
+        return struct.pack('<III', months, days, milliseconds)
+    return data
+
 
 LOGICAL_WRITERS = {
     "long-timestamp-millis": prepare_timestamp_millis,
@@ -259,5 +288,5 @@ LOGICAL_WRITERS = {
     "string-uuid": prepare_uuid,
     "int-time-millis": prepare_time_millis,
     "long-time-micros": prepare_time_micros,
-
+    "fixed-duration": prepare_duration,
 }

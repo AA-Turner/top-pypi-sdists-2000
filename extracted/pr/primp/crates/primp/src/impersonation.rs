@@ -1,6 +1,8 @@
 //! Browser impersonation logic: applies browser-specific TLS, HTTP/2, and
 //! header settings to a client builder.
 
+use std::sync::{Arc, OnceLock};
+
 use crate::imp::{BrowserSettings, Http2Data};
 
 /// TLS options to apply when building an impersonated client. These mirror the
@@ -44,6 +46,23 @@ pub(crate) fn apply_impersonation(
     builder.clear_impersonation().build()
 }
 
+/// The crypto provider every impersonated client verifies with.
+///
+/// Pinned to aws-lc-rs: a profile's ClientHello and the provider's verification
+/// set must agree, or a conforming server may pick an offered scheme the
+/// verifier rejects. Chrome/Edge 150+ and Opera 134+ offer ML-DSA, and only this
+/// provider's set is guaranteed to cover it. See [`crate::ClientBuilder::impersonate`]
+/// for the user-visible consequence.
+fn impersonation_crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    static PROVIDER: OnceLock<Arc<rustls::crypto::CryptoProvider>> = OnceLock::new();
+    PROVIDER.get_or_init(build_pinned_provider).clone()
+}
+
+/// Uncached pinned provider; lets tests bypass the `OnceLock`.
+fn build_pinned_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+}
+
 pub(crate) fn build_impersonate_tls_config(
     settings: &BrowserSettings,
     custom_certs: &[crate::Certificate],
@@ -51,22 +70,18 @@ pub(crate) fn build_impersonate_tls_config(
 ) -> crate::Result<rustls::ClientConfig> {
     use crate::tls::{IgnoreHostname, NoVerifier};
     use rustls::client::EchMode;
-    use std::sync::{Arc, OnceLock};
 
-    static CRYPTO_PROVIDER: OnceLock<Arc<rustls::crypto::CryptoProvider>> = OnceLock::new();
     static DEFAULT_ROOT_STORE: OnceLock<Arc<rustls::RootCertStore>> = OnceLock::new();
 
-    let provider = CRYPTO_PROVIDER
-        .get_or_init(|| {
-            rustls::crypto::CryptoProvider::get_default()
-                .cloned()
-                .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-        })
-        .clone();
-
-    // Profiles advertising ML-DSA must also verify it; others keep the stock
-    // verification set and can never accept a scheme they did not offer.
-    let provider = impersonation_provider(provider, &settings.browser_emulator);
+    let provider = impersonation_crypto_provider();
+    // Per build, not in the `OnceLock`: a FIPS default can be installed after
+    // the first impersonated client, so the check must still see it.
+    if rustls::crypto::CryptoProvider::get_default().is_some_and(|p| p.fips()) {
+        log::warn!(
+            "impersonation is not FIPS-compatible: using non-FIPS aws-lc-rs \
+             despite an installed FIPS default"
+        );
+    }
 
     let signature_algorithms = provider.signature_verification_algorithms;
 
@@ -178,90 +193,38 @@ pub(crate) fn build_impersonate_tls_config(
     Ok(config)
 }
 
-/// Pair the verifier with the emulator's advertised signatures: if it offers
-/// ML-DSA in the ClientHello, return a provider whose verification set also
-/// covers mldsa44/65/87; otherwise return `provider` unchanged (the stock set
-/// never accepts a scheme the profile did not advertise).
-fn impersonation_provider(
-    provider: std::sync::Arc<rustls::crypto::CryptoProvider>,
-    emulator: &rustls::client::BrowserEmulator,
-) -> std::sync::Arc<rustls::crypto::CryptoProvider> {
-    use rustls::SignatureScheme::{ML_DSA_44, ML_DSA_65, ML_DSA_87};
-
-    let advertises_mldsa = emulator
-        .signature_algorithms
-        .as_ref()
-        .is_some_and(|schemes| {
-            schemes
-                .iter()
-                .any(|s| matches!(s, ML_DSA_44 | ML_DSA_65 | ML_DSA_87))
-        });
-
-    if !advertises_mldsa {
-        return provider;
-    }
-
-    // FIPS: ML-DSA is not FIPS-approved; do not enable verification in FIPS mode.
-    if provider.fips() {
-        log::warn!("ML-DSA advertised but provider is FIPS; keeping FIPS verification set");
-        return provider;
-    }
-
-    std::sync::Arc::new(rustls::crypto::CryptoProvider {
-        signature_verification_algorithms: rustls::crypto::aws_lc_rs::SUPPORTED_SIG_ALGS_WITH_MLDSA,
-        ..(*provider).clone()
-    })
+/// Applies an optional builder method for each `Http2Data` field in one line.
+macro_rules! apply_opt {
+    ($builder:ident, $http2:ident, $v:ident, $($field:ident => $method:ident = $expr:expr),+ $(,)?) => {
+        $(
+            if let Some($v) = &$http2.$field {
+                $builder = $builder.$method($expr);
+            }
+        )+
+    };
 }
 
 fn apply_http2_settings(
     mut builder: crate::ClientBuilder,
     http2: &Http2Data,
 ) -> crate::ClientBuilder {
-    if let Some(size) = http2.initial_stream_window_size {
-        builder = builder.http2_initial_stream_window_size(size);
-    }
-    if let Some(size) = http2.initial_connection_window_size {
-        builder = builder.http2_initial_connection_window_size(size);
-    }
-    if let Some(max) = http2.max_concurrent_streams {
-        builder = builder.http2_max_concurrent_streams(max);
-    }
-    if let Some(size) = http2.max_frame_size {
-        builder = builder.http2_max_frame_size(size);
-    }
-    if let Some(size) = http2.max_header_list_size {
-        builder = builder.http2_max_header_list_size(size);
-    }
-    if let Some(size) = http2.header_table_size {
-        builder = builder.http2_header_table_size(size);
-    }
-    if let Some(enabled) = http2.enable_push {
-        builder = builder.http2_enable_push(enabled);
-    }
-    if let Some(order) = http2.settings_order.clone() {
-        builder = builder.http2_settings_order(order);
-    }
-    if let Some(order) = http2.headers_pseudo_order.clone() {
-        builder = builder.http2_headers_pseudo_order(order);
-    }
-    if let Some(data) = http2.headers_priority {
-        builder = builder.http2_headers_priority(Some(data));
-    }
-    if let Some(ref order) = http2.headers_order {
-        builder = builder.http2_headers_order(order.clone());
-    }
-    if let Some(enabled) = http2.no_rfc7540_priorities {
-        builder = builder.http2_no_rfc7540_priorities(enabled);
-    }
-    if let Some(val) = http2.enable_connect_protocol {
-        builder = builder.http2_enable_connect_protocol(u32::from(val));
-    }
-    if let Some(stream_id) = http2.initial_stream_id {
-        builder = builder.http2_initial_stream_id(stream_id);
-    }
-    if let Some(incr) = http2.initial_stream_window_size_increment {
-        builder = builder.http2_initial_stream_window_size_increment(incr);
-    }
+    apply_opt!(builder, http2, v,
+        initial_stream_window_size => http2_initial_stream_window_size = *v,
+        initial_connection_window_size => http2_initial_connection_window_size = *v,
+        max_concurrent_streams => http2_max_concurrent_streams = *v,
+        max_frame_size => http2_max_frame_size = *v,
+        max_header_list_size => http2_max_header_list_size = *v,
+        header_table_size => http2_header_table_size = *v,
+        enable_push => http2_enable_push = *v,
+        settings_order => http2_settings_order = v.clone(),
+        headers_pseudo_order => http2_headers_pseudo_order = v.clone(),
+        headers_priority => http2_headers_priority = Some(*v),
+        headers_order => http2_headers_order = v.clone(),
+        no_rfc7540_priorities => http2_no_rfc7540_priorities = *v,
+        enable_connect_protocol => http2_enable_connect_protocol = u32::from(*v),
+        initial_stream_id => http2_initial_stream_id = *v,
+        initial_stream_window_size_increment => http2_initial_stream_window_size_increment = *v,
+    );
     builder
 }
 
@@ -298,7 +261,7 @@ mod cert_compression_tests {
 
     use super::build_impersonate_tls_config;
     use super::ImpersonationTls;
-    use crate::imp::{get_browser_settings, Impersonate, ImpersonateOS};
+    use crate::imp::{get_browser_settings, Impersonate, ImpersonateOS, ALL_PROFILES};
     use rustls::CertificateCompressionAlgorithm as Alg;
 
     fn advertised_algorithms(imp: Impersonate) -> Vec<Alg> {
@@ -333,15 +296,31 @@ mod cert_compression_tests {
             Impersonate::ChromeV151,
             Impersonate::ChromeV152,
             Impersonate::ChromeV153,
+            Impersonate::ChromeV154,
+            Impersonate::ChromeV155,
+            Impersonate::ChromeV156,
+            Impersonate::ChromeV157,
+            Impersonate::ChromeV158,
             Impersonate::EdgeV149,
             Impersonate::EdgeV150,
             Impersonate::EdgeV151,
             Impersonate::EdgeV152,
             Impersonate::EdgeV153,
+            Impersonate::EdgeV154,
+            Impersonate::EdgeV155,
+            Impersonate::EdgeV156,
+            Impersonate::EdgeV157,
+            Impersonate::EdgeV158,
             Impersonate::OperaV132,
             Impersonate::OperaV133,
             Impersonate::OperaV134,
             Impersonate::OperaV135,
+            Impersonate::OperaV136,
+            Impersonate::OperaV137,
+            Impersonate::OperaV138,
+            Impersonate::OperaV139,
+            Impersonate::OperaV140,
+            Impersonate::OperaV141,
         ] {
             let algs = advertised_algorithms(imp);
             assert_eq!(
@@ -401,12 +380,28 @@ mod cert_compression_tests {
             Impersonate::ChromeV151,
             Impersonate::ChromeV152,
             Impersonate::ChromeV153,
+            Impersonate::ChromeV154,
+            Impersonate::ChromeV155,
+            Impersonate::ChromeV156,
+            Impersonate::ChromeV157,
+            Impersonate::ChromeV158,
             Impersonate::EdgeV150,
             Impersonate::EdgeV151,
             Impersonate::EdgeV152,
             Impersonate::EdgeV153,
+            Impersonate::EdgeV154,
+            Impersonate::EdgeV155,
+            Impersonate::EdgeV156,
+            Impersonate::EdgeV157,
+            Impersonate::EdgeV158,
             Impersonate::OperaV134,
             Impersonate::OperaV135,
+            Impersonate::OperaV136,
+            Impersonate::OperaV137,
+            Impersonate::OperaV138,
+            Impersonate::OperaV139,
+            Impersonate::OperaV140,
+            Impersonate::OperaV141,
         ] {
             let schemes = advertised_signature_schemes(imp);
             assert_eq!(
@@ -422,6 +417,14 @@ mod cert_compression_tests {
             Impersonate::EdgeV146,
             Impersonate::EdgeV149,
             Impersonate::OperaV133,
+            // The non-Chromium profiles below are also ML-DSA-free per their
+            // real captures. They are absent from `ALL_PROFILES`' coverage
+            // only in the sense that this loop is the pin: without them, a
+            // profile silently gaining ML-DSA would go unnoticed.
+            Impersonate::FirefoxV140,
+            Impersonate::FirefoxV150,
+            Impersonate::FirefoxV153,
+            Impersonate::SafariV18_5,
         ] {
             let schemes = advertised_signature_schemes(imp);
             assert!(
@@ -433,59 +436,184 @@ mod cert_compression_tests {
         }
     }
 
-    /// ML-DSA-advertising profiles must be able to verify ML-DSA; profiles
-    /// that do not advertise it must keep the stock, ML-DSA-free set.
+    /// Every signature scheme a profile advertises must be verifiable by the
+    /// crypto provider primp hands to rustls, with one deliberate exception:
+    /// the SHA1 schemes below. If a genuinely selectable scheme were
+    /// unverifiable, a conforming server could pick it and the handshake would
+    /// fail.
+    ///
+    /// Since the sync to rustls 0.23.45 the provider's verification set is
+    /// upstream's, which carries ML-DSA unconditionally, so it is no longer
+    /// coupled to the profile: a profile that does not advertise ML-DSA will
+    /// still accept an ML-DSA CertificateVerify. That is upstream's behaviour
+    /// and only a weak deviation from RFC 8446 4.4.3, which makes avoiding
+    /// unoffered schemes a *server* obligation. What primp controls is the
+    /// advertising side, checked here and in `chrome_edge_150_advertise_mldsa`.
+    ///
+    /// The provider is resolved the way the code resolves it, so this cannot
+    /// pass against a provider the code would never use.
     #[test]
-    fn mldsa_advertising_profiles_enable_mldsa_verification() {
+    fn advertised_signature_schemes_are_verifiable() {
+        /// Advertised for fingerprint fidelity, but unusable in either TLS
+        /// version: TLS 1.3 rejects SHA1 via `supported_in_tls13`, and in TLS
+        /// 1.2 both are absent from the provider `mapping`, so `convert_scheme`
+        /// rejects them. Note `verify_tls12_signature`'s `algorithm().is_none()`
+        /// gate does *not* fire — `algorithm()` returns `Some(RSA)` and
+        /// `Some(ECDSA)`. Listed in discovery order.
+        const FINGERPRINT_ONLY: &[rustls::SignatureScheme] = &[
+            rustls::SignatureScheme::RSA_PKCS1_SHA1,
+            rustls::SignatureScheme::ECDSA_SHA1_Legacy,
+        ];
+
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
+        let verifiable = provider
+            .signature_verification_algorithms
+            .supported_schemes();
+
+        // Collect every advertised scheme the provider cannot verify. Anything
+        // genuinely selectable here would let a conforming server pick it and
+        // fail the handshake, so the set must stay exactly the known
+        // fingerprint-only schemes.
+        let mut unverifiable: Vec<rustls::SignatureScheme> = vec![];
+        for imp in ALL_PROFILES.iter() {
+            for scheme in advertised_signature_schemes(*imp) {
+                if !verifiable.contains(&scheme) && !unverifiable.contains(&scheme) {
+                    unverifiable.push(scheme);
+                }
+            }
+        }
+
+        assert_eq!(
+            unverifiable, FINGERPRINT_ONLY,
+            "a profile advertises a scheme the provider cannot verify; if that is \
+             intentional, add it to FINGERPRINT_ONLY with a note on why it cannot \
+             be selected",
+        );
+    }
+
+    /// ML-DSA-advertising profiles must be able to verify ML-DSA with the
+    /// provider primp actually hands to rustls.
+    #[test]
+    fn mldsa_advertising_profiles_can_verify_mldsa() {
         use rustls::SignatureScheme::{ML_DSA_44, ML_DSA_65, ML_DSA_87};
-        let base = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let mldsa = [ML_DSA_44, ML_DSA_65, ML_DSA_87];
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
+        let schemes = provider
+            .signature_verification_algorithms
+            .supported_schemes();
 
         for imp in [
             Impersonate::ChromeV150,
             Impersonate::ChromeV151,
             Impersonate::ChromeV152,
             Impersonate::ChromeV153,
+            Impersonate::ChromeV154,
+            Impersonate::ChromeV155,
+            Impersonate::ChromeV156,
+            Impersonate::ChromeV157,
+            Impersonate::ChromeV158,
             Impersonate::EdgeV150,
             Impersonate::EdgeV151,
             Impersonate::EdgeV152,
             Impersonate::EdgeV153,
+            Impersonate::EdgeV154,
+            Impersonate::EdgeV155,
+            Impersonate::EdgeV156,
+            Impersonate::EdgeV157,
+            Impersonate::EdgeV158,
             Impersonate::OperaV134,
             Impersonate::OperaV135,
+            Impersonate::OperaV136,
+            Impersonate::OperaV137,
+            Impersonate::OperaV138,
+            Impersonate::OperaV139,
+            Impersonate::OperaV140,
+            Impersonate::OperaV141,
         ] {
-            let settings = get_browser_settings(imp, Some(crate::imp::ImpersonateOS::Linux));
-            let provider = super::impersonation_provider(base.clone(), &settings.browser_emulator);
-            let schemes = provider
-                .signature_verification_algorithms
-                .supported_schemes();
+            let advertised = advertised_signature_schemes(imp);
             assert!(
-                [ML_DSA_44, ML_DSA_65, ML_DSA_87]
-                    .iter()
-                    .all(|s| schemes.contains(s)),
+                mldsa.iter().all(|s| advertised.contains(s)),
+                "{imp:?} advertises ML-DSA, so it must be offered; got {advertised:?}",
+            );
+            assert!(
+                mldsa.iter().all(|s| schemes.contains(s)),
                 "{imp:?} advertises ML-DSA, so its provider must verify it; got {schemes:?}",
             );
         }
+    }
 
-        for imp in [
-            Impersonate::ChromeV146,
-            Impersonate::ChromeV149,
-            Impersonate::EdgeV146,
-            Impersonate::EdgeV149,
-            Impersonate::OperaV133,
-            Impersonate::FirefoxV140,
-            Impersonate::SafariV18_5,
-        ] {
-            let settings = get_browser_settings(imp, Some(crate::imp::ImpersonateOS::Linux));
-            let provider = super::impersonation_provider(base.clone(), &settings.browser_emulator);
-            let schemes = provider
-                .signature_verification_algorithms
-                .supported_schemes();
-            assert!(
-                !schemes
-                    .iter()
-                    .any(|s| matches!(s, ML_DSA_44 | ML_DSA_65 | ML_DSA_87)),
-                "{imp:?} does not advertise ML-DSA, so its provider must not accept it; got {schemes:?}",
-            );
+    /// aws-lc-rs with ML-DSA verification removed, as an application might install.
+    fn provider_without_mldsa() -> rustls::crypto::CryptoProvider {
+        use rustls::SignatureScheme::{ML_DSA_44, ML_DSA_65, ML_DSA_87};
+        use rustls_pki_types::SignatureVerificationAlgorithm;
+
+        let base = rustls::crypto::aws_lc_rs::default_provider();
+        let is_mldsa = |s: rustls::SignatureScheme| matches!(s, ML_DSA_44 | ML_DSA_65 | ML_DSA_87);
+
+        let all: &'static [&'static dyn SignatureVerificationAlgorithm] = Box::leak(
+            base.signature_verification_algorithms
+                .all
+                .to_vec()
+                .into_boxed_slice(),
+        );
+        let mapping: &'static [(
+            rustls::SignatureScheme,
+            &'static [&'static dyn SignatureVerificationAlgorithm],
+        )] = Box::leak(
+            base.signature_verification_algorithms
+                .mapping
+                .iter()
+                .filter(|(scheme, _)| !is_mldsa(*scheme))
+                .copied()
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        );
+
+        rustls::crypto::CryptoProvider {
+            signature_verification_algorithms: rustls::crypto::WebPkiSupportedAlgorithms {
+                all,
+                mapping,
+            },
+            ..base
         }
+    }
+
+    /// The pinned provider must not follow `CryptoProvider::get_default()`.
+    ///
+    /// Without the pin, an application that installed a provider stripped of
+    /// ML-DSA got impersonated clients that could not verify the ML-DSA
+    /// `CertificateVerify` a conforming server may send — Chrome/Edge 150+ and
+    /// Opera 134+ all advertise it.
+    ///
+    /// Asserts the uncached constructor first, so the result cannot depend on
+    /// whether another test already populated the `OnceLock`.
+    #[test]
+    fn impersonation_provider_ignores_an_installed_default() {
+        use rustls::SignatureScheme::{ML_DSA_44, ML_DSA_65, ML_DSA_87};
+        let mldsa = [ML_DSA_44, ML_DSA_65, ML_DSA_87];
+
+        // Installing is what gives this test teeth: with no default installed a
+        // reverted pin would fall back to aws-lc-rs and pass. It mutates
+        // process-global state, so no other test may install a default or
+        // depend on `get_default()`.
+        rustls::crypto::CryptoProvider::install_default(provider_without_mldsa())
+            .expect("no other test installs a default provider in the lib test binary");
+
+        let schemes = super::build_pinned_provider()
+            .signature_verification_algorithms
+            .supported_schemes();
+        assert!(
+            mldsa.iter().all(|s| schemes.contains(s)),
+            "impersonation must verify ML-DSA regardless of the installed default \
+             provider; got {schemes:?}"
+        );
+        let cached = super::impersonation_crypto_provider()
+            .signature_verification_algorithms
+            .supported_schemes();
+        assert!(
+            mldsa.iter().all(|s| cached.contains(s)),
+            "cached impersonation provider must also verify ML-DSA; got {cached:?}"
+        );
     }
 
     fn tls_config_debug_for_versions(
@@ -596,5 +724,42 @@ mod version_filter_tests {
         assert_eq!(Version::from_rustls(future), None);
         assert!(!Version::version_ge_min(future, min));
         assert!(!Version::version_ge_min(future, Version::TLS_1_3));
+    }
+}
+
+#[cfg(test)]
+mod provider_feature_tests {
+    use rustls::NamedGroup;
+
+    /// The provider primp hands to rustls must offer the hybrid post-quantum
+    /// key exchange first.
+    ///
+    /// The first entry of `default_kx_groups()` is the default key share and
+    /// drives the hybrid's second component, so a non-PQ-first order means a
+    /// plain client silently negotiates classical X25519 instead.
+    ///
+    /// This depends on primp's own dependency feature list, not on the fork's
+    /// `default` (primp sets `default-features = false`). It only has teeth
+    /// under `cargo test -p primp`: a workspace-wide `cargo test` unifies the
+    /// fork's defaults back in and would pass even without the feature.
+    #[test]
+    fn default_provider_prefers_hybrid_key_exchange() {
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
+
+        assert_eq!(
+            provider.kx_groups[0].name(),
+            NamedGroup::X25519MLKEM768,
+            "primp must enable primp-rustls' `prefer-post-quantum` feature, \
+             otherwise the default key share downgrades to classical X25519",
+        );
+
+        // The hybrid stays available either way; it is the ordering that matters.
+        assert!(
+            provider
+                .kx_groups
+                .iter()
+                .any(|g| g.name() == NamedGroup::X25519MLKEM768),
+            "X25519MLKEM768 must remain in the provider's kx_groups",
+        );
     }
 }

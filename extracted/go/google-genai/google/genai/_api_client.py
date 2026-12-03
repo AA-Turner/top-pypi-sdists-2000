@@ -81,6 +81,10 @@ try:
       aiohttp.ClientConnectorError,
       aiohttp.ClientOSError,
       aiohttp.ServerDisconnectedError,
+      # ClientTimeout and aiohttp's ServerTimeoutError family raise this.
+      asyncio.TimeoutError,
+      # google.auth.aio converts aiohttp timeouts into this.
+      auth_exceptions.TimeoutError,
   )
 except ImportError:
   pass
@@ -170,11 +174,7 @@ def get_env_api_key() -> Optional[str]:
   """
   env_google_api_key = os.environ.get('GOOGLE_API_KEY', None)
   env_gemini_api_key = os.environ.get('GEMINI_API_KEY', None)
-  if env_google_api_key and env_gemini_api_key:
-    logger.warning(
-        'Both GOOGLE_API_KEY and GEMINI_API_KEY are set. Using GOOGLE_API_KEY.'
-    )
-
+  # Update the warning in BaseApiClient.__init__ if this precedence changes.
   return env_google_api_key or env_gemini_api_key or None
 
 
@@ -508,21 +508,19 @@ async def _aiter_sse_lines(
     yield line
 
 
-async def _aiter_aiohttp_lines(
-    content: 'aiohttp.StreamReader',
-) -> AsyncIterator[bytes]:
-  """Yields newline-terminated lines from an aiohttp stream, of any length."""
-  buffer = bytearray()
-  async for data in content.iter_any():
-    scan_start = len(buffer)
-    buffer += data
-    line_start = 0
-    while (newline_pos := buffer.find(b'\n', scan_start)) != -1:
-      yield bytes(buffer[line_start : newline_pos + 1])
-      line_start = scan_start = newline_pos + 1
-    del buffer[:line_start]
-  if buffer:
-    yield bytes(buffer)
+def _ensure_requests_utf8_default(response: Any) -> None:
+  """Defaults requests.Response encoding to UTF-8 without explicit charset."""
+  requests_module = _common.loaded_requests()
+  if (
+      requests_module is not None
+      and isinstance(response, requests_module.Response)
+      and isinstance(
+          getattr(response, 'headers', None),
+          (dict, requests_module.structures.CaseInsensitiveDict),
+      )
+      and 'charset' not in (response.headers.get('content-type') or '').lower()
+  ):
+    response.encoding = 'utf-8'
 
 
 class HttpResponse:
@@ -733,11 +731,9 @@ class HttpResponse:
         self.response_stream, aiohttp.ClientResponse
     ):
       try:
-        async for line_bytes in _aiter_aiohttp_lines(
-            self.response_stream.content
+        async for line in _aiter_sse_lines(
+            self.response_stream.content.iter_any()
         ):
-          # Decode the bytes and remove trailing whitespace and newlines.
-          line = line_bytes.decode('utf-8').rstrip()
           if not line:
             if data_buffer:
               yield '\n'.join(data_buffer)
@@ -823,9 +819,10 @@ def retry_args(options: Optional[HttpRetryOptions]) -> _common.StringDict:
       or isinstance(e, _HTTPX_TRANSIENT_EXC)
       or isinstance(e, _AIOHTTP_TRANSIENT_EXC)
       # Google Auth reports a network failure during a credential refresh as
-      # TransportError. The refresh runs inside the retried request, so the
-      # predicate must accept it. RefreshError is a sibling class, so permanent
-      # authentication failures stay non-retryable.
+      # TransportError, and google.auth.aio re-raises dropped aiohttp
+      # connections as TransportError. Both happen inside the retried request,
+      # so the predicate must accept it. RefreshError is a sibling class, so
+      # permanent authentication failures stay non-retryable.
       or isinstance(e, auth_exceptions.TransportError),
   )
   wait = tenacity.wait_exponential_jitter(
@@ -1194,7 +1191,7 @@ class BaseApiClient:
     # Retrieve implicitly set values from the environment.
     env_project = os.environ.get('GOOGLE_CLOUD_PROJECT', None)
     env_location = os.environ.get('GOOGLE_CLOUD_LOCATION', None)
-    env_api_key = get_env_api_key()
+    env_api_key = None if api_key else get_env_api_key()
     self.project = project or env_project
     self.location = location or env_location
     self.api_key = api_key or env_api_key
@@ -1329,9 +1326,21 @@ class BaseApiClient:
           if env_api_version == 'beta'
           else (env_api_version or GOOGLE_AI_API_DEFAULT_VERSION)
       )
+    self.is_default_api_version: bool = (
+        validated_http_options.api_version is None and not env_api_version
+    )
     # Default options for both clients.
     self._http_options.headers = {'Content-Type': 'application/json'}
     if self.api_key:
+      if (
+          not api_key
+          and os.environ.get('GOOGLE_API_KEY')
+          and os.environ.get('GEMINI_API_KEY')
+      ):
+        logger.warning(
+            'Both GOOGLE_API_KEY and GEMINI_API_KEY are set. Using'
+            ' GOOGLE_API_KEY.'
+        )
       self.api_key = self.api_key.strip()
       if self._http_options.headers is not None:
         self._http_options.headers['x-goog-api-key'] = self.api_key
@@ -1378,7 +1387,9 @@ class BaseApiClient:
     self._aiohttp_sessions: dict[Any, Any] = {}
     if self._use_aiohttp():
       try:
-        import aiohttp  # pylint: disable=g-import-not-at-top
+        # pylint: disable=g-import-not-at-top,unused-import,redefined-outer-name
+        import aiohttp
+        # pylint: enable=g-import-not-at-top,unused-import,redefined-outer-name
         # Do it once at the genai.Client level. Share among all requests.
         self._async_client_session_request_args = (
             self._ensure_aiohttp_ssl_ctx(
@@ -2115,6 +2126,7 @@ class BaseApiClient:
           timeout=http_request.timeout,
           stream=stream,
       )
+      _ensure_requests_utf8_default(response)
     else:
       httpx_request = self._httpx_client.build_request(  # type: ignore[union-attr]
           method=http_request.method,
@@ -2685,6 +2697,7 @@ class BaseApiClient:
             stream=True,
         )
         try:
+          _ensure_requests_utf8_default(response)
           errors.APIError.raise_for_response(response)
           _write_chunks(response.iter_content(chunk_size=chunk_size))
         finally:
@@ -2698,6 +2711,7 @@ class BaseApiClient:
             headers=http_request.headers,
             timeout=http_request.timeout,
         )
+        _ensure_requests_utf8_default(response)
         errors.APIError.raise_for_response(response)
         return cast(bytes, response.content)
     else:

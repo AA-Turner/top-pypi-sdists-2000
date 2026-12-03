@@ -1,4 +1,4 @@
-# Generated from serbian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from serbian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,7 +7,7 @@ from .among import Among
 class SerbianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from serbian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from serbian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u"}
@@ -17,851 +17,828 @@ class SerbianStemmer(BaseStemmer):
     g_ca = {"b", "c", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "ć", "č", "đ", "š", "ž"}
 
     g_rg = "r"
-    I_p1 = 0
-    B_no_diacritics = False
 
-    def __r_cyr_to_lat(self):
-        v_1 = self.cursor
+    def _stem(self):
         try:
-            while True:
-                v_2 = self.cursor
-                try:
-                    while True:
-                        v_3 = self.cursor
-                        try:
-                            self.bra = self.cursor
-                            among_var = self.find_among(SerbianStemmer.a_0)
-                            if among_var == 0:
-                                raise lab2()
-                            self.ket = self.cursor
-                            self.slice_from(SerbianStemmer.as_0[among_var - 1])
+            v_1 = self.cursor
+            try:
+                while True:
+                    v_2 = self.cursor
+                    try:
+                        while True:
+                            v_3 = self.cursor
+                            try:
+                                self.bra = self.cursor
+                                among_var = self.find_among(SerbianStemmer.a_0)
+                                if among_var == 0:
+                                    raise lab3()
+                                self.ket = self.cursor
+                                self.slice_from(SerbianStemmer.as_0[among_var - 1])
+                                self.cursor = v_3
+                                break
+                            except lab3: pass
                             self.cursor = v_3
-                            break
-                        except lab2: pass
-                        self.cursor = v_3
-                        if self.cursor >= self.limit:
-                            raise lab1()
-                        self.cursor += 1
-                    continue
-                except lab1: pass
-                self.cursor = v_2
-                break
+                            if self.cursor >= self.limit:
+                                raise lab2()
+                            self.cursor += 1
+                        continue
+                    except lab2: pass
+                    self.cursor = v_2
+                    break
+            except lab1: pass
+            self.cursor = v_1
         except lab0: pass
-        self.cursor = v_1
-        return True
-
-    def __r_prelude(self):
-        v_1 = self.cursor
         try:
-            while True:
-                v_2 = self.cursor
-                try:
-                    while True:
-                        v_3 = self.cursor
-                        try:
-                            if not self.in_grouping(SerbianStemmer.g_ca):
-                                raise lab2()
-                            self.bra = self.cursor
-                            if not self.eq_s("ije"):
-                                raise lab2()
-                            self.ket = self.cursor
-                            if not self.in_grouping(SerbianStemmer.g_ca):
-                                raise lab2()
-                            self.slice_from("e")
-                            self.cursor = v_3
-                            break
-                        except lab2: pass
-                        self.cursor = v_3
-                        if self.cursor >= self.limit:
-                            raise lab1()
-                        self.cursor += 1
-                    continue
-                except lab1: pass
-                self.cursor = v_2
-                break
-        except lab0: pass
-        self.cursor = v_1
-        v_4 = self.cursor
-        try:
-            while True:
-                v_5 = self.cursor
-                try:
-                    while True:
-                        v_6 = self.cursor
-                        try:
-                            if not self.in_grouping(SerbianStemmer.g_ca):
-                                raise lab2()
-                            self.bra = self.cursor
-                            if not self.eq_s("je"):
-                                raise lab2()
-                            self.ket = self.cursor
-                            if not self.in_grouping(SerbianStemmer.g_ca):
-                                raise lab2()
-                            self.slice_from("e")
+            v_4 = self.cursor
+            try:
+                while True:
+                    v_5 = self.cursor
+                    try:
+                        while True:
+                            v_6 = self.cursor
+                            try:
+                                if not self.in_grouping(SerbianStemmer.g_ca):
+                                    raise lab3()
+                                self.bra = self.cursor
+                                if not self.eq_s("ije"):
+                                    raise lab3()
+                                self.ket = self.cursor
+                                if not self.in_grouping(SerbianStemmer.g_ca):
+                                    raise lab3()
+                                self.slice_from("e")
+                                self.cursor = v_6
+                                break
+                            except lab3: pass
                             self.cursor = v_6
-                            break
-                        except lab2: pass
-                        self.cursor = v_6
-                        if self.cursor >= self.limit:
-                            raise lab1()
-                        self.cursor += 1
-                    continue
-                except lab1: pass
-                self.cursor = v_5
-                break
-        except lab0: pass
-        self.cursor = v_4
-        v_7 = self.cursor
-        try:
-            while True:
-                v_8 = self.cursor
-                try:
-                    while True:
-                        v_9 = self.cursor
-                        try:
-                            self.bra = self.cursor
-                            if not self.eq_s("dj"):
+                            if self.cursor >= self.limit:
                                 raise lab2()
-                            self.ket = self.cursor
-                            self.slice_from("đ")
+                            self.cursor += 1
+                        continue
+                    except lab2: pass
+                    self.cursor = v_5
+                    break
+            except lab1: pass
+            self.cursor = v_4
+            v_7 = self.cursor
+            try:
+                while True:
+                    v_8 = self.cursor
+                    try:
+                        while True:
+                            v_9 = self.cursor
+                            try:
+                                if not self.in_grouping(SerbianStemmer.g_ca):
+                                    raise lab3()
+                                self.bra = self.cursor
+                                if not self.eq_s("je"):
+                                    raise lab3()
+                                self.ket = self.cursor
+                                if not self.in_grouping(SerbianStemmer.g_ca):
+                                    raise lab3()
+                                self.slice_from("e")
+                                self.cursor = v_9
+                                break
+                            except lab3: pass
                             self.cursor = v_9
-                            break
-                        except lab2: pass
-                        self.cursor = v_9
-                        if self.cursor >= self.limit:
-                            raise lab1()
+                            if self.cursor >= self.limit:
+                                raise lab2()
+                            self.cursor += 1
+                        continue
+                    except lab2: pass
+                    self.cursor = v_8
+                    break
+            except lab1: pass
+            self.cursor = v_7
+            v_10 = self.cursor
+            try:
+                while True:
+                    v_11 = self.cursor
+                    try:
+                        while True:
+                            v_12 = self.cursor
+                            try:
+                                self.bra = self.cursor
+                                if not self.eq_s("dj"):
+                                    raise lab3()
+                                self.ket = self.cursor
+                                self.slice_from("đ")
+                                self.cursor = v_12
+                                break
+                            except lab3: pass
+                            self.cursor = v_12
+                            if self.cursor >= self.limit:
+                                raise lab2()
+                            self.cursor += 1
+                        continue
+                    except lab2: pass
+                    self.cursor = v_11
+                    break
+            except lab1: pass
+            self.cursor = v_10
+        except lab0: pass
+        try:
+            B_no_diacritics = True
+            v_13 = self.cursor
+            try:
+                if not self.go_out_grouping(SerbianStemmer.g_sa):
+                    raise lab1()
+                self.cursor += 1
+                B_no_diacritics = False
+            except lab1: pass
+            self.cursor = v_13
+            I_p1 = self.limit
+            v_14 = self.cursor
+            try:
+                if not self.go_out_grouping(SerbianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p1 = self.cursor
+                if I_p1 > 1:
+                    raise lab1()
+                if not self.go_in_grouping(SerbianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p1 = self.cursor
+            except lab1: pass
+            self.cursor = v_14
+            v_15 = self.cursor
+            try:
+                while True:
+                    try:
+                        if self.cursor == self.limit or self.current[self.cursor] != "r":
+                            raise lab2()
                         self.cursor += 1
-                    continue
-                except lab1: pass
-                self.cursor = v_8
-                break
-        except lab0: pass
-        self.cursor = v_7
-        return True
-
-    def __r_mark_regions(self):
-        self.B_no_diacritics = True
-        v_1 = self.cursor
-        try:
-            if not self.go_out_grouping(SerbianStemmer.g_sa):
-                raise lab0()
-            self.cursor += 1
-            self.B_no_diacritics = False
-        except lab0: pass
-        self.cursor = v_1
-        self.I_p1 = self.limit
-        v_2 = self.cursor
-        try:
-            if not self.go_out_grouping(SerbianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p1 = self.cursor
-            if self.I_p1 >= 2:
-                raise lab0()
-            if not self.go_in_grouping(SerbianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p1 = self.cursor
-        except lab0: pass
-        self.cursor = v_2
-        v_3 = self.cursor
-        try:
-            while True:
-                try:
-                    if self.cursor == self.limit or self.current[self.cursor] != "r":
+                        break
+                    except lab2: pass
+                    if self.cursor >= self.limit:
+                        raise lab1()
+                    self.cursor += 1
+                while True:
+                    try:
+                        if self.cursor < 2:
+                            raise lab2()
+                        break
+                    except lab2: pass
+                    if not self.go_in_grouping(SerbianStemmer.g_rg):
                         raise lab1()
                     self.cursor += 1
                     break
-                except lab1: pass
-                if self.cursor >= self.limit:
-                    raise lab0()
-                self.cursor += 1
-            while True:
-                try:
-                    if self.cursor < 2:
-                        raise lab1()
-                    break
-                except lab1: pass
-                if not self.go_in_grouping(SerbianStemmer.g_rg):
-                    raise lab0()
-                self.cursor += 1
-                break
-            if (self.I_p1 - self.cursor) <= 1:
-                raise lab0()
-            self.I_p1 = self.cursor
+                if (I_p1 - self.cursor) < 2:
+                    raise lab1()
+                I_p1 = self.cursor
+            except lab1: pass
+            self.cursor = v_15
         except lab0: pass
-        self.cursor = v_3
-        return True
-
-    def __r_R1(self):
-        return self.I_p1 <= self.cursor
-
-    def __r_Step_1(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(SerbianStemmer.a_1)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            self.slice_from("loga")
-        elif among_var == 2:
-            self.slice_from("peh")
-        elif among_var == 3:
-            self.slice_from("vojka")
-        elif among_var == 4:
-            self.slice_from("bojka")
-        elif among_var == 5:
-            self.slice_from("jak")
-        elif among_var == 6:
-            self.slice_from("čajni")
-        elif among_var == 7:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("cajni")
-        elif among_var == 8:
-            self.slice_from("erni")
-        elif among_var == 9:
-            self.slice_from("larni")
-        elif among_var == 10:
-            self.slice_from("esni")
-        elif among_var == 11:
-            self.slice_from("anjca")
-        elif among_var == 12:
-            self.slice_from("ajca")
-        elif among_var == 13:
-            self.slice_from("ljca")
-        elif among_var == 14:
-            self.slice_from("ejca")
-        elif among_var == 15:
-            self.slice_from("ojca")
-        elif among_var == 16:
-            self.slice_from("ajka")
-        elif among_var == 17:
-            self.slice_from("ojka")
-        elif among_var == 18:
-            self.slice_from("šca")
-        elif among_var == 19:
-            self.slice_from("ing")
-        elif among_var == 20:
-            self.slice_from("tvenik")
-        elif among_var == 21:
-            self.slice_from("tetika")
-        elif among_var == 22:
-            self.slice_from("nstva")
-        elif among_var == 23:
-            self.slice_from("nik")
-        elif among_var == 24:
-            self.slice_from("tik")
-        elif among_var == 25:
-            self.slice_from("zik")
-        elif among_var == 26:
-            self.slice_from("snik")
-        elif among_var == 27:
-            self.slice_from("kusi")
-        elif among_var == 28:
-            self.slice_from("kusni")
-        elif among_var == 29:
-            self.slice_from("kustva")
-        elif among_var == 30:
-            self.slice_from("dušni")
-        elif among_var == 31:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("dusni")
-        elif among_var == 32:
-            self.slice_from("antni")
-        elif among_var == 33:
-            self.slice_from("bilni")
-        elif among_var == 34:
-            self.slice_from("tilni")
-        elif among_var == 35:
-            self.slice_from("avilni")
-        elif among_var == 36:
-            self.slice_from("silni")
-        elif among_var == 37:
-            self.slice_from("gilni")
-        elif among_var == 38:
-            self.slice_from("rilni")
-        elif among_var == 39:
-            self.slice_from("nilni")
-        elif among_var == 40:
-            self.slice_from("alni")
-        elif among_var == 41:
-            self.slice_from("ozni")
-        elif among_var == 42:
-            self.slice_from("ravi")
-        elif among_var == 43:
-            self.slice_from("stavni")
-        elif among_var == 44:
-            self.slice_from("pravni")
-        elif among_var == 45:
-            self.slice_from("tivni")
-        elif among_var == 46:
-            self.slice_from("sivni")
-        elif among_var == 47:
-            self.slice_from("atni")
-        elif among_var == 48:
-            self.slice_from("enta")
-        elif among_var == 49:
-            self.slice_from("tetni")
-        elif among_var == 50:
-            self.slice_from("pletni")
-        elif among_var == 51:
-            self.slice_from("šavi")
-        elif among_var == 52:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("savi")
-        elif among_var == 53:
-            self.slice_from("anta")
-        elif among_var == 54:
-            self.slice_from("ačka")
-        elif among_var == 55:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("acka")
-        elif among_var == 56:
-            self.slice_from("uška")
-        elif among_var == 57:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("uska")
-        elif among_var == 58:
-            self.slice_from("atka")
-        elif among_var == 59:
-            self.slice_from("etka")
-        elif among_var == 60:
-            self.slice_from("itka")
-        elif among_var == 61:
-            self.slice_from("otka")
-        elif among_var == 62:
-            self.slice_from("utka")
-        elif among_var == 63:
-            self.slice_from("eskna")
-        elif among_var == 64:
-            self.slice_from("tični")
-        elif among_var == 65:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ticni")
-        elif among_var == 66:
-            self.slice_from("ojska")
-        elif among_var == 67:
-            self.slice_from("esma")
-        elif among_var == 68:
-            self.slice_from("metra")
-        elif among_var == 69:
-            self.slice_from("centra")
-        elif among_var == 70:
-            self.slice_from("istra")
-        elif among_var == 71:
-            self.slice_from("osti")
-        elif among_var == 72:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("osti")
-        elif among_var == 73:
-            self.slice_from("dba")
-        elif among_var == 74:
-            self.slice_from("čka")
-        elif among_var == 75:
-            self.slice_from("mca")
-        elif among_var == 76:
-            self.slice_from("nca")
-        elif among_var == 77:
-            self.slice_from("voljni")
-        elif among_var == 78:
-            self.slice_from("anki")
-        elif among_var == 79:
-            self.slice_from("vca")
-        elif among_var == 80:
-            self.slice_from("sca")
-        elif among_var == 81:
-            self.slice_from("rca")
-        elif among_var == 82:
-            self.slice_from("alca")
-        elif among_var == 83:
-            self.slice_from("elca")
-        elif among_var == 84:
-            self.slice_from("olca")
-        elif among_var == 85:
-            self.slice_from("njca")
-        elif among_var == 86:
-            self.slice_from("ekta")
-        elif among_var == 87:
-            self.slice_from("izma")
-        elif among_var == 88:
-            self.slice_from("jebi")
-        elif among_var == 89:
-            self.slice_from("baci")
-        elif among_var == 90:
-            self.slice_from("ašni")
-        else:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("asni")
-        return True
-
-    def __r_Step_2(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(SerbianStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        if among_var == 1:
-            self.slice_from("sk")
-        elif among_var == 2:
-            self.slice_from("šk")
-        elif among_var == 3:
-            self.slice_from("stv")
-        elif among_var == 4:
-            self.slice_from("štv")
-        elif among_var == 5:
-            self.slice_from("tanij")
-        elif among_var == 6:
-            self.slice_from("manij")
-        elif among_var == 7:
-            self.slice_from("panij")
-        elif among_var == 8:
-            self.slice_from("ranij")
-        elif among_var == 9:
-            self.slice_from("ganij")
-        elif among_var == 10:
-            self.slice_from("an")
-        elif among_var == 11:
-            self.slice_from("in")
-        elif among_var == 12:
-            self.slice_from("on")
-        elif among_var == 13:
-            self.slice_from("n")
-        elif among_var == 14:
-            self.slice_from("ać")
-        elif among_var == 15:
-            self.slice_from("eć")
-        elif among_var == 16:
-            self.slice_from("uć")
-        elif among_var == 17:
-            self.slice_from("ugov")
-        elif among_var == 18:
-            self.slice_from("ug")
-        elif among_var == 19:
-            self.slice_from("log")
-        elif among_var == 20:
-            self.slice_from("g")
-        elif among_var == 21:
-            self.slice_from("rari")
-        elif among_var == 22:
-            self.slice_from("oti")
-        elif among_var == 23:
-            self.slice_from("si")
-        elif among_var == 24:
-            self.slice_from("li")
-        elif among_var == 25:
-            self.slice_from("uj")
-        elif among_var == 26:
-            self.slice_from("caj")
-        elif among_var == 27:
-            self.slice_from("čaj")
-        elif among_var == 28:
-            self.slice_from("ćaj")
-        elif among_var == 29:
-            self.slice_from("đaj")
-        elif among_var == 30:
-            self.slice_from("laj")
-        elif among_var == 31:
-            self.slice_from("raj")
-        elif among_var == 32:
-            self.slice_from("bij")
-        elif among_var == 33:
-            self.slice_from("cij")
-        elif among_var == 34:
-            self.slice_from("dij")
-        elif among_var == 35:
-            self.slice_from("lij")
-        elif among_var == 36:
-            self.slice_from("nij")
-        elif among_var == 37:
-            self.slice_from("mij")
-        elif among_var == 38:
-            self.slice_from("žij")
-        elif among_var == 39:
-            self.slice_from("gij")
-        elif among_var == 40:
-            self.slice_from("fij")
-        elif among_var == 41:
-            self.slice_from("pij")
-        elif among_var == 42:
-            self.slice_from("rij")
-        elif among_var == 43:
-            self.slice_from("sij")
-        elif among_var == 44:
-            self.slice_from("tij")
-        elif among_var == 45:
-            self.slice_from("zij")
-        elif among_var == 46:
-            self.slice_from("nal")
-        elif among_var == 47:
-            self.slice_from("ijal")
-        elif among_var == 48:
-            self.slice_from("ozil")
-        elif among_var == 49:
-            self.slice_from("olov")
-        elif among_var == 50:
-            self.slice_from("ol")
-        elif among_var == 51:
-            self.slice_from("lem")
-        elif among_var == 52:
-            self.slice_from("ram")
-        elif among_var == 53:
-            self.slice_from("ar")
-        elif among_var == 54:
-            self.slice_from("dr")
-        elif among_var == 55:
-            self.slice_from("er")
-        elif among_var == 56:
-            self.slice_from("or")
-        elif among_var == 57:
-            self.slice_from("es")
-        elif among_var == 58:
-            self.slice_from("is")
-        elif among_var == 59:
-            self.slice_from("taš")
-        elif among_var == 60:
-            self.slice_from("naš")
-        elif among_var == 61:
-            self.slice_from("jaš")
-        elif among_var == 62:
-            self.slice_from("kaš")
-        elif among_var == 63:
-            self.slice_from("baš")
-        elif among_var == 64:
-            self.slice_from("gaš")
-        elif among_var == 65:
-            self.slice_from("vaš")
-        elif among_var == 66:
-            self.slice_from("eš")
-        elif among_var == 67:
-            self.slice_from("iš")
-        elif among_var == 68:
-            self.slice_from("ikat")
-        elif among_var == 69:
-            self.slice_from("lat")
-        elif among_var == 70:
-            self.slice_from("et")
-        elif among_var == 71:
-            self.slice_from("est")
-        elif among_var == 72:
-            self.slice_from("ist")
-        elif among_var == 73:
-            self.slice_from("kst")
-        elif among_var == 74:
-            self.slice_from("ost")
-        elif among_var == 75:
-            self.slice_from("išt")
-        elif among_var == 76:
-            self.slice_from("ova")
-        elif among_var == 77:
-            self.slice_from("av")
-        elif among_var == 78:
-            self.slice_from("ev")
-        elif among_var == 79:
-            self.slice_from("iv")
-        elif among_var == 80:
-            self.slice_from("ov")
-        elif among_var == 81:
-            self.slice_from("mov")
-        elif among_var == 82:
-            self.slice_from("lov")
-        elif among_var == 83:
-            self.slice_from("el")
-        elif among_var == 84:
-            self.slice_from("anj")
-        elif among_var == 85:
-            self.slice_from("enj")
-        elif among_var == 86:
-            self.slice_from("šnj")
-        elif among_var == 87:
-            self.slice_from("en")
-        elif among_var == 88:
-            self.slice_from("šn")
-        elif among_var == 89:
-            self.slice_from("čin")
-        elif among_var == 90:
-            self.slice_from("roši")
-        elif among_var == 91:
-            self.slice_from("oš")
-        elif among_var == 92:
-            self.slice_from("evit")
-        elif among_var == 93:
-            self.slice_from("ovit")
-        elif among_var == 94:
-            self.slice_from("ast")
-        elif among_var == 95:
-            self.slice_from("k")
-        elif among_var == 96:
-            self.slice_from("eva")
-        elif among_var == 97:
-            self.slice_from("ava")
-        elif among_var == 98:
-            self.slice_from("iva")
-        elif among_var == 99:
-            self.slice_from("uva")
-        elif among_var == 100:
-            self.slice_from("ir")
-        elif among_var == 101:
-            self.slice_from("ač")
-        elif among_var == 102:
-            self.slice_from("ača")
-        elif among_var == 103:
-            self.slice_from("ni")
-        elif among_var == 104:
-            self.slice_from("a")
-        elif among_var == 105:
-            self.slice_from("ur")
-        elif among_var == 106:
-            self.slice_from("astaj")
-        elif among_var == 107:
-            self.slice_from("istaj")
-        elif among_var == 108:
-            self.slice_from("ostaj")
-        elif among_var == 109:
-            self.slice_from("aj")
-        elif among_var == 110:
-            self.slice_from("asta")
-        elif among_var == 111:
-            self.slice_from("ista")
-        elif among_var == 112:
-            self.slice_from("osta")
-        elif among_var == 113:
-            self.slice_from("ta")
-        elif among_var == 114:
-            self.slice_from("inj")
-        elif among_var == 115:
-            self.slice_from("as")
-        elif among_var == 116:
-            self.slice_from("i")
-        elif among_var == 117:
-            self.slice_from("luč")
-        elif among_var == 118:
-            self.slice_from("jeti")
-        elif among_var == 119:
-            self.slice_from("e")
-        elif among_var == 120:
-            self.slice_from("at")
-        elif among_var == 121:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("luc")
-        elif among_var == 122:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("snj")
-        elif among_var == 123:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("os")
-        elif among_var == 124:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ac")
-        elif among_var == 125:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ec")
-        elif among_var == 126:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("uc")
-        elif among_var == 127:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("rosi")
-        elif among_var == 128:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("aca")
-        elif among_var == 129:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("jas")
-        elif among_var == 130:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("tas")
-        elif among_var == 131:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("gas")
-        elif among_var == 132:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("nas")
-        elif among_var == 133:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("kas")
-        elif among_var == 134:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("vas")
-        elif among_var == 135:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("bas")
-        elif among_var == 136:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("as")
-        elif among_var == 137:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("cin")
-        elif among_var == 138:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("astaj")
-        elif among_var == 139:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("istaj")
-        elif among_var == 140:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ostaj")
-        elif among_var == 141:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("asta")
-        elif among_var == 142:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ista")
-        elif among_var == 143:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("osta")
-        elif among_var == 144:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ava")
-        elif among_var == 145:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("eva")
-        elif among_var == 146:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("iva")
-        elif among_var == 147:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("uva")
-        elif among_var == 148:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ova")
-        elif among_var == 149:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("jeti")
-        elif among_var == 150:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("inj")
-        elif among_var == 151:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ist")
-        elif among_var == 152:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("es")
-        elif among_var == 153:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("et")
-        elif among_var == 154:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("is")
-        elif among_var == 155:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ir")
-        elif among_var == 156:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ur")
-        elif among_var == 157:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("uj")
-        elif among_var == 158:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ni")
-        elif among_var == 159:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("sn")
-        elif among_var == 160:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("ta")
-        elif among_var == 161:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("a")
-        elif among_var == 162:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("i")
-        elif among_var == 163:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("e")
-        else:
-            if not self.B_no_diacritics:
-                return False
-            self.slice_from("n")
-        return True
-
-    def __r_Step_3(self):
-        self.ket = self.cursor
-        if self.find_among_b(SerbianStemmer.a_3) == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_del()
-        return True
-
-    def _stem(self):
-        self.__r_cyr_to_lat()
-        self.__r_prelude()
-        self.__r_mark_regions()
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_1 = self.limit - self.cursor
-        self.__r_Step_1()
-        self.cursor = self.limit - v_1
-        v_2 = self.limit - self.cursor
+        v_16 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(SerbianStemmer.a_1)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                self.slice_from("loga")
+            elif among_var == 2:
+                self.slice_from("peh")
+            elif among_var == 3:
+                self.slice_from("vojka")
+            elif among_var == 4:
+                self.slice_from("bojka")
+            elif among_var == 5:
+                self.slice_from("jak")
+            elif among_var == 6:
+                self.slice_from("čajni")
+            elif among_var == 7:
+                if not B_no_diacritics:
+                    raise lab0()
+                self.slice_from("cajni")
+            elif among_var == 8:
+                self.slice_from("erni")
+            elif among_var == 9:
+                self.slice_from("larni")
+            elif among_var == 10:
+                self.slice_from("esni")
+            elif among_var == 11:
+                self.slice_from("anjca")
+            elif among_var == 12:
+                self.slice_from("ajca")
+            elif among_var == 13:
+                self.slice_from("ljca")
+            elif among_var == 14:
+                self.slice_from("ejca")
+            elif among_var == 15:
+                self.slice_from("ojca")
+            elif among_var == 16:
+                self.slice_from("ajka")
+            elif among_var == 17:
+                self.slice_from("ojka")
+            elif among_var == 18:
+                self.slice_from("šca")
+            elif among_var == 19:
+                self.slice_from("ing")
+            elif among_var == 20:
+                self.slice_from("tvenik")
+            elif among_var == 21:
+                self.slice_from("tetika")
+            elif among_var == 22:
+                self.slice_from("nstva")
+            elif among_var == 23:
+                self.slice_from("nik")
+            elif among_var == 24:
+                self.slice_from("tik")
+            elif among_var == 25:
+                self.slice_from("zik")
+            elif among_var == 26:
+                self.slice_from("snik")
+            elif among_var == 27:
+                self.slice_from("kusi")
+            elif among_var == 28:
+                self.slice_from("kusni")
+            elif among_var == 29:
+                self.slice_from("kustva")
+            elif among_var == 30:
+                self.slice_from("dušni")
+            elif among_var == 31:
+                if not B_no_diacritics:
+                    raise lab0()
+                self.slice_from("dusni")
+            elif among_var == 32:
+                self.slice_from("antni")
+            elif among_var == 33:
+                self.slice_from("bilni")
+            elif among_var == 34:
+                self.slice_from("tilni")
+            elif among_var == 35:
+                self.slice_from("avilni")
+            elif among_var == 36:
+                self.slice_from("silni")
+            elif among_var == 37:
+                self.slice_from("gilni")
+            elif among_var == 38:
+                self.slice_from("rilni")
+            elif among_var == 39:
+                self.slice_from("nilni")
+            elif among_var == 40:
+                self.slice_from("alni")
+            elif among_var == 41:
+                self.slice_from("ozni")
+            elif among_var == 42:
+                self.slice_from("ravi")
+            elif among_var == 43:
+                self.slice_from("stavni")
+            elif among_var == 44:
+                self.slice_from("pravni")
+            elif among_var == 45:
+                self.slice_from("tivni")
+            elif among_var == 46:
+                self.slice_from("sivni")
+            elif among_var == 47:
+                self.slice_from("atni")
+            elif among_var == 48:
+                self.slice_from("enta")
+            elif among_var == 49:
+                self.slice_from("tetni")
+            elif among_var == 50:
+                self.slice_from("pletni")
+            elif among_var == 51:
+                self.slice_from("šavi")
+            elif among_var == 52:
+                if not B_no_diacritics:
+                    raise lab0()
+                self.slice_from("savi")
+            elif among_var == 53:
+                self.slice_from("anta")
+            elif among_var == 54:
+                self.slice_from("ačka")
+            elif among_var == 55:
+                if not B_no_diacritics:
+                    raise lab0()
+                self.slice_from("acka")
+            elif among_var == 56:
+                self.slice_from("uška")
+            elif among_var == 57:
+                if not B_no_diacritics:
+                    raise lab0()
+                self.slice_from("uska")
+            elif among_var == 58:
+                self.slice_from("atka")
+            elif among_var == 59:
+                self.slice_from("etka")
+            elif among_var == 60:
+                self.slice_from("itka")
+            elif among_var == 61:
+                self.slice_from("otka")
+            elif among_var == 62:
+                self.slice_from("utka")
+            elif among_var == 63:
+                self.slice_from("eskna")
+            elif among_var == 64:
+                self.slice_from("tični")
+            elif among_var == 65:
+                if not B_no_diacritics:
+                    raise lab0()
+                self.slice_from("ticni")
+            elif among_var == 66:
+                self.slice_from("ojska")
+            elif among_var == 67:
+                self.slice_from("esma")
+            elif among_var == 68:
+                self.slice_from("metra")
+            elif among_var == 69:
+                self.slice_from("centra")
+            elif among_var == 70:
+                self.slice_from("istra")
+            elif among_var == 71:
+                self.slice_from("osti")
+            elif among_var == 72:
+                if not B_no_diacritics:
+                    raise lab0()
+                self.slice_from("osti")
+            elif among_var == 73:
+                self.slice_from("dba")
+            elif among_var == 74:
+                self.slice_from("čka")
+            elif among_var == 75:
+                self.slice_from("mca")
+            elif among_var == 76:
+                self.slice_from("nca")
+            elif among_var == 77:
+                self.slice_from("voljni")
+            elif among_var == 78:
+                self.slice_from("anki")
+            elif among_var == 79:
+                self.slice_from("vca")
+            elif among_var == 80:
+                self.slice_from("sca")
+            elif among_var == 81:
+                self.slice_from("rca")
+            elif among_var == 82:
+                self.slice_from("alca")
+            elif among_var == 83:
+                self.slice_from("elca")
+            elif among_var == 84:
+                self.slice_from("olca")
+            elif among_var == 85:
+                self.slice_from("njca")
+            elif among_var == 86:
+                self.slice_from("ekta")
+            elif among_var == 87:
+                self.slice_from("izma")
+            elif among_var == 88:
+                self.slice_from("jebi")
+            elif among_var == 89:
+                self.slice_from("baci")
+            elif among_var == 90:
+                self.slice_from("ašni")
+            else:
+                if not B_no_diacritics:
+                    raise lab0()
+                self.slice_from("asni")
+        except lab0: pass
+        self.cursor = self.limit - v_16
+        v_17 = self.limit - self.cursor
         try:
             while True:
-                v_3 = self.limit - self.cursor
+                v_18 = self.limit - self.cursor
                 try:
-                    if not self.__r_Step_2():
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(SerbianStemmer.a_2)
+                    if among_var == 0:
                         raise lab1()
+                    self.bra = self.cursor
+                    if I_p1 > self.cursor:
+                        raise lab1()
+                    if among_var == 1:
+                        self.slice_from("sk")
+                    elif among_var == 2:
+                        self.slice_from("šk")
+                    elif among_var == 3:
+                        self.slice_from("stv")
+                    elif among_var == 4:
+                        self.slice_from("štv")
+                    elif among_var == 5:
+                        self.slice_from("tanij")
+                    elif among_var == 6:
+                        self.slice_from("manij")
+                    elif among_var == 7:
+                        self.slice_from("panij")
+                    elif among_var == 8:
+                        self.slice_from("ranij")
+                    elif among_var == 9:
+                        self.slice_from("ganij")
+                    elif among_var == 10:
+                        self.slice_from("an")
+                    elif among_var == 11:
+                        self.slice_from("in")
+                    elif among_var == 12:
+                        self.slice_from("on")
+                    elif among_var == 13:
+                        self.slice_from("n")
+                    elif among_var == 14:
+                        self.slice_from("ać")
+                    elif among_var == 15:
+                        self.slice_from("eć")
+                    elif among_var == 16:
+                        self.slice_from("uć")
+                    elif among_var == 17:
+                        self.slice_from("ugov")
+                    elif among_var == 18:
+                        self.slice_from("ug")
+                    elif among_var == 19:
+                        self.slice_from("log")
+                    elif among_var == 20:
+                        self.slice_from("g")
+                    elif among_var == 21:
+                        self.slice_from("rari")
+                    elif among_var == 22:
+                        self.slice_from("oti")
+                    elif among_var == 23:
+                        self.slice_from("si")
+                    elif among_var == 24:
+                        self.slice_from("li")
+                    elif among_var == 25:
+                        self.slice_from("uj")
+                    elif among_var == 26:
+                        self.slice_from("caj")
+                    elif among_var == 27:
+                        self.slice_from("čaj")
+                    elif among_var == 28:
+                        self.slice_from("ćaj")
+                    elif among_var == 29:
+                        self.slice_from("đaj")
+                    elif among_var == 30:
+                        self.slice_from("laj")
+                    elif among_var == 31:
+                        self.slice_from("raj")
+                    elif among_var == 32:
+                        self.slice_from("bij")
+                    elif among_var == 33:
+                        self.slice_from("cij")
+                    elif among_var == 34:
+                        self.slice_from("dij")
+                    elif among_var == 35:
+                        self.slice_from("lij")
+                    elif among_var == 36:
+                        self.slice_from("nij")
+                    elif among_var == 37:
+                        self.slice_from("mij")
+                    elif among_var == 38:
+                        self.slice_from("žij")
+                    elif among_var == 39:
+                        self.slice_from("gij")
+                    elif among_var == 40:
+                        self.slice_from("fij")
+                    elif among_var == 41:
+                        self.slice_from("pij")
+                    elif among_var == 42:
+                        self.slice_from("rij")
+                    elif among_var == 43:
+                        self.slice_from("sij")
+                    elif among_var == 44:
+                        self.slice_from("tij")
+                    elif among_var == 45:
+                        self.slice_from("zij")
+                    elif among_var == 46:
+                        self.slice_from("nal")
+                    elif among_var == 47:
+                        self.slice_from("ijal")
+                    elif among_var == 48:
+                        self.slice_from("ozil")
+                    elif among_var == 49:
+                        self.slice_from("olov")
+                    elif among_var == 50:
+                        self.slice_from("ol")
+                    elif among_var == 51:
+                        self.slice_from("lem")
+                    elif among_var == 52:
+                        self.slice_from("ram")
+                    elif among_var == 53:
+                        self.slice_from("ar")
+                    elif among_var == 54:
+                        self.slice_from("dr")
+                    elif among_var == 55:
+                        self.slice_from("er")
+                    elif among_var == 56:
+                        self.slice_from("or")
+                    elif among_var == 57:
+                        self.slice_from("es")
+                    elif among_var == 58:
+                        self.slice_from("is")
+                    elif among_var == 59:
+                        self.slice_from("taš")
+                    elif among_var == 60:
+                        self.slice_from("naš")
+                    elif among_var == 61:
+                        self.slice_from("jaš")
+                    elif among_var == 62:
+                        self.slice_from("kaš")
+                    elif among_var == 63:
+                        self.slice_from("baš")
+                    elif among_var == 64:
+                        self.slice_from("gaš")
+                    elif among_var == 65:
+                        self.slice_from("vaš")
+                    elif among_var == 66:
+                        self.slice_from("eš")
+                    elif among_var == 67:
+                        self.slice_from("iš")
+                    elif among_var == 68:
+                        self.slice_from("ikat")
+                    elif among_var == 69:
+                        self.slice_from("lat")
+                    elif among_var == 70:
+                        self.slice_from("et")
+                    elif among_var == 71:
+                        self.slice_from("est")
+                    elif among_var == 72:
+                        self.slice_from("ist")
+                    elif among_var == 73:
+                        self.slice_from("kst")
+                    elif among_var == 74:
+                        self.slice_from("ost")
+                    elif among_var == 75:
+                        self.slice_from("išt")
+                    elif among_var == 76:
+                        self.slice_from("ova")
+                    elif among_var == 77:
+                        self.slice_from("av")
+                    elif among_var == 78:
+                        self.slice_from("ev")
+                    elif among_var == 79:
+                        self.slice_from("iv")
+                    elif among_var == 80:
+                        self.slice_from("ov")
+                    elif among_var == 81:
+                        self.slice_from("mov")
+                    elif among_var == 82:
+                        self.slice_from("lov")
+                    elif among_var == 83:
+                        self.slice_from("el")
+                    elif among_var == 84:
+                        self.slice_from("anj")
+                    elif among_var == 85:
+                        self.slice_from("enj")
+                    elif among_var == 86:
+                        self.slice_from("šnj")
+                    elif among_var == 87:
+                        self.slice_from("en")
+                    elif among_var == 88:
+                        self.slice_from("šn")
+                    elif among_var == 89:
+                        self.slice_from("čin")
+                    elif among_var == 90:
+                        self.slice_from("roši")
+                    elif among_var == 91:
+                        self.slice_from("oš")
+                    elif among_var == 92:
+                        self.slice_from("evit")
+                    elif among_var == 93:
+                        self.slice_from("ovit")
+                    elif among_var == 94:
+                        self.slice_from("ast")
+                    elif among_var == 95:
+                        self.slice_from("k")
+                    elif among_var == 96:
+                        self.slice_from("eva")
+                    elif among_var == 97:
+                        self.slice_from("ava")
+                    elif among_var == 98:
+                        self.slice_from("iva")
+                    elif among_var == 99:
+                        self.slice_from("uva")
+                    elif among_var == 100:
+                        self.slice_from("ir")
+                    elif among_var == 101:
+                        self.slice_from("ač")
+                    elif among_var == 102:
+                        self.slice_from("ača")
+                    elif among_var == 103:
+                        self.slice_from("ni")
+                    elif among_var == 104:
+                        self.slice_from("a")
+                    elif among_var == 105:
+                        self.slice_from("ur")
+                    elif among_var == 106:
+                        self.slice_from("astaj")
+                    elif among_var == 107:
+                        self.slice_from("istaj")
+                    elif among_var == 108:
+                        self.slice_from("ostaj")
+                    elif among_var == 109:
+                        self.slice_from("aj")
+                    elif among_var == 110:
+                        self.slice_from("asta")
+                    elif among_var == 111:
+                        self.slice_from("ista")
+                    elif among_var == 112:
+                        self.slice_from("osta")
+                    elif among_var == 113:
+                        self.slice_from("ta")
+                    elif among_var == 114:
+                        self.slice_from("inj")
+                    elif among_var == 115:
+                        self.slice_from("as")
+                    elif among_var == 116:
+                        self.slice_from("i")
+                    elif among_var == 117:
+                        self.slice_from("luč")
+                    elif among_var == 118:
+                        self.slice_from("jeti")
+                    elif among_var == 119:
+                        self.slice_from("e")
+                    elif among_var == 120:
+                        self.slice_from("at")
+                    elif among_var == 121:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("luc")
+                    elif among_var == 122:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("snj")
+                    elif among_var == 123:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("os")
+                    elif among_var == 124:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ac")
+                    elif among_var == 125:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ec")
+                    elif among_var == 126:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("uc")
+                    elif among_var == 127:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("rosi")
+                    elif among_var == 128:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("aca")
+                    elif among_var == 129:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("jas")
+                    elif among_var == 130:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("tas")
+                    elif among_var == 131:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("gas")
+                    elif among_var == 132:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("nas")
+                    elif among_var == 133:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("kas")
+                    elif among_var == 134:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("vas")
+                    elif among_var == 135:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("bas")
+                    elif among_var == 136:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("as")
+                    elif among_var == 137:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("cin")
+                    elif among_var == 138:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("astaj")
+                    elif among_var == 139:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("istaj")
+                    elif among_var == 140:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ostaj")
+                    elif among_var == 141:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("asta")
+                    elif among_var == 142:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ista")
+                    elif among_var == 143:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("osta")
+                    elif among_var == 144:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ava")
+                    elif among_var == 145:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("eva")
+                    elif among_var == 146:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("iva")
+                    elif among_var == 147:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("uva")
+                    elif among_var == 148:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ova")
+                    elif among_var == 149:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("jeti")
+                    elif among_var == 150:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("inj")
+                    elif among_var == 151:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ist")
+                    elif among_var == 152:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("es")
+                    elif among_var == 153:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("et")
+                    elif among_var == 154:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("is")
+                    elif among_var == 155:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ir")
+                    elif among_var == 156:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ur")
+                    elif among_var == 157:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("uj")
+                    elif among_var == 158:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ni")
+                    elif among_var == 159:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("sn")
+                    elif among_var == 160:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("ta")
+                    elif among_var == 161:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("a")
+                    elif among_var == 162:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("i")
+                    elif among_var == 163:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("e")
+                    else:
+                        if not B_no_diacritics:
+                            raise lab1()
+                        self.slice_from("n")
                     break
                 except lab1: pass
-                self.cursor = self.limit - v_3
-                if not self.__r_Step_3():
+                self.cursor = self.limit - v_18
+                self.ket = self.cursor
+                if self.find_among_b(SerbianStemmer.a_3) == 0:
                     raise lab0()
+                self.bra = self.cursor
+                if I_p1 > self.cursor:
+                    raise lab0()
+                self.slice_del()
                 break
         except lab0: pass
-        self.cursor = self.limit - v_2
+        self.cursor = self.limit - v_17
         self.cursor = self.limit_backward
         return True
 
@@ -3107,3 +3084,6 @@ class lab1(BaseException): pass
 
 
 class lab2(BaseException): pass
+
+
+class lab3(BaseException): pass

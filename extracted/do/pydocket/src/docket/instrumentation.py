@@ -149,7 +149,9 @@ class MessageGetter(Getter[Message]):
         val = carrier.get(key.encode(), None)
         if val is None:
             return None
-        return [val.decode()]
+        # A trace header that is not UTF-8 decodes to text no propagator
+        # accepts, so the task runs without a parent span.
+        return [val.decode(errors="replace")]
 
     def keys(self, carrier: Message) -> list[str]:
         return [key.decode() for key in carrier.keys()]
@@ -222,9 +224,9 @@ def metrics_server(
     from prometheus_client import REGISTRY
     from prometheus_client.exposition import (
         ThreadingWSGIServer,
-        _SilentHandler,  # type: ignore[member-access]
-        make_server,  # type: ignore[import]
-        make_wsgi_app,  # type: ignore[import]
+        _SilentHandler,
+        make_server,
+        make_wsgi_app,
     )
 
     set_meter_provider(MeterProvider(metric_readers=[PrometheusMetricReader()]))

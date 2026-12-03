@@ -7,10 +7,10 @@ import os
 import sys
 import time
 import unittest
+import warnings
 from typing import ClassVar
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlparse
-from warnings import warn
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 import pyotp
@@ -29,22 +29,41 @@ class OTPConfigurationTest(unittest.TestCase):
 
     def test_decoded_seed_length(self):
         for otp_type in (pyotp.OTP, pyotp.HOTP, pyotp.TOTP, pyotp.contrib.Steam):
-            for length in (0, 1, 5, 10, 13, 14, 15, 20):
+            for length in (0, 1, 9, 10, 14, 15, 16, 20):
                 raw = bytes(range(length))
                 encoded = base64.b32encode(raw).decode("ascii")
                 for seed in (encoded, encoded.rstrip("="), encoded.lower()):
                     with self.subTest(otp_type=otp_type, length=length, seed=seed):
-                        if length < 14:
-                            with self.assertRaisesRegex(ValueError, "at least 112 bits after decoding"):
+                        if length < 10:
+                            with self.assertRaisesRegex(ValueError, "at least 80 bits after decoding"):
                                 otp_type(seed)
-                        else:
+                            continue
+                        with warnings.catch_warnings(record=True) as captured:
+                            warnings.simplefilter("always")
                             otp = otp_type(seed)
+                            expected_count = 1 if length < 16 else 0
+                            self.assertEqual(len(captured), expected_count)
+                            if length < 16:
+                                self.assertIs(captured[0].category, pyotp.InsecureSecretWarning)
+                                self.assertIn("128 bits", str(captured[0].message))
+                                self.assertNotIn(seed, str(captured[0].message))
                             self.assertEqual(otp.byte_secret(), raw)
                             self.assertEqual(len(otp.generate_otp(0)), 5 if otp_type is pyotp.contrib.Steam else 6)
+                            self.assertEqual(len(captured), expected_count)
+
+    def test_short_seed_warning_points_to_caller(self):
+        self.assertTrue(issubclass(pyotp.InsecureSecretWarning, UserWarning))
+        for otp_type in (pyotp.HOTP, pyotp.TOTP):
+            with self.subTest(otp_type=otp_type):
+                with self.assertWarns(pyotp.InsecureSecretWarning) as captured:
+                    caller_line = sys._getframe().f_lineno + 1
+                    otp_type("wrn3pqx5uqxqvnqr")
+                self.assertEqual(captured.filename, __file__)
+                self.assertEqual(captured.lineno, caller_line)
 
     def test_subclass_minimum_seed_length(self):
         for otp_type in (pyotp.OTP, pyotp.HOTP, pyotp.TOTP, pyotp.contrib.Steam):
-            for minimum_bits in (80, 113, 128, 160):
+            for minimum_bits in (72, 113, 128, 160):
 
                 class CustomOTP(otp_type):
                     min_secret_length_bits: ClassVar[int] = minimum_bits
@@ -59,10 +78,14 @@ class OTPConfigurationTest(unittest.TestCase):
                                 with self.assertRaisesRegex(ValueError, f"at least {minimum_bits} bits after decoding"):
                                     CustomOTP(seed)
                             else:
-                                otp = CustomOTP(seed)
+                                if length < 16:
+                                    with self.assertWarns(pyotp.InsecureSecretWarning):
+                                        otp = CustomOTP(seed)
+                                else:
+                                    otp = CustomOTP(seed)
                                 self.assertEqual(otp.byte_secret(), raw)
                                 self.assertEqual(len(otp.generate_otp(0)), 5 if otp_type is pyotp.contrib.Steam else 6)
-                self.assertEqual(otp_type.min_secret_length_bits, 112)
+                self.assertEqual(otp_type.min_secret_length_bits, 80)
 
     def test_subclass_minimum_seed_length_after_secret_change(self):
         for otp_type in (pyotp.OTP, pyotp.HOTP, pyotp.TOTP, pyotp.contrib.Steam):
@@ -75,7 +98,18 @@ class OTPConfigurationTest(unittest.TestCase):
                 otp.secret = base64.b32encode(bytes(range(15))).decode("ascii")
                 with self.assertRaisesRegex(ValueError, "at least 128 bits after decoding"):
                     otp.generate_otp(0)
-                self.assertEqual(len(otp_type(otp.secret).byte_secret()), 15)
+                with self.assertWarns(pyotp.InsecureSecretWarning):
+                    self.assertEqual(len(otp_type(otp.secret).byte_secret()), 15)
+
+    def test_decodes_reassigned_secret_on_use(self):
+        otp = pyotp.TOTP("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", pyotp.InsecureSecretWarning)
+            otp.secret = "wrn3pqx5uqxqvnqr"
+            self.assertTrue(otp.verify("102705", for_time=1297553958))
+        otp.secret = "SOME_SECRET"
+        with self.assertRaises(ValueError):
+            otp.at(0)
 
     def test_lower_minimum_seed_length_preserves_base32_validation(self):
         class CustomOTP(pyotp.OTP):
@@ -95,19 +129,19 @@ class OTPConfigurationTest(unittest.TestCase):
 
     def test_modified_short_secrets_are_rejected_by_verification(self):
         valid_secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
-        for length in (10, 13):
+        for length in (1, 9):
             secret = base64.b32encode(bytes(range(length))).decode("ascii")
             with self.subTest(length=length):
                 hotp = pyotp.HOTP(valid_secret)
                 hotp.secret = secret
-                with self.assertRaisesRegex(ValueError, "at least 112 bits after decoding"):
+                with self.assertRaisesRegex(ValueError, "at least 80 bits after decoding"):
                     hotp.verify("123456", counter=0)
                 for otp_type in (pyotp.TOTP, pyotp.contrib.Steam):
                     otp = otp_type(valid_secret)
                     otp.secret = secret
-                    with self.assertRaisesRegex(ValueError, "at least 112 bits after decoding"):
+                    with self.assertRaisesRegex(ValueError, "at least 80 bits after decoding"):
                         otp.verify("123456", for_time=0)
-                    with self.assertRaisesRegex(ValueError, "at least 112 bits after decoding"):
+                    with self.assertRaisesRegex(ValueError, "at least 80 bits after decoding"):
                         otp.verify_and_get_timecode("123456", for_time=0)
 
     def test_digit_range(self):
@@ -314,7 +348,7 @@ class TOTPExampleValuesFromTheRFC(unittest.TestCase):
             totp = pyotp.TOTP(base64.b32encode(secret), digits=8, digest=digest)
             for utime, code in self.RFC_VALUES[(digest, secret)]:
                 if utime > sys.maxsize:
-                    warn(
+                    warnings.warn(
                         "32-bit platforms use native functions to handle timestamps, so they fail this test"
                         + " (and will fail after 19 January 2038)"
                     )
@@ -330,10 +364,10 @@ class TOTPExampleValuesFromTheRFC(unittest.TestCase):
         self.assertEqual(totp.at(1234567890), "005924")
         self.assertEqual(totp.at(2000000000), "279037")
 
-    def test_reject_legacy_google_authenticator_secret(self):
-        # This non-RFC 80-bit fixture produced 102705 at Unix timestamp 1297553958.
-        with self.assertRaisesRegex(ValueError, "at least 112 bits after decoding"):
-            pyotp.TOTP("wrn3pqx5uqxqvnqr")
+    def test_legacy_google_authenticator_secret(self):
+        with self.assertWarns(pyotp.InsecureSecretWarning):
+            totp = pyotp.TOTP("wrn3pqx5uqxqvnqr")
+        self.assertTrue(totp.verify("102705", for_time=1297553958))
 
     def test_validate_totp(self):
         totp = pyotp.TOTP("wrn3pqx5uqxqvnqrwrn3pqx5uqxqvnqr")
@@ -644,8 +678,9 @@ class TOTPTimecode(unittest.TestCase):
 
 
 class SteamTOTP(unittest.TestCase):
-    def test_reject_legacy_example_secret(self):
-        # Preserve the old non-RFC known-answer vectors, whose key is only 80 bits.
+    def test_legacy_example_secret(self):
+        with self.assertWarns(pyotp.InsecureSecretWarning):
+            steam = pyotp.contrib.Steam("BASE32SECRET3232")
         for timestamp, code in (
             (0, "2TC8B"),
             (30, "YKKK4"),
@@ -655,8 +690,7 @@ class SteamTOTP(unittest.TestCase):
             (946681223, "7VP3X"),
         ):
             with self.subTest(timestamp=timestamp, code=code):
-                with self.assertRaisesRegex(ValueError, "at least 112 bits after decoding"):
-                    pyotp.contrib.Steam("BASE32SECRET3232")
+                self.assertEqual(steam.at(timestamp), code)
 
     def test_match_examples(self):
         steam = pyotp.contrib.Steam("BASE32SECRET32323232323232")
@@ -838,9 +872,19 @@ class DigestFunctionTest(unittest.TestCase):
 
 
 class ParseUriTest(unittest.TestCase):
+    def test_warns_each_time_a_short_secret_is_loaded(self):
+        for kind, suffix in (("hotp", "&counter=0"), ("totp", ""), ("totp", "&encoder=steam")):
+            uri = f"otpauth://{kind}/Example?secret=GEZDGNBVGY3TQOJQ{suffix}"
+            with self.subTest(uri=uri):
+                with warnings.catch_warnings(record=True) as captured:
+                    warnings.simplefilter("always", pyotp.InsecureSecretWarning)
+                    for _ in range(2):
+                        pyotp.parse_uri(uri)
+                self.assertEqual([item.category for item in captured], [pyotp.InsecureSecretWarning] * 2)
+
     def test_invalid_secrets_are_rejected(self):
         for otp_type, encoder in (("hotp", None), ("totp", None), ("totp", "steam")):
-            for secret in ("wrn3pqx5uqxqvnqr", "SOME_SECRET"):
+            for secret in ("MZXW6YTBOI", "SOME_SECRET"):
                 query = {"secret": secret}
                 if encoder is not None:
                     query["encoder"] = encoder
@@ -850,26 +894,28 @@ class ParseUriTest(unittest.TestCase):
 
     def test_hotp_factory_can_override_minimum_secret_length(self):
         class LegacyHOTP(pyotp.HOTP):
-            min_secret_length_bits: ClassVar[int] = 80
+            min_secret_length_bits: ClassVar[int] = 72
 
-        uri = "otpauth://hotp/Issuer:Name?secret=GEZDGNBVGY3TQOJQ&issuer=Issuer&counter=7"
-        with self.assertRaisesRegex(ValueError, "at least 112 bits after decoding"):
+        uri = "otpauth://hotp/Issuer:Name?secret=GEZDGNBVGY3TQOI&issuer=Issuer&counter=7"
+        with self.assertRaisesRegex(ValueError, "at least 80 bits after decoding"):
             pyotp.parse_uri(uri)
-        otp = pyotp.parse_uri(uri, hotp_factory=LegacyHOTP)
+        with self.assertWarns(pyotp.InsecureSecretWarning):
+            otp = pyotp.parse_uri(uri, hotp_factory=LegacyHOTP)
         self.assertIs(type(otp), LegacyHOTP)
-        self.assertEqual(otp.byte_secret(), b"1234567890")
+        self.assertEqual(otp.byte_secret(), b"123456789")
         self.assertEqual((otp.issuer, otp.name, otp.initial_count), ("Issuer", "Name", 7))
 
     def test_totp_factory_can_override_minimum_secret_length(self):
         class LegacyTOTP(pyotp.TOTP):
-            min_secret_length_bits: ClassVar[int] = 80
+            min_secret_length_bits: ClassVar[int] = 72
 
-        uri = "otpauth://totp/Issuer:Name?secret=GEZDGNBVGY3TQOJQ&digits=8&period=60"
-        with self.assertRaisesRegex(ValueError, "at least 112 bits after decoding"):
+        uri = "otpauth://totp/Issuer:Name?secret=GEZDGNBVGY3TQOI&digits=8&period=60"
+        with self.assertRaisesRegex(ValueError, "at least 80 bits after decoding"):
             pyotp.parse_uri(uri)
-        otp = pyotp.parse_uri(uri, totp_factory=LegacyTOTP)
+        with self.assertWarns(pyotp.InsecureSecretWarning):
+            otp = pyotp.parse_uri(uri, totp_factory=LegacyTOTP)
         self.assertIs(type(otp), LegacyTOTP)
-        self.assertEqual(otp.byte_secret(), b"1234567890")
+        self.assertEqual(otp.byte_secret(), b"123456789")
         self.assertEqual((otp.issuer, otp.name, otp.digits, otp.interval), ("Issuer", "Name", 8, 60))
 
     def test_factories_are_keyword_only(self):

@@ -1,4 +1,4 @@
-# Generated from russian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from russian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,172 +7,11 @@ from .among import Among
 class RussianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from russian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from russian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"а", "е", "и", "о", "у", "ы", "э", "ю", "я"}
 
-    I_p2 = 0
-    I_pV = 0
-
-    def __r_mark_regions(self):
-        self.I_pV = self.limit
-        self.I_p2 = self.limit
-        v_1 = self.cursor
-        try:
-            if not self.go_out_grouping(RussianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_pV = self.cursor
-            if not self.go_in_grouping(RussianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_out_grouping(RussianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(RussianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p2 = self.cursor
-        except lab0: pass
-        self.cursor = v_1
-        return True
-
-    def __r_perfective_gerund(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(RussianStemmer.a_0)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            while True:
-                try:
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "а":
-                        raise lab0()
-                    self.cursor -= 1
-                    break
-                except lab0: pass
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "я":
-                    return False
-                self.cursor -= 1
-                break
-            self.slice_del()
-        else:
-            self.slice_del()
-        return True
-
-    def __r_adjective(self):
-        self.ket = self.cursor
-        if self.find_among_b(RussianStemmer.a_1) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
-
-    def __r_adjectival(self):
-        if not self.__r_adjective():
-            return False
-        v_1 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            among_var = self.find_among_b(RussianStemmer.a_2)
-            if among_var == 0:
-                self.cursor = self.limit - v_1
-                raise lab0()
-            self.bra = self.cursor
-            if among_var == 1:
-                while True:
-                    try:
-                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "а":
-                            raise lab1()
-                        self.cursor -= 1
-                        break
-                    except lab1: pass
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "я":
-                        self.cursor = self.limit - v_1
-                        raise lab0()
-                    self.cursor -= 1
-                    break
-                self.slice_del()
-            else:
-                self.slice_del()
-        except lab0: pass
-        return True
-
-    def __r_reflexive(self):
-        self.ket = self.cursor
-        if self.find_among_b(RussianStemmer.a_3) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
-
-    def __r_verb(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(RussianStemmer.a_4)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            while True:
-                try:
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "а":
-                        raise lab0()
-                    self.cursor -= 1
-                    break
-                except lab0: pass
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "я":
-                    return False
-                self.cursor -= 1
-                break
-            self.slice_del()
-        else:
-            self.slice_del()
-        return True
-
-    def __r_noun(self):
-        self.ket = self.cursor
-        if self.find_among_b(RussianStemmer.a_5) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
-
-    def __r_derivational(self):
-        self.ket = self.cursor
-        if self.find_among_b(RussianStemmer.a_6) == 0:
-            return False
-        self.bra = self.cursor
-        if self.I_p2 > self.cursor:
-            return False
-        self.slice_del()
-        return True
-
-    def __r_tidy_up(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(RussianStemmer.a_7)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            self.slice_del()
-            self.ket = self.cursor
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "н":
-                return False
-            self.cursor -= 1
-            self.bra = self.cursor
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "н":
-                return False
-            self.cursor -= 1
-            self.slice_del()
-        elif among_var == 2:
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "н":
-                return False
-            self.cursor -= 1
-            self.slice_del()
-        else:
-            self.slice_del()
-        return True
 
     def _stem(self):
         v_1 = self.cursor
@@ -202,66 +41,189 @@ class RussianStemmer(BaseStemmer):
                 break
         except lab0: pass
         self.cursor = v_1
-        self.__r_mark_regions()
+        try:
+            I_pV = self.limit
+            I_p2 = self.limit
+            v_4 = self.cursor
+            try:
+                if not self.go_out_grouping(RussianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_pV = self.cursor
+                if not self.go_in_grouping(RussianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_out_grouping(RussianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(RussianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p2 = self.cursor
+            except lab1: pass
+            self.cursor = v_4
+        except lab0: pass
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        if self.cursor < self.I_pV:
+        if self.cursor < I_pV:
             return False
-        v_5 = self.limit_backward
-        self.limit_backward = self.I_pV
-        v_6 = self.limit - self.cursor
+        v_6 = self.limit_backward
+        self.limit_backward = I_pV
+        v_7 = self.limit - self.cursor
         try:
             while True:
-                v_7 = self.limit - self.cursor
-                try:
-                    if not self.__r_perfective_gerund():
-                        raise lab1()
-                    break
-                except lab1: pass
-                self.cursor = self.limit - v_7
                 v_8 = self.limit - self.cursor
                 try:
-                    if not self.__r_reflexive():
-                        self.cursor = self.limit - v_8
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(RussianStemmer.a_0)
+                    if among_var == 0:
                         raise lab1()
+                    self.bra = self.cursor
+                    if among_var == 1:
+                        while True:
+                            try:
+                                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "а":
+                                    raise lab2()
+                                self.cursor -= 1
+                                break
+                            except lab2: pass
+                            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "я":
+                                raise lab1()
+                            self.cursor -= 1
+                            break
+                        self.slice_del()
+                    else:
+                        self.slice_del()
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_8
+                v_9 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    if self.find_among_b(RussianStemmer.a_3) == 0:
+                        self.cursor = self.limit - v_9
+                        raise lab1()
+                    self.bra = self.cursor
+                    self.slice_del()
                 except lab1: pass
                 while True:
-                    v_9 = self.limit - self.cursor
+                    v_10 = self.limit - self.cursor
                     try:
-                        if not self.__r_adjectival():
+                        self.ket = self.cursor
+                        if self.find_among_b(RussianStemmer.a_1) == 0:
                             raise lab1()
+                        self.bra = self.cursor
+                        self.slice_del()
+                        v_11 = self.limit - self.cursor
+                        try:
+                            self.ket = self.cursor
+                            among_var = self.find_among_b(RussianStemmer.a_2)
+                            if among_var == 0:
+                                self.cursor = self.limit - v_11
+                                raise lab2()
+                            self.bra = self.cursor
+                            if among_var == 1:
+                                while True:
+                                    try:
+                                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "а":
+                                            raise lab3()
+                                        self.cursor -= 1
+                                        break
+                                    except lab3: pass
+                                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "я":
+                                        self.cursor = self.limit - v_11
+                                        raise lab2()
+                                    self.cursor -= 1
+                                    break
+                                self.slice_del()
+                            else:
+                                self.slice_del()
+                        except lab2: pass
                         break
                     except lab1: pass
-                    self.cursor = self.limit - v_9
+                    self.cursor = self.limit - v_10
                     try:
-                        if not self.__r_verb():
+                        self.ket = self.cursor
+                        among_var = self.find_among_b(RussianStemmer.a_4)
+                        if among_var == 0:
                             raise lab1()
+                        self.bra = self.cursor
+                        if among_var == 1:
+                            while True:
+                                try:
+                                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "а":
+                                        raise lab2()
+                                    self.cursor -= 1
+                                    break
+                                except lab2: pass
+                                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "я":
+                                    raise lab1()
+                                self.cursor -= 1
+                                break
+                            self.slice_del()
+                        else:
+                            self.slice_del()
                         break
                     except lab1: pass
-                    self.cursor = self.limit - v_9
-                    if not self.__r_noun():
+                    self.cursor = self.limit - v_10
+                    self.ket = self.cursor
+                    if self.find_among_b(RussianStemmer.a_5) == 0:
                         raise lab0()
+                    self.bra = self.cursor
+                    self.slice_del()
                     break
                 break
         except lab0: pass
-        self.cursor = self.limit - v_6
-        v_10 = self.limit - self.cursor
+        self.cursor = self.limit - v_7
+        v_12 = self.limit - self.cursor
         try:
             self.ket = self.cursor
             if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "и":
-                self.cursor = self.limit - v_10
+                self.cursor = self.limit - v_12
                 raise lab0()
             self.cursor -= 1
             self.bra = self.cursor
             self.slice_del()
         except lab0: pass
-        v_11 = self.limit - self.cursor
-        self.__r_derivational()
-        self.cursor = self.limit - v_11
-        v_12 = self.limit - self.cursor
-        self.__r_tidy_up()
-        self.cursor = self.limit - v_12
-        self.limit_backward = v_5
+        v_13 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(RussianStemmer.a_6) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p2 > self.cursor:
+                raise lab0()
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_13
+        v_14 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(RussianStemmer.a_7)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                self.slice_del()
+                self.ket = self.cursor
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "н":
+                    raise lab0()
+                self.cursor -= 1
+                self.bra = self.cursor
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "н":
+                    raise lab0()
+                self.cursor -= 1
+                self.slice_del()
+            elif among_var == 2:
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "н":
+                    raise lab0()
+                self.cursor -= 1
+                self.slice_del()
+            else:
+                self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_14
+        self.limit_backward = v_6
         self.cursor = self.limit_backward
         return True
 
@@ -430,3 +392,6 @@ class lab1(BaseException): pass
 
 
 class lab2(BaseException): pass
+
+
+class lab3(BaseException): pass

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: cron_descriptor
-Version: 2.3.8
+Version: 2.3.9
 Summary: A Python library that converts cron expressions into human readable strings.
 Author-email: Adam Schubert <adam.schubert@sg1-game.net>
 License-Expression: MIT
@@ -30,6 +30,7 @@ Requires-Dist: mypy; extra == "dev"
 Requires-Dist: polib; extra == "dev"
 Provides-Extra: test
 Requires-Dist: pytest; extra == "test"
+Requires-Dist: polib; extra == "test"
 Dynamic: license-file
 
 # Cron Descriptor

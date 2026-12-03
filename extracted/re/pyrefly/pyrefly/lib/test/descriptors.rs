@@ -413,6 +413,30 @@ def check(value: C) -> None:
 );
 
 testcase!(
+    bug = "Accessing a `cached_property` on its class should give `cached_property[int]`",
+    test_cached_property_class_access,
+    r#"
+from functools import cached_property
+from typing import Any, Callable, assert_type
+
+class C:
+    @cached_property
+    def foo(self) -> int:
+        return 42
+
+assert_type(C.foo, cached_property[int])  # E: assert_type((self: C) -> int, cached_property[int]) failed
+assert_type(C.foo.func, Callable[[Any], Any])
+assert_type(C.foo.attrname, str | None)
+x: cached_property[int] = C.foo  # E: `(self: C) -> int` is not assignable to `cached_property[int]`
+
+class D(C):
+    @property
+    def foo(self) -> int:
+        return C.foo.func(self) + 1
+    "#,
+);
+
+testcase!(
     test_property_decorated_with_lru_cache,
     r#"
 import functools
@@ -430,7 +454,6 @@ def main() -> None:
 );
 
 testcase!(
-    bug = "cached_property is modeled as property",
     test_cached_property_attrname,
     r#"
 from functools import cached_property
@@ -441,8 +464,8 @@ class C:
     def foo(self) -> int:
         return 42
 
-reveal_type(C.foo.__name__)  # E: revealed type: str
-reveal_type(C.foo.attrname)  # E: revealed type: Unknown  # E: Object of class `property` has no attribute `attrname`
+reveal_type(C.foo.__name__)  # E: revealed type: Unknown  # E: Object of class `cached_property` has no attribute `__name__`
+reveal_type(C.foo.attrname)  # E: revealed type: str | None
     "#,
 );
 

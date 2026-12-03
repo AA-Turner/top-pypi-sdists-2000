@@ -6,11 +6,17 @@ use std::{format, fs, println, vec};
 use super::base::Payload;
 use super::codec::Reader;
 use super::enums::AlertLevel;
-use super::message::{Message, OutboundOpaqueMessage, PlainMessage};
-use crate::enums::{AlertDescription, HandshakeType};
+use super::message::{InboundOpaqueMessage, Message, OutboundOpaqueMessage, PlainMessage};
+use crate::enums::{AlertDescription, ContentType, HandshakeType, ProtocolVersion};
+use crate::error::{Error, PeerMisbehaved};
 use crate::msgs::base::{MaybeEmpty, NonEmpty, PayloadU8, PayloadU16, PayloadU24};
 
+// `ignore`, not a runtime skip: this fork does not vendor upstream's fuzz
+// corpus, so the test has nothing to read. An `#[ignore]` shows up in
+// `cargo test --list`, whereas returning early reported the test as passing
+// while exercising nothing.
 #[test]
+#[ignore = "fuzz corpus not vendored by this fork"]
 fn test_read_fuzz_corpus() {
     fn corpus_dir() -> PathBuf {
         let from_subcrate = Path::new("../fuzz/corpus/message");
@@ -23,7 +29,13 @@ fn test_read_fuzz_corpus() {
         }
     }
 
-    for file in fs::read_dir(corpus_dir()).unwrap() {
+    // Unreachable while `ignore`d; kept so the test still works if a corpus
+    // is vendored later.
+    let Ok(entries) = fs::read_dir(corpus_dir()) else {
+        return;
+    };
+
+    for file in entries {
         let mut f = fs::File::open(file.unwrap().path()).unwrap();
         let mut bytes = Vec::new();
         f.read_to_end(&mut bytes).unwrap();
@@ -110,7 +122,10 @@ fn debug_payload() {
     );
     assert_eq!(
         "01020304",
-        format!("{:?}", PayloadU24(Payload::new(vec![1, 2, 3, 4])))
+        format!(
+            "{:?}",
+            PayloadU24::<'static, NonEmpty>::from(Payload::new(vec![1, 2, 3, 4]))
+        )
     );
 }
 
@@ -120,5 +135,20 @@ fn into_wire_format() {
     assert_eq!(
         Message::build_key_update_request().into_wire_bytes(),
         &[0x16, 0x3, 0x4, 0x0, 0x5, 0x18, 0x0, 0x0, 0x1, 0x1]
+    );
+}
+
+#[test]
+fn tls13_unpadded_message_rejects_protected_change_cipher_spec() {
+    let mut payload = [0x01u8, ContentType::ChangeCipherSpec.into(), 0x00];
+    let msg = InboundOpaqueMessage::new(
+        ContentType::ApplicationData,
+        ProtocolVersion::TLSv1_2,
+        &mut payload,
+    );
+    assert_eq!(
+        msg.into_tls13_unpadded_message()
+            .unwrap_err(),
+        Error::PeerMisbehaved(PeerMisbehaved::IllegalMiddleboxChangeCipherSpec)
     );
 }

@@ -1,4 +1,4 @@
-# Generated from romanian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from romanian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,103 +7,122 @@ from .among import Among
 class RomanianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from romanian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from romanian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "â", "î", "ă"}
 
-    B_standard_suffix_removed = False
-    I_p2 = 0
-    I_p1 = 0
-    I_pV = 0
 
-    def __r_norm(self):
-        v_1 = self.cursor
+    def _stem(self):
         try:
-            while True:
-                v_2 = self.cursor
-                try:
-                    while True:
-                        v_3 = self.cursor
-                        try:
-                            self.bra = self.cursor
-                            among_var = self.find_among(RomanianStemmer.a_0)
-                            if among_var == 0:
-                                raise lab2()
-                            self.ket = self.cursor
-                            self.slice_from(RomanianStemmer.as_0[among_var - 1])
-                            self.cursor = v_3
-                            break
-                        except lab2: pass
-                        self.cursor = v_3
-                        if self.cursor >= self.limit:
-                            raise lab1()
-                        self.cursor += 1
-                    continue
-                except lab1: pass
-                self.cursor = v_2
-                break
-        except lab0: pass
-        self.cursor = v_1
-        return True
-
-    def __r_prelude(self):
-        while True:
             v_1 = self.cursor
             try:
                 while True:
                     v_2 = self.cursor
                     try:
-                        if not self.in_grouping(RomanianStemmer.g_v):
-                            raise lab1()
-                        self.bra = self.cursor
                         while True:
                             v_3 = self.cursor
                             try:
-                                if self.cursor == self.limit or self.current[self.cursor] != "u":
+                                self.bra = self.cursor
+                                among_var = self.find_among(RomanianStemmer.a_0)
+                                if among_var == 0:
+                                    raise lab3()
+                                self.ket = self.cursor
+                                self.slice_from(RomanianStemmer.as_0[among_var - 1])
+                                self.cursor = v_3
+                                break
+                            except lab3: pass
+                            self.cursor = v_3
+                            if self.cursor >= self.limit:
+                                raise lab2()
+                            self.cursor += 1
+                        continue
+                    except lab2: pass
+                    self.cursor = v_2
+                    break
+            except lab1: pass
+            self.cursor = v_1
+        except lab0: pass
+        v_4 = self.cursor
+        try:
+            while True:
+                v_5 = self.cursor
+                try:
+                    while True:
+                        v_6 = self.cursor
+                        try:
+                            if not self.in_grouping(RomanianStemmer.g_v):
+                                raise lab2()
+                            self.bra = self.cursor
+                            while True:
+                                v_7 = self.cursor
+                                try:
+                                    if self.cursor == self.limit or self.current[self.cursor] != "u":
+                                        raise lab3()
+                                    self.cursor += 1
+                                    self.ket = self.cursor
+                                    if not self.in_grouping(RomanianStemmer.g_v):
+                                        raise lab3()
+                                    self.slice_from("U")
+                                    break
+                                except lab3: pass
+                                self.cursor = v_7
+                                if self.cursor == self.limit or self.current[self.cursor] != "i":
                                     raise lab2()
                                 self.cursor += 1
                                 self.ket = self.cursor
                                 if not self.in_grouping(RomanianStemmer.g_v):
                                     raise lab2()
-                                self.slice_from("U")
+                                self.slice_from("I")
                                 break
-                            except lab2: pass
-                            self.cursor = v_3
-                            if self.cursor == self.limit or self.current[self.cursor] != "i":
-                                raise lab1()
-                            self.cursor += 1
-                            self.ket = self.cursor
-                            if not self.in_grouping(RomanianStemmer.g_v):
-                                raise lab1()
-                            self.slice_from("I")
+                            self.cursor = v_6
                             break
-                        self.cursor = v_2
-                        break
-                    except lab1: pass
-                    self.cursor = v_2
-                    if self.cursor >= self.limit:
-                        raise lab0()
-                    self.cursor += 1
-                continue
-            except lab0: pass
-            self.cursor = v_1
-            break
-        return True
-
-    def __r_mark_regions(self):
-        self.I_pV = self.limit
-        self.I_p1 = self.limit
-        self.I_p2 = self.limit
-        v_1 = self.cursor
+                        except lab2: pass
+                        self.cursor = v_6
+                        if self.cursor >= self.limit:
+                            raise lab1()
+                        self.cursor += 1
+                    continue
+                except lab1: pass
+                self.cursor = v_5
+                break
+        except lab0: pass
+        self.cursor = v_4
         try:
-            while True:
-                v_2 = self.cursor
-                try:
-                    if not self.in_grouping(RomanianStemmer.g_v):
+            I_pV = self.limit
+            I_p1 = self.limit
+            I_p2 = self.limit
+            v_8 = self.cursor
+            try:
+                while True:
+                    v_9 = self.cursor
+                    try:
+                        if not self.in_grouping(RomanianStemmer.g_v):
+                            raise lab2()
+                        while True:
+                            v_10 = self.cursor
+                            try:
+                                if not self.out_grouping(RomanianStemmer.g_v):
+                                    raise lab3()
+                                if not self.go_out_grouping(RomanianStemmer.g_v):
+                                    raise lab3()
+                                self.cursor += 1
+                                break
+                            except lab3: pass
+                            self.cursor = v_10
+                            if not self.in_grouping(RomanianStemmer.g_v):
+                                raise lab2()
+                            if not self.go_in_grouping(RomanianStemmer.g_v):
+                                raise lab2()
+                            self.cursor += 1
+                            break
+                        break
+                    except lab2: pass
+                    self.cursor = v_9
+                    if not self.out_grouping(RomanianStemmer.g_v):
                         raise lab1()
                     while True:
-                        v_3 = self.cursor
+                        v_11 = self.cursor
                         try:
                             if not self.out_grouping(RomanianStemmer.g_v):
                                 raise lab2()
@@ -112,230 +131,180 @@ class RomanianStemmer(BaseStemmer):
                             self.cursor += 1
                             break
                         except lab2: pass
-                        self.cursor = v_3
+                        self.cursor = v_11
                         if not self.in_grouping(RomanianStemmer.g_v):
                             raise lab1()
-                        if not self.go_in_grouping(RomanianStemmer.g_v):
+                        if self.cursor >= self.limit:
                             raise lab1()
                         self.cursor += 1
                         break
                     break
-                except lab1: pass
-                self.cursor = v_2
-                if not self.out_grouping(RomanianStemmer.g_v):
-                    raise lab0()
-                while True:
-                    v_4 = self.cursor
-                    try:
-                        if not self.out_grouping(RomanianStemmer.g_v):
-                            raise lab1()
-                        if not self.go_out_grouping(RomanianStemmer.g_v):
-                            raise lab1()
-                        self.cursor += 1
-                        break
-                    except lab1: pass
-                    self.cursor = v_4
-                    if not self.in_grouping(RomanianStemmer.g_v):
-                        raise lab0()
-                    if self.cursor >= self.limit:
-                        raise lab0()
-                    self.cursor += 1
-                    break
-                break
-            self.I_pV = self.cursor
+                I_pV = self.cursor
+            except lab1: pass
+            self.cursor = v_8
+            v_12 = self.cursor
+            try:
+                if not self.go_out_grouping(RomanianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(RomanianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p1 = self.cursor
+                if not self.go_out_grouping(RomanianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                if not self.go_in_grouping(RomanianStemmer.g_v):
+                    raise lab1()
+                self.cursor += 1
+                I_p2 = self.cursor
+            except lab1: pass
+            self.cursor = v_12
         except lab0: pass
-        self.cursor = v_1
-        v_5 = self.cursor
-        try:
-            if not self.go_out_grouping(RomanianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(RomanianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p1 = self.cursor
-            if not self.go_out_grouping(RomanianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            if not self.go_in_grouping(RomanianStemmer.g_v):
-                raise lab0()
-            self.cursor += 1
-            self.I_p2 = self.cursor
-        except lab0: pass
-        self.cursor = v_5
-        return True
-
-    def __r_postlude(self):
-        while True:
-            v_1 = self.cursor
-            try:
-                self.bra = self.cursor
-                among_var = self.find_among(RomanianStemmer.a_1)
-                self.ket = self.cursor
-                if among_var == 1:
-                    self.slice_from("i")
-                elif among_var == 2:
-                    self.slice_from("u")
-                else:
-                    if self.cursor >= self.limit:
-                        raise lab0()
-                    self.cursor += 1
-                continue
-            except lab0: pass
-            self.cursor = v_1
-            break
-        return True
-
-    def __r_R1(self):
-        return self.I_p1 <= self.cursor
-
-    def __r_step_0(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(RomanianStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        if among_var == 1:
-            self.slice_del()
-        elif among_var == 2:
-            self.slice_from("a")
-        elif among_var == 3:
-            self.slice_from("e")
-        elif among_var == 4:
-            self.slice_from("i")
-        elif among_var == 5:
-            try:
-                if not self.eq_s_b("ab"):
-                    raise lab0()
-                return False
-            except lab0: pass
-            self.slice_from("i")
-        elif among_var == 6:
-            self.slice_from("at")
-        else:
-            self.slice_from("ați")
-        return True
-
-    def __r_combo_suffix(self):
-        v_1 = self.limit - self.cursor
-        self.ket = self.cursor
-        among_var = self.find_among_b(RomanianStemmer.a_3)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(RomanianStemmer.as_3[among_var - 1])
-        self.B_standard_suffix_removed = True
-        self.cursor = self.limit - v_1
-        return True
-
-    def __r_standard_suffix(self):
-        self.B_standard_suffix_removed = False
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                if not self.__r_combo_suffix():
-                    raise lab0()
-                continue
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            break
-        self.ket = self.cursor
-        among_var = self.find_among_b(RomanianStemmer.a_4)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if self.I_p2 > self.cursor:
-            return False
-        if among_var == 1:
-            self.slice_del()
-        elif among_var == 2:
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "ț":
-                return False
-            self.cursor -= 1
-            self.bra = self.cursor
-            self.slice_from("t")
-        else:
-            self.slice_from("ist")
-        self.B_standard_suffix_removed = True
-        return True
-
-    def __r_verb_suffix(self):
-        if self.cursor < self.I_pV:
-            return False
-        v_2 = self.limit_backward
-        self.limit_backward = self.I_pV
-        self.ket = self.cursor
-        among_var = self.find_among_b(RomanianStemmer.a_5)
-        if among_var == 0:
-            self.limit_backward = v_2
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            while True:
-                try:
-                    if not self.out_grouping_b(RomanianStemmer.g_v):
-                        raise lab0()
-                    break
-                except lab0: pass
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "u":
-                    self.limit_backward = v_2
-                    return False
-                self.cursor -= 1
-                break
-            self.slice_del()
-        else:
-            self.slice_del()
-        self.limit_backward = v_2
-        return True
-
-    def __r_vowel_suffix(self):
-        self.ket = self.cursor
-        if self.find_among_b(RomanianStemmer.a_6) == 0:
-            return False
-        self.bra = self.cursor
-        if self.I_pV > self.cursor:
-            return False
-        self.slice_del()
-        return True
-
-    def _stem(self):
-        self.__r_norm()
-        v_1 = self.cursor
-        self.__r_prelude()
-        self.cursor = v_1
-        self.__r_mark_regions()
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_2 = self.limit - self.cursor
-        self.__r_step_0()
-        self.cursor = self.limit - v_2
-        v_3 = self.limit - self.cursor
-        self.__r_standard_suffix()
-        self.cursor = self.limit - v_3
-        v_4 = self.limit - self.cursor
+        v_13 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(RomanianStemmer.a_2)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            if among_var == 1:
+                self.slice_del()
+            elif among_var == 2:
+                self.slice_from("a")
+            elif among_var == 3:
+                self.slice_from("e")
+            elif among_var == 4:
+                self.slice_from("i")
+            elif among_var == 5:
+                try:
+                    if not self.eq_s_b("ab"):
+                        raise lab1()
+                    raise lab0()
+                except lab1: pass
+                self.slice_from("i")
+            elif among_var == 6:
+                self.slice_from("at")
+            else:
+                self.slice_from("ați")
+        except lab0: pass
+        self.cursor = self.limit - v_13
+        v_14 = self.limit - self.cursor
+        try:
+            B_standard_suffix_removed = False
+            while True:
+                v_15 = self.limit - self.cursor
+                try:
+                    v_16 = self.limit - self.cursor
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(RomanianStemmer.a_3)
+                    if among_var == 0:
+                        raise lab1()
+                    self.bra = self.cursor
+                    if I_p1 > self.cursor:
+                        raise lab1()
+                    self.slice_from(RomanianStemmer.as_3[among_var - 1])
+                    B_standard_suffix_removed = True
+                    self.cursor = self.limit - v_16
+                    continue
+                except lab1: pass
+                self.cursor = self.limit - v_15
+                break
+            self.ket = self.cursor
+            among_var = self.find_among_b(RomanianStemmer.a_4)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p2 > self.cursor:
+                raise lab0()
+            if among_var == 1:
+                self.slice_del()
+            elif among_var == 2:
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "ț":
+                    raise lab0()
+                self.cursor -= 1
+                self.bra = self.cursor
+                self.slice_from("t")
+            else:
+                self.slice_from("ist")
+            B_standard_suffix_removed = True
+        except lab0: pass
+        self.cursor = self.limit - v_14
+        v_17 = self.limit - self.cursor
         try:
             while True:
                 try:
-                    if not self.B_standard_suffix_removed:
+                    if not B_standard_suffix_removed:
                         raise lab1()
                     break
                 except lab1: pass
-                if not self.__r_verb_suffix():
+                if self.cursor < I_pV:
                     raise lab0()
+                v_19 = self.limit_backward
+                self.limit_backward = I_pV
+                self.ket = self.cursor
+                among_var = self.find_among_b(RomanianStemmer.a_5)
+                if among_var == 0:
+                    self.limit_backward = v_19
+                    raise lab0()
+                self.bra = self.cursor
+                if among_var == 1:
+                    while True:
+                        try:
+                            if not self.out_grouping_b(RomanianStemmer.g_v):
+                                raise lab1()
+                            break
+                        except lab1: pass
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "u":
+                            self.limit_backward = v_19
+                            raise lab0()
+                        self.cursor -= 1
+                        break
+                    self.slice_del()
+                else:
+                    self.slice_del()
+                self.limit_backward = v_19
                 break
         except lab0: pass
-        self.cursor = self.limit - v_4
-        v_5 = self.limit - self.cursor
-        self.__r_vowel_suffix()
-        self.cursor = self.limit - v_5
+        self.cursor = self.limit - v_17
+        v_20 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(RomanianStemmer.a_6) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_pV > self.cursor:
+                raise lab0()
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_20
         self.cursor = self.limit_backward
-        v_6 = self.cursor
-        self.__r_postlude()
-        self.cursor = v_6
+        v_21 = self.cursor
+        try:
+            while True:
+                v_22 = self.cursor
+                try:
+                    self.bra = self.cursor
+                    among_var = self.find_among(RomanianStemmer.a_1)
+                    self.ket = self.cursor
+                    if among_var == 1:
+                        self.slice_from("i")
+                    elif among_var == 2:
+                        self.slice_from("u")
+                    else:
+                        if self.cursor >= self.limit:
+                            raise lab1()
+                        self.cursor += 1
+                    continue
+                except lab1: pass
+                self.cursor = v_22
+                break
+        except lab0: pass
+        self.cursor = v_21
         return True
 
     a_0 = [
@@ -597,3 +566,6 @@ class lab1(BaseException): pass
 
 
 class lab2(BaseException): pass
+
+
+class lab3(BaseException): pass

@@ -13,7 +13,9 @@ the area is ``src``, ``tests``, ``scripts`` or ``other``; keys of configuration 
   not check, keyed by their text, so widening one in place is a new key; ``ruff-config:file:<path>``: every other
   ruff configuration file (``ruff.toml``, ``.ruff.toml``, a nested ``pyproject.toml`` with ``[tool.ruff]``).
 - ``pragma:no-cover``, ``pragma:no-branch``, ``pragma:conditional-cover``, ``ty-ignore:<rule>``,
-  ``pyright-ignore:<rule>`` and ``type-ignore:<code>`` comments, read with ``tokenize``.
+  ``pyright-ignore:<rule>`` and ``type-ignore:<code>`` comments, read with ``tokenize``. A ``ty:`` ignore counts under
+  the rule's current name whichever name it writes (`TY_RULE_RENAMES`, the names ty 1.0 changed), so renaming the rule
+  in a comment is neutral.
 - ``heki-ignore:<rule>``: ``# heki: ignore`` comments, bare (``BARE``) or per listed rule, and ``# noqa`` comments,
   bare (``BARE``) or naming a heki rule, which heki reads as suppressions too. A rule is named by its code
   (``EFF101``, ``MUT201``, ``DATA101``, ``OPT110``) or its name (``write-owner-violation``; anywhere after
@@ -31,7 +33,9 @@ the area is ``src``, ``tests``, ``scripts`` or ``other``; keys of configuration 
 - ``source-rule:<rule>``: the sites of each rule of `scripts/check_source_rules.py` that runs without a base, as its
   ``--count`` prints them. A rule absolute in the head or in the base revision (read with the base's own rules) fails
   on any site, whatever the base holds. The base-relative rules (``lost-last-caller``) report candidates that need
-  coverage data to decide: a run with ``--base`` prints them and never fails on them.
+  coverage data to decide: a run with ``--base`` prints them and never fails on them. ``source-rule:hash-split``
+  counts the cuts of a string at ``#`` outside the reference home, which heki's ``hash-split`` contract reports: the
+  sites of its baseline entries, per file (`HASH_SPLIT_TARGETS`).
 - ``private-scope-walk``, in ``scripts`` and ``tests``: a check that reads bindings, scopes, imports or comments with
   ``ast``, ``symtable`` or ``tokenize`` itself instead of through ``scripts/_source_model.py`` (`scope_walk_sites`),
   read by origin with the model; the model and its test are not counted.
@@ -58,10 +62,10 @@ the area is ``src``, ``tests``, ``scripts`` or ``other``; keys of configuration 
   ``allowlist:heki-baseline:EFF201:<kind>`` for the effect boundaries, the reads of the environment the package runs
   in, the fact writes of the passes and the facts a decision reads, one key per kind of boundary (`BOUNDARY_ADVICE`),
   so that no other key and no other kind budgets a site and a rise prints the help of its kind;
-  ``allowlist:heki-baseline`` for the rest; an entry of no known kind counts under
-  ``allowlist:heki-baseline:EFF201:unreadable``, which always fails), and the allowlists of the test
-  style and architecture checks (``allowlist:<NAME>:unreadable`` when one is written in a form this script cannot
-  read).
+  ``source-rule:hash-split`` for the sites of the ``hash-split`` contract; ``allowlist:heki-baseline`` for the rest;
+  an entry of no known kind counts under ``allowlist:heki-baseline:EFF201:unreadable``, which always fails), and the
+  allowlists of the test style and architecture checks (``allowlist:<NAME>:unreadable`` when one is written in a form
+  this script cannot read).
 - ``stored-list:<test>:items``, ``stored-list:<test>:lines`` and ``stored-list:<test>:blind``: the lists that a test
   of ``STORED_LISTS`` stores per item (through its ``.refs`` file), which may only shrink. ``items`` counts the
   records, an item's default and each environment's override (``@<predicate>``), which is never a rise. ``lines``
@@ -148,6 +152,9 @@ if TYPE_CHECKING:
 
 SCRIPT = "scripts/check_ratchets.py"
 HEKI_BASELINE = "scripts/heki_baseline.toml"
+HEKI_BASELINE_OMITTING_DEFAULTS = 5
+"""The version of heki's baseline format whose entries leave out ``count = 1`` (and ``heuristic = 0``, which no tally
+reads): an entry of that version without a ``count`` counts once, in older versions it is unreadable."""
 HEKI_OWN_KEY_RULES = frozenset({"EFF201"})
 """The heki rules whose baseline sites count under a key per kind of boundary (`heki_boundary_key`): no other key
 budgets them, so a new site cannot be paid for by a site of another rule or of another kind."""
@@ -169,14 +176,43 @@ DECISION_READ_ADVICE = (
     "a member that DECISION_ACCESSORS of scripts/fact_tables.py lists."
 )
 """How to fix a read of a render fact in a decision: the help of heki's ``decisions-read-final-facts`` boundary."""
+WHEN_ADVICE = (
+    "A pass's when reads only options of the run (WHEN_OPTIONS of scripts/build_heki_contracts.py), so that nothing "
+    "produced gates a pass: a pass that waits for a produced fact decides on it in its body and returns early."
+)
+"""How to fix a ``when`` that reads what the run produces: the help of heki's ``pass-when`` boundary."""
 BOUNDARY_ADVICE = {
     "no-environment-reads": ENVIRONMENT_ADVICE,
     "pass": PASS_ADVICE,
     "pass-glue": GLUE_ADVICE,
     "decisions-read-final-facts": DECISION_READ_ADVICE,
+    "pass-when": WHEN_ADVICE,
 }
 """The help of each kind of heki effect boundary (its name up to the first ``:``): the kinds the baseline tally knows,
 each with the help its key prints on a rise."""
+
+
+HASH_SPLIT_KEY = "source-rule:hash-split"
+HASH_SPLIT_TARGETS = (
+    '<any>.split("#")',
+    '<any>.rsplit("#")',
+    '<any>.partition("#")',
+    '<any>.rpartition("#")',
+    '<any>.find("#")',
+    '<any>.rfind("#")',
+    '<any>.index("#")',
+    '<any>.rindex("#")',
+    '<any>.split(sep="#")',
+    '<any>.rsplit(sep="#")',
+)
+"""The calls that cut a string at ``#`` or find ``#`` in it, which heki's ``hash-split`` contract allows only in the
+reference home (scripts/build_heki_contracts.py): the baseline sites of these targets count under ``HASH_SPLIT_KEY``,
+per file, as the source rule that checked them before counted them, and under no other key."""
+HASH_SPLIT_ADVICE = (
+    "Cut references through the reference home `_json_pointer.py` (`document_part`, `fragment_part`, "
+    "`reference_tokens`, ...); add a function there when none fits"
+)
+"""How to fix a cut at ``#`` outside the reference home: the help of the ``hash-split`` contract and of its key."""
 
 
 def heki_boundary_key(rule: str, kind: str) -> str:
@@ -221,6 +257,23 @@ CHUNK = 200
 PRAGMA = re.compile(r"\bpragma:\s*(no\s+cover|no\s+branch|\S+(?:\s+no)?\s+cover)\b")
 PRAGMA_KINDS = {"no cover": "no-cover", "no branch": "no-branch"}
 TYPE_IGNORE = re.compile(r"\b(ty|pyright|type):\s*ignore\b(?:\[([^\]]*)\])?")
+TY_RULE_RENAMES = {
+    "call-abstract-method": "abstract-method-call",
+    "call-non-callable": "not-callable",
+    "call-top-callable": "call-to-function-with-unknown-signature",
+    "dataclass-field-order": "invalid-dataclass-field-order",
+    "empty-body": "invalid-implicit-return-in-function-with-stub-body",
+    "implicit-concatenated-string-type-annotation": "implicit-string-concatenation-in-annotation",
+    "invalid-attribute-override": "incompatible-attribute-override",
+    "invalid-key": "invalid-typed-dict-key",
+    "invalid-method-override": "incompatible-method-override",
+    "invalid-mutable-override": "incompatible-mutable-override",
+    "invalid-property-type-override": "incompatible-property-override",
+    "invalid-return-type": "invalid-explicit-return",
+    "unresolved-attribute": "missing-attribute",
+    "unresolved-import": "import-not-found",
+    "unsound-return-statement": "unsound-return",
+}
 HEKI_IGNORE = re.compile(r"\bheki:\s*ignore\b(?!\[[^\]]*$)(?:\[([^\]]*)\])?", re.IGNORECASE)
 HEKI_NOQA = re.compile(r"#\s*noqa(?![\w-])(?::(.*))?", re.IGNORECASE)
 HEKI_RULES = {
@@ -436,6 +489,10 @@ ADVICE = {
         )
         for rule in SOURCE_RULES
     },
+    HASH_SPLIT_KEY: (
+        f"{HASH_SPLIT_ADVICE}; `heki check --config scripts/heki.toml --baseline {HEKI_BASELINE} src` prints each new "
+        "site of the hash-split contract."
+    ),
     "unreadable": (
         "Write the ruff hook's `args:` and `exclude:` as inline values or a block list, without --select or --config "
         "(put those in pyproject.toml), so that the counter can read them."
@@ -756,14 +813,18 @@ def _heki_rule(word: str) -> str:
     return word.upper() if HEKI_CODE.fullmatch(word) else HEKI_RULES.get(word.lower(), word)
 
 
+def _ignore_key(tool: str, rule: str) -> str:
+    """Return the key of an ignore comment; a ``ty:`` ignore counts under the rule's current name."""
+    rule = rule.strip() or "BARE"
+    return f"{tool}-ignore:{TY_RULE_RENAMES.get(rule, rule) if tool == 'ty' else rule}"
+
+
 def _comment_keys(text: str) -> list[str]:
     pragmas = [
         f"pragma:{PRAGMA_KINDS.get(' '.join(match[1].split()), 'conditional-cover')}" for match in PRAGMA.finditer(text)
     ]
     ignores = [
-        f"{match[1]}-ignore:{rule.strip() or 'BARE'}"
-        for match in TYPE_IGNORE.finditer(text)
-        for rule in (match[2] or "").split(",")
+        _ignore_key(match[1], rule) for match in TYPE_IGNORE.finditer(text) for rule in (match[2] or "").split(",")
     ]
     heki: list[str] = []
     for match in HEKI_IGNORE.finditer(text):
@@ -1053,20 +1114,33 @@ def _heki_baseline_tally(tally: Tally, root: Path) -> None:
     """Count the sites of heki's baseline, those of `HEKI_OWN_KEY_RULES` under a key per rule and kind of boundary.
 
     The kind is the one the entry's target names (`boundary_kind`), so each kind is budgeted on its own
-    (`heki_boundary_key`). A file that is not entries with integer counts is unreadable, and so is an entry of those
-    rules whose kind `BOUNDARY_ADVICE` does not know: no help could say how to fix it.
+    (`heki_boundary_key`). The sites of the ``hash-split`` contract (`HASH_SPLIT_TARGETS`) count under
+    ``HASH_SPLIT_KEY`` in the file the entry names. A file that is not entries with integer counts is unreadable, and
+    so is an entry of those rules whose kind `BOUNDARY_ADVICE` does not know: no help could say how to fix it. An entry
+    of a baseline of version `HEKI_BASELINE_OMITTING_DEFAULTS` without a ``count`` has the count 1.
     """
     file = root / HEKI_BASELINE
     try:
-        entries = tomllib.loads(file.read_text(encoding="utf-8")).get("entries", []) if file.is_file() else []
-        counted = [(entry.get("count"), entry.get("rule_code"), entry.get("target", "")) for entry in entries]
+        document = tomllib.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+        count_default = 1 if document.get("version") == HEKI_BASELINE_OMITTING_DEFAULTS else None
+        counted = [
+            (
+                entry.get("count", count_default),
+                entry.get("rule_code"),
+                entry.get("target", ""),
+                entry.get("path", HEKI_BASELINE),
+            )
+            for entry in document.get("entries", [])
+        ]
     except (tomllib.TOMLDecodeError, AttributeError, TypeError):
-        counted = [(None, None, "")]
-    for count, rule, target in counted:
+        counted = [(None, None, "", HEKI_BASELINE)]
+    for count, rule, target, path in counted:
         kind = boundary_kind(str(target))
         key, site = "allowlist:heki-baseline", HEKI_BASELINE
         if type(count) is not int:
             key += ":unreadable"
+        elif rule == "MUT204" and target in HASH_SPLIT_TARGETS:
+            key, site = HASH_SPLIT_KEY, str(path)
         elif rule not in HEKI_OWN_KEY_RULES:
             pass
         elif kind in BOUNDARY_ADVICE:
@@ -1101,7 +1175,7 @@ def _config_tally(tally: Tally, root: Path, pyproject: dict) -> None:
     ty = tool.get("ty", {})
     for rules in (ty.get("rules", {}), *(override.get("rules", {}) for override in ty.get("overrides", []))):
         for rule in (rule for rule, level in rules.items() if level in {"ignore", "warn"}):
-            tally.add(f"ty-config:{rule}", "pyproject.toml")
+            tally.add(f"ty-config:{TY_RULE_RENAMES.get(rule, rule)}", "pyproject.toml")
     pytest = tool.get("pytest", {})
     filters = [*pytest.get("filterwarnings", []), *pytest.get("ini_options", {}).get("filterwarnings", [])]
     for _ in (entry for entry in filters if str(entry).startswith("ignore")):

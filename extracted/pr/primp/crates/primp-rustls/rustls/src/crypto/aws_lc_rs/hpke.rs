@@ -2,9 +2,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt::{self, Debug, Formatter};
 
-use aws_lc_rs::aead::{
-    self, Aad, BoundKey, Nonce, NonceSequence, OpeningKey, SealingKey, UnboundKey, NONCE_LEN,
-};
+use aws_lc_rs::aead::{self, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use aws_lc_rs::agreement;
 use aws_lc_rs::cipher::{AES_128_KEY_LEN, AES_256_KEY_LEN};
 use aws_lc_rs::digest::{SHA256_OUTPUT_LEN, SHA384_OUTPUT_LEN, SHA512_OUTPUT_LEN};
@@ -16,7 +14,7 @@ use crate::crypto::aws_lc_rs::unspecified_err;
 use crate::crypto::hpke::{
     EncapsulatedSecret, Hpke, HpkeOpener, HpkePrivateKey, HpkePublicKey, HpkeSealer, HpkeSuite,
 };
-use crate::crypto::tls13::{expand, HkdfExpander, HkdfPrkExtract, HkdfUsingHmac};
+use crate::crypto::tls13::{HkdfExpander, HkdfPrkExtract, HkdfUsingHmac, expand};
 use crate::msgs::enums::{HpkeAead, HpkeKdf, HpkeKem};
 use crate::msgs::handshake::HpkeSymmetricCipherSuite;
 #[cfg(feature = "std")]
@@ -424,7 +422,9 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> Sealer<KEY_SIZE, KDF_SIZE> {
         pub_key: &HpkePublicKey,
         sk_e: &[u8],
     ) -> Result<(EncapsulatedSecret, Self), Error> {
-        let (shared_secret, enc) = suite.dh_kem.test_only_encap(pub_key, sk_e)?;
+        let (shared_secret, enc) = suite
+            .dh_kem
+            .test_only_encap(pub_key, sk_e)?;
         let key_schedule = suite.key_schedule(shared_secret, info)?;
         Ok((enc, Self { key_schedule }))
     }
@@ -439,11 +439,16 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeSealer for Sealer<KEY_SIZ
 
         let key = UnboundKey::new(self.key_schedule.aead, &self.key_schedule.key.0)
             .map_err(unspecified_err)?;
-        let mut sealing_key = SealingKey::new(key, &mut self.key_schedule);
+        let sealing_key = LessSafeKey::new(key);
+
+        let nonce = self.key_schedule.compute_nonce();
+        self.key_schedule
+            .increment_seq_num()
+            .map_err(unspecified_err)?;
 
         let mut in_out_buffer = Vec::from(plaintext);
         sealing_key
-            .seal_in_place_append_tag(Aad::from(aad), &mut in_out_buffer)
+            .seal_in_place_append_tag(nonce, Aad::from(aad), &mut in_out_buffer)
             .map_err(unspecified_err)?;
 
         Ok(in_out_buffer)
@@ -492,11 +497,18 @@ impl<const KEY_SIZE: usize, const KDF_SIZE: usize> HpkeOpener for Opener<KEY_SIZ
 
         let key = UnboundKey::new(self.key_schedule.aead, &self.key_schedule.key.0)
             .map_err(unspecified_err)?;
-        let mut opening_key = OpeningKey::new(key, &mut self.key_schedule);
+        let opening_key = LessSafeKey::new(key);
 
         let mut in_out_buffer = Vec::from(ciphertext);
         let plaintext = opening_key
-            .open_in_place(Aad::from(aad), &mut in_out_buffer)
+            .open_in_place(
+                self.key_schedule.compute_nonce(),
+                Aad::from(aad),
+                &mut in_out_buffer,
+            )
+            .map_err(unspecified_err)?;
+        self.key_schedule
+            .increment_seq_num()
             .map_err(unspecified_err)?;
 
         Ok(plaintext.to_vec())
@@ -568,7 +580,9 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
         //   shared_secret = ExtractAndExpand(dh, kem_context)
         //   return shared_secret, enc
 
-        let enc = sk_e.compute_public_key().map_err(unspecified_err)?;
+        let enc = sk_e
+            .compute_public_key()
+            .map_err(unspecified_err)?;
         let pk_r = agreement::UnparsedPublicKey::new(self.agreement_algorithm, &recipient.0);
         let kem_context = [enc.as_ref(), pk_r.bytes()].concat();
 
@@ -607,7 +621,9 @@ impl<const KDF_SIZE: usize> DhKem<KDF_SIZE> {
             recipient.secret_bytes(),
         )
         .map_err(key_rejected_err)?;
-        let pk_rm = sk_r.compute_public_key().map_err(unspecified_err)?;
+        let pk_rm = sk_r
+            .compute_public_key()
+            .map_err(unspecified_err)?;
         let kem_context = [&enc.0, pk_rm.as_ref()].concat();
 
         let shared_secret = agreement::agree(&sk_r, pk_e, aws_lc_rs::error::Unspecified, |dh| {
@@ -680,8 +696,9 @@ fn generate_p_curve_key_pair(
     // will panic for this algorithm.
     debug_assert_ne!(alg, &agreement::X25519);
     let (public_key, private_key) = generate_key_pair(alg)?;
-    let raw_private_key: EcPrivateKeyBin<'_> =
-        private_key.as_be_bytes().map_err(unspecified_err)?;
+    let raw_private_key: EcPrivateKeyBin<'_> = private_key
+        .as_be_bytes()
+        .map_err(unspecified_err)?;
     Ok((
         public_key,
         HpkePrivateKey::from(raw_private_key.as_ref().to_vec()),
@@ -696,8 +713,9 @@ fn generate_p_curve_key_pair(
 /// For generating P-256, P-384 and P-512 keys see [`generate_p_curve_key_pair`].
 fn generate_x25519_key_pair() -> Result<(HpkePublicKey, HpkePrivateKey), Error> {
     let (public_key, private_key) = generate_key_pair(&agreement::X25519)?;
-    let raw_private_key: Curve25519SeedBin<'_> =
-        private_key.as_be_bytes().map_err(unspecified_err)?;
+    let raw_private_key: Curve25519SeedBin<'_> = private_key
+        .as_be_bytes()
+        .map_err(unspecified_err)?;
     Ok((
         public_key,
         HpkePrivateKey::from(raw_private_key.as_ref().to_vec()),
@@ -731,7 +749,7 @@ impl<const KEY_SIZE: usize> KeySchedule<KEY_SIZE> {
     /// See [RFC 9180 §5.2 "Encryption and Decryption"][0].
     ///
     /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-5.2
-    fn compute_nonce(&self) -> [u8; NONCE_LEN] {
+    fn compute_nonce(&self) -> Nonce {
         // def Context<ROLE>.ComputeNonce(seq):
         //   seq_bytes = I2OSP(seq, Nn)
         //   return xor(self.base_nonce, seq_bytes)
@@ -747,7 +765,7 @@ impl<const KEY_SIZE: usize> KeySchedule<KEY_SIZE> {
             *n ^= b;
         }
 
-        nonce
+        Nonce::assume_unique_for_key(nonce)
     }
 
     /// See [RFC 9180 §5.2 "Encryption and Decryption"][0].
@@ -771,14 +789,6 @@ impl<const KEY_SIZE: usize> KeySchedule<KEY_SIZE> {
 
         self.seq_num += 1;
         Ok(())
-    }
-}
-
-impl<const KEY_SIZE: usize> NonceSequence for &mut KeySchedule<KEY_SIZE> {
-    fn advance(&mut self) -> Result<Nonce, aws_lc_rs::error::Unspecified> {
-        let nonce = self.compute_nonce();
-        self.increment_seq_num()?;
-        Nonce::try_assume_unique_for_key(&nonce)
     }
 }
 
@@ -971,7 +981,9 @@ mod tests {
             let ct = sealer.seal(aad, pt).unwrap();
 
             // We should be able to set up an opener.
-            let mut opener = suite.setup_opener(&enc, info, &sk).unwrap();
+            let mut opener = suite
+                .setup_opener(&enc, info, &sk)
+                .unwrap();
             _ = format!("{opener:?}"); // Opener should be Debug.
 
             // Setting up an opener with an invalid private key should fail.
@@ -1021,6 +1033,29 @@ mod tests {
             assert_eq!(suite.fips(), *expected);
         }
     }
+
+    #[test]
+    fn failed_open_does_not_consume_sequence() {
+        for suite in ALL_SUPPORTED_SUITES {
+            let (pk, sk) = suite.generate_key_pair().unwrap();
+            let (enc, mut sealer) = suite
+                .setup_sealer(b"example", &pk)
+                .unwrap();
+            let ct0 = sealer
+                .seal(b"aad", b"message 0")
+                .unwrap();
+            let ct1 = sealer
+                .seal(b"aad", b"message 1")
+                .unwrap();
+
+            let mut opener = suite
+                .setup_opener(&enc, b"example", &sk)
+                .unwrap();
+            assert!(opener.open(b"wrong aad", &ct0).is_err());
+            assert_eq!(opener.open(b"aad", &ct0).unwrap(), b"message 0");
+            assert_eq!(opener.open(b"aad", &ct1).unwrap(), b"message 1");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1051,10 +1086,14 @@ mod rfc_tests {
             let info = hex::decode(vec.info).unwrap();
             let expected_enc = hex::decode(vec.enc).unwrap();
 
-            let (enc, mut sealer) = hpke.setup_test_sealer(&info, &pk_r, &sk_em).unwrap();
+            let (enc, mut sealer) = hpke
+                .setup_test_sealer(&info, &pk_r, &sk_em)
+                .unwrap();
             assert_eq!(enc.0, expected_enc);
 
-            let mut opener = hpke.setup_opener(&enc, &info, &sk_r).unwrap();
+            let mut opener = hpke
+                .setup_opener(&enc, &info, &sk_r)
+                .unwrap();
 
             for test_encryption in vec.encryptions {
                 let aad = hex::decode(test_encryption.aad).unwrap();
@@ -1160,7 +1199,10 @@ mod rfc_tests {
             suite: HpkeSuite,
             supported: &[&'static dyn TestHpke],
         ) -> Option<&'static dyn TestHpke> {
-            supported.iter().find(|s| s.suite() == suite).copied()
+            supported
+                .iter()
+                .find(|s| s.suite() == suite)
+                .copied()
         }
     }
 

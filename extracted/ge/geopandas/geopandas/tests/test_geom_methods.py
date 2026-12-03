@@ -2142,6 +2142,37 @@ class TestGeomMethods:
         assert test_df.geometry.name == "geom"
         assert test_df.geometry.name == test_df._geometry_column_name
         assert "geometry" in test_df.columns
+        assert_geoseries_equal(
+            test_df["geometry"].reset_index(drop=True), GeoSeries([s[0], s[0], s[1]])
+        )
+
+    def test_explode_non_active_geometry_column(self):
+        # GH3904
+        gdf = GeoDataFrame(
+            {"geom2": GeoSeries([MultiPoint([(0, 0), (1, 1)])])},
+            geometry=[Point(9, 9)],
+        )
+        result = gdf.explode(column="geom2")
+        expected = GeoDataFrame(
+            {
+                "geom2": GeoSeries([Point(0, 0), Point(1, 1)]),
+                "geometry": GeoSeries([Point(9, 9), Point(9, 9)]),
+            }
+        ).set_axis([0, 0])
+        assert result.geometry.name == "geometry"
+        assert_geodataframe_equal(result, expected)
+
+    def test_explode_no_active_geometry_column(self):
+        gdf = GeoDataFrame({"geom2": GeoSeries([MultiPoint([(0, 0), (1, 1)])])})
+        assert gdf._geometry_column_name is None
+        result = gdf.explode(column="geom2")
+        assert isinstance(result, GeoDataFrame)
+        expected = GeoDataFrame(
+            {
+                "geom2": GeoSeries([Point(0, 0), Point(1, 1)]),
+            }
+        ).set_axis([0, 0])
+        assert_frame_equal(result, expected)
 
     def test_get_coordinates(self):
         expected = DataFrame(
@@ -2466,10 +2497,14 @@ class TestGeomMethods:
         line = LineString([(0, 0), (0.5, 0.5), (0, 1)])
         expected = GeoSeries.from_wkt(
             [
-                "GEOMETRYCOLLECTION (MULTILINESTRING ((0 0, 0.5 0.5)),"
-                " MULTILINESTRING EMPTY)",
-                "GEOMETRYCOLLECTION (MULTILINESTRING EMPTY,"
-                " MULTILINESTRING ((0 1, 0.5 0.5)))",
+                (
+                    "GEOMETRYCOLLECTION (MULTILINESTRING ((0 0, 0.5 0.5)),"
+                    " MULTILINESTRING EMPTY)"
+                ),
+                (
+                    "GEOMETRYCOLLECTION (MULTILINESTRING EMPTY,"
+                    " MULTILINESTRING ((0 1, 0.5 0.5)))"
+                ),
             ]
         )
         assert_geoseries_equal(expected, self.crossed_lines.shared_paths(line))
@@ -2484,8 +2519,10 @@ class TestGeomMethods:
         expected = GeoSeries.from_wkt(
             [
                 None,
-                "GEOMETRYCOLLECTION (MULTILINESTRING ((0.5 0.5, 1 0)),"
-                " MULTILINESTRING EMPTY)",
+                (
+                    "GEOMETRYCOLLECTION (MULTILINESTRING ((0.5 0.5, 1 0)),"
+                    " MULTILINESTRING EMPTY)"
+                ),
                 None,
             ]
         )
@@ -2500,10 +2537,14 @@ class TestGeomMethods:
 
         expected = GeoSeries.from_wkt(
             [
-                "GEOMETRYCOLLECTION (MULTILINESTRING ((0 0, 0.5 0.5)),"
-                " MULTILINESTRING ((0.9 0.9, 1 1)))",
-                "GEOMETRYCOLLECTION (MULTILINESTRING ((0 1, 1 0)),"
-                " MULTILINESTRING EMPTY)",
+                (
+                    "GEOMETRYCOLLECTION (MULTILINESTRING ((0 0, 0.5 0.5)),"
+                    " MULTILINESTRING ((0.9 0.9, 1 1)))"
+                ),
+                (
+                    "GEOMETRYCOLLECTION (MULTILINESTRING ((0 1, 1 0)),"
+                    " MULTILINESTRING EMPTY)"
+                ),
             ]
         )
         assert_geoseries_equal(
@@ -2568,8 +2609,10 @@ class TestGeomMethods:
             [
                 "POLYGON ((0 3, 3 3, 3 0, 0 0, 0 3), (2 2, 1 2, 1 1, 2 2))",
                 "POLYGON ((13 8, 10 7, 12 10, 13 8))",
-                "POLYGON ((2 9, 8 12, 8 19, 16 16, 18 4, 4 2, 2 9), "
-                "(8 6, 15 8, 12 13, 8 6))",
+                (
+                    "POLYGON ((2 9, 8 12, 8 19, 16 16, 18 4, 4 2, 2 9), "
+                    "(8 6, 15 8, 12 13, 8 6))"
+                ),
             ],
             crs=4326,
             name="polygons",
@@ -2596,8 +2639,10 @@ class TestGeomMethods:
 
         non_noded = GeoSeries.from_wkt(
             [
-                "POLYGON ((0 15, 12 15, 12 13, 15 8, 12 7.142857, 12 0, 0 0, 0 15), "
-                "(12 7.666667, 13 8, 12 10, 12 7.666667))"
+                (
+                    "POLYGON((0 15, 12 15, 12 13, 15 8, 12 7.142857, 12 0, 0 0, 0 15),"
+                    "(12 7.666667, 13 8, 12 10, 12 7.666667))"
+                )
             ],
             crs=4326,
             name="polygons",

@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: firecrawl-py
-Version: 4.59.0
-Summary: Python SDK for Firecrawl: search, scrape, parse, crawl, map, and interact with the web, run Agent and Monitor jobs, and search scientific papers (PubMed, bioRxiv, medRxiv, arXiv)
+Version: 4.60.0
+Summary: Python SDK for Firecrawl, the knowledge infrastructure to make your agents smarter. Search, scrape and interact with the web, plus Firecrawl Alexandria, our library of everything else.
 Home-page: https://github.com/firecrawl/firecrawl
 Author: Firecrawl
 Author-email: Firecrawl <nick@mendable.ai>
@@ -10,7 +10,7 @@ License: MIT License
 Project-URL: Documentation, https://docs.firecrawl.dev
 Project-URL: Source, https://github.com/firecrawl/firecrawl
 Project-URL: Tracker, https://github.com/firecrawl/firecrawl/issues
-Keywords: SDK,API,firecrawl,web scraping,crawler,web search,literature search,research,scientific papers,academic search,biomedical,life sciences,pubmed,biorxiv,medrxiv,arxiv,preprints,citations,bioinformatics
+Keywords: SDK,API,firecrawl,ai agents,knowledge infrastructure,web scraping,crawler,web search,literature search,research,scientific papers,academic search,biomedical,life sciences,pubmed,biorxiv,medrxiv,arxiv,preprints,citations,bioinformatics
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Environment :: Web Environment
 Classifier: Intended Audience :: Developers
@@ -52,7 +52,9 @@ Dynamic: requires-python
 
 # Firecrawl Python SDK
 
-The Firecrawl Python SDK is the Python client for Firecrawl, the context API for AI agents. Search, scrape, parse, crawl, map, and interact with the web, run Agent and Monitor jobs, and get back clean Markdown or structured data your agents can ship with.
+Firecrawl is the knowledge infrastructure to make your agents smarter. It connects your agents to the web, and to Alexandria, our library of everything else. On the web, your agent can search, read any page and act on it. In Alexandria, it calls data providers for company filings, court records, research papers and more, and gets the answer from the source. It's one account and one key, and it works in the tools you already use.
+
+This is the Python SDK. Use it to search, scrape, parse, crawl, map and interact with the web, run Agent and Monitor jobs, and call Firecrawl Alexandria, our library of everything else (see [Alexandria](#alexandria) below).
 
 ## Installation
 

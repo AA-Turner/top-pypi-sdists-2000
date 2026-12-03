@@ -4,7 +4,7 @@
 
    Author: Ilan Schnell
 */
-#define BITARRAY_VERSION  "3.12.4"
+#define BITARRAY_VERSION  "3.12.5"
 
 #ifdef STDC_HEADERS
 #  include <stddef.h>
@@ -328,6 +328,49 @@ adjust_slice(Py_ssize_t length,
 #endif
 
     return slicelength;
+}
+
+/* Return the number of bits in `nbytes` after removing `padbits`.
+   On overflow, set an exception and return -1. */
+static inline Py_ssize_t
+bytes2bits(Py_ssize_t nbytes, int padbits)
+{
+    uint64_t nbits;
+
+    assert(nbytes >= 0 && 0 <= padbits && padbits < 8);
+    /* nbytes == 0 implies padbits == 0 */
+    assert(nbytes != 0 || padbits == 0);
+
+    nbits = 8 * (uint64_t) nbytes - padbits;
+#if SIZEOF_VOID_P < 8
+    if (nbits > PY_SSIZE_T_MAX) {
+        PyErr_Format(PyExc_OverflowError,
+                     "cannot convert %zd bytes to bits", nbytes);
+        return -1;
+    }
+#endif
+    return (Py_ssize_t) nbits;
+}
+
+/* Return the string size after inserting `sep` between groups of `group`
+   characters, and store the separator length in `*nsep`.  `group = 0`
+   disables grouping.  On overflow, set an exception and return -1. */
+static inline Py_ssize_t
+strsize_with_sep(Py_ssize_t strsize, Py_ssize_t group, const char *sep,
+                 size_t *nsep)
+{
+    *nsep = (group && strsize) ? strlen(sep) : 0;  /* 0 means no grouping */
+    if (*nsep) {
+        size_t ngroup = (strsize - 1) / group;
+
+        if (ngroup > (PY_SSIZE_T_MAX - strsize) / *nsep) {
+            PyErr_SetString(PyExc_OverflowError,
+                            "string representation too large");
+            return -1;
+        }
+        strsize += *nsep * ngroup;
+    }
+    return strsize;
 }
 
 /* convert Python object to C int at address *vi -

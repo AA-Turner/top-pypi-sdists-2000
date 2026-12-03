@@ -1989,23 +1989,12 @@ class SC_Tests(unittest.TestCase, Util, SC_Util):
         self.assertRaisesMessage(
             OverflowError,
             "sizeof(Py_ssize_t) = %d: cannot read 9 bytes" % PTRSIZE,
-            sc_decode, b'\x09' + 9 * b'\x00')
+            sc_decode, b'\x09')
 
         self.assertRaisesMessage(
-            ValueError,
+            OverflowError,
             "read %d bytes got negative value: -1" % PTRSIZE,
             sc_decode, [PTRSIZE] + PTRSIZE * [0xff])
-
-        if PTRSIZE == 4:
-            self.assertRaisesMessage(
-                OverflowError,
-                "sizeof(Py_ssize_t) = 4: cannot read 5 bytes",
-                sc_decode, b'\x05' + 5 * b'\x00')
-
-            self.assertRaisesMessage(
-                ValueError,
-                "read 4 bytes got negative value: -2147483648",
-                sc_decode, bytes.fromhex('04 00 00 00 80'))
 
     def test_decode_errors(self):
         # too many raw bytes
@@ -2030,14 +2019,25 @@ class SC_Tests(unittest.TestCase, Util, SC_Util):
         msg = {4: "read 4 bytes got negative value: -2147483648",
                8: "decode error (n=4): 2147483648 >= 16"}
         self.assertRaisesMessage(
-            ValueError, msg[PTRSIZE],
+            ValueError if PTRSIZE == 8 else OverflowError, msg[PTRSIZE],
             sc_decode, bytes.fromhex("01 10 c4 01 00 00 00 80 00"))
 
         msg = {4: "read 4 bytes got negative value: -1",
                8: "decode error (n=4): 4294967295 >= 16"}
         self.assertRaisesMessage(
-            ValueError, msg[PTRSIZE],
+            ValueError if PTRSIZE == 8 else OverflowError, msg[PTRSIZE],
             sc_decode, bytes.fromhex("01 10 c4 01 ff ff ff ff 00"))
+
+    @unittest.skipIf(PTRSIZE != 4, 'requires 32 bit machine')
+    def test_decode_overflow(self):
+        for hexstr, msg in [
+            ("05", "sizeof(Py_ssize_t) = 4: cannot read 5 bytes"),
+            ("04 00 00 00 80", "read 4 bytes got negative value: -2147483648"),
+            ("00 c4 00 c4 00 c4 00 c4 00", "offset overflow"),
+            ("00 c2 00 c4 01 ff ff ff 7f", "index overflow"),
+        ]:
+            blob = bytes.fromhex(hexstr)
+            self.assertRaisesMessage(OverflowError, msg, sc_decode, blob)
 
     def test_stop_iteration(self):
         for hexstr in ['', '00', '01', '02 77',
@@ -2119,12 +2119,12 @@ class SC_Tests(unittest.TestCase, Util, SC_Util):
 
     def test_decode_random_bytes(self):
         # ensure random input doesn't crash the decoder
-        for _ in range(100):
+        for _ in range(10_000):
             n = randrange(20)
             b = b'\x02\x00\x04' + os.urandom(n)
             try:
                 a = sc_decode(b)
-            except (StopIteration, ValueError):
+            except (StopIteration, ValueError, OverflowError):
                 continue
             self.assertEqual(len(a), 1024)
             self.assertEqual(a.endian, 'little')

@@ -59,6 +59,11 @@ from .paginator import (
     ListUsersPaginator,
     ListUserTagsPaginator,
     ListVirtualMFADevicesPaginator,
+    ListWorkloadIdentityProviderOutboundSignersPaginator,
+    ListWorkloadIdentityProvidersPaginator,
+    ListWorkloadIdentityProviderTagsPaginator,
+    ListWorkloadIdentityTemplatesPaginator,
+    ListWorkloadIdentityTemplateTagsPaginator,
     SimulateCustomPolicyPaginator,
     SimulatePrincipalPolicyPaginator,
 )
@@ -103,6 +108,11 @@ from .type_defs import (
     CreateUserResponseTypeDef,
     CreateVirtualMFADeviceRequestTypeDef,
     CreateVirtualMFADeviceResponseTypeDef,
+    CreateWorkloadIdentityProviderOutboundSignerRequestTypeDef,
+    CreateWorkloadIdentityProviderRequestTypeDef,
+    CreateWorkloadIdentityProviderResponseTypeDef,
+    CreateWorkloadIdentityTemplateRequestTypeDef,
+    CreateWorkloadIdentityTemplateResponseTypeDef,
     DeactivateMFADeviceRequestTypeDef,
     DeleteAccessKeyRequestTypeDef,
     DeleteAccountAliasRequestTypeDef,
@@ -127,16 +137,28 @@ from .type_defs import (
     DeleteUserPolicyRequestTypeDef,
     DeleteUserRequestTypeDef,
     DeleteVirtualMFADeviceRequestTypeDef,
+    DeleteWorkloadIdentityProviderOutboundSignerRequestTypeDef,
+    DeleteWorkloadIdentityProviderOutboundSignerResponseTypeDef,
+    DeleteWorkloadIdentityProviderRequestTypeDef,
+    DeleteWorkloadIdentityProviderResourcePolicyRequestTypeDef,
+    DeleteWorkloadIdentityProviderResponseTypeDef,
+    DeleteWorkloadIdentityTemplateAttestationPolicyRequestTypeDef,
+    DeleteWorkloadIdentityTemplateRequestTypeDef,
+    DeleteWorkloadIdentityTemplateResponseTypeDef,
     DetachGroupPolicyRequestTypeDef,
     DetachRolePolicyRequestTypeDef,
     DetachUserPolicyRequestTypeDef,
+    DisableOrganizationLevelResourcesResponseTypeDef,
     DisableOrganizationsRootCredentialsManagementResponseTypeDef,
     DisableOrganizationsRootSessionsResponseTypeDef,
+    DisableWorkloadIdentityProviderOutboundSignerRequestTypeDef,
     EmptyResponseMetadataTypeDef,
     EnableMFADeviceRequestTypeDef,
+    EnableOrganizationLevelResourcesResponseTypeDef,
     EnableOrganizationsRootCredentialsManagementResponseTypeDef,
     EnableOrganizationsRootSessionsResponseTypeDef,
     EnableOutboundWebIdentityFederationResponseTypeDef,
+    EnableWorkloadIdentityProviderOutboundSignerRequestTypeDef,
     GenerateCredentialReportResponseTypeDef,
     GenerateOrganizationsAccessReportRequestTypeDef,
     GenerateOrganizationsAccessReportResponseTypeDef,
@@ -198,6 +220,16 @@ from .type_defs import (
     GetUserPolicyResponseTypeDef,
     GetUserRequestTypeDef,
     GetUserResponseTypeDef,
+    GetWorkloadIdentityProviderDeletionStatusRequestTypeDef,
+    GetWorkloadIdentityProviderDeletionStatusResponseTypeDef,
+    GetWorkloadIdentityProviderRequestTypeDef,
+    GetWorkloadIdentityProviderResourcePolicyRequestTypeDef,
+    GetWorkloadIdentityProviderResourcePolicyResponseTypeDef,
+    GetWorkloadIdentityProviderResponseTypeDef,
+    GetWorkloadIdentityTemplateAttestationPolicyRequestTypeDef,
+    GetWorkloadIdentityTemplateAttestationPolicyResponseTypeDef,
+    GetWorkloadIdentityTemplateRequestTypeDef,
+    GetWorkloadIdentityTemplateResponseTypeDef,
     ListAccessKeysRequestTypeDef,
     ListAccessKeysResponseTypeDef,
     ListAccountAliasesRequestTypeDef,
@@ -267,12 +299,24 @@ from .type_defs import (
     ListUserTagsResponseTypeDef,
     ListVirtualMFADevicesRequestTypeDef,
     ListVirtualMFADevicesResponseTypeDef,
+    ListWorkloadIdentityProviderOutboundSignersRequestTypeDef,
+    ListWorkloadIdentityProviderOutboundSignersResponseTypeDef,
+    ListWorkloadIdentityProvidersRequestTypeDef,
+    ListWorkloadIdentityProvidersResponseTypeDef,
+    ListWorkloadIdentityProviderTagsRequestTypeDef,
+    ListWorkloadIdentityProviderTagsResponseTypeDef,
+    ListWorkloadIdentityTemplatesRequestTypeDef,
+    ListWorkloadIdentityTemplatesResponseTypeDef,
+    ListWorkloadIdentityTemplateTagsRequestTypeDef,
+    ListWorkloadIdentityTemplateTagsResponseTypeDef,
     PutAccountPropertiesRequestTypeDef,
     PutGroupPolicyRequestTypeDef,
     PutRolePermissionsBoundaryRequestTypeDef,
     PutRolePolicyRequestTypeDef,
     PutUserPermissionsBoundaryRequestTypeDef,
     PutUserPolicyRequestTypeDef,
+    PutWorkloadIdentityProviderResourcePolicyRequestTypeDef,
+    PutWorkloadIdentityTemplateAttestationPolicyRequestTypeDef,
     RejectDelegationRequestRequestTypeDef,
     RemoveClientIDFromOpenIDConnectProviderRequestTypeDef,
     RemoveRoleFromInstanceProfileRequestTypeDef,
@@ -294,6 +338,8 @@ from .type_defs import (
     TagSAMLProviderRequestTypeDef,
     TagServerCertificateRequestTypeDef,
     TagUserRequestTypeDef,
+    TagWorkloadIdentityProviderRequestTypeDef,
+    TagWorkloadIdentityTemplateRequestTypeDef,
     UntagInstanceProfileRequestTypeDef,
     UntagMFADeviceRequestTypeDef,
     UntagOpenIDConnectProviderRequestTypeDef,
@@ -302,6 +348,8 @@ from .type_defs import (
     UntagSAMLProviderRequestTypeDef,
     UntagServerCertificateRequestTypeDef,
     UntagUserRequestTypeDef,
+    UntagWorkloadIdentityProviderRequestTypeDef,
+    UntagWorkloadIdentityTemplateRequestTypeDef,
     UpdateAccessKeyRequestTypeDef,
     UpdateAccountPasswordPolicyRequestTypeDef,
     UpdateAssumeRolePolicyRequestTypeDef,
@@ -320,6 +368,7 @@ from .type_defs import (
     UpdateSigningCertificateRequestTypeDef,
     UpdateSSHPublicKeyRequestTypeDef,
     UpdateUserRequestTypeDef,
+    UpdateWorkloadIdentityProviderOutboundSignerRequestTypeDef,
     UploadServerCertificateRequestTypeDef,
     UploadServerCertificateResponseTypeDef,
     UploadSigningCertificateRequestTypeDef,
@@ -368,6 +417,7 @@ class Exceptions(BaseClientExceptions):
     NameConflictException: type[BotocoreClientError]
     NoSuchEntityException: type[BotocoreClientError]
     OpenIdIdpCommunicationErrorException: type[BotocoreClientError]
+    OrganizationLevelResourcesExistException: type[BotocoreClientError]
     OrganizationNotFoundException: type[BotocoreClientError]
     OrganizationNotInAllFeaturesModeException: type[BotocoreClientError]
     PasswordPolicyViolationException: type[BotocoreClientError]
@@ -668,6 +718,38 @@ class IAMClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#create_virtual_mfa_device)
         """
 
+    def create_workload_identity_provider(
+        self, **kwargs: Unpack[CreateWorkloadIdentityProviderRequestTypeDef]
+    ) -> CreateWorkloadIdentityProviderResponseTypeDef:
+        """
+        Creates a workload identity provider in your account or in your organization,
+        according to <code>ResourceScope</code>.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/create_workload_identity_provider.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#create_workload_identity_provider)
+        """
+
+    def create_workload_identity_provider_outbound_signer(
+        self, **kwargs: Unpack[CreateWorkloadIdentityProviderOutboundSignerRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Attaches an Amazon Web Services Private CA certificate authority to a workload
+        identity provider as an X.509 outbound signer, in a slot that is empty.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/create_workload_identity_provider_outbound_signer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#create_workload_identity_provider_outbound_signer)
+        """
+
+    def create_workload_identity_template(
+        self, **kwargs: Unpack[CreateWorkloadIdentityTemplateRequestTypeDef]
+    ) -> CreateWorkloadIdentityTemplateResponseTypeDef:
+        """
+        Creates a workload identity template under a workload identity provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/create_workload_identity_template.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#create_workload_identity_template)
+        """
+
     def deactivate_mfa_device(
         self, **kwargs: Unpack[DeactivateMFADeviceRequestTypeDef]
     ) -> EmptyResponseMetadataTypeDef:
@@ -912,6 +994,59 @@ class IAMClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#delete_virtual_mfa_device)
         """
 
+    def delete_workload_identity_provider(
+        self, **kwargs: Unpack[DeleteWorkloadIdentityProviderRequestTypeDef]
+    ) -> DeleteWorkloadIdentityProviderResponseTypeDef:
+        """
+        Deletes a workload identity provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/delete_workload_identity_provider.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#delete_workload_identity_provider)
+        """
+
+    def delete_workload_identity_provider_outbound_signer(
+        self, **kwargs: Unpack[DeleteWorkloadIdentityProviderOutboundSignerRequestTypeDef]
+    ) -> DeleteWorkloadIdentityProviderOutboundSignerResponseTypeDef:
+        """
+        Permanently removes one X.509 outbound signer entry from a workload identity
+        provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/delete_workload_identity_provider_outbound_signer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#delete_workload_identity_provider_outbound_signer)
+        """
+
+    def delete_workload_identity_provider_resource_policy(
+        self, **kwargs: Unpack[DeleteWorkloadIdentityProviderResourcePolicyRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Removes the resource policy from a workload identity provider and leaves the
+        provider in place.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/delete_workload_identity_provider_resource_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#delete_workload_identity_provider_resource_policy)
+        """
+
+    def delete_workload_identity_template(
+        self, **kwargs: Unpack[DeleteWorkloadIdentityTemplateRequestTypeDef]
+    ) -> DeleteWorkloadIdentityTemplateResponseTypeDef:
+        """
+        Deletes a workload identity template, addressed by its own ARN.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/delete_workload_identity_template.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#delete_workload_identity_template)
+        """
+
+    def delete_workload_identity_template_attestation_policy(
+        self, **kwargs: Unpack[DeleteWorkloadIdentityTemplateAttestationPolicyRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Removes a workload identity template's attestation policy and leaves the
+        template itself in place.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/delete_workload_identity_template_attestation_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#delete_workload_identity_template_attestation_policy)
+        """
+
     def detach_group_policy(
         self, **kwargs: Unpack[DetachGroupPolicyRequestTypeDef]
     ) -> EmptyResponseMetadataTypeDef:
@@ -940,6 +1075,16 @@ class IAMClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/detach_user_policy.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#detach_user_policy)
+        """
+
+    def disable_organization_level_resources(
+        self,
+    ) -> DisableOrganizationLevelResourcesResponseTypeDef:
+        """
+        Disables your organization's ability to create organization-level resources.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/disable_organization_level_resources.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#disable_organization_level_resources)
         """
 
     def disable_organizations_root_credentials_management(
@@ -973,6 +1118,16 @@ class IAMClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#disable_outbound_web_identity_federation)
         """
 
+    def disable_workload_identity_provider_outbound_signer(
+        self, **kwargs: Unpack[DisableWorkloadIdentityProviderOutboundSignerRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Immediately stops a workload identity provider from issuing X.509 credentials.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/disable_workload_identity_provider_outbound_signer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#disable_workload_identity_provider_outbound_signer)
+        """
+
     def enable_mfa_device(
         self, **kwargs: Unpack[EnableMFADeviceRequestTypeDef]
     ) -> EmptyResponseMetadataTypeDef:
@@ -981,6 +1136,16 @@ class IAMClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/enable_mfa_device.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#enable_mfa_device)
+        """
+
+    def enable_organization_level_resources(
+        self,
+    ) -> EnableOrganizationLevelResourcesResponseTypeDef:
+        """
+        Enables your organization to create organization-level resources.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/enable_organization_level_resources.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#enable_organization_level_resources)
         """
 
     def enable_organizations_root_credentials_management(
@@ -1012,6 +1177,17 @@ class IAMClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/enable_outbound_web_identity_federation.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#enable_outbound_web_identity_federation)
+        """
+
+    def enable_workload_identity_provider_outbound_signer(
+        self, **kwargs: Unpack[EnableWorkloadIdentityProviderOutboundSignerRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Resumes X.509 signing that was stopped with <a
+        href="https://docs.aws.amazon.com/IAM/latest/APIReference/API_DisableWorkloadIdentityProviderOutboundSigner.html">DisableWorkloadIdentityProviderOutboundSigner</a>.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/enable_workload_identity_provider_outbound_signer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#enable_workload_identity_provider_outbound_signer)
         """
 
     def generate_credential_report(self) -> GenerateCredentialReportResponseTypeDef:
@@ -1360,6 +1536,60 @@ class IAMClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_user_policy.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_user_policy)
+        """
+
+    def get_workload_identity_provider(
+        self, **kwargs: Unpack[GetWorkloadIdentityProviderRequestTypeDef]
+    ) -> GetWorkloadIdentityProviderResponseTypeDef:
+        """
+        Retrieves a workload identity provider by ARN, including its tags and its
+        outbound signers.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_workload_identity_provider.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_workload_identity_provider)
+        """
+
+    def get_workload_identity_provider_deletion_status(
+        self, **kwargs: Unpack[GetWorkloadIdentityProviderDeletionStatusRequestTypeDef]
+    ) -> GetWorkloadIdentityProviderDeletionStatusResponseTypeDef:
+        """
+        Reads the status of the deletion whose identifier <a
+        href="https://docs.aws.amazon.com/IAM/latest/APIReference/API_DeleteWorkloadIdentityProvider.html">DeleteWorkloadIdentityProvider</a>
+        returned.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_workload_identity_provider_deletion_status.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_workload_identity_provider_deletion_status)
+        """
+
+    def get_workload_identity_provider_resource_policy(
+        self, **kwargs: Unpack[GetWorkloadIdentityProviderResourcePolicyRequestTypeDef]
+    ) -> GetWorkloadIdentityProviderResourcePolicyResponseTypeDef:
+        """
+        Reads the resource policy on a workload identity provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_workload_identity_provider_resource_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_workload_identity_provider_resource_policy)
+        """
+
+    def get_workload_identity_template(
+        self, **kwargs: Unpack[GetWorkloadIdentityTemplateRequestTypeDef]
+    ) -> GetWorkloadIdentityTemplateResponseTypeDef:
+        """
+        Retrieves a workload identity template, including its tags, addressed by its
+        own ARN rather than by any name.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_workload_identity_template.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_workload_identity_template)
+        """
+
+    def get_workload_identity_template_attestation_policy(
+        self, **kwargs: Unpack[GetWorkloadIdentityTemplateAttestationPolicyRequestTypeDef]
+    ) -> GetWorkloadIdentityTemplateAttestationPolicyResponseTypeDef:
+        """
+        Retrieves a workload identity template's attestation policy.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_workload_identity_template_attestation_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_workload_identity_template_attestation_policy)
         """
 
     def list_access_keys(
@@ -1727,6 +1957,57 @@ class IAMClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#list_virtual_mfa_devices)
         """
 
+    def list_workload_identity_provider_outbound_signers(
+        self, **kwargs: Unpack[ListWorkloadIdentityProviderOutboundSignersRequestTypeDef]
+    ) -> ListWorkloadIdentityProviderOutboundSignersResponseTypeDef:
+        """
+        Lists every outbound signer of a workload identity provider: X.509 and JWT, in
+        every status, including retired (<code>INACTIVE</code>) entries.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/list_workload_identity_provider_outbound_signers.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#list_workload_identity_provider_outbound_signers)
+        """
+
+    def list_workload_identity_provider_tags(
+        self, **kwargs: Unpack[ListWorkloadIdentityProviderTagsRequestTypeDef]
+    ) -> ListWorkloadIdentityProviderTagsResponseTypeDef:
+        """
+        Lists the tags that are attached to the specified workload identity provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/list_workload_identity_provider_tags.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#list_workload_identity_provider_tags)
+        """
+
+    def list_workload_identity_providers(
+        self, **kwargs: Unpack[ListWorkloadIdentityProvidersRequestTypeDef]
+    ) -> ListWorkloadIdentityProvidersResponseTypeDef:
+        """
+        Lists the workload identity providers in one collection.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/list_workload_identity_providers.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#list_workload_identity_providers)
+        """
+
+    def list_workload_identity_template_tags(
+        self, **kwargs: Unpack[ListWorkloadIdentityTemplateTagsRequestTypeDef]
+    ) -> ListWorkloadIdentityTemplateTagsResponseTypeDef:
+        """
+        Lists the tags that are attached to the specified workload identity template.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/list_workload_identity_template_tags.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#list_workload_identity_template_tags)
+        """
+
+    def list_workload_identity_templates(
+        self, **kwargs: Unpack[ListWorkloadIdentityTemplatesRequestTypeDef]
+    ) -> ListWorkloadIdentityTemplatesResponseTypeDef:
+        """
+        Lists the workload identity templates under a workload identity provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/list_workload_identity_templates.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#list_workload_identity_templates)
+        """
+
     def put_account_properties(
         self, **kwargs: Unpack[PutAccountPropertiesRequestTypeDef]
     ) -> dict[str, Any]:
@@ -1790,6 +2071,27 @@ class IAMClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/put_user_policy.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#put_user_policy)
+        """
+
+    def put_workload_identity_provider_resource_policy(
+        self, **kwargs: Unpack[PutWorkloadIdentityProviderResourcePolicyRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Attaches a resource policy to a workload identity provider, or replaces the one
+        attached.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/put_workload_identity_provider_resource_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#put_workload_identity_provider_resource_policy)
+        """
+
+    def put_workload_identity_template_attestation_policy(
+        self, **kwargs: Unpack[PutWorkloadIdentityTemplateAttestationPolicyRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Sets a workload identity template's attestation policy.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/put_workload_identity_template_attestation_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#put_workload_identity_template_attestation_policy)
         """
 
     def reject_delegation_request(
@@ -1987,6 +2289,26 @@ class IAMClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#tag_user)
         """
 
+    def tag_workload_identity_provider(
+        self, **kwargs: Unpack[TagWorkloadIdentityProviderRequestTypeDef]
+    ) -> EmptyResponseMetadataTypeDef:
+        """
+        Adds tags to the specified workload identity provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/tag_workload_identity_provider.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#tag_workload_identity_provider)
+        """
+
+    def tag_workload_identity_template(
+        self, **kwargs: Unpack[TagWorkloadIdentityTemplateRequestTypeDef]
+    ) -> EmptyResponseMetadataTypeDef:
+        """
+        Adds tags to the specified workload identity template.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/tag_workload_identity_template.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#tag_workload_identity_template)
+        """
+
     def untag_instance_profile(
         self, **kwargs: Unpack[UntagInstanceProfileRequestTypeDef]
     ) -> EmptyResponseMetadataTypeDef:
@@ -2064,6 +2386,26 @@ class IAMClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/untag_user.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#untag_user)
+        """
+
+    def untag_workload_identity_provider(
+        self, **kwargs: Unpack[UntagWorkloadIdentityProviderRequestTypeDef]
+    ) -> EmptyResponseMetadataTypeDef:
+        """
+        Removes the specified tag keys from the workload identity provider.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/untag_workload_identity_provider.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#untag_workload_identity_provider)
+        """
+
+    def untag_workload_identity_template(
+        self, **kwargs: Unpack[UntagWorkloadIdentityTemplateRequestTypeDef]
+    ) -> EmptyResponseMetadataTypeDef:
+        """
+        Removes the specified tag keys from the workload identity template.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/untag_workload_identity_template.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#untag_workload_identity_template)
         """
 
     def update_access_key(
@@ -2233,6 +2575,17 @@ class IAMClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/update_user.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#update_user)
+        """
+
+    def update_workload_identity_provider_outbound_signer(
+        self, **kwargs: Unpack[UpdateWorkloadIdentityProviderOutboundSignerRequestTypeDef]
+    ) -> dict[str, Any]:
+        """
+        Rotates the X.509 outbound signer in a slot to a different Amazon Web Services
+        Private CA certificate authority with the same key algorithm.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/update_workload_identity_provider_outbound_signer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#update_workload_identity_provider_outbound_signer)
         """
 
     def upload_ssh_public_key(
@@ -2611,6 +2964,61 @@ class IAMClient(BaseClient):
     def get_paginator(  # type: ignore[override]
         self, operation_name: Literal["list_virtual_mfa_devices"]
     ) -> ListVirtualMFADevicesPaginator:
+        """
+        Create a paginator for an operation.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_paginator.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_paginator)
+        """
+
+    @overload  # type: ignore[override]
+    def get_paginator(  # type: ignore[override]
+        self, operation_name: Literal["list_workload_identity_provider_outbound_signers"]
+    ) -> ListWorkloadIdentityProviderOutboundSignersPaginator:
+        """
+        Create a paginator for an operation.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_paginator.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_paginator)
+        """
+
+    @overload  # type: ignore[override]
+    def get_paginator(  # type: ignore[override]
+        self, operation_name: Literal["list_workload_identity_provider_tags"]
+    ) -> ListWorkloadIdentityProviderTagsPaginator:
+        """
+        Create a paginator for an operation.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_paginator.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_paginator)
+        """
+
+    @overload  # type: ignore[override]
+    def get_paginator(  # type: ignore[override]
+        self, operation_name: Literal["list_workload_identity_providers"]
+    ) -> ListWorkloadIdentityProvidersPaginator:
+        """
+        Create a paginator for an operation.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_paginator.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_paginator)
+        """
+
+    @overload  # type: ignore[override]
+    def get_paginator(  # type: ignore[override]
+        self, operation_name: Literal["list_workload_identity_template_tags"]
+    ) -> ListWorkloadIdentityTemplateTagsPaginator:
+        """
+        Create a paginator for an operation.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/get_paginator.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#get_paginator)
+        """
+
+    @overload  # type: ignore[override]
+    def get_paginator(  # type: ignore[override]
+        self, operation_name: Literal["list_workload_identity_templates"]
+    ) -> ListWorkloadIdentityTemplatesPaginator:
         """
         Create a paginator for an operation.
 

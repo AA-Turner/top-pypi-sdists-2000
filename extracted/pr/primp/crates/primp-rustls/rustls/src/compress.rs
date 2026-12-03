@@ -129,8 +129,9 @@ pub struct CompressionFailed;
 
 #[cfg(feature = "zlib")]
 mod feat_zlib_rs {
-    use zlib_rs::{compress_bound, compress_slice, decompress_slice, InflateConfig, ReturnCode};
-    const Z_BEST_COMPRESSION: i32 = 9;
+    use zlib_rs::{
+        DeflateConfig, Inflate, InflateFlush, ReturnCode, Status, compress_bound, compress_slice,
+    };
 
     use super::*;
 
@@ -142,10 +143,17 @@ mod feat_zlib_rs {
 
     impl CertDecompressor for ZlibRsDecompressor {
         fn decompress(&self, input: &[u8], output: &mut [u8]) -> Result<(), DecompressionFailed> {
-            let output_len = output.len();
-            match decompress_slice(output, input, InflateConfig::default()) {
-                (output_filled, ReturnCode::Ok) if output_filled.len() == output_len => Ok(()),
-                (_, _) => Err(DecompressionFailed),
+            // `Inflate` rather than `decompress_slice()`, because the latter does not
+            // report how much of `input` the stream used: see `total_in()` below.
+            let mut state = Inflate::new(true, ZLIB_WINDOW_BITS);
+            match state.decompress(input, output, InflateFlush::Finish) {
+                Ok(Status::StreamEnd)
+                    if state.total_in() == input.len() as u64
+                        && state.total_out() == output.len() as u64 =>
+                {
+                    Ok(())
+                }
+                _ => Err(DecompressionFailed),
             }
         }
 
@@ -168,8 +176,8 @@ mod feat_zlib_rs {
         ) -> Result<Vec<u8>, CompressionFailed> {
             let mut output = alloc::vec![0u8; compress_bound(input.len())];
             let config = match level {
-                CompressionLevel::Interactive => zlib_rs::DeflateConfig::default(),
-                CompressionLevel::Amortized => zlib_rs::DeflateConfig::new(Z_BEST_COMPRESSION),
+                CompressionLevel::Interactive => DeflateConfig::default(),
+                CompressionLevel::Amortized => DeflateConfig::best_compression(),
             };
             let (output_filled, rc) = compress_slice(&mut output, &input, config);
             if rc != ReturnCode::Ok {
@@ -185,6 +193,9 @@ mod feat_zlib_rs {
             CertificateCompressionAlgorithm::Zlib
         }
     }
+
+    /// Largest LZ77 window, matching `InflateConfig::default()`.
+    const ZLIB_WINDOW_BITS: u8 = 15;
 }
 
 #[cfg(feature = "zlib")]
@@ -194,6 +205,9 @@ pub use feat_zlib_rs::{ZLIB_COMPRESSOR, ZLIB_DECOMPRESSOR};
 #[cfg(feature = "brotli")]
 mod feat_brotli {
     use std::io::{Cursor, Write};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    use brotli_decompressor::{BrotliDecompressStream, BrotliResult, BrotliState, StandardAlloc};
 
     use super::*;
 
@@ -205,17 +219,40 @@ mod feat_brotli {
 
     impl CertDecompressor for BrotliDecompressor {
         fn decompress(&self, input: &[u8], output: &mut [u8]) -> Result<(), DecompressionFailed> {
-            let mut in_cursor = Cursor::new(input);
-            let mut out_cursor = Cursor::new(output);
+            // `BrotliState::new_strict` rejects the nonstandard large-window
+            // extension; the permissive constructor lets a peer allocate
+            // ~1GB from a handful of bytes.
+            let mut state = BrotliState::new_strict(
+                StandardAlloc::default(),
+                StandardAlloc::default(),
+                StandardAlloc::default(),
+            );
+            let (mut available_in, mut input_offset) = (input.len(), 0);
+            let (mut available_out, mut output_offset, mut total_out) = (output.len(), 0, 0);
 
-            brotli::BrotliDecompress(&mut in_cursor, &mut out_cursor)
-                .map_err(|_| DecompressionFailed)?;
+            // brotli-decompressor 5.x can panic (index OOB in huffman/bit_reader)
+            // on crafted input instead of returning `Err`. A panic here would
+            // unwind through the handshake and kill the process, letting a
+            // malicious peer DoS us. Map any panic to `DecompressionFailed`
+            // so callers send a clean `BadCertificate` alert.
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                BrotliDecompressStream(
+                    &mut available_in,
+                    &mut input_offset,
+                    input,
+                    &mut available_out,
+                    &mut output_offset,
+                    output,
+                    &mut total_out,
+                    &mut state,
+                )
+            }))
+            .map_err(|_| DecompressionFailed)?;
 
-            if out_cursor.position() as usize != out_cursor.into_inner().len() {
-                return Err(DecompressionFailed);
+            match result {
+                BrotliResult::ResultSuccess if available_out == 0 && available_in == 0 => Ok(()),
+                _ => Err(DecompressionFailed),
             }
-
-            Ok(())
         }
 
         fn algorithm(&self) -> CertificateCompressionAlgorithm {
@@ -408,7 +445,9 @@ impl CompressionCache {
         let encoding = original.get_encoding();
         let algorithm = compressor.algorithm();
 
-        let mut cache = entries.lock().map_err(|_| CompressionFailed)?;
+        let mut cache = entries
+            .lock()
+            .map_err(|_| CompressionFailed)?;
         for (i, item) in cache.iter().enumerate() {
             if item.algorithm == algorithm && item.original == encoding {
                 // this item is now MRU
@@ -428,12 +467,14 @@ impl CompressionCache {
             compressed: CompressedCertificatePayload {
                 alg: algorithm,
                 uncompressed_len,
-                compressed: PayloadU24(Payload::new(compressed)),
+                compressed: PayloadU24::from(Payload::new(compressed)),
             },
         });
 
         // insert into cache
-        let mut cache = entries.lock().map_err(|_| CompressionFailed)?;
+        let mut cache = entries
+            .lock()
+            .map_err(|_| CompressionFailed)?;
         if cache.len() == max_size {
             cache.pop_front();
         }
@@ -459,7 +500,7 @@ impl CompressionCache {
             compressed: CompressedCertificatePayload {
                 alg: algorithm,
                 uncompressed_len,
-                compressed: PayloadU24(Payload::new(compressed)),
+                compressed: PayloadU24::from(Payload::new(compressed)),
             },
         }))
     }
@@ -515,12 +556,23 @@ mod tests {
         test_compressor(BROTLI_COMPRESSOR, BROTLI_DECOMPRESSOR);
     }
 
+    #[test]
+    #[cfg(feature = "brotli")]
+    fn test_brotli_rejects_large_window() {
+        let large_window_empty = [0x11, 0xd0];
+        brotli::BrotliDecompress(&mut &large_window_empty[..], &mut Vec::new()).unwrap();
+        BROTLI_DECOMPRESSOR
+            .decompress(&large_window_empty, &mut [])
+            .unwrap_err();
+    }
+
     fn test_compressor(comp: &dyn CertCompressor, decomp: &dyn CertDecompressor) {
         assert_eq!(comp.algorithm(), decomp.algorithm());
         for sz in [16, 64, 512, 2048, 8192, 16384] {
             test_trivial_pairwise(comp, decomp, sz);
         }
         test_decompress_wrong_len(comp, decomp);
+        test_decompress_trailing_data(comp, decomp);
         test_decompress_garbage(decomp);
     }
 
@@ -532,7 +584,9 @@ mod tests {
         let original = vec![0u8; plain_len];
 
         for level in [CompressionLevel::Interactive, CompressionLevel::Amortized] {
-            let compressed = comp.compress(original.clone(), level).unwrap();
+            let compressed = comp
+                .compress(original.clone(), level)
+                .unwrap();
             println!(
                 "{:?} compressed trivial {} -> {} using {:?} level",
                 comp.algorithm(),
@@ -541,7 +595,9 @@ mod tests {
                 level
             );
             let mut recovered = vec![0xffu8; plain_len];
-            decomp.decompress(&compressed, &mut recovered).unwrap();
+            decomp
+                .decompress(&compressed, &mut recovered)
+                .unwrap();
             assert_eq!(original, recovered);
         }
     }
@@ -555,17 +611,69 @@ mod tests {
 
         // too big
         let mut recovered = vec![0xffu8; original.len() + 1];
-        decomp.decompress(&compressed, &mut recovered).unwrap_err();
+        decomp
+            .decompress(&compressed, &mut recovered)
+            .unwrap_err();
 
         // too small
         let mut recovered = vec![0xffu8; original.len() - 1];
-        decomp.decompress(&compressed, &mut recovered).unwrap_err();
+        decomp
+            .decompress(&compressed, &mut recovered)
+            .unwrap_err();
+    }
+
+    fn test_decompress_trailing_data(comp: &dyn CertCompressor, decomp: &dyn CertDecompressor) {
+        let original = vec![0u8; 2048];
+        let mut compressed = comp
+            .compress(original.clone(), CompressionLevel::Interactive)
+            .unwrap();
+        compressed.extend_from_slice(b"trailing data");
+
+        let mut recovered = vec![0xffu8; original.len()];
+        decomp
+            .decompress(&compressed, &mut recovered)
+            .unwrap_err();
     }
 
     fn test_decompress_garbage(decomp: &dyn CertDecompressor) {
         let junk = [0u8; 1024];
         let mut recovered = vec![0u8; 512];
-        decomp.decompress(&junk, &mut recovered).unwrap_err();
+        decomp
+            .decompress(&junk, &mut recovered)
+            .unwrap_err();
+    }
+
+    #[test]
+    #[cfg(feature = "brotli")]
+    fn test_brotli_garbage_never_panics() {
+        // A bad peer controls these bytes pre-auth (CompressedCertificate).
+        // Must return `Err`, never panic the process.
+        let patterns: Vec<Vec<u8>> = vec![
+            vec![0xFFu8; 2048],
+            vec![0x8Bu8; 1024],
+            (0..=255u8).collect::<Vec<_>>(),
+            vec![0u8; 0],
+            vec![0x1Bu8; 16],
+        ];
+        for junk in &patterns {
+            let mut out = vec![0u8; 512];
+            let _ = BROTLI_DECOMPRESSOR.decompress(junk, &mut out);
+        }
+
+        // Truncated valid stream must also not panic.
+        let original = vec![0u8; 2048];
+        let compressed = BROTLI_COMPRESSOR
+            .compress(original, CompressionLevel::Interactive)
+            .unwrap();
+        for cut in [
+            0,
+            1,
+            compressed.len() / 2,
+            compressed.len().saturating_sub(1),
+        ] {
+            let mut out = vec![0u8; 2048];
+            let _ = BROTLI_DECOMPRESSOR.decompress(&compressed[..cut], &mut out);
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: regex
-Version: 2026.11.30
+Version: 2026.12.2
 Summary: Alternative regular expression module, to replace re.
 Author-email: Matthew Barnett <regex@mrabarnett.plus.com>
 License-Expression: Apache-2.0 AND CNRI-Python
@@ -148,7 +148,7 @@ The same name can be used by more than one group, with later captures 'overwriti
 
 Group numbers will be reused across different branches of a branch reset, eg. ``(?|(first)|(second))`` has only group 1. If groups have different group names then they will, of course, have different group numbers, eg. ``(?|(?P<foo>first)|(?P<bar>second))`` has group 1 ("foo") and group 2 ("bar").
 
-In the regex ``(\s+)(?|(?P<foo>[A-Z]+)|(\w+) (?P<foo>[0-9]+)`` there are 2 groups:
+In the regex ``(\s+)(?|(?P<foo>[A-Z]+)|(\w+) (?P<foo>[0-9]+))`` there are 2 groups:
 
 * ``(\s+)`` is group 1.
 
@@ -676,6 +676,8 @@ So the actual string was:
 .. sourcecode:: python
 
   'anaconda foo bar'
+
+Each deleted character has its own position, which is its position in the string plus the number of deletions before it. That's why the two deletions above, which are both just before ``'oo'``, are at positions 10 and 11. It also means that a deletion can have the same position as an insertion or substitution that follows it.
 
 Named lists ``\L<name>`` (`Hg issue 11 <https://github.com/mrabarnett/mrab-regex/issues/11>`_)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

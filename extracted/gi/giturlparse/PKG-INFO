@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: giturlparse
-Version: 0.16.0
+Version: 0.17.0
 Summary: A Git URL parsing module (supports parsing and rewriting)
 Home-page: https://github.com/nephila/giturlparse
 Author: Aaron O Mullan
@@ -14,11 +14,8 @@ Classifier: Framework :: Django
 Classifier: Intended Audience :: Developers
 Classifier: License :: OSI Approved :: Apache Software License
 Classifier: Natural Language :: English
-Classifier: Programming Language :: Python :: 3.8
-Classifier: Programming Language :: Python :: 3.9
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
-Requires-Python: >=3.8
+Requires-Python: >=3.11
 Description-Content-Type: text/x-rst
 License-File: LICENSE
 Dynamic: license-file
@@ -145,6 +142,15 @@ History
 *******
 
 .. towncrier release notes start
+
+0.17.0 (2026-12-02)
+===================
+
+Features
+--------
+
+- Drop support for Python < 3.11 (#165)
+
 
 0.16.0 (2026-10-13)
 ===================

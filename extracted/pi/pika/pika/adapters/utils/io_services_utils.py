@@ -688,10 +688,16 @@ class _AsyncTransportBase(AbstractStreamTransport):
     _STATE_ABORTED_BY_USER = 3  # cancel() called
     _STATE_COMPLETED = 4  # done with connection
 
-    _MAX_RECV_BYTES = 4096  # per socket.recv() documentation recommendation
+    _MAX_RECV_BYTES = 1024 * 64
+    _MAX_COALESCED_WRITE_BYTES = 1024 * 64
 
     # Max per consume call to prevent event starvation
     _MAX_CONSUME_BYTES = 1024 * 100
+
+    # Write flow control (#1859): four times Netty's defaults, since a Python publisher pays more
+    # to wait and wake; docs/internal/thread-safe-connection.md has the measurements.
+    _WRITE_HIGH_WATER_BYTES = 256 * 1024
+    _WRITE_LOW_WATER_BYTES = 128 * 1024
 
     class RxEndOfFile(OSError):
         """We raise this internally when EOF (empty read) is detected on input."""
@@ -720,6 +726,8 @@ class _AsyncTransportBase(AbstractStreamTransport):
         self._state = self._STATE_ACTIVE
         self._tx_buffers: collections.deque[bytes] = collections.deque()
         self._tx_buffered_byte_count = 0
+        self._tx_buffer_pinned = False
+        self._writing_paused = False
 
     @override
     def abort(self) -> None:
@@ -769,6 +777,11 @@ class _AsyncTransportBase(AbstractStreamTransport):
 
         self._tx_buffers.append(data)
         self._tx_buffered_byte_count += len(data)
+        if (not self._writing_paused and
+                self._tx_buffered_byte_count > self._WRITE_HIGH_WATER_BYTES):
+            self._writing_paused = True
+            if self._protocol is not None:
+                self._protocol.pause_writing()
 
     def _consume(self) -> None:
         """
@@ -792,7 +805,11 @@ class _AsyncTransportBase(AbstractStreamTransport):
         while (self._state == self._STATE_ACTIVE and
                bytes_consumed < self._MAX_CONSUME_BYTES):
             try:
-                data = self._sock.recv(self._MAX_RECV_BYTES)
+                # Never ask for more than the budget has left, so a turn
+                # stays within `_MAX_CONSUME_BYTES`.
+                data = self._sock.recv(
+                    min(self._MAX_RECV_BYTES,
+                        self._MAX_CONSUME_BYTES - bytes_consumed))
             except OSError as error:
                 # Checked here, not by callers, so a "try again" error raised by
                 # data_received() is not mistaken for one from recv() (#1819).
@@ -821,9 +838,12 @@ class _AsyncTransportBase(AbstractStreamTransport):
         """
         assert self._sock is not None
 
+        limit = self._coalesce_limit()
         while self._tx_buffers:
+            if not self._tx_buffer_pinned:
+                self._coalesce_tx_buffers(limit)
             num_bytes_sent = self._sock.send(self._tx_buffers[0])
-
+            self._tx_buffer_pinned = False
             chunk = self._tx_buffers.popleft()
             if num_bytes_sent < len(chunk):
                 _LOGGER.debug('Partial send, requeing remaining data; %s of %s',
@@ -834,6 +854,41 @@ class _AsyncTransportBase(AbstractStreamTransport):
             assert self._tx_buffered_byte_count >= 0, (
                 '_AsyncTransportBase._produce() tx buffer size underflow',
                 self._tx_buffered_byte_count, self._state)
+            if (self._writing_paused and self._tx_buffered_byte_count
+                    <= self._WRITE_LOW_WATER_BYTES):
+                self._writing_paused = False
+                if self._protocol is not None:
+                    self._protocol.resume_writing()
+
+    def _coalesce_limit(self) -> int:
+        """Return the most bytes to coalesce into one write: half the socket's reported `SO_SNDBUF`,
+        at most 64 KiB, read on each produce because TCP autotuning resizes the buffer (#1864).
+        """
+        assert self._sock is not None
+        sndbuf = self._sock.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF)
+        return min(self._MAX_COALESCED_WRITE_BYTES, sndbuf // 2)
+
+    def _coalesce_tx_buffers(self, limit: int) -> None:
+        """
+        Coalesce queued chunks, up to *limit* bytes, without splitting an existing chunk.
+
+        :param limit: Most bytes to coalesce into one write; see `_coalesce_limit`.
+        """
+        first = self._tx_buffers[0]
+        chunks = [first]
+        byte_count = len(first)
+        buffers = iter(self._tx_buffers)
+        next(buffers)
+        for next_chunk in buffers:
+            if byte_count + len(next_chunk) > limit:
+                break
+            chunks.append(next_chunk)
+            byte_count += len(next_chunk)
+
+        if len(chunks) > 1:
+            for _ in chunks:
+                self._tx_buffers.popleft()
+            self._tx_buffers.appendleft(b''.join(chunks))
 
     @_log_exceptions
     def _deactivate(self) -> None:
@@ -1292,9 +1347,12 @@ class _AsyncSSLTransport(_AsyncTransportBase):
         except ssl.SSLError as error:
             if error.errno == ssl.SSL_ERROR_WANT_READ:
                 # Looks like SSL re-negotiation
+                # OpenSSL requires a retried SSL_write to repeat the same bytes and length.
+                self._tx_buffer_pinned = True
                 _LOGGER.debug('SSL emitter wants read: %s', self._sock)
                 next_produce_on_writable = False
             elif error.errno == ssl.SSL_ERROR_WANT_WRITE:
+                self._tx_buffer_pinned = True
                 _LOGGER.debug('SSL emitter wants write: %s', self._sock)
                 next_produce_on_writable = True
             else:

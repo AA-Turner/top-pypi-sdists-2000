@@ -4,7 +4,9 @@ use crate::{
         ThreadTagsSet,
     },
     error::{PyroscopeError, Result},
+    utils::TimeRange,
 };
+use prost::Message;
 use py_spy::sampler::Sampler;
 use std::{
     sync::{
@@ -23,8 +25,9 @@ pub struct Pyspy {
     ruleset: ThreadTagsSet,
 }
 
-pub struct Reporter {
-    buffer: Arc<Mutex<StackBuffer>>,
+pub enum Reporter {
+    PySpy(Arc<Mutex<StackBuffer>>),
+    Signal(Arc<Mutex<crate::signal_backend::ProfileBuffer>>),
 }
 
 impl Pyspy {
@@ -46,9 +49,7 @@ impl Pyspy {
     }
 
     pub fn reporter(&self) -> Reporter {
-        Reporter {
-            buffer: self.buffer.clone(),
-        }
+        Reporter::PySpy(self.buffer.clone())
     }
 }
 
@@ -122,13 +123,23 @@ impl Drop for Pyspy {
 }
 
 impl Reporter {
-    pub fn report(&self) -> Result<ReportBatch> {
-        let report = std::mem::take(&mut *self.buffer.lock()?);
-        let reports: Vec<Report> = report.into();
+    pub fn report(&self, sample_rate: u32, time_range: &TimeRange) -> Result<ReportBatch> {
+        let data = match self {
+            Self::PySpy(buffer) => {
+                let report = std::mem::take(&mut *buffer.lock()?);
+                let reports: Vec<Report> = report.into();
+                ReportData::Reports(reports)
+            }
+            Self::Signal(buffer) => {
+                let profile = buffer.lock()?.report(sample_rate, time_range);
+                // Serialize after releasing the lock so the sampler can drain the next batch.
+                ReportData::RawPprof(profile.map(|p| p.encode_to_vec()).unwrap_or_default())
+            }
+        };
 
         Ok(ReportBatch {
             profile_type: "process_cpu".into(),
-            data: ReportData::Reports(reports),
+            data,
         })
     }
 }
@@ -193,6 +204,61 @@ impl From<(py_spy::StackTrace, &BackendConfig)> for StackTraceWrapper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signal_report_consumes_drops_only_when_building_pprof() {
+        use crate::{encode::r#gen::google::Profile, signal_backend::ProfileBuffer};
+        use pyroscope_python_unwind::METRICS;
+        use std::time::{Duration, UNIX_EPOCH};
+
+        let _guard = crate::signal_sampler::METRICS_LOCK.lock().unwrap();
+        METRICS.take_drop_counts();
+        let buffer = Arc::new(Mutex::new(ProfileBuffer::new()));
+        let reporter = Reporter::Signal(buffer);
+        let range = TimeRange::new(UNIX_EPOCH, UNIX_EPOCH + Duration::from_secs(10)).unwrap();
+        for count in [3, 2] {
+            METRICS.resolve_error.fetch_add(count, Ordering::Relaxed);
+            let report = reporter.report(100, &range).unwrap();
+            let ReportData::RawPprof(bytes) = report.data else {
+                panic!("signal report must already contain the pprof");
+            };
+            let profile = Profile::decode(bytes.as_slice()).unwrap();
+            assert_eq!(profile.sample.len(), 1, "{profile:#?}");
+            let sample = &profile.sample[0];
+            let frames: Vec<_> = sample
+                .location_id
+                .iter()
+                .rev()
+                .flat_map(|id| {
+                    let location = profile
+                        .location
+                        .iter()
+                        .find(|location| location.id == *id)
+                        .unwrap();
+                    location.line.iter().map(|line| {
+                        let function = profile
+                            .function
+                            .iter()
+                            .find(|function| function.id == line.function_id)
+                            .unwrap();
+                        (
+                            profile.string_table[function.name as usize].as_str(),
+                            profile.string_table[function.filename as usize].as_str(),
+                            line.line,
+                        )
+                    })
+                })
+                .collect();
+            assert_eq!(
+                frames,
+                [("[dropped: resolve_error]", "", 0)],
+                "{profile:#?}"
+            );
+            assert_eq!(sample.value, [count as i64 * 10_000_000], "{profile:#?}");
+            assert!(sample.label.is_empty(), "{profile:#?}");
+            assert!(reporter.report(100, &range).unwrap().is_empty());
+        }
+    }
 
     fn create_test_frame(
         name: &str,

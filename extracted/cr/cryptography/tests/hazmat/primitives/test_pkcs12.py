@@ -6,11 +6,12 @@
 import contextlib
 import os
 import typing
+import warnings
 from datetime import datetime, timezone
 
 import pytest
 
-from cryptography import x509
+from cryptography import utils, x509
 from cryptography.hazmat.decrepit.ciphers.algorithms import RC2
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import (
@@ -39,6 +40,21 @@ from cryptography.hazmat.primitives.serialization.pkcs12 import (
 
 from ...doubles import DummyKeySerializationEncryption
 from ...utils import load_vectors_from_file
+
+# Accessing attributes of the dsa module emits the DSA deprecation warning;
+# these are evaluated at collection time, so suppress it there. Loading the
+# DSA key back out of the PKCS#12 blob also warns, hence the mark.
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", utils.DeprecatedIn51)
+    _DSA_KEY_TYPE_PARAM = pytest.param(
+        dsa.generate_private_key,
+        dsa.DSAPrivateKey,
+        [1024],
+        marks=pytest.mark.filterwarnings(
+            "ignore:DSA is deprecated"
+            ":cryptography.utils.CryptographyDeprecationWarning"
+        ),
+    )
 
 
 def _skip_curve_unsupported(backend, curve):
@@ -313,7 +329,7 @@ class TestPKCS12Creation:
                 [],
             ),
             (rsa.generate_private_key, rsa.RSAPrivateKey, [65537, 1024]),
-            (dsa.generate_private_key, dsa.DSAPrivateKey, [1024]),
+            _DSA_KEY_TYPE_PARAM,
         ]
         + [
             pytest.param(
@@ -772,13 +788,11 @@ class TestPKCS12TrustStoreCreation:
         )
         cert2 = _load_cert(os.path.join("x509", "letsencryptx3.pem"))
         encryption = serialization.NoEncryption()
-        p12 = serialize_java_truststore(
-            [
-                PKCS12Certificate(cert1, b"cert1"),
-                PKCS12Certificate(cert2, None),
-            ],
-            encryption,
-        )
+        certs = [
+            PKCS12Certificate(cert1, b"cert1"),
+            PKCS12Certificate(cert2, None),
+        ]
+        p12 = serialize_java_truststore(iter(certs), encryption)
 
         p12_cert = load_pkcs12(p12, None)
         cas = p12_cert.additional_certs
@@ -861,9 +875,10 @@ class TestPKCS12TrustStoreCreation:
                 serialization.NoEncryption(),
             )
 
-    def test_generate_empty_certs(self):
+    @pytest.mark.parametrize("certs", [[], iter(())])
+    def test_generate_empty_certs(self, certs):
         with pytest.raises(ValueError) as exc:
-            serialize_java_truststore([], serialization.NoEncryption())
+            serialize_java_truststore(certs, serialization.NoEncryption())
         assert str(exc.value) == ("You must supply at least one cert")
 
     def test_generate_unsupported_encryption_type(self):

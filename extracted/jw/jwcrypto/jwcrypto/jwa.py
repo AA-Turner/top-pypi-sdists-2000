@@ -206,8 +206,11 @@ class _RawEC(_RawJWS):
 
     def verify(self, key, payload, signature):
         pkey = key.get_op_key('verify', self._curve)
-        r = signature[:len(signature) // 2]
-        s = signature[len(signature) // 2:]
+        byte_length = (pkey.key_size + 7) // 8
+        if len(signature) != byte_length * 2:
+            raise InvalidSignature('Invalid signature length')
+        r = signature[:byte_length]
+        s = signature[byte_length:]
         enc_signature = ec_utils.encode_dss_signature(
             int(hexlify(r), 16), int(hexlify(s), 16))
         pkey.verify(enc_signature, payload, ec.ECDSA(self.hashfn))
@@ -866,7 +869,10 @@ class _EcdhEs(_RawKeyMgmt, JWAAlgorithm):
         else:
             alg = headers['alg']
 
-        epk = JWK(**headers['epk'])
+        # 'epk' comes from the token sender: import it, never pass it to
+        # JWK(), which honours the deprecated 'generate' parameter.
+        epk = JWK()
+        epk.import_key(**headers['epk'])
         dk = self._derive(key.get_op_key('unwrapKey'),
                           epk.get_op_key('wrapKey'),
                           alg, dk_size, headers)

@@ -1,4 +1,4 @@
-# Generated from arabic.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from arabic.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,254 +7,16 @@ from .among import Among
 class ArabicStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from arabic.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from arabic.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
-    B_is_defined = False
-    B_is_verb = False
-    B_is_noun = False
-
-    def __r_Normalize_pre(self):
-        v_1 = self.cursor
-        try:
-            while True:
-                v_2 = self.cursor
-                try:
-                    while True:
-                        v_3 = self.cursor
-                        try:
-                            self.bra = self.cursor
-                            among_var = self.find_among(ArabicStemmer.a_0)
-                            if among_var == 0:
-                                raise lab2()
-                            self.ket = self.cursor
-                            self.slice_from(ArabicStemmer.as_0[among_var - 1])
-                            break
-                        except lab2: pass
-                        self.cursor = v_3
-                        if self.cursor >= self.limit:
-                            raise lab1()
-                        self.cursor += 1
-                        break
-                    continue
-                except lab1: pass
-                self.cursor = v_2
-                break
-        except lab0: pass
-        self.cursor = v_1
-        return True
-
-    def __r_Normalize_post(self):
-        v_1 = self.cursor
-        try:
-            self.limit_backward = self.cursor
-            self.cursor = self.limit
-            self.ket = self.cursor
-            if self.find_among_b(ArabicStemmer.a_1) == 0:
-                raise lab0()
-            self.bra = self.cursor
-            self.slice_from("\u0621")
-            self.cursor = self.limit_backward
-        except lab0: pass
-        self.cursor = v_1
-        v_2 = self.cursor
-        try:
-            while True:
-                v_3 = self.cursor
-                try:
-                    while True:
-                        v_4 = self.cursor
-                        try:
-                            self.bra = self.cursor
-                            among_var = self.find_among(ArabicStemmer.a_2)
-                            if among_var == 0:
-                                raise lab2()
-                            self.ket = self.cursor
-                            self.slice_from(ArabicStemmer.as_2[among_var - 1])
-                            break
-                        except lab2: pass
-                        self.cursor = v_4
-                        if self.cursor >= self.limit:
-                            raise lab1()
-                        self.cursor += 1
-                        break
-                    continue
-                except lab1: pass
-                self.cursor = v_3
-                break
-        except lab0: pass
-        self.cursor = v_2
-        return True
-
-    def __r_Checks1(self):
-        self.bra = self.cursor
-        among_var = self.find_among(ArabicStemmer.a_3)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        if among_var == 1:
-            if len(self.current) <= 4:
-                return False
-            self.B_is_noun = True
-            self.B_is_verb = False
-            self.B_is_defined = True
-        else:
-            if len(self.current) <= 3:
-                return False
-            self.B_is_noun = True
-            self.B_is_verb = False
-            self.B_is_defined = True
-        return True
-
-    def __r_Prefix_Step1(self):
-        self.bra = self.cursor
-        among_var = self.find_among(ArabicStemmer.a_4)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        if among_var == 1:
-            if len(self.current) <= 3:
-                return False
-            self.slice_from("\u0623")
-        elif among_var == 2:
-            if len(self.current) <= 3:
-                return False
-            self.slice_from("\u0622")
-        elif among_var == 3:
-            if len(self.current) <= 3:
-                return False
-            self.slice_from("\u0627")
-        else:
-            if len(self.current) <= 3:
-                return False
-            self.slice_from("\u0625")
-        return True
-
-    def __r_Prefix_Step2(self):
-        self.bra = self.cursor
-        if self.find_among(ArabicStemmer.a_5) == 0:
-            return False
-        self.ket = self.cursor
-        if len(self.current) <= 3:
-            return False
-        try:
-            if self.cursor == self.limit or self.current[self.cursor] != "\u0627":
-                raise lab0()
-            self.cursor += 1
-            return False
-        except lab0: pass
-        self.slice_del()
-        return True
-
-    def __r_Prefix_Step3a_Noun(self):
-        self.bra = self.cursor
-        among_var = self.find_among(ArabicStemmer.a_6)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        if among_var == 1:
-            if len(self.current) <= 5:
-                return False
-            self.slice_del()
-        else:
-            if len(self.current) <= 4:
-                return False
-            self.slice_del()
-        return True
-
-    def __r_Prefix_Step3b_Noun(self):
-        self.bra = self.cursor
-        among_var = self.find_among(ArabicStemmer.a_7)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        if among_var == 1:
-            if len(self.current) <= 3:
-                return False
-            self.slice_del()
-        elif among_var == 2:
-            if len(self.current) <= 3:
-                return False
-            self.slice_from("\u0628")
-        elif among_var == 3:
-            if len(self.current) <= 3:
-                return False
-            self.slice_from("\u0643")
-        return True
-
-    def __r_Prefix_Step3_Verb(self):
-        self.bra = self.cursor
-        among_var = self.find_among(ArabicStemmer.a_8)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        if among_var == 1:
-            if len(self.current) <= 4:
-                return False
-            self.slice_from("\u064A")
-        elif among_var == 2:
-            if len(self.current) <= 4:
-                return False
-            self.slice_from("\u062A")
-        elif among_var == 3:
-            if len(self.current) <= 4:
-                return False
-            self.slice_from("\u0646")
-        else:
-            if len(self.current) <= 4:
-                return False
-            self.slice_from("\u0623")
-        return True
-
-    def __r_Prefix_Step4_Verb(self):
-        self.bra = self.cursor
-        if self.find_among(ArabicStemmer.a_9) == 0:
-            return False
-        self.ket = self.cursor
-        if len(self.current) <= 4:
-            return False
-        self.B_is_verb = True
-        self.B_is_noun = False
-        self.slice_from("\u0627\u0633\u062A")
-        return True
-
-    def __r_Suffix_Noun_Step1a(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(ArabicStemmer.a_10)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if len(self.current) < 4:
-                return False
-            self.slice_del()
-        elif among_var == 2:
-            if len(self.current) < 5:
-                return False
-            self.slice_del()
-        else:
-            if len(self.current) < 6:
-                return False
-            self.slice_del()
-        return True
-
-    def __r_Suffix_Noun_Step1b(self):
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u0646":
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        if len(self.current) <= 5:
-            return False
-        self.slice_del()
-        return True
 
     def __r_Suffix_Noun_Step2a(self):
         self.ket = self.cursor
         if self.find_among_b(ArabicStemmer.a_11) == 0:
             return False
         self.bra = self.cursor
-        if len(self.current) <= 4:
+        if len(self.current) < 5:
             return False
         self.slice_del()
         return True
@@ -280,48 +42,6 @@ class ArabicStemmer(BaseStemmer):
         self.slice_del()
         return True
 
-    def __r_Suffix_Noun_Step2c2(self):
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u0629":
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        if len(self.current) < 4:
-            return False
-        self.slice_del()
-        return True
-
-    def __r_Suffix_Noun_Step3(self):
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u064A":
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        if len(self.current) < 3:
-            return False
-        self.slice_del()
-        return True
-
-    def __r_Suffix_Verb_Step1(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(ArabicStemmer.a_12)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if len(self.current) < 4:
-                return False
-            self.slice_del()
-        elif among_var == 2:
-            if len(self.current) < 5:
-                return False
-            self.slice_del()
-        else:
-            if len(self.current) < 6:
-                return False
-            self.slice_del()
-        return True
-
     def __r_Suffix_Verb_Step2a(self):
         self.ket = self.cursor
         among_var = self.find_among_b(ArabicStemmer.a_13)
@@ -336,253 +56,460 @@ class ArabicStemmer(BaseStemmer):
             if len(self.current) < 5:
                 return False
             self.slice_del()
-        elif among_var == 3:
-            if len(self.current) <= 5:
-                return False
-            self.slice_del()
         else:
             if len(self.current) < 6:
                 return False
             self.slice_del()
-        return True
-
-    def __r_Suffix_Verb_Step2b(self):
-        self.ket = self.cursor
-        if self.find_among_b(ArabicStemmer.a_14) == 0:
-            return False
-        self.bra = self.cursor
-        if len(self.current) < 5:
-            return False
-        self.slice_del()
-        return True
-
-    def __r_Suffix_Verb_Step2c(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(ArabicStemmer.a_15)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if len(self.current) < 4:
-                return False
-            self.slice_del()
-        else:
-            if len(self.current) < 6:
-                return False
-            self.slice_del()
-        return True
-
-    def __r_Suffix_All_alef_maqsura(self):
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u0649":
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        self.slice_from("\u064A")
         return True
 
     def _stem(self):
-        self.B_is_noun = True
-        self.B_is_verb = True
-        self.B_is_defined = False
+        B_is_noun = True
+        B_is_verb = True
+        B_is_defined = False
         v_1 = self.cursor
-        self.__r_Checks1()
+        try:
+            self.bra = self.cursor
+            among_var = self.find_among(ArabicStemmer.a_3)
+            if among_var == 0:
+                raise lab0()
+            self.ket = self.cursor
+            if among_var == 1:
+                if len(self.current) < 5:
+                    raise lab0()
+                B_is_noun = True
+                B_is_verb = False
+                B_is_defined = True
+            else:
+                if len(self.current) < 4:
+                    raise lab0()
+                B_is_noun = True
+                B_is_verb = False
+                B_is_defined = True
+        except lab0: pass
         self.cursor = v_1
-        self.__r_Normalize_pre()
+        try:
+            v_2 = self.cursor
+            try:
+                while True:
+                    v_3 = self.cursor
+                    try:
+                        while True:
+                            v_4 = self.cursor
+                            try:
+                                self.bra = self.cursor
+                                among_var = self.find_among(ArabicStemmer.a_0)
+                                if among_var == 0:
+                                    raise lab3()
+                                self.ket = self.cursor
+                                self.slice_from(ArabicStemmer.as_0[among_var - 1])
+                                break
+                            except lab3: pass
+                            self.cursor = v_4
+                            if self.cursor >= self.limit:
+                                raise lab2()
+                            self.cursor += 1
+                            break
+                        continue
+                    except lab2: pass
+                    self.cursor = v_3
+                    break
+            except lab1: pass
+            self.cursor = v_2
+        except lab0: pass
         self.limit_backward = self.cursor
         self.cursor = self.limit
-        v_2 = self.limit - self.cursor
+        v_5 = self.limit - self.cursor
         try:
             while True:
-                v_3 = self.limit - self.cursor
+                v_6 = self.limit - self.cursor
                 try:
-                    if not self.B_is_verb:
+                    if not B_is_verb:
                         raise lab1()
                     while True:
-                        v_4 = self.limit - self.cursor
+                        v_7 = self.limit - self.cursor
                         try:
-                            v_5 = 1
+                            v_8 = 1
                             while True:
-                                v_6 = self.limit - self.cursor
+                                v_9 = self.limit - self.cursor
                                 try:
-                                    if not self.__r_Suffix_Verb_Step1():
+                                    self.ket = self.cursor
+                                    among_var = self.find_among_b(ArabicStemmer.a_12)
+                                    if among_var == 0:
                                         raise lab3()
-                                    v_5 -= 1
+                                    self.bra = self.cursor
+                                    if among_var == 1:
+                                        if len(self.current) < 4:
+                                            raise lab3()
+                                        self.slice_del()
+                                    elif among_var == 2:
+                                        if len(self.current) < 5:
+                                            raise lab3()
+                                        self.slice_del()
+                                    else:
+                                        if len(self.current) < 6:
+                                            raise lab3()
+                                        self.slice_del()
+                                    v_8 -= 1
                                     continue
                                 except lab3: pass
-                                self.cursor = self.limit - v_6
+                                self.cursor = self.limit - v_9
                                 break
-                            if v_5 > 0:
+                            if v_8 > 0:
                                 raise lab2()
                             while True:
-                                v_7 = self.limit - self.cursor
+                                v_10 = self.limit - self.cursor
                                 try:
                                     if not self.__r_Suffix_Verb_Step2a():
                                         raise lab3()
                                     break
                                 except lab3: pass
-                                self.cursor = self.limit - v_7
+                                self.cursor = self.limit - v_10
                                 try:
-                                    if not self.__r_Suffix_Verb_Step2c():
+                                    self.ket = self.cursor
+                                    among_var = self.find_among_b(ArabicStemmer.a_15)
+                                    if among_var == 0:
                                         raise lab3()
+                                    self.bra = self.cursor
+                                    if among_var == 1:
+                                        if len(self.current) < 4:
+                                            raise lab3()
+                                        self.slice_del()
+                                    else:
+                                        if len(self.current) < 6:
+                                            raise lab3()
+                                        self.slice_del()
                                     break
                                 except lab3: pass
-                                self.cursor = self.limit - v_7
+                                self.cursor = self.limit - v_10
                                 if self.cursor <= self.limit_backward:
                                     raise lab2()
                                 self.cursor -= 1
                                 break
                             break
                         except lab2: pass
-                        self.cursor = self.limit - v_4
+                        self.cursor = self.limit - v_7
                         try:
-                            if not self.__r_Suffix_Verb_Step2b():
+                            self.ket = self.cursor
+                            if self.find_among_b(ArabicStemmer.a_14) == 0:
                                 raise lab2()
+                            self.bra = self.cursor
+                            if len(self.current) < 5:
+                                raise lab2()
+                            self.slice_del()
                             break
                         except lab2: pass
-                        self.cursor = self.limit - v_4
+                        self.cursor = self.limit - v_7
                         if not self.__r_Suffix_Verb_Step2a():
                             raise lab1()
                         break
                     break
                 except lab1: pass
-                self.cursor = self.limit - v_3
+                self.cursor = self.limit - v_6
                 try:
-                    if not self.B_is_noun:
+                    if not B_is_noun:
                         raise lab1()
-                    v_8 = self.limit - self.cursor
+                    v_11 = self.limit - self.cursor
                     try:
                         while True:
-                            v_9 = self.limit - self.cursor
+                            v_12 = self.limit - self.cursor
                             try:
-                                if not self.__r_Suffix_Noun_Step2c2():
+                                self.ket = self.cursor
+                                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u0629":
                                     raise lab3()
+                                self.cursor -= 1
+                                self.bra = self.cursor
+                                if len(self.current) < 4:
+                                    raise lab3()
+                                self.slice_del()
                                 break
                             except lab3: pass
-                            self.cursor = self.limit - v_9
+                            self.cursor = self.limit - v_12
                             try:
-                                if self.B_is_defined:
+                                if B_is_defined:
                                     raise lab3()
-                                if not self.__r_Suffix_Noun_Step1a():
+                                self.ket = self.cursor
+                                among_var = self.find_among_b(ArabicStemmer.a_10)
+                                if among_var == 0:
                                     raise lab3()
+                                self.bra = self.cursor
+                                if among_var == 1:
+                                    if len(self.current) < 4:
+                                        raise lab3()
+                                    self.slice_del()
+                                elif among_var == 2:
+                                    if len(self.current) < 5:
+                                        raise lab3()
+                                    self.slice_del()
+                                else:
+                                    if len(self.current) < 6:
+                                        raise lab3()
+                                    self.slice_del()
                                 while True:
-                                    v_10 = self.limit - self.cursor
+                                    v_13 = self.limit - self.cursor
                                     try:
                                         if not self.__r_Suffix_Noun_Step2a():
                                             raise lab4()
                                         break
                                     except lab4: pass
-                                    self.cursor = self.limit - v_10
+                                    self.cursor = self.limit - v_13
                                     try:
                                         if not self.__r_Suffix_Noun_Step2b():
                                             raise lab4()
                                         break
                                     except lab4: pass
-                                    self.cursor = self.limit - v_10
+                                    self.cursor = self.limit - v_13
                                     try:
                                         if not self.__r_Suffix_Noun_Step2c1():
                                             raise lab4()
                                         break
                                     except lab4: pass
-                                    self.cursor = self.limit - v_10
+                                    self.cursor = self.limit - v_13
                                     if self.cursor <= self.limit_backward:
                                         raise lab3()
                                     self.cursor -= 1
                                     break
                                 break
                             except lab3: pass
-                            self.cursor = self.limit - v_9
+                            self.cursor = self.limit - v_12
                             try:
-                                if not self.__r_Suffix_Noun_Step1b():
+                                self.ket = self.cursor
+                                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u0646":
                                     raise lab3()
+                                self.cursor -= 1
+                                self.bra = self.cursor
+                                if len(self.current) < 6:
+                                    raise lab3()
+                                self.slice_del()
                                 while True:
-                                    v_11 = self.limit - self.cursor
+                                    v_14 = self.limit - self.cursor
                                     try:
                                         if not self.__r_Suffix_Noun_Step2a():
                                             raise lab4()
                                         break
                                     except lab4: pass
-                                    self.cursor = self.limit - v_11
+                                    self.cursor = self.limit - v_14
                                     try:
                                         if not self.__r_Suffix_Noun_Step2b():
                                             raise lab4()
                                         break
                                     except lab4: pass
-                                    self.cursor = self.limit - v_11
+                                    self.cursor = self.limit - v_14
                                     if not self.__r_Suffix_Noun_Step2c1():
                                         raise lab3()
                                     break
                                 break
                             except lab3: pass
-                            self.cursor = self.limit - v_9
+                            self.cursor = self.limit - v_12
                             try:
-                                if self.B_is_defined:
+                                if B_is_defined:
                                     raise lab3()
                                 if not self.__r_Suffix_Noun_Step2a():
                                     raise lab3()
                                 break
                             except lab3: pass
-                            self.cursor = self.limit - v_9
+                            self.cursor = self.limit - v_12
                             if not self.__r_Suffix_Noun_Step2b():
-                                self.cursor = self.limit - v_8
+                                self.cursor = self.limit - v_11
                                 raise lab2()
                             break
                     except lab2: pass
-                    if not self.__r_Suffix_Noun_Step3():
+                    self.ket = self.cursor
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u064A":
                         raise lab1()
+                    self.cursor -= 1
+                    self.bra = self.cursor
+                    if len(self.current) < 3:
+                        raise lab1()
+                    self.slice_del()
                     break
                 except lab1: pass
-                self.cursor = self.limit - v_3
-                if not self.__r_Suffix_All_alef_maqsura():
+                self.cursor = self.limit - v_6
+                self.ket = self.cursor
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "\u0649":
                     raise lab0()
+                self.cursor -= 1
+                self.bra = self.cursor
+                self.slice_from("\u064A")
                 break
         except lab0: pass
-        self.cursor = self.limit - v_2
+        self.cursor = self.limit - v_5
         self.cursor = self.limit_backward
-        v_12 = self.cursor
+        v_15 = self.cursor
         try:
-            v_13 = self.cursor
+            v_16 = self.cursor
             try:
-                if not self.__r_Prefix_Step1():
-                    self.cursor = v_13
+                self.bra = self.cursor
+                among_var = self.find_among(ArabicStemmer.a_4)
+                if among_var == 0:
+                    self.cursor = v_16
                     raise lab1()
-            except lab1: pass
-            v_14 = self.cursor
-            try:
-                if not self.__r_Prefix_Step2():
-                    self.cursor = v_14
-                    raise lab1()
-            except lab1: pass
-            while True:
-                v_15 = self.cursor
-                try:
-                    if not self.__r_Prefix_Step3a_Noun():
-                        raise lab1()
-                    break
-                except lab1: pass
-                self.cursor = v_15
-                try:
-                    if not self.B_is_noun:
-                        raise lab1()
-                    if not self.__r_Prefix_Step3b_Noun():
-                        raise lab1()
-                    break
-                except lab1: pass
-                self.cursor = v_15
-                if not self.B_is_verb:
-                    raise lab0()
-                v_16 = self.cursor
-                try:
-                    if not self.__r_Prefix_Step3_Verb():
+                self.ket = self.cursor
+                if among_var == 1:
+                    if len(self.current) < 4:
                         self.cursor = v_16
                         raise lab1()
+                    self.slice_from("\u0623")
+                elif among_var == 2:
+                    if len(self.current) < 4:
+                        self.cursor = v_16
+                        raise lab1()
+                    self.slice_from("\u0622")
+                elif among_var == 3:
+                    if len(self.current) < 4:
+                        self.cursor = v_16
+                        raise lab1()
+                    self.slice_from("\u0627")
+                else:
+                    if len(self.current) < 4:
+                        self.cursor = v_16
+                        raise lab1()
+                    self.slice_from("\u0625")
+            except lab1: pass
+            v_17 = self.cursor
+            try:
+                self.bra = self.cursor
+                if self.find_among(ArabicStemmer.a_5) == 0:
+                    self.cursor = v_17
+                    raise lab1()
+                self.ket = self.cursor
+                if len(self.current) < 4:
+                    self.cursor = v_17
+                    raise lab1()
+                try:
+                    if self.cursor == self.limit or self.current[self.cursor] != "\u0627":
+                        raise lab2()
+                    self.cursor += 1
+                    self.cursor = v_17
+                    raise lab1()
+                except lab2: pass
+                self.slice_del()
+            except lab1: pass
+            while True:
+                v_18 = self.cursor
+                try:
+                    self.bra = self.cursor
+                    among_var = self.find_among(ArabicStemmer.a_6)
+                    if among_var == 0:
+                        raise lab1()
+                    self.ket = self.cursor
+                    if among_var == 1:
+                        if len(self.current) < 6:
+                            raise lab1()
+                        self.slice_del()
+                    else:
+                        if len(self.current) < 5:
+                            raise lab1()
+                        self.slice_del()
+                    break
                 except lab1: pass
-                if not self.__r_Prefix_Step4_Verb():
+                self.cursor = v_18
+                try:
+                    if not B_is_noun:
+                        raise lab1()
+                    self.bra = self.cursor
+                    among_var = self.find_among(ArabicStemmer.a_7)
+                    if among_var == 0:
+                        raise lab1()
+                    self.ket = self.cursor
+                    if among_var == 1:
+                        if len(self.current) < 4:
+                            raise lab1()
+                        self.slice_del()
+                    elif among_var == 2:
+                        if len(self.current) < 4:
+                            raise lab1()
+                        self.slice_from("\u0628")
+                    elif among_var == 3:
+                        if len(self.current) < 4:
+                            raise lab1()
+                        self.slice_from("\u0643")
+                    break
+                except lab1: pass
+                self.cursor = v_18
+                if not B_is_verb:
                     raise lab0()
+                v_19 = self.cursor
+                try:
+                    self.bra = self.cursor
+                    among_var = self.find_among(ArabicStemmer.a_8)
+                    if among_var == 0:
+                        self.cursor = v_19
+                        raise lab1()
+                    self.ket = self.cursor
+                    if among_var == 1:
+                        if len(self.current) < 5:
+                            self.cursor = v_19
+                            raise lab1()
+                        self.slice_from("\u064A")
+                    elif among_var == 2:
+                        if len(self.current) < 5:
+                            self.cursor = v_19
+                            raise lab1()
+                        self.slice_from("\u062A")
+                    elif among_var == 3:
+                        if len(self.current) < 5:
+                            self.cursor = v_19
+                            raise lab1()
+                        self.slice_from("\u0646")
+                    else:
+                        if len(self.current) < 5:
+                            self.cursor = v_19
+                            raise lab1()
+                        self.slice_from("\u0623")
+                except lab1: pass
+                self.bra = self.cursor
+                if self.find_among(ArabicStemmer.a_9) == 0:
+                    raise lab0()
+                self.ket = self.cursor
+                if len(self.current) < 5:
+                    raise lab0()
+                B_is_verb = True
+                B_is_noun = False
+                self.slice_from("\u0627\u0633\u062A")
                 break
         except lab0: pass
-        self.cursor = v_12
-        self.__r_Normalize_post()
+        self.cursor = v_15
+        try:
+            v_20 = self.cursor
+            try:
+                self.limit_backward = self.cursor
+                self.cursor = self.limit
+                self.ket = self.cursor
+                if self.find_among_b(ArabicStemmer.a_1) == 0:
+                    raise lab1()
+                self.bra = self.cursor
+                self.slice_from("\u0621")
+                self.cursor = self.limit_backward
+            except lab1: pass
+            self.cursor = v_20
+            v_21 = self.cursor
+            try:
+                while True:
+                    v_22 = self.cursor
+                    try:
+                        while True:
+                            v_23 = self.cursor
+                            try:
+                                self.bra = self.cursor
+                                among_var = self.find_among(ArabicStemmer.a_2)
+                                if among_var == 0:
+                                    raise lab3()
+                                self.ket = self.cursor
+                                self.slice_from(ArabicStemmer.as_2[among_var - 1])
+                                break
+                            except lab3: pass
+                            self.cursor = v_23
+                            if self.cursor >= self.limit:
+                                raise lab2()
+                            self.cursor += 1
+                            break
+                        continue
+                    except lab2: pass
+                    self.cursor = v_22
+                    break
+            except lab1: pass
+            self.cursor = v_21
+        except lab0: pass
         return True
 
     a_0 = [
@@ -834,7 +761,7 @@ class ArabicStemmer(BaseStemmer):
     a_13 = [
         Among("\u0627", -1, 1),
         Among("\u062A\u0627", 0, 2),
-        Among("\u062A\u0645\u0627", 0, 4),
+        Among("\u062A\u0645\u0627", 0, 3),
         Among("\u0646\u0627", 0, 2),
         Among("\u062A", -1, 1),
         Among("\u0646", -1, 1),

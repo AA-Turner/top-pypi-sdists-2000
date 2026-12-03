@@ -1,4 +1,4 @@
-# Generated from indonesian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from indonesian.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,31 +7,13 @@ from .among import Among
 class IndonesianStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from indonesian.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from indonesian.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_vowel = {"a", "e", "i", "o", "u"}
 
     I_prefix = 0
     I_measure = 0
-
-    def __r_remove_particle(self):
-        self.ket = self.cursor
-        if self.find_among_b(IndonesianStemmer.a_0) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.I_measure -= 1
-        return True
-
-    def __r_remove_possessive_pronoun(self):
-        self.ket = self.cursor
-        if self.find_among_b(IndonesianStemmer.a_1) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.I_measure -= 1
-        return True
 
     def __r_remove_suffix(self):
         self.ket = self.cursor
@@ -68,98 +50,6 @@ class IndonesianStemmer(BaseStemmer):
             except lab0: pass
         self.slice_del()
         self.I_measure -= 1
-        return True
-
-    def __r_remove_first_order_prefix(self):
-        self.bra = self.cursor
-        among_var = self.find_among(IndonesianStemmer.a_3)
-        if among_var == 0:
-            return False
-        self.ket = self.cursor
-        if among_var == 1:
-            self.slice_del()
-            self.I_prefix = 1
-            self.I_measure -= 1
-        elif among_var == 2:
-            while True:
-                v_1 = self.cursor
-                try:
-                    if self.cursor == self.limit or self.current[self.cursor] != "y":
-                        raise lab0()
-                    self.cursor += 1
-                    v_2 = self.cursor
-                    if not self.in_grouping(IndonesianStemmer.g_vowel):
-                        raise lab0()
-                    self.cursor = v_2
-                    self.ket = self.cursor
-                    self.slice_from("s")
-                    self.I_prefix = 1
-                    self.I_measure -= 1
-                    break
-                except lab0: pass
-                self.cursor = v_1
-                self.slice_del()
-                self.I_prefix = 1
-                self.I_measure -= 1
-                break
-        elif among_var == 3:
-            self.slice_del()
-            self.I_prefix = 3
-            self.I_measure -= 1
-        elif among_var == 4:
-            while True:
-                v_3 = self.cursor
-                try:
-                    if self.cursor == self.limit or self.current[self.cursor] != "y":
-                        raise lab0()
-                    self.cursor += 1
-                    v_4 = self.cursor
-                    if not self.in_grouping(IndonesianStemmer.g_vowel):
-                        raise lab0()
-                    self.cursor = v_4
-                    self.ket = self.cursor
-                    self.slice_from("s")
-                    self.I_prefix = 3
-                    self.I_measure -= 1
-                    break
-                except lab0: pass
-                self.cursor = v_3
-                self.slice_del()
-                self.I_prefix = 3
-                self.I_measure -= 1
-                break
-        elif among_var == 5:
-            self.I_prefix = 1
-            self.I_measure -= 1
-            while True:
-                v_5 = self.cursor
-                try:
-                    v_6 = self.cursor
-                    if not self.in_grouping(IndonesianStemmer.g_vowel):
-                        raise lab0()
-                    self.cursor = v_6
-                    self.slice_from("p")
-                    break
-                except lab0: pass
-                self.cursor = v_5
-                self.slice_del()
-                break
-        else:
-            self.I_prefix = 3
-            self.I_measure -= 1
-            while True:
-                v_7 = self.cursor
-                try:
-                    v_8 = self.cursor
-                    if not self.in_grouping(IndonesianStemmer.g_vowel):
-                        raise lab0()
-                    self.cursor = v_8
-                    self.slice_from("p")
-                    break
-                except lab0: pass
-                self.cursor = v_7
-                self.slice_del()
-                break
         return True
 
     def __r_remove_second_order_prefix(self):
@@ -241,55 +131,156 @@ class IndonesianStemmer(BaseStemmer):
                 break
         except lab0: pass
         self.cursor = v_1
-        if self.I_measure <= 2:
+        if self.I_measure < 3:
             return False
         self.I_prefix = 0
         self.limit_backward = self.cursor
         self.cursor = self.limit
         v_3 = self.limit - self.cursor
-        self.__r_remove_particle()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(IndonesianStemmer.a_0) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            self.I_measure -= 1
+        except lab0: pass
         self.cursor = self.limit - v_3
-        if self.I_measure <= 2:
+        if self.I_measure < 3:
             return False
         v_4 = self.limit - self.cursor
-        self.__r_remove_possessive_pronoun()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(IndonesianStemmer.a_1) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            self.I_measure -= 1
+        except lab0: pass
         self.cursor = self.limit - v_4
         self.cursor = self.limit_backward
-        if self.I_measure <= 2:
+        if self.I_measure < 3:
             return False
         while True:
             v_5 = self.cursor
             try:
                 v_6 = self.cursor
-                if not self.__r_remove_first_order_prefix():
+                self.bra = self.cursor
+                among_var = self.find_among(IndonesianStemmer.a_3)
+                if among_var == 0:
                     raise lab0()
-                v_7 = self.cursor
+                self.ket = self.cursor
+                if among_var == 1:
+                    self.slice_del()
+                    self.I_prefix = 1
+                    self.I_measure -= 1
+                elif among_var == 2:
+                    while True:
+                        v_7 = self.cursor
+                        try:
+                            if self.cursor == self.limit or self.current[self.cursor] != "y":
+                                raise lab1()
+                            self.cursor += 1
+                            v_8 = self.cursor
+                            if not self.in_grouping(IndonesianStemmer.g_vowel):
+                                raise lab1()
+                            self.cursor = v_8
+                            self.ket = self.cursor
+                            self.slice_from("s")
+                            self.I_prefix = 1
+                            self.I_measure -= 1
+                            break
+                        except lab1: pass
+                        self.cursor = v_7
+                        self.slice_del()
+                        self.I_prefix = 1
+                        self.I_measure -= 1
+                        break
+                elif among_var == 3:
+                    self.slice_del()
+                    self.I_prefix = 3
+                    self.I_measure -= 1
+                elif among_var == 4:
+                    while True:
+                        v_9 = self.cursor
+                        try:
+                            if self.cursor == self.limit or self.current[self.cursor] != "y":
+                                raise lab1()
+                            self.cursor += 1
+                            v_10 = self.cursor
+                            if not self.in_grouping(IndonesianStemmer.g_vowel):
+                                raise lab1()
+                            self.cursor = v_10
+                            self.ket = self.cursor
+                            self.slice_from("s")
+                            self.I_prefix = 3
+                            self.I_measure -= 1
+                            break
+                        except lab1: pass
+                        self.cursor = v_9
+                        self.slice_del()
+                        self.I_prefix = 3
+                        self.I_measure -= 1
+                        break
+                elif among_var == 5:
+                    self.I_prefix = 1
+                    self.I_measure -= 1
+                    while True:
+                        v_11 = self.cursor
+                        try:
+                            v_12 = self.cursor
+                            if not self.in_grouping(IndonesianStemmer.g_vowel):
+                                raise lab1()
+                            self.cursor = v_12
+                            self.slice_from("p")
+                            break
+                        except lab1: pass
+                        self.cursor = v_11
+                        self.slice_del()
+                        break
+                else:
+                    self.I_prefix = 3
+                    self.I_measure -= 1
+                    while True:
+                        v_13 = self.cursor
+                        try:
+                            v_14 = self.cursor
+                            if not self.in_grouping(IndonesianStemmer.g_vowel):
+                                raise lab1()
+                            self.cursor = v_14
+                            self.slice_from("p")
+                            break
+                        except lab1: pass
+                        self.cursor = v_13
+                        self.slice_del()
+                        break
+                v_15 = self.cursor
                 try:
-                    v_8 = self.cursor
-                    if self.I_measure <= 2:
+                    v_16 = self.cursor
+                    if self.I_measure < 3:
                         raise lab1()
                     self.limit_backward = self.cursor
                     self.cursor = self.limit
                     if not self.__r_remove_suffix():
                         raise lab1()
                     self.cursor = self.limit_backward
-                    self.cursor = v_8
-                    if self.I_measure <= 2:
+                    self.cursor = v_16
+                    if self.I_measure < 3:
                         raise lab1()
                     if not self.__r_remove_second_order_prefix():
                         raise lab1()
                 except lab1: pass
-                self.cursor = v_7
+                self.cursor = v_15
                 self.cursor = v_6
                 break
             except lab0: pass
             self.cursor = v_5
-            v_9 = self.cursor
+            v_17 = self.cursor
             self.__r_remove_second_order_prefix()
-            self.cursor = v_9
-            v_10 = self.cursor
+            self.cursor = v_17
+            v_18 = self.cursor
             try:
-                if self.I_measure <= 2:
+                if self.I_measure < 3:
                     raise lab0()
                 self.limit_backward = self.cursor
                 self.cursor = self.limit
@@ -297,7 +288,7 @@ class IndonesianStemmer(BaseStemmer):
                     raise lab0()
                 self.cursor = self.limit_backward
             except lab0: pass
-            self.cursor = v_10
+            self.cursor = v_18
             break
         return True
 

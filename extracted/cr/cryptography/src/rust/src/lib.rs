@@ -38,6 +38,7 @@ mod cobblestone;
 mod declarative_asn1;
 mod error;
 mod exceptions;
+mod fernet;
 pub(crate) mod oid;
 mod padding;
 mod pkcs12;
@@ -137,7 +138,11 @@ mod _rust {
     #[pymodule_export]
     use crate::exceptions::exceptions;
     #[pymodule_export]
-    use crate::oid::ObjectIdentifier;
+    use crate::fernet::fernet_mod;
+    // stable and nightly rustfmt disagree on import ordering
+    #[rustfmt::skip]
+    #[pymodule_export]
+    use crate::oid::{_oid_names, ObjectIdentifier};
     #[pymodule_export]
     use crate::padding::{
         ANSIX923PaddingContext, ANSIX923UnpaddingContext, PKCS7PaddingContext,

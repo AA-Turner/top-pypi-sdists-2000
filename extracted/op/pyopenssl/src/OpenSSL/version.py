@@ -17,12 +17,12 @@ __all__ = [
     "__version__",
 ]
 
-__version__ = "26.4.0"
+__version__ = "26.5.1"
 
 __title__ = "pyOpenSSL"
 __uri__ = "https://pyopenssl.org/"
 __summary__ = "Python wrapper module around the OpenSSL library"
 __author__ = "The pyOpenSSL developers"
 __email__ = "cryptography-dev@python.org"
-__license__ = "Apache License, Version 2.0"
+__license__ = "Apache-2.0"
 __copyright__ = f"Copyright 2001-2026 {__author__}"

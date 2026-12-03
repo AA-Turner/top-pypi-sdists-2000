@@ -1,6 +1,6 @@
 [project]
 name = "mutmut"
-version = "3.9.0"
+version = "3.10.0"
 description = "mutation testing for Python 3"
 keywords = [
     "mutmut",
@@ -109,5 +109,6 @@ dev = [
     "pre-commit>=4.6.2",
     "pyrefly>=0.59.1",
     "pytest-asyncio>=1.0.0",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.16.6",
 ]

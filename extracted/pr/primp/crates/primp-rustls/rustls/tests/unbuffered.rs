@@ -151,8 +151,17 @@ fn app_data_client_to_server() {
             &mut NO_ACTIONS.clone(),
         );
 
-        assert!(client_actions.app_data_to_send.is_none());
-        assert_eq!([expected], outcome.server_received_app_data.as_slice());
+        assert!(
+            client_actions
+                .app_data_to_send
+                .is_none()
+        );
+        assert_eq!(
+            [expected],
+            outcome
+                .server_received_app_data
+                .as_slice()
+        );
     }
 }
 
@@ -178,8 +187,17 @@ fn app_data_server_to_client() {
             &mut server_actions,
         );
 
-        assert!(server_actions.app_data_to_send.is_none());
-        assert_eq!([expected], outcome.client_received_app_data.as_slice());
+        assert!(
+            server_actions
+                .app_data_to_send
+                .is_none()
+        );
+        assert_eq!(
+            [expected],
+            outcome
+                .client_received_app_data
+                .as_slice()
+        );
     }
 }
 
@@ -205,7 +223,13 @@ fn early_data() {
         &mut NO_ACTIONS.clone(),
     );
 
-    assert_eq!(outcome.client.unwrap().tls13_tickets_received(), 2);
+    assert_eq!(
+        outcome
+            .client
+            .unwrap()
+            .tls13_tickets_received(),
+        2
+    );
 
     let mut client_actions = Actions {
         early_data_to_send: Some(expected),
@@ -249,8 +273,17 @@ fn early_data() {
             "WriteTraffic"
         ]
     );
-    assert!(client_actions.early_data_to_send.is_none());
-    assert_eq!([expected], outcome.server_received_early_data.as_slice());
+    assert!(
+        client_actions
+            .early_data_to_send
+            .is_none()
+    );
+    assert_eq!(
+        [expected],
+        outcome
+            .server_received_early_data
+            .as_slice()
+    );
 }
 
 fn run(
@@ -317,7 +350,9 @@ fn run(
                 client_handshake_done = true;
             }
             State::ReceivedAppData { records } => {
-                outcome.client_received_app_data.extend(records);
+                outcome
+                    .client_received_app_data
+                    .extend(records);
             }
             State::PeerClosed => {
                 outcome.client_saw_peer_closed_state = true;
@@ -366,10 +401,14 @@ fn run(
                 server_handshake_done = true;
             }
             State::ReceivedEarlyData { records } => {
-                outcome.server_received_early_data.extend(records);
+                outcome
+                    .server_received_early_data
+                    .extend(records);
             }
             State::ReceivedAppData { records } => {
-                outcome.server_received_app_data.extend(records);
+                outcome
+                    .server_received_app_data
+                    .extend(records);
             }
             State::PeerClosed => {
                 outcome.server_saw_peer_closed_state = true;
@@ -521,11 +560,13 @@ fn junk_after_close_notify_received() {
         let mut server = outcome.server.take().unwrap();
 
         let mut client_send_buf = [0u8; 128];
-        let mut len = dbg!(write_traffic(
-            client.process_tls_records(&mut []),
-            |mut wt: WriteTraffic<_>| wt.queue_close_notify(&mut client_send_buf),
-        )
-        .unwrap());
+        let mut len = dbg!(
+            write_traffic(
+                client.process_tls_records(&mut []),
+                |mut wt: WriteTraffic<_>| wt.queue_close_notify(&mut client_send_buf),
+            )
+            .unwrap()
+        );
 
         client_send_buf[len..len + junk.len()].copy_from_slice(junk);
         len += junk.len();
@@ -643,7 +684,8 @@ fn refresh_traffic_keys_manually() {
             state: Ok(ConnectionState::WriteTraffic(mut wt)),
         } => {
             assert_eq!(used, actual_used);
-            wt.encrypt(b"hello", &mut buffer).unwrap()
+            wt.encrypt(b"hello", &mut buffer)
+                .unwrap()
         }
         st => {
             panic!("unexpected server state {st:?}");
@@ -670,7 +712,9 @@ fn refresh_traffic_keys_manually() {
         UnbufferedStatus {
             discard: 0,
             state: Ok(ConnectionState::WriteTraffic(mut wt)),
-        } => wt.encrypt(b"world", &mut buffer).unwrap(),
+        } => wt
+            .encrypt(b"world", &mut buffer)
+            .unwrap(),
         st => {
             panic!("unexpected client state {st:?}");
         }
@@ -702,7 +746,7 @@ fn refresh_traffic_keys_automatically() {
 
     const KEY_UPDATE_SIZE: usize = encrypted_size(5);
     const CONFIDENTIALITY_LIMIT: usize = 1024;
-    const CONFIDENTIALITY_LIMIT_PLUS_ONE: usize = CONFIDENTIALITY_LIMIT + 1;
+    const CONFIDENTIALITY_LIMIT_MINUS_ONE: usize = CONFIDENTIALITY_LIMIT - 1;
 
     let client_config = finish_client_config(
         KeyType::Rsa2048,
@@ -735,13 +779,17 @@ fn refresh_traffic_keys_automatically() {
                 let message = format!("{i:08}");
 
                 let mut buffer = [0u8; 64];
-                let used = wt.encrypt(message.as_bytes(), &mut buffer).unwrap();
+                let used = wt
+                    .encrypt(message.as_bytes(), &mut buffer)
+                    .unwrap();
 
                 assert_eq!(
                     used,
                     match i {
-                        // The key_update message triggered by write N appears in write N+1
-                        CONFIDENTIALITY_LIMIT_PLUS_ONE =>
+                        // the key_update message takes the last record allowed under
+                        // the initial key, so it is sent before the message that would
+                        // otherwise take that record
+                        CONFIDENTIALITY_LIMIT_MINUS_ONE =>
                             KEY_UPDATE_SIZE + encrypted_size(message.len()),
                         _ => encrypted_size(message.len()),
                     }
@@ -941,7 +989,13 @@ fn read_traffic_not_consumed_too_early() {
     // now consume
     let (data, discard) = read_traffic(
         server.process_tls_records(client_to_server_buf.filled()),
-        |mut rt| rt.next_record().unwrap().unwrap().payload.to_vec(),
+        |mut rt| {
+            rt.next_record()
+                .unwrap()
+                .unwrap()
+                .payload
+                .to_vec()
+        },
     );
     assert_eq!(discard, 0);
     assert_eq!(data, b"hello");
@@ -1366,7 +1420,8 @@ impl Buffer {
         if discard != 0 {
             assert!(discard <= self.used);
 
-            self.inner.copy_within(discard..self.used, 0);
+            self.inner
+                .copy_within(discard..self.used, 0);
             self.used -= discard;
         }
     }
@@ -1513,8 +1568,14 @@ fn test_secret_extraction_enabled() {
         let server = outcome.server.take().unwrap();
 
         // The handshake is finished, we're now able to extract traffic secrets
-        let client_secrets = client.dangerous_into_kernel_connection().unwrap().0;
-        let server_secrets = server.dangerous_into_kernel_connection().unwrap().0;
+        let client_secrets = client
+            .dangerous_into_kernel_connection()
+            .unwrap()
+            .0;
+        let server_secrets = server
+            .dangerous_into_kernel_connection()
+            .unwrap()
+            .0;
 
         // Comparing secrets for equality is something you should never have to
         // do in production code, so ConnectionTrafficSecrets doesn't implement
@@ -1565,8 +1626,16 @@ fn kernel_err_on_secret_extraction_not_enabled() {
 
     do_unbuffered_handshake(&mut client, &mut server);
 
-    assert!(client.dangerous_into_kernel_connection().is_err());
-    assert!(server.dangerous_into_kernel_connection().is_err());
+    assert!(
+        client
+            .dangerous_into_kernel_connection()
+            .is_err()
+    );
+    assert!(
+        server
+            .dangerous_into_kernel_connection()
+            .is_err()
+    );
 }
 
 #[test]

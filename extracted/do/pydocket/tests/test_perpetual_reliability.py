@@ -55,7 +55,7 @@ async def test_chain_survives_worker_death_during_task_body(docket: Docket):
     async with Worker(
         docket, redelivery_timeout=timedelta(milliseconds=200)
     ) as worker_a:
-        worker_a._execute = AsyncMock(side_effect=Exception("simulated crash"))  # pyright: ignore[reportPrivateUsage]
+        worker_a._execute = AsyncMock(side_effect=Exception("simulated crash"))
         with pytest.raises(ExceptionGroup) as exc_info:
             await worker_a.run_until_finished()
         assert any("simulated crash" in str(e) for e in exc_info.value.exceptions)
@@ -167,7 +167,7 @@ async def test_chain_survives_replace_failure_inside_on_complete(docket: Docket)
 
     await docket.add(perpetual_task, key="perpetual")()
 
-    original_replace = Docket._replace  # pyright: ignore[reportPrivateUsage]
+    original_replace = Docket._replace
     attempts = {"count": 0}
 
     def flaky_replace(
@@ -178,6 +178,7 @@ async def test_chain_survives_replace_failure_inside_on_complete(docket: Docket)
         expected_generation: int = 0,
         *,
         propagate_trace: bool = True,
+        message_arguments: tuple[bytes, bytes] | None = None,
     ) -> Callable[..., Awaitable[Execution]]:
         attempts["count"] += 1
         if attempts["count"] <= 2:
@@ -189,6 +190,7 @@ async def test_chain_survives_replace_failure_inside_on_complete(docket: Docket)
             key,
             expected_generation,
             propagate_trace=propagate_trace,
+            message_arguments=message_arguments,
         )
 
     async with Worker(

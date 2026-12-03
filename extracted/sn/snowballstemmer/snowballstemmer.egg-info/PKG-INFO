@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: snowballstemmer
-Version: 3.1.1
-Summary: This package provides 36 stemmers for 34 languages generated from Snowball algorithms.
+Version: 3.2.1
+Summary: This package provides 38 stemmers for 36 languages generated from Snowball algorithms.
 Home-page: https://github.com/snowballstem/snowball
 Author: Snowball Developers
 Author-email: snowball-discuss@lists.tartarus.org
@@ -31,9 +31,10 @@ Classifier: Natural Language :: Italian
 Classifier: Natural Language :: Lithuanian
 Classifier: Natural Language :: Nepali
 Classifier: Natural Language :: Norwegian
-Classifier: Natural Language :: Polish
 Classifier: Natural Language :: Persian
+Classifier: Natural Language :: Polish
 Classifier: Natural Language :: Portuguese
+Classifier: Natural Language :: Portuguese (Brazilian)
 Classifier: Natural Language :: Romanian
 Classifier: Natural Language :: Russian
 Classifier: Natural Language :: Serbian
@@ -41,6 +42,7 @@ Classifier: Natural Language :: Spanish
 Classifier: Natural Language :: Swedish
 Classifier: Natural Language :: Tamil
 Classifier: Natural Language :: Turkish
+Classifier: Natural Language :: Ukrainian
 Classifier: Natural Language :: Yiddish
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
@@ -57,6 +59,7 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 Classifier: Topic :: Database
@@ -79,11 +82,13 @@ Dynamic: summary
 Snowball stemming library collection for Python
 ===============================================
 
-Python 3 (>= 3.3) is supported.  We no longer support Python 2 as the Python
-developers stopped supporting it at the start of 2020.  Snowball 2.1.0 was the
-last release to officially support Python 2; Snowball 3.0.1 was the last
-release which had the code to support Python 2, but we were no longer testing
-it.
+Python >= 3.3 is supported, though the oldest version we currently test in CI
+is Python 3.8.
+
+We no longer support Python 2 as the Python developers stopped supporting it at
+the start of 2020.  Snowball 2.1.0 was the last release to officially support
+Python 2; Snowball 3.0.1 was the last release which had the code to support
+Python 2, but we were no longer testing it.
 
 What is Stemming?
 -----------------
@@ -147,7 +152,7 @@ Snowball's ``libstemmer_c`` and should provide results 100% compatible to
 **snowballstemmer**.
 
 **PyStemmer** is faster because it wraps generated C versions of the stemmers;
-**snowballstemmer** uses generate Python code and is slower but offers a pure
+**snowballstemmer** uses generated Python code and is slower, but offers a pure
 Python solution.
 
 If PyStemmer is installed, ``snowballstemmer.stemmer`` returns a ``PyStemmer``

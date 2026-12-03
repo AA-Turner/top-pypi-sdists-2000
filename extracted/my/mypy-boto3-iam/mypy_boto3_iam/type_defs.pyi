@@ -50,6 +50,11 @@ from .literals import (
     StatusTypeType,
     SummaryKeyTypeType,
     SummaryStateTypeType,
+    WorkloadIdentityOutboundSignerStatusTypeType,
+    WorkloadIdentityOutboundSignerTypeTypeType,
+    WorkloadIdentityProviderSchemeTypeType,
+    WorkloadIdentityProviderScopeTypeType,
+    WorkloadIdentityResourceScopeTypeType,
 )
 
 if sys.version_info >= (3, 12):
@@ -132,6 +137,11 @@ __all__ = (
     "CreateVirtualMFADeviceRequestServiceResourceCreateVirtualMfaDeviceTypeDef",
     "CreateVirtualMFADeviceRequestTypeDef",
     "CreateVirtualMFADeviceResponseTypeDef",
+    "CreateWorkloadIdentityProviderOutboundSignerRequestTypeDef",
+    "CreateWorkloadIdentityProviderRequestTypeDef",
+    "CreateWorkloadIdentityProviderResponseTypeDef",
+    "CreateWorkloadIdentityTemplateRequestTypeDef",
+    "CreateWorkloadIdentityTemplateResponseTypeDef",
     "DeactivateMFADeviceRequestTypeDef",
     "DelegationPermissionOutputTypeDef",
     "DelegationPermissionTypeDef",
@@ -160,6 +170,14 @@ __all__ = (
     "DeleteUserPolicyRequestTypeDef",
     "DeleteUserRequestTypeDef",
     "DeleteVirtualMFADeviceRequestTypeDef",
+    "DeleteWorkloadIdentityProviderOutboundSignerRequestTypeDef",
+    "DeleteWorkloadIdentityProviderOutboundSignerResponseTypeDef",
+    "DeleteWorkloadIdentityProviderRequestTypeDef",
+    "DeleteWorkloadIdentityProviderResourcePolicyRequestTypeDef",
+    "DeleteWorkloadIdentityProviderResponseTypeDef",
+    "DeleteWorkloadIdentityTemplateAttestationPolicyRequestTypeDef",
+    "DeleteWorkloadIdentityTemplateRequestTypeDef",
+    "DeleteWorkloadIdentityTemplateResponseTypeDef",
     "DeletionTaskFailureReasonTypeTypeDef",
     "DetachGroupPolicyRequestGroupDetachPolicyTypeDef",
     "DetachGroupPolicyRequestPolicyDetachGroupTypeDef",
@@ -170,15 +188,19 @@ __all__ = (
     "DetachUserPolicyRequestPolicyDetachUserTypeDef",
     "DetachUserPolicyRequestTypeDef",
     "DetachUserPolicyRequestUserDetachPolicyTypeDef",
+    "DisableOrganizationLevelResourcesResponseTypeDef",
     "DisableOrganizationsRootCredentialsManagementResponseTypeDef",
     "DisableOrganizationsRootSessionsResponseTypeDef",
+    "DisableWorkloadIdentityProviderOutboundSignerRequestTypeDef",
     "EmptyResponseMetadataTypeDef",
     "EnableMFADeviceRequestMfaDeviceAssociateTypeDef",
     "EnableMFADeviceRequestTypeDef",
     "EnableMFADeviceRequestUserEnableMfaTypeDef",
+    "EnableOrganizationLevelResourcesResponseTypeDef",
     "EnableOrganizationsRootCredentialsManagementResponseTypeDef",
     "EnableOrganizationsRootSessionsResponseTypeDef",
     "EnableOutboundWebIdentityFederationResponseTypeDef",
+    "EnableWorkloadIdentityProviderOutboundSignerRequestTypeDef",
     "EntityDetailsTypeDef",
     "EntityInfoTypeDef",
     "ErrorDetailsTypeDef",
@@ -250,6 +272,16 @@ __all__ = (
     "GetUserRequestTypeDef",
     "GetUserRequestWaitTypeDef",
     "GetUserResponseTypeDef",
+    "GetWorkloadIdentityProviderDeletionStatusRequestTypeDef",
+    "GetWorkloadIdentityProviderDeletionStatusResponseTypeDef",
+    "GetWorkloadIdentityProviderRequestTypeDef",
+    "GetWorkloadIdentityProviderResourcePolicyRequestTypeDef",
+    "GetWorkloadIdentityProviderResourcePolicyResponseTypeDef",
+    "GetWorkloadIdentityProviderResponseTypeDef",
+    "GetWorkloadIdentityTemplateAttestationPolicyRequestTypeDef",
+    "GetWorkloadIdentityTemplateAttestationPolicyResponseTypeDef",
+    "GetWorkloadIdentityTemplateRequestTypeDef",
+    "GetWorkloadIdentityTemplateResponseTypeDef",
     "GroupDetailTypeDef",
     "GroupTypeDef",
     "InlinePolicyIdentifierTypeTypeDef",
@@ -355,6 +387,21 @@ __all__ = (
     "ListVirtualMFADevicesRequestPaginateTypeDef",
     "ListVirtualMFADevicesRequestTypeDef",
     "ListVirtualMFADevicesResponseTypeDef",
+    "ListWorkloadIdentityProviderOutboundSignersRequestPaginateTypeDef",
+    "ListWorkloadIdentityProviderOutboundSignersRequestTypeDef",
+    "ListWorkloadIdentityProviderOutboundSignersResponseTypeDef",
+    "ListWorkloadIdentityProviderTagsRequestPaginateTypeDef",
+    "ListWorkloadIdentityProviderTagsRequestTypeDef",
+    "ListWorkloadIdentityProviderTagsResponseTypeDef",
+    "ListWorkloadIdentityProvidersRequestPaginateTypeDef",
+    "ListWorkloadIdentityProvidersRequestTypeDef",
+    "ListWorkloadIdentityProvidersResponseTypeDef",
+    "ListWorkloadIdentityTemplateTagsRequestPaginateTypeDef",
+    "ListWorkloadIdentityTemplateTagsRequestTypeDef",
+    "ListWorkloadIdentityTemplateTagsResponseTypeDef",
+    "ListWorkloadIdentityTemplatesRequestPaginateTypeDef",
+    "ListWorkloadIdentityTemplatesRequestTypeDef",
+    "ListWorkloadIdentityTemplatesResponseTypeDef",
     "LoginProfileTypeDef",
     "MFADeviceTypeDef",
     "ManagedPolicyDetailTypeDef",
@@ -390,6 +437,8 @@ __all__ = (
     "PutUserPolicyRequestTypeDef",
     "PutUserPolicyRequestUserCreatePolicyTypeDef",
     "PutUserPolicyRequestUserPolicyPutTypeDef",
+    "PutWorkloadIdentityProviderResourcePolicyRequestTypeDef",
+    "PutWorkloadIdentityTemplateAttestationPolicyRequestTypeDef",
     "RejectDelegationRequestRequestTypeDef",
     "RemoveClientIDFromOpenIDConnectProviderRequestTypeDef",
     "RemoveRoleFromInstanceProfileRequestInstanceProfileRemoveRoleTypeDef",
@@ -440,6 +489,8 @@ __all__ = (
     "TagTemplateTypeDef",
     "TagTypeDef",
     "TagUserRequestTypeDef",
+    "TagWorkloadIdentityProviderRequestTypeDef",
+    "TagWorkloadIdentityTemplateRequestTypeDef",
     "TrackedActionLastAccessedTypeDef",
     "UntagInstanceProfileRequestTypeDef",
     "UntagMFADeviceRequestTypeDef",
@@ -449,6 +500,8 @@ __all__ = (
     "UntagSAMLProviderRequestTypeDef",
     "UntagServerCertificateRequestTypeDef",
     "UntagUserRequestTypeDef",
+    "UntagWorkloadIdentityProviderRequestTypeDef",
+    "UntagWorkloadIdentityTemplateRequestTypeDef",
     "UpdateAccessKeyRequestAccessKeyActivateTypeDef",
     "UpdateAccessKeyRequestAccessKeyDeactivateTypeDef",
     "UpdateAccessKeyRequestAccessKeyPairActivateTypeDef",
@@ -481,6 +534,7 @@ __all__ = (
     "UpdateSigningCertificateRequestTypeDef",
     "UpdateUserRequestTypeDef",
     "UpdateUserRequestUserUpdateTypeDef",
+    "UpdateWorkloadIdentityProviderOutboundSignerRequestTypeDef",
     "UploadSSHPublicKeyRequestTypeDef",
     "UploadSSHPublicKeyResponseTypeDef",
     "UploadServerCertificateRequestServiceResourceCreateServerCertificateTypeDef",
@@ -493,6 +547,18 @@ __all__ = (
     "UserTypeDef",
     "VirtualMFADeviceTypeDef",
     "WaiterConfigTypeDef",
+    "WorkloadIdentityJwtOutboundSignerDetailTypeDef",
+    "WorkloadIdentityJwtSignerConfigurationTypeDef",
+    "WorkloadIdentityOutboundSignerConfigurationTypeDef",
+    "WorkloadIdentityOutboundSignerDetailConfigurationTypeDef",
+    "WorkloadIdentityOutboundSignerSummaryTypeDef",
+    "WorkloadIdentityOutboundSignersTypeDef",
+    "WorkloadIdentityPrivateCaTypeDef",
+    "WorkloadIdentityProviderListEntryTypeDef",
+    "WorkloadIdentityReplacementValueEntryTypeDef",
+    "WorkloadIdentityTemplateDefinitionTypeTypeDef",
+    "WorkloadIdentityTemplateSummaryTypeDef",
+    "WorkloadIdentityX509OutboundSignerDetailTypeDef",
 )
 
 class AcceptDelegationRequestRequestTypeDef(TypedDict):
@@ -806,6 +872,18 @@ class DeleteUserRequestTypeDef(TypedDict):
 class DeleteVirtualMFADeviceRequestTypeDef(TypedDict):
     SerialNumber: str
 
+class DeleteWorkloadIdentityProviderRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+
+class DeleteWorkloadIdentityProviderResourcePolicyRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+
+class DeleteWorkloadIdentityTemplateAttestationPolicyRequestTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
+
+class DeleteWorkloadIdentityTemplateRequestTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
+
 class RoleUsageTypeTypeDef(TypedDict):
     Region: NotRequired[str]
     Resources: NotRequired[list[str]]
@@ -840,6 +918,10 @@ class DetachUserPolicyRequestTypeDef(TypedDict):
 class DetachUserPolicyRequestUserDetachPolicyTypeDef(TypedDict):
     PolicyArn: str
 
+class DisableWorkloadIdentityProviderOutboundSignerRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    SignerType: WorkloadIdentityOutboundSignerTypeTypeType
+
 class EnableMFADeviceRequestMfaDeviceAssociateTypeDef(TypedDict):
     AuthenticationCode1: str
     AuthenticationCode2: str
@@ -854,6 +936,11 @@ class EnableMFADeviceRequestUserEnableMfaTypeDef(TypedDict):
     SerialNumber: str
     AuthenticationCode1: str
     AuthenticationCode2: str
+
+class EnableWorkloadIdentityProviderOutboundSignerRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    SignerType: WorkloadIdentityOutboundSignerTypeTypeType
+    SigningDelayInHours: NotRequired[int]
 
 EntityInfoTypeDef = TypedDict(
     "EntityInfoTypeDef",
@@ -1021,6 +1108,21 @@ class GetUserPolicyRequestTypeDef(TypedDict):
 
 class GetUserRequestTypeDef(TypedDict):
     UserName: NotRequired[str]
+
+class GetWorkloadIdentityProviderDeletionStatusRequestTypeDef(TypedDict):
+    DeletionTaskId: str
+
+class GetWorkloadIdentityProviderRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+
+class GetWorkloadIdentityProviderResourcePolicyRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+
+class GetWorkloadIdentityTemplateAttestationPolicyRequestTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
+
+class GetWorkloadIdentityTemplateRequestTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
 
 class InlinePolicyIdentifierTypeTypeDef(TypedDict):
     PolicyName: str
@@ -1274,6 +1376,53 @@ class ListVirtualMFADevicesRequestTypeDef(TypedDict):
     Marker: NotRequired[str]
     MaxItems: NotRequired[int]
 
+class ListWorkloadIdentityProviderOutboundSignersRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    Marker: NotRequired[str]
+    MaxItems: NotRequired[int]
+
+class ListWorkloadIdentityProviderTagsRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    Marker: NotRequired[str]
+    MaxItems: NotRequired[int]
+
+class ListWorkloadIdentityProvidersRequestTypeDef(TypedDict):
+    ResourceScope: NotRequired[WorkloadIdentityProviderScopeTypeType]
+    Marker: NotRequired[str]
+    MaxItems: NotRequired[int]
+
+class WorkloadIdentityProviderListEntryTypeDef(TypedDict):
+    Arn: str
+    ProviderName: str
+    ProviderId: str
+    ResourceScope: WorkloadIdentityProviderScopeTypeType
+    Scheme: WorkloadIdentityProviderSchemeTypeType
+    CreateDate: datetime
+    Description: NotRequired[str]
+    WorkloadIdentityDomain: NotRequired[str]
+
+class ListWorkloadIdentityTemplateTagsRequestTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
+    Marker: NotRequired[str]
+    MaxItems: NotRequired[int]
+
+class ListWorkloadIdentityTemplatesRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    ResourceScope: NotRequired[WorkloadIdentityResourceScopeTypeType]
+    Marker: NotRequired[str]
+    MaxItems: NotRequired[int]
+    Filter: NotRequired[str]
+
+class WorkloadIdentityTemplateSummaryTypeDef(TypedDict):
+    Name: str
+    Arn: str
+    WorkloadIdentityProviderArn: str
+    ResourceScope: WorkloadIdentityResourceScopeTypeType
+    PathPattern: str
+    CreateDate: datetime
+    Description: NotRequired[str]
+    PathPrefix: NotRequired[str]
+
 class OrderedOrganizationPolicyTypeTypeDef(TypedDict):
     ServiceControlPolicyInputList: NotRequired[Sequence[str]]
 
@@ -1342,6 +1491,14 @@ class PutUserPolicyRequestUserCreatePolicyTypeDef(TypedDict):
 
 class PutUserPolicyRequestUserPolicyPutTypeDef(TypedDict):
     PolicyDocument: str
+
+class PutWorkloadIdentityProviderResourcePolicyRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    PolicyDocument: str
+
+class PutWorkloadIdentityTemplateAttestationPolicyRequestTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
+    AttestationPolicy: str
 
 class RejectDelegationRequestRequestTypeDef(TypedDict):
     DelegationRequestId: str
@@ -1440,6 +1597,14 @@ class UntagServerCertificateRequestTypeDef(TypedDict):
 
 class UntagUserRequestTypeDef(TypedDict):
     UserName: str
+    TagKeys: Sequence[str]
+
+class UntagWorkloadIdentityProviderRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    TagKeys: Sequence[str]
+
+class UntagWorkloadIdentityTemplateRequestTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
     TagKeys: Sequence[str]
 
 class UpdateAccessKeyRequestAccessKeyActivateTypeDef(TypedDict):
@@ -1593,6 +1758,16 @@ class UploadSigningCertificateRequestTypeDef(TypedDict):
     CertificateBody: str
     UserName: NotRequired[str]
 
+class WorkloadIdentityJwtSignerConfigurationTypeDef(TypedDict):
+    KeyAlgorithm: str
+
+class WorkloadIdentityPrivateCaTypeDef(TypedDict):
+    CertificateAuthorityId: str
+    AccountId: str
+
+class WorkloadIdentityReplacementValueEntryTypeDef(TypedDict):
+    Values: Sequence[str]
+
 class AcquireRoleRequestTypeDef(TypedDict):
     TemplateArn: str
     TemplateMinorVersion: NotRequired[int]
@@ -1611,6 +1786,20 @@ class DeleteServiceLinkedRoleResponseTypeDef(TypedDict):
     DeletionTaskId: str
     ResponseMetadata: ResponseMetadataTypeDef
 
+class DeleteWorkloadIdentityProviderResponseTypeDef(TypedDict):
+    DeletionTaskId: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class DeleteWorkloadIdentityTemplateResponseTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
+    Status: Literal["SUCCEEDED"]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class DisableOrganizationLevelResourcesResponseTypeDef(TypedDict):
+    OrganizationId: str
+    EnabledFeatures: list[FeatureTypeType]
+    ResponseMetadata: ResponseMetadataTypeDef
+
 class DisableOrganizationsRootCredentialsManagementResponseTypeDef(TypedDict):
     OrganizationId: str
     EnabledFeatures: list[FeatureTypeType]
@@ -1622,6 +1811,11 @@ class DisableOrganizationsRootSessionsResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 class EmptyResponseMetadataTypeDef(TypedDict):
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class EnableOrganizationLevelResourcesResponseTypeDef(TypedDict):
+    OrganizationId: str
+    EnabledFeatures: list[FeatureTypeType]
     ResponseMetadata: ResponseMetadataTypeDef
 
 class EnableOrganizationsRootCredentialsManagementResponseTypeDef(TypedDict):
@@ -1690,6 +1884,11 @@ class GetMFADeviceResponseTypeDef(TypedDict):
 class GetOutboundWebIdentityFederationInfoResponseTypeDef(TypedDict):
     IssuerIdentifier: str
     JwtVendingEnabled: bool
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class GetWorkloadIdentityProviderDeletionStatusResponseTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    Status: DeletionTaskStatusTypeType
     ResponseMetadata: ResponseMetadataTypeDef
 
 class ListAccessKeysResponseTypeDef(TypedDict):
@@ -1858,6 +2057,27 @@ class CreateVirtualMFADeviceRequestTypeDef(TypedDict):
     Path: NotRequired[str]
     Tags: NotRequired[Sequence[TagTypeDef]]
 
+class CreateWorkloadIdentityProviderRequestTypeDef(TypedDict):
+    ProviderName: str
+    Scheme: WorkloadIdentityProviderSchemeTypeType
+    Description: NotRequired[str]
+    WorkloadIdentityDomain: NotRequired[str]
+    ResourceScope: NotRequired[WorkloadIdentityProviderScopeTypeType]
+    Tags: NotRequired[Sequence[TagTypeDef]]
+
+class GetWorkloadIdentityTemplateResponseTypeDef(TypedDict):
+    Name: str
+    TemplateId: str
+    Description: str
+    ResourceScope: WorkloadIdentityResourceScopeTypeType
+    Arn: str
+    WorkloadIdentityProviderArn: str
+    PathPrefix: str
+    PathPattern: str
+    Tags: list[TagTypeDef]
+    CreateDate: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
+
 class ListInstanceProfileTagsResponseTypeDef(TypedDict):
     Tags: list[TagTypeDef]
     IsTruncated: bool
@@ -1901,6 +2121,18 @@ class ListServerCertificateTagsResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 class ListUserTagsResponseTypeDef(TypedDict):
+    Tags: list[TagTypeDef]
+    IsTruncated: bool
+    Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class ListWorkloadIdentityProviderTagsResponseTypeDef(TypedDict):
+    Tags: list[TagTypeDef]
+    IsTruncated: bool
+    Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class ListWorkloadIdentityTemplateTagsResponseTypeDef(TypedDict):
     Tags: list[TagTypeDef]
     IsTruncated: bool
     Marker: str
@@ -1950,6 +2182,14 @@ class TagServerCertificateRequestTypeDef(TypedDict):
 
 class TagUserRequestTypeDef(TypedDict):
     UserName: str
+    Tags: Sequence[TagTypeDef]
+
+class TagWorkloadIdentityProviderRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    Tags: Sequence[TagTypeDef]
+
+class TagWorkloadIdentityTemplateRequestTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
     Tags: Sequence[TagTypeDef]
 
 class UploadServerCertificateRequestServiceResourceCreateServerCertificateTypeDef(TypedDict):
@@ -2158,6 +2398,28 @@ class ListVirtualMFADevicesRequestPaginateTypeDef(TypedDict):
     AssignmentStatus: NotRequired[AssignmentStatusTypeType]
     PaginationConfig: NotRequired[PaginatorConfigTypeDef]
 
+class ListWorkloadIdentityProviderOutboundSignersRequestPaginateTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+class ListWorkloadIdentityProviderTagsRequestPaginateTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+class ListWorkloadIdentityProvidersRequestPaginateTypeDef(TypedDict):
+    ResourceScope: NotRequired[WorkloadIdentityProviderScopeTypeType]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+class ListWorkloadIdentityTemplateTagsRequestPaginateTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+class ListWorkloadIdentityTemplatesRequestPaginateTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    ResourceScope: NotRequired[WorkloadIdentityResourceScopeTypeType]
+    Filter: NotRequired[str]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
 class GetAccountPasswordPolicyResponseTypeDef(TypedDict):
     PasswordPolicy: PasswordPolicyTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
@@ -2256,6 +2518,18 @@ class UploadSigningCertificateResponseTypeDef(TypedDict):
     Certificate: SigningCertificateTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
 
+class ListWorkloadIdentityProvidersResponseTypeDef(TypedDict):
+    WorkloadIdentityProviders: list[WorkloadIdentityProviderListEntryTypeDef]
+    IsTruncated: bool
+    Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class ListWorkloadIdentityTemplatesResponseTypeDef(TypedDict):
+    WorkloadIdentityTemplates: list[WorkloadIdentityTemplateSummaryTypeDef]
+    IsTruncated: bool
+    Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
 class SimulateCustomPolicyRequestPaginateTypeDef(TypedDict):
     PolicyInputList: Sequence[str]
     ActionNames: Sequence[str]
@@ -2305,6 +2579,29 @@ ServiceLastAccessedTypeDef = TypedDict(
         "TrackedActionsLastAccessed": NotRequired[list[TrackedActionLastAccessedTypeDef]],
     },
 )
+
+class WorkloadIdentityJwtOutboundSignerDetailTypeDef(TypedDict):
+    SigningAlgorithm: NotRequired[str]
+    Configuration: NotRequired[WorkloadIdentityJwtSignerConfigurationTypeDef]
+    StartSigningTime: NotRequired[datetime]
+
+class WorkloadIdentityOutboundSignerConfigurationTypeDef(TypedDict):
+    X509: NotRequired[WorkloadIdentityPrivateCaTypeDef]
+
+class WorkloadIdentityOutboundSignerDetailConfigurationTypeDef(TypedDict):
+    X509: NotRequired[WorkloadIdentityPrivateCaTypeDef]
+    Jwt: NotRequired[WorkloadIdentityJwtSignerConfigurationTypeDef]
+
+class WorkloadIdentityX509OutboundSignerDetailTypeDef(TypedDict):
+    Configuration: NotRequired[WorkloadIdentityPrivateCaTypeDef]
+    Status: NotRequired[WorkloadIdentityOutboundSignerStatusTypeType]
+    StartSigningTime: NotRequired[datetime]
+    EndSigningTime: NotRequired[datetime]
+    DiscoveryExpirationTime: NotRequired[datetime]
+
+class WorkloadIdentityTemplateDefinitionTypeTypeDef(TypedDict):
+    TemplateDefinitionArn: str
+    ReplacementValues: NotRequired[Mapping[str, WorkloadIdentityReplacementValueEntryTypeDef]]
 
 class GetOpenIDConnectProviderResponseTypeDef(TypedDict):
     Url: str
@@ -2477,6 +2774,52 @@ class GetServiceLastAccessedDetailsResponseTypeDef(TypedDict):
     Error: ErrorDetailsTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
 
+class CreateWorkloadIdentityProviderOutboundSignerRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    OutboundSigner: WorkloadIdentityOutboundSignerConfigurationTypeDef
+    SigningDelayInHours: NotRequired[int]
+
+class DeleteWorkloadIdentityProviderOutboundSignerRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    OutboundSigner: WorkloadIdentityOutboundSignerConfigurationTypeDef
+
+class DeleteWorkloadIdentityProviderOutboundSignerResponseTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    OutboundSigner: WorkloadIdentityOutboundSignerConfigurationTypeDef
+    Status: Literal["SUCCEEDED"]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class UpdateWorkloadIdentityProviderOutboundSignerRequestTypeDef(TypedDict):
+    WorkloadIdentityProviderArn: str
+    OutboundSigner: WorkloadIdentityOutboundSignerConfigurationTypeDef
+    SigningDelayInHours: NotRequired[int]
+
+class WorkloadIdentityOutboundSignerSummaryTypeDef(TypedDict):
+    SignerType: WorkloadIdentityOutboundSignerTypeTypeType
+    StartSigningTime: datetime
+    Configuration: NotRequired[WorkloadIdentityOutboundSignerDetailConfigurationTypeDef]
+    Status: NotRequired[WorkloadIdentityOutboundSignerStatusTypeType]
+    SigningAlgorithm: NotRequired[str]
+    EndSigningTime: NotRequired[datetime]
+    DiscoveryExpirationTime: NotRequired[datetime]
+
+class WorkloadIdentityOutboundSignersTypeDef(TypedDict):
+    X509: NotRequired[list[WorkloadIdentityX509OutboundSignerDetailTypeDef]]
+    Jwt: NotRequired[list[WorkloadIdentityJwtOutboundSignerDetailTypeDef]]
+    OidcIssuerUri: NotRequired[str]
+    BundleEndpointUrl: NotRequired[str]
+
+class CreateWorkloadIdentityTemplateRequestTypeDef(TypedDict):
+    Name: NotRequired[str]
+    Description: NotRequired[str]
+    ResourceScope: NotRequired[WorkloadIdentityResourceScopeTypeType]
+    WorkloadIdentityProviderArn: NotRequired[str]
+    PathPrefix: NotRequired[str]
+    PathPattern: NotRequired[str]
+    AttestationPolicy: NotRequired[str]
+    Tags: NotRequired[Sequence[TagTypeDef]]
+    TemplateDefinition: NotRequired[WorkloadIdentityTemplateDefinitionTypeTypeDef]
+
 class CreateOpenIDConnectProviderRequestTypeDef(TypedDict):
     Url: str
     ClientIDList: NotRequired[Sequence[str]]
@@ -2564,6 +2907,20 @@ class CreateDelegationRequestRequestTypeDef(TypedDict):
     RedirectUrl: NotRequired[str]
     OnlySendByOwner: NotRequired[bool]
 
+class CreateWorkloadIdentityTemplateResponseTypeDef(TypedDict):
+    Name: str
+    TemplateId: str
+    Description: str
+    ResourceScope: WorkloadIdentityResourceScopeTypeType
+    Arn: str
+    WorkloadIdentityProviderArn: str
+    PathPrefix: str
+    PathPattern: str
+    AttestationPolicy: PolicyDocumentTypeDef
+    Tags: list[TagTypeDef]
+    CreateDate: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
+
 class GetGroupPolicyResponseTypeDef(TypedDict):
     GroupName: str
     PolicyName: str
@@ -2580,6 +2937,16 @@ class GetUserPolicyResponseTypeDef(TypedDict):
     UserName: str
     PolicyName: str
     PolicyDocument: PolicyDocumentTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class GetWorkloadIdentityProviderResourcePolicyResponseTypeDef(TypedDict):
+    Arn: str
+    PolicyDocument: PolicyDocumentTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class GetWorkloadIdentityTemplateAttestationPolicyResponseTypeDef(TypedDict):
+    WorkloadIdentityTemplateArn: str
+    AttestationPolicy: PolicyDocumentTypeDef
     ResponseMetadata: ResponseMetadataTypeDef
 
 class InlinePolicyTypeDef(TypedDict):
@@ -2621,6 +2988,38 @@ class EvaluationResultTypeDef(TypedDict):
     PermissionsBoundaryDecisionDetail: NotRequired[PermissionsBoundaryDecisionDetailTypeDef]
     EvalDecisionDetails: NotRequired[dict[str, PolicyEvaluationDecisionTypeType]]
     ResourceSpecificResults: NotRequired[list[ResourceSpecificResultTypeDef]]
+
+class ListWorkloadIdentityProviderOutboundSignersResponseTypeDef(TypedDict):
+    OutboundSigners: list[WorkloadIdentityOutboundSignerSummaryTypeDef]
+    IsTruncated: bool
+    Marker: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class CreateWorkloadIdentityProviderResponseTypeDef(TypedDict):
+    Arn: str
+    ResourceScope: WorkloadIdentityProviderScopeTypeType
+    ProviderName: str
+    ProviderId: str
+    Description: str
+    Scheme: WorkloadIdentityProviderSchemeTypeType
+    WorkloadIdentityDomain: str
+    OutboundSigners: WorkloadIdentityOutboundSignersTypeDef
+    Tags: list[TagTypeDef]
+    CreateDate: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class GetWorkloadIdentityProviderResponseTypeDef(TypedDict):
+    Arn: str
+    ResourceScope: WorkloadIdentityProviderScopeTypeType
+    ProviderName: str
+    ProviderId: str
+    Description: str
+    Scheme: WorkloadIdentityProviderSchemeTypeType
+    WorkloadIdentityDomain: str
+    OutboundSigners: WorkloadIdentityOutboundSignersTypeDef
+    Tags: list[TagTypeDef]
+    CreateDate: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
 
 class RoleTemplateVersionTypeDef(TypedDict):
     TemplateArn: NotRequired[str]

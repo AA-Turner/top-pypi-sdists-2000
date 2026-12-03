@@ -1,4 +1,4 @@
-# Generated from porter.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from porter.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,15 +7,13 @@ from .among import Among
 class PorterStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from porter.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from porter.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"a", "e", "i", "o", "u", "y"}
 
     g_v_WXY = {"Y", "a", "e", "i", "o", "u", "w", "x", "y"}
 
-    I_p2 = 0
-    I_p1 = 0
 
     def __r_shortv(self):
         if not self.out_grouping_b(PorterStemmer.g_v_WXY):
@@ -23,171 +21,6 @@ class PorterStemmer(BaseStemmer):
         if not self.in_grouping_b(PorterStemmer.g_v):
             return False
         return self.out_grouping_b(PorterStemmer.g_v)
-
-    def __r_R1(self):
-        return self.I_p1 <= self.cursor
-
-    def __r_R2(self):
-        return self.I_p2 <= self.cursor
-
-    def __r_Step_1a(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(PorterStemmer.a_0)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var > 0:
-            self.slice_from(PorterStemmer.as_0[among_var - 1])
-        return True
-
-    def __r_Step_1b(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(PorterStemmer.a_2)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if among_var == 1:
-            if not self.__r_R1():
-                return False
-            self.slice_from("ee")
-        else:
-            v_1 = self.limit - self.cursor
-            if not self.go_out_grouping_b(PorterStemmer.g_v):
-                return False
-            self.cursor -= 1
-            self.cursor = self.limit - v_1
-            self.slice_del()
-            v_2 = self.limit - self.cursor
-            among_var = self.find_among_b(PorterStemmer.a_1)
-            self.cursor = self.limit - v_2
-            if among_var == 1:
-                c = self.cursor
-                self.insert(self.cursor, self.cursor, "e")
-                self.cursor = c
-            elif among_var == 2:
-                self.ket = self.cursor
-                if self.cursor <= self.limit_backward:
-                    return False
-                self.cursor -= 1
-                self.bra = self.cursor
-                self.slice_del()
-            else:
-                if self.cursor != self.I_p1:
-                    return False
-                v_3 = self.limit - self.cursor
-                if not self.__r_shortv():
-                    return False
-                self.cursor = self.limit - v_3
-                c = self.cursor
-                self.insert(self.cursor, self.cursor, "e")
-                self.cursor = c
-        return True
-
-    def __r_Step_1c(self):
-        self.ket = self.cursor
-        while True:
-            try:
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "y":
-                    raise lab0()
-                self.cursor -= 1
-                break
-            except lab0: pass
-            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "Y":
-                return False
-            self.cursor -= 1
-            break
-        self.bra = self.cursor
-        if not self.go_out_grouping_b(PorterStemmer.g_v):
-            return False
-        self.cursor -= 1
-        self.slice_from("i")
-        return True
-
-    def __r_Step_2(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(PorterStemmer.a_3)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(PorterStemmer.as_3[among_var - 1])
-        return True
-
-    def __r_Step_3(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(PorterStemmer.a_4)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R1():
-            return False
-        self.slice_from(PorterStemmer.as_4[among_var - 1])
-        return True
-
-    def __r_Step_4(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(PorterStemmer.a_5)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        if not self.__r_R2():
-            return False
-        if among_var == 1:
-            self.slice_del()
-        else:
-            while True:
-                try:
-                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "s":
-                        raise lab0()
-                    self.cursor -= 1
-                    break
-                except lab0: pass
-                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "t":
-                    return False
-                self.cursor -= 1
-                break
-            self.slice_del()
-        return True
-
-    def __r_Step_5a(self):
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "e":
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        while True:
-            try:
-                if not self.__r_R2():
-                    raise lab0()
-                break
-            except lab0: pass
-            if not self.__r_R1():
-                return False
-            v_1 = self.limit - self.cursor
-            try:
-                if not self.__r_shortv():
-                    raise lab0()
-                return False
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            break
-        self.slice_del()
-        return True
-
-    def __r_Step_5b(self):
-        self.ket = self.cursor
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
-            return False
-        self.cursor -= 1
-        self.bra = self.cursor
-        if not self.__r_R2():
-            return False
-        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
-            return False
-        self.cursor -= 1
-        self.slice_del()
-        return True
 
     def _stem(self):
         B_Y_found = False
@@ -232,8 +65,8 @@ class PorterStemmer(BaseStemmer):
                 break
         except lab0: pass
         self.cursor = v_2
-        self.I_p1 = self.limit
-        self.I_p2 = self.limit
+        I_p1 = self.limit
+        I_p2 = self.limit
         v_5 = self.cursor
         try:
             if not self.go_out_grouping(PorterStemmer.g_v):
@@ -242,72 +75,215 @@ class PorterStemmer(BaseStemmer):
             if not self.go_in_grouping(PorterStemmer.g_v):
                 raise lab0()
             self.cursor += 1
-            self.I_p1 = self.cursor
+            I_p1 = self.cursor
             if not self.go_out_grouping(PorterStemmer.g_v):
                 raise lab0()
             self.cursor += 1
             if not self.go_in_grouping(PorterStemmer.g_v):
                 raise lab0()
             self.cursor += 1
-            self.I_p2 = self.cursor
+            I_p2 = self.cursor
         except lab0: pass
         self.cursor = v_5
         self.limit_backward = self.cursor
         self.cursor = self.limit
         v_6 = self.limit - self.cursor
-        self.__r_Step_1a()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(PorterStemmer.a_0)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var > 0:
+                self.slice_from(PorterStemmer.as_0[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_6
         v_7 = self.limit - self.cursor
-        self.__r_Step_1b()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(PorterStemmer.a_2)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if among_var == 1:
+                if I_p1 > self.cursor:
+                    raise lab0()
+                self.slice_from("ee")
+            else:
+                v_8 = self.limit - self.cursor
+                if not self.go_out_grouping_b(PorterStemmer.g_v):
+                    raise lab0()
+                self.cursor -= 1
+                self.cursor = self.limit - v_8
+                self.slice_del()
+                v_9 = self.limit - self.cursor
+                among_var = self.find_among_b(PorterStemmer.a_1)
+                self.cursor = self.limit - v_9
+                if among_var == 1:
+                    c = self.cursor
+                    self.insert(self.cursor, self.cursor, "e")
+                    self.cursor = c
+                elif among_var == 2:
+                    self.ket = self.cursor
+                    if self.cursor <= self.limit_backward:
+                        raise lab0()
+                    self.cursor -= 1
+                    self.bra = self.cursor
+                    self.slice_del()
+                else:
+                    if self.cursor != I_p1:
+                        raise lab0()
+                    v_10 = self.limit - self.cursor
+                    if not self.__r_shortv():
+                        raise lab0()
+                    self.cursor = self.limit - v_10
+                    c = self.cursor
+                    self.insert(self.cursor, self.cursor, "e")
+                    self.cursor = c
+        except lab0: pass
         self.cursor = self.limit - v_7
-        v_8 = self.limit - self.cursor
-        self.__r_Step_1c()
-        self.cursor = self.limit - v_8
-        v_9 = self.limit - self.cursor
-        self.__r_Step_2()
-        self.cursor = self.limit - v_9
-        v_10 = self.limit - self.cursor
-        self.__r_Step_3()
-        self.cursor = self.limit - v_10
         v_11 = self.limit - self.cursor
-        self.__r_Step_4()
+        try:
+            self.ket = self.cursor
+            while True:
+                try:
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "y":
+                        raise lab1()
+                    self.cursor -= 1
+                    break
+                except lab1: pass
+                if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "Y":
+                    raise lab0()
+                self.cursor -= 1
+                break
+            self.bra = self.cursor
+            if not self.go_out_grouping_b(PorterStemmer.g_v):
+                raise lab0()
+            self.cursor -= 1
+            self.slice_from("i")
+        except lab0: pass
         self.cursor = self.limit - v_11
         v_12 = self.limit - self.cursor
-        self.__r_Step_5a()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(PorterStemmer.a_3)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(PorterStemmer.as_3[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_12
         v_13 = self.limit - self.cursor
-        self.__r_Step_5b()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(PorterStemmer.a_4)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p1 > self.cursor:
+                raise lab0()
+            self.slice_from(PorterStemmer.as_4[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_13
+        v_14 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(PorterStemmer.a_5)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            if I_p2 > self.cursor:
+                raise lab0()
+            if among_var == 1:
+                self.slice_del()
+            else:
+                while True:
+                    try:
+                        if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "s":
+                            raise lab1()
+                        self.cursor -= 1
+                        break
+                    except lab1: pass
+                    if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "t":
+                        raise lab0()
+                    self.cursor -= 1
+                    break
+                self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_14
+        v_15 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "e":
+                raise lab0()
+            self.cursor -= 1
+            self.bra = self.cursor
+            while True:
+                try:
+                    if I_p2 > self.cursor:
+                        raise lab1()
+                    break
+                except lab1: pass
+                if I_p1 > self.cursor:
+                    raise lab0()
+                v_16 = self.limit - self.cursor
+                try:
+                    if not self.__r_shortv():
+                        raise lab1()
+                    raise lab0()
+                except lab1: pass
+                self.cursor = self.limit - v_16
+                break
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_15
+        v_17 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
+                raise lab0()
+            self.cursor -= 1
+            self.bra = self.cursor
+            if I_p2 > self.cursor:
+                raise lab0()
+            if self.cursor <= self.limit_backward or self.current[self.cursor - 1] != "l":
+                raise lab0()
+            self.cursor -= 1
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_17
         self.cursor = self.limit_backward
-        v_14 = self.cursor
+        v_18 = self.cursor
         try:
             if not B_Y_found:
                 raise lab0()
             while True:
-                v_15 = self.cursor
+                v_19 = self.cursor
                 try:
                     while True:
-                        v_16 = self.cursor
+                        v_20 = self.cursor
                         try:
                             self.bra = self.cursor
                             if self.cursor == self.limit or self.current[self.cursor] != "Y":
                                 raise lab2()
                             self.cursor += 1
                             self.ket = self.cursor
-                            self.cursor = v_16
+                            self.cursor = v_20
                             break
                         except lab2: pass
-                        self.cursor = v_16
+                        self.cursor = v_20
                         if self.cursor >= self.limit:
                             raise lab1()
                         self.cursor += 1
                     self.slice_from("y")
                     continue
                 except lab1: pass
-                self.cursor = v_15
+                self.cursor = v_19
                 break
         except lab0: pass
-        self.cursor = v_14
+        self.cursor = v_18
         return True
 
     a_0 = [

@@ -28,6 +28,9 @@ async def _schedule(
     stream_id_key: Key[str],
     runs_key: Key[str],
     state_channel: Key[str],
+    waiter_index: Key[str],
+    parked_total: Key[str],
+    progress_key: Key[str],
     task_key: Arg[str],
     when_timestamp: Arg[float],
     is_immediate: Arg[bool],
@@ -37,7 +40,7 @@ async def _schedule(
     worker_group_name: Arg[str],
     state_payload: Arg[str],
     message: Args[dict[bytes, bytes]],
-) -> bytes | str: ...
+) -> bytes | str: ...  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
 
 
 @redis_script
@@ -57,7 +60,7 @@ async def _claim(
     key_json: Arg[str],
     worker_group_name: Arg[str],
     message_id: Arg[bytes],
-) -> list[Any]: ...
+) -> list[Any]: ...  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
 
 
 @redis_script
@@ -76,7 +79,7 @@ async def _terminal(
     worker_group_name: Arg[str],
     message_id: Arg[bytes],
     extra_fields: Args[list[str]],
-) -> bytes: ...
+) -> bytes: ...  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
 
 
 @redis_script
@@ -95,4 +98,4 @@ async def _cancel_task(
     completed_at: Arg[str],
     state_payload: Arg[str],
     expected_generation: Arg[int],
-) -> bytes | str: ...
+) -> bytes | str: ...  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]

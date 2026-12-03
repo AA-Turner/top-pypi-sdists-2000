@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: markitdown
-Version: 0.1.9
+Version: 0.1.10
 Summary: Utility tool for converting various files to Markdown
 Project-URL: Documentation, https://github.com/microsoft/markitdown#readme
 Project-URL: Issues, https://github.com/microsoft/markitdown/issues
@@ -25,7 +25,7 @@ Requires-Dist: magika<2,>=0.6.1
 Requires-Dist: markdownify
 Requires-Dist: requests
 Provides-Extra: all
-Requires-Dist: azure-ai-contentunderstanding>=1.2.0b1; extra == 'all'
+Requires-Dist: azure-ai-contentunderstanding>=1.2.0b3; extra == 'all'
 Requires-Dist: azure-ai-documentintelligence; extra == 'all'
 Requires-Dist: azure-identity; extra == 'all'
 Requires-Dist: lxml; extra == 'all'
@@ -37,14 +37,14 @@ Requires-Dist: pdfminer-six>=20251230; extra == 'all'
 Requires-Dist: pdfplumber>=0.11.9; extra == 'all'
 Requires-Dist: pydub; extra == 'all'
 Requires-Dist: python-pptx; extra == 'all'
-Requires-Dist: speechrecognition; extra == 'all'
+Requires-Dist: speechrecognition>=3.10.4; extra == 'all'
 Requires-Dist: xlrd; extra == 'all'
 Requires-Dist: youtube-transcript-api~=1.2.3; extra == 'all'
 Provides-Extra: audio-transcription
 Requires-Dist: pydub; extra == 'audio-transcription'
-Requires-Dist: speechrecognition; extra == 'audio-transcription'
+Requires-Dist: speechrecognition>=3.10.4; extra == 'audio-transcription'
 Provides-Extra: az-content-understanding
-Requires-Dist: azure-ai-contentunderstanding>=1.2.0b1; extra == 'az-content-understanding'
+Requires-Dist: azure-ai-contentunderstanding>=1.2.0b3; extra == 'az-content-understanding'
 Requires-Dist: azure-identity; extra == 'az-content-understanding'
 Provides-Extra: az-doc-intel
 Requires-Dist: azure-ai-documentintelligence; extra == 'az-doc-intel'

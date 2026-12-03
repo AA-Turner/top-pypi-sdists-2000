@@ -7,7 +7,6 @@ import ast
 import copy
 import functools
 import logging
-import math
 import numbers
 import platform
 import ssl
@@ -42,6 +41,8 @@ if TYPE_CHECKING:
 PRODUCT = 'Pika Python Client Library'
 
 LOGGER = logging.getLogger(__name__)
+
+_FRAME_OVERHEAD = spec.FRAME_HEADER_SIZE + spec.FRAME_END_SIZE
 
 
 class Parameters:
@@ -293,7 +294,9 @@ class Parameters:
     def frame_max(self) -> int:
         """
         :returns: desired maximum AMQP frame size to use. Defaults to
-            `DEFAULT_FRAME_MAX`.
+            `DEFAULT_FRAME_MAX`. An inbound frame larger than the negotiated value closes the
+            connection; see
+            [`max_inbound_message_body_size`][pika.connection.Parameters.max_inbound_message_body_size].
 
         """
         return self._frame_max
@@ -325,11 +328,15 @@ class Parameters:
         `DEFAULT_MAX_INBOUND_MESSAGE_BODY_SIZE` (64 MiB).
 
         A message with a larger body closes the connection with
-        `pika.exceptions.MessageBodyTooLargeError`. A frame whose payload is larger than this or
-        `spec.FRAME_MAX_SIZE` (128 KiB), whichever is greater, closes it with
-        `pika.exceptions.FrameTooLargeError`; a message's properties count towards its header
-        frame. Every message pika receives is checked, including returned messages and
-        `basic_get` replies.
+        `pika.exceptions.MessageBodyTooLargeError`. Every message pika receives is checked,
+        including returned messages and `basic_get` replies.
+
+        A content header frame, which carries a message's properties, whose payload is larger than
+        this or `spec.FRAME_MAX_SIZE` (128 KiB), whichever is greater, closes the connection with
+        `pika.exceptions.FrameTooLargeError`. Any other frame is held to the negotiated
+        [`frame_max`][pika.connection.Parameters.frame_max] instead, and to
+        `spec.FRAME_MIN_SIZE` before `Connection.Tune` arrives; the limit is on the payload, 8
+        bytes less than the frame.
 
         :returns: the limit in bytes
         """
@@ -1050,6 +1057,15 @@ class SSLOptions:
         self.context = context
         self.server_hostname = server_hostname
 
+    def __deepcopy__(self, memo: dict) -> SSLOptions:
+        """
+        Return this instance, so a deep copy of parameters shares it (#1845).
+
+        `ssl.SSLContext` cannot be copied, and pika does not modify the context or
+        `server_hostname`.
+        """
+        return self
+
 
 class Connection(abc.ABC):
     """
@@ -1199,6 +1215,9 @@ class Connection(abc.ABC):
 
         # Negotiated server properties
         self.server_properties = None
+
+        # Until Connection.Tune, inbound frames are held to `spec.FRAME_MIN_SIZE`.
+        self._frame_max_tuned = False
 
         # Inbound buffer for decoding frames
         self._frame_buffer = bytearray()
@@ -1430,16 +1449,16 @@ class Connection(abc.ABC):
         use. Must be non-zero if you would like to specify but it is recommended that you let Pika
         manage the channel numbers.
 
+        A closed channel's number may be reused from its on-close callback while the connection
+        remains open; the old channel's remaining on-close callbacks still run.
+
         :param channel_number: The channel number to use, defaults to the next available.
         :param on_open_callback: The callback when the channel is opened. The callback will be
             invoked with the `Channel` instance as its only argument.
         :raises InvalidChannelNumber: if *channel_number* is neither `None` nor an `int`, or is a
             `bool`.
         :raises ValueError: if a non-zero *channel_number* is outside 1 to
-            `pika.channel.MAX_CHANNELS` or belongs to a channel this connection has not finished
-            closing. A channel finishes closing only after its on-close callbacks return, so to
-            reopen its number from one of them, schedule the call on the IOLoop instead of making it
-            directly.
+            `pika.channel.MAX_CHANNELS` or belongs to a channel that is not closed.
         """
         if not self.is_open:
             raise exceptions.ConnectionWrongStateError(
@@ -1461,8 +1480,11 @@ class Connection(abc.ABC):
                 f'channel_number must be between 1 and {pika.channel.MAX_CHANNELS}, '
                 f'but got {channel_number!r}')
         elif channel_number in self._channels:
-            raise ValueError(
-                f'channel_number {channel_number} is already in use')
+            existing = self._channels[channel_number]
+            if not existing.is_closed:
+                raise ValueError(
+                    f'channel_number {channel_number} is already in use')
+            existing._cleanup()
 
         self._channels[channel_number] = self._create_channel(
             channel_number, on_open_callback)
@@ -1701,8 +1723,7 @@ class Connection(abc.ABC):
         :param channel_number: The channel number for the callbacks
         """
         # This permits us to garbage-collect our reference to the channel
-        # regardless of whether it was closed by client or broker, and do so
-        # after all channel-close callbacks.
+        # regardless of whether it was closed by client or broker.
         self._channels[channel_number]._add_on_cleanup_callback(
             self._on_channel_cleanup)
 
@@ -2142,6 +2163,7 @@ class Connection(abc.ABC):
             self.params.channel_max, method_frame.method.channel_max)
         self.params.frame_max = Connection._negotiate_integer_value(
             self.params.frame_max, method_frame.method.frame_max)
+        self._frame_max_tuned = True
 
         if callable(self.params.heartbeat):
             ret_heartbeat = self.params.heartbeat(self,
@@ -2171,6 +2193,18 @@ class Connection(abc.ABC):
         # Send the Connection.Open RPC call for the vhost
         self._send_connection_open()
 
+    def _inbound_frame_limits(self) -> tuple[int, int]:
+        """Return the largest frame payload and content header payload, in bytes, to accept now."""
+        if self._frame_max_tuned:
+            frame_limit = self.params.frame_max - _FRAME_OVERHEAD
+        else:
+            frame_limit = spec.FRAME_MIN_SIZE - _FRAME_OVERHEAD
+        # RabbitMQ sends a header frame as large as the message's properties, whatever its
+        # frame_max; the floor keeps a small body limit from refusing ordinary properties.
+        header_limit = max(self.params.max_inbound_message_body_size,
+                           spec.FRAME_MAX_SIZE)
+        return frame_limit, header_limit
+
     def _on_data_available(self, data_in: bytes) -> None:
         """
         This is called by our Adapter, passing in the data from the socket.
@@ -2198,14 +2232,17 @@ class Connection(abc.ABC):
         # when one read contains many frames.
         self._processing_frame_buffer = True
         offset = 0
-        # The floor keeps a small body limit from refusing ordinary method frames.
-        frame_limit = max(self.params.max_inbound_message_body_size,
-                          spec.FRAME_MAX_SIZE)
+        tuned = self._frame_max_tuned
+        frame_limit, header_limit = self._inbound_frame_limits()
         try:
             while offset < len(buffer):
+                if tuned is not self._frame_max_tuned:
+                    # Connection.Tune arrived in this read; later frames use its frame_max.
+                    tuned = self._frame_max_tuned
+                    frame_limit, header_limit = self._inbound_frame_limits()
                 try:
                     consumed_count, frame_value = frame.decode_frame(
-                        buffer, offset, frame_limit)
+                        buffer, offset, frame_limit, header_limit)
                     if not frame_value:
                         break
                     offset += consumed_count
@@ -2559,7 +2596,13 @@ class Connection(abc.ABC):
         :param content: A content frame, which is tuple of properties and body.
         :returns: The marshaled frames, in sending order
         """
-        length = len(content[1])
+        body: bytes | memoryview
+        if type(content[1]) is bytes:
+            body = memoryview(content[1])
+            length = body.nbytes
+        else:
+            body = content[1]
+            length = len(body)
         marshaled_body_frames = []
 
         # Marshal everything before any of it is output, so a marshaling error
@@ -2570,13 +2613,11 @@ class Connection(abc.ABC):
         marshaled_body_frames.append(frame_header.marshal())
 
         if content[1]:
-            chunks = math.ceil(float(length) / self._body_max_length)
-            for chunk in range(chunks):
-                start = chunk * self._body_max_length
-                end = start + self._body_max_length
-                end = min(end, length)
-                frame_body = frame.Body(channel_number, content[1][start:end])
-                marshaled_body_frames.append(frame_body.marshal())
+            for start in range(0, length, self._body_max_length):
+                end = min(start + self._body_max_length, length)
+                fragment = body[start:end]
+                marshaled_body_frames.append(
+                    frame._marshal_body_frame(channel_number, fragment))
 
         return marshaled_body_frames
 

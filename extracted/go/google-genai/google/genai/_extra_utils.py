@@ -428,7 +428,9 @@ def get_function_response_parts(
         except Exception as e:  # pylint: disable=broad-except
           func_response = {'error': str(e)}
         func_response_part = types.Part.from_function_response(
-            name=func_name, response=func_response
+            name=func_name,
+            response=func_response,
+            id=part.function_call.id,
         )
         func_response_parts.append(func_response_part)
   return func_response_parts
@@ -485,7 +487,9 @@ async def get_function_response_parts_async(
         except Exception as e:  # pylint: disable=broad-except
           func_response = {'error': str(e)}  # type: ignore[dict-item]
         func_response_part = types.Part.from_function_response(
-            name=func_name, response=func_response
+            name=func_name,
+            response=func_response,
+            id=part.function_call.id,
         )
         func_response_parts.append(func_response_part)
   return func_response_parts
@@ -600,6 +604,23 @@ def should_append_afc_history(
   if not config_model.automatic_function_calling:
     return True
   return not config_model.automatic_function_calling.ignore_call_history
+
+
+def deep_copy_config_except_tools(
+    config: types.GenerateContentConfig,
+) -> types.GenerateContentConfig:
+  """Deep-copies a config, but keeps its `tools` list instead of deep-copying it.
+
+  `model_copy` deep-copies before it applies `update`, so a live MCP
+  `ClientSession` in `tools` can't be deep-copied. Clear `tools` with a
+  shallow copy first, deep-copy the rest, then give the copy its own list.
+  """
+  copied_config = config.model_copy(update={'tools': None}).model_copy(
+      deep=True
+  )
+  if config.tools is not None:
+    copied_config.tools = list(config.tools)
+  return copied_config
 
 
 def parse_config_for_mcp_usage(

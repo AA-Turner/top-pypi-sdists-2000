@@ -90,7 +90,14 @@ from datamodel_code_generator.python_literal import (
     represent_python_value,
     runtime_expression_imports,
 )
-from datamodel_code_generator.types import DataType, DefaultValueRecipe, _copy_data_type, _sole_member, type_expr_of
+from datamodel_code_generator.types import (
+    DataType,
+    DefaultValueRecipe,
+    _copy_data_type,
+    _sole_member,
+    _written_alias_values,
+    type_expr_of,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -99,7 +106,7 @@ if TYPE_CHECKING:
 
     from datamodel_code_generator._model_keys import ModelKey
     from datamodel_code_generator.config import ParserConfig
-    from datamodel_code_generator.imports import Import
+    from datamodel_code_generator.imports import Import, Imports
     from datamodel_code_generator.model._render_plan import (
         AssignmentFacts,
         FieldRenderPlan,
@@ -109,6 +116,7 @@ if TYPE_CHECKING:
     )
     from datamodel_code_generator.model.base import DataModelFieldBase
     from datamodel_code_generator.parser._field_rows import FieldCopyFacts, FieldIdentity
+    from datamodel_code_generator.parser._graph_ids import KeyedModels
     from datamodel_code_generator.parser._passes._shared import (
         ConstructorPlaces,
         UnusedModelsHolder,
@@ -462,7 +470,7 @@ def mark_set_item_models_hashable(parser: RenderPrepHost, models: list[DataModel
 
 def set_validate_default_on_fields(
     parser: RenderPrepHost,
-    models: list[DataModel],
+    models: Sequence[DataModel],
 ) -> None:
     """Set validate_default=True on fields with structured defaults needing validation.
 
@@ -869,7 +877,7 @@ def order_constructor_fields_by_decided_nested_factories(parser: RenderPrepHost,
 
 
 def fix_constructor_field_ordering_of(
-    parser: RenderPrepHost, models: list[DataModel], *, early: bool, copies: InheritedFieldCopies | None = None
+    parser: RenderPrepHost, models: Sequence[DataModel], *, early: bool, copies: InheritedFieldCopies | None = None
 ) -> None:
     """Fix the constructor field ordering of ``models`` (``fix_constructor_field_ordering``)."""
     written = {} if copies is None else {id(model): ctx for ctx in copies.contexts for model in ctx.models}
@@ -984,7 +992,7 @@ def get_local_constructor_ordering_key(
     return None
 
 
-def warn_required_assignments_after_defaults(parser: RenderPrepHost, models: list[DataModel]) -> None:
+def warn_required_assignments_after_defaults(parser: RenderPrepHost, models: Sequence[DataModel]) -> None:
     """Warn once per model whose signature lists a required ``= Field(...)`` field after a default.
 
     Such a field, its own or inherited, is a dataclass default, so the class is created, but its validator
@@ -1456,10 +1464,19 @@ def finalize_type_alias_users(parser: RenderPrepHost, state: _FinalizeState[Modu
     (``_redeclared_fields``), whose types name the models of the module of their base, and hints that write the body
     of a type alias in its place, whose types name the models of the alias's module: each field keeps its own copy of
     those (``GenerationStore.record_hint_body_types``). The model names them all from its own module
-    (``_hint_types_beyond_fields``), importing those of others.
+    (``_hint_types_beyond_fields``), importing those of others. A hint also writes the value of an evaluated alias of
+    another module in its place where the value quotes a name that only the alias's module resolves
+    (``_written_alias_values``).
     """
     parser.data_model_type.finalize_type_alias_users(state.all_models)
-    record_hint_body_types = parser.generation_store.builder().record_hint_body_types
+    builder = parser.generation_store.builder()
+    reused = {id(model.reused_reference): model for model in state.all_models if model.reused_reference is not None}
+    for ctx in state.contexts:
+        members = module_member_keys(parser, ctx.models, row="members")
+        for field in (field for model in ctx.models for field in _class_body_fields(model)):
+            if values := _hint_alias_values(field, reused, members, ctx.imports):
+                builder.record_hint_alias_values(field, values)
+    record_hint_body_types = builder.record_hint_body_types
     for field in (field for model in state.all_models for field in _class_body_fields(model)):
         if named := _hint_body_named_types(field):
             record_hint_body_types(field, named)
@@ -1480,6 +1497,44 @@ def finalize_type_alias_users(parser: RenderPrepHost, state: _FinalizeState[Modu
             members=module_member_keys(parser, ctx.models, row="members"),
             producer=ImportProducer("redeclared-python-rejected-copies", model),
         )
+
+
+def _hint_alias_values(
+    field: DataModelFieldBase, reused: Mapping[int, DataModel], members: KeyedModels, imports: Imports
+) -> dict[int, DataType]:
+    """Return the values the hint of ``field`` writes in place of evaluated aliases, by the ``id`` of their reference.
+
+    The hint writes the value of an evaluated alias whose value quotes a name (``_written_alias_values``) where the
+    field's module does not resolve the name as the alias's module does. An alias of the field's own module (one of
+    ``members``) is kept. Where the field's module binds every quoted name to the model the value names by it
+    (``_binds_quoted_name``), the string resolves to that model, as it always did, and the alias is kept; a name the
+    module leaves unbound or binds to another class (a class of its own, an import of another module's class of that
+    name) is written (#7678). A reference names its model, or the one ``--reuse-model`` writes in its place
+    (``reused``, by the ``id`` of the reference it replaced).
+    """
+
+    def model_of(reference: Reference) -> object:
+        return reused.get(id(reference), reference.source)
+
+    return _written_alias_values(
+        (reference for data_type in field.data_type.all_data_types if (reference := data_type.reference) is not None),
+        model_of,
+        lambda reference: members.key_of(reference) in members.models,
+        lambda name, quoted: _binds_quoted_name(name, quoted, imports),
+    )
+
+
+def _binds_quoted_name(name: str, reference: Reference, imports: Imports) -> bool:
+    """Return whether the module of ``imports`` binds ``name`` to the model ``reference`` names, quoted as ``name``.
+
+    Only an import of that model that binds that name does (``Imports.reference_paths``, with the alias the import
+    takes); a class of the module's own of that name is another class. The model is never one of the module's own: an
+    alias of another module whose value reached it would make the two modules import each other, and modules that do
+    are written as one.
+    """
+    return (import_ := imports.reference_paths.get(reference.path)) is not None and imports.get_effective_name(
+        import_.from_, import_.import_
+    ) == name
 
 
 def prepare_type_alias_fields(parser: RenderPrepHost, state: _FinalizeState[Any]) -> None:

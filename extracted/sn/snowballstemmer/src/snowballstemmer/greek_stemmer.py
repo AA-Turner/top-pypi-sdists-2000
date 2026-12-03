@@ -1,4 +1,4 @@
-# Generated from greek.sbl by Snowball 3.1.1 - https://snowballstem.org/
+# Generated from greek.sbl by Snowball 3.2.1 - https://snowballstem.org/
 
 from .basestemmer import BaseStemmer
 from .among import Among
@@ -7,918 +7,851 @@ from .among import Among
 class GreekStemmer(BaseStemmer):
     '''
     This class implements the stemming algorithm defined by a snowball script.
-    Generated from greek.sbl by Snowball 3.1.1 - https://snowballstem.org/
+    Generated from greek.sbl by Snowball 3.2.1 - https://snowballstem.org/
     '''
 
     g_v = {"α", "ε", "η", "ι", "ο", "υ", "ω"}
 
     g_v2 = {"α", "ε", "η", "ι", "ο", "ω"}
 
-    B_test1 = False
-
-    def __r_tolower(self):
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                among_var = self.find_among_b(GreekStemmer.a_0)
-                self.bra = self.cursor
-                if among_var == 1:
-                    self.slice_from("α")
-                elif among_var == 2:
-                    self.slice_from("β")
-                elif among_var == 3:
-                    self.slice_from("γ")
-                elif among_var == 4:
-                    self.slice_from("δ")
-                elif among_var == 5:
-                    self.slice_from("ε")
-                elif among_var == 6:
-                    self.slice_from("ζ")
-                elif among_var == 7:
-                    self.slice_from("η")
-                elif among_var == 8:
-                    self.slice_from("θ")
-                elif among_var == 9:
-                    self.slice_from("ι")
-                elif among_var == 10:
-                    self.slice_from("κ")
-                elif among_var == 11:
-                    self.slice_from("λ")
-                elif among_var == 12:
-                    self.slice_from("μ")
-                elif among_var == 13:
-                    self.slice_from("ν")
-                elif among_var == 14:
-                    self.slice_from("ξ")
-                elif among_var == 15:
-                    self.slice_from("ο")
-                elif among_var == 16:
-                    self.slice_from("π")
-                elif among_var == 17:
-                    self.slice_from("ρ")
-                elif among_var == 18:
-                    self.slice_from("σ")
-                elif among_var == 19:
-                    self.slice_from("τ")
-                elif among_var == 20:
-                    self.slice_from("υ")
-                elif among_var == 21:
-                    self.slice_from("φ")
-                elif among_var == 22:
-                    self.slice_from("χ")
-                elif among_var == 23:
-                    self.slice_from("ψ")
-                elif among_var == 24:
-                    self.slice_from("ω")
-                else:
-                    if self.cursor <= self.limit_backward:
-                        raise lab0()
-                    self.cursor -= 1
-                continue
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            break
-        return True
-
-    def __r_step_1(self):
-        self.ket = self.cursor
-        among_var = self.find_among_b(GreekStemmer.a_1)
-        if among_var == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_from(GreekStemmer.as_1[among_var - 1])
-        self.B_test1 = False
-        return True
-
-    def __r_step_s1(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_3) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        among_var = self.find_among_b(GreekStemmer.a_2)
-        if among_var == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from(GreekStemmer.as_2[among_var - 1])
-        return True
-
-    def __r_step_s2(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_5) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_4) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ων")
-        return True
-
-    def __r_step_s3(self):
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                if not self.eq_s_b("ισα"):
-                    raise lab0()
-                self.bra = self.cursor
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                self.slice_from("ισ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            self.ket = self.cursor
-            break
-        if self.find_among_b(GreekStemmer.a_7) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        among_var = self.find_among_b(GreekStemmer.a_6)
-        if among_var == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from(GreekStemmer.as_6[among_var - 1])
-        return True
-
-    def __r_step_s4(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_9) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_8) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ι")
-        return True
-
-    def __r_step_s5(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_11) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        among_var = self.find_among_b(GreekStemmer.a_10)
-        if among_var == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from(GreekStemmer.as_10[among_var - 1])
-        return True
-
-    def __r_step_s6(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_14) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                among_var = self.find_among_b(GreekStemmer.a_12)
-                if among_var == 0:
-                    raise lab0()
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                self.slice_from(GreekStemmer.as_12[among_var - 1])
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            self.ket = self.cursor
-            among_var = self.find_among_b(GreekStemmer.a_13)
-            if among_var == 0:
-                return False
-            self.bra = self.cursor
-            self.slice_from(GreekStemmer.as_13[among_var - 1])
-            break
-        return True
-
-    def __r_step_s7(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_16) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_15) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("αρακ")
-        return True
-
-    def __r_step_s8(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_18) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                among_var = self.find_among_b(GreekStemmer.a_17)
-                if among_var == 0:
-                    raise lab0()
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                self.slice_from(GreekStemmer.as_17[among_var - 1])
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            self.ket = self.cursor
-            self.bra = self.cursor
-            if not self.eq_s_b("κορ"):
-                return False
-            self.slice_from("ιτσ")
-            break
-        return True
-
-    def __r_step_s9(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_21) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if self.find_among_b(GreekStemmer.a_19) == 0:
-                    raise lab0()
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                self.slice_from("ιδ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            self.ket = self.cursor
-            self.bra = self.cursor
-            if self.find_among_b(GreekStemmer.a_20) == 0:
-                return False
-            self.slice_from("ιδ")
-            break
-        return True
-
-    def __r_step_s10(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_23) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_22) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ισκ")
-        return True
-
-    def __r_step_2a(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_24) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        v_1 = self.limit - self.cursor
-        try:
-            if self.find_among_b(GreekStemmer.a_25) == 0:
-                raise lab0()
-            return False
-        except lab0: pass
-        self.cursor = self.limit - v_1
-        c = self.cursor
-        self.insert(self.cursor, self.cursor, "αδ")
-        self.cursor = c
-        return True
-
-    def __r_step_2b(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_26) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_27) == 0:
-            return False
-        self.slice_from("εδ")
-        return True
-
-    def __r_step_2c(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_28) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_29) == 0:
-            return False
-        self.slice_from("ουδ")
-        return True
-
-    def __r_step_2d(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_30) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_31) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ε")
-        return True
-
-    def __r_step_3(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_32) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if not self.in_grouping_b(GreekStemmer.g_v):
-            return False
-        self.slice_from("ι")
-        return True
-
-    def __r_step_4(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_33) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if not self.in_grouping_b(GreekStemmer.g_v):
-                    raise lab0()
-                self.slice_from("ικ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            self.ket = self.cursor
-            break
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_34) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ικ")
-        return True
-
-    def __r_step_5a(self):
-        v_1 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            if not self.eq_s_b("αγαμε"):
-                raise lab0()
-            self.bra = self.cursor
-            if self.cursor > self.limit_backward:
-                raise lab0()
-            self.slice_from("αγαμ")
-        except lab0: pass
-        self.cursor = self.limit - v_1
-        v_2 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            if self.find_among_b(GreekStemmer.a_35) == 0:
-                raise lab0()
-            self.bra = self.cursor
-            self.slice_del()
-            self.B_test1 = False
-        except lab0: pass
-        self.cursor = self.limit - v_2
-        self.ket = self.cursor
-        if not self.eq_s_b("αμε"):
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_36) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("αμ")
-        return True
-
-    def __r_step_5b(self):
-        v_1 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            if self.find_among_b(GreekStemmer.a_38) == 0:
-                raise lab0()
-            self.bra = self.cursor
-            self.slice_del()
-            self.B_test1 = False
-            self.ket = self.cursor
-            self.bra = self.cursor
-            if self.find_among_b(GreekStemmer.a_37) == 0:
-                raise lab0()
-            if self.cursor > self.limit_backward:
-                raise lab0()
-            self.slice_from("αγαν")
-        except lab0: pass
-        self.cursor = self.limit - v_1
-        self.ket = self.cursor
-        if not self.eq_s_b("ανε"):
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_2 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if not self.in_grouping_b(GreekStemmer.g_v2):
-                    raise lab0()
-                self.slice_from("αν")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_2
-            self.ket = self.cursor
-            break
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_39) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("αν")
-        return True
-
-    def __r_step_5c(self):
-        v_1 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            if not self.eq_s_b("ησετε"):
-                raise lab0()
-            self.bra = self.cursor
-            self.slice_del()
-            self.B_test1 = False
-        except lab0: pass
-        self.cursor = self.limit - v_1
-        self.ket = self.cursor
-        if not self.eq_s_b("ετε"):
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_2 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if not self.in_grouping_b(GreekStemmer.g_v2):
-                    raise lab0()
-                self.slice_from("ετ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_2
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if self.find_among_b(GreekStemmer.a_40) == 0:
-                    raise lab0()
-                self.slice_from("ετ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_2
-            self.ket = self.cursor
-            break
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_41) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ετ")
-        return True
-
-    def __r_step_5d(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_42) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if not self.eq_s_b("αρχ"):
-                    raise lab0()
-                if self.cursor > self.limit_backward:
-                    raise lab0()
-                self.slice_from("οντ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            self.ket = self.cursor
-            self.bra = self.cursor
-            if not self.eq_s_b("κρε"):
-                return False
-            self.slice_from("ωντ")
-            break
-        return True
-
-    def __r_step_5e(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_43) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if not self.eq_s_b("ον"):
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ομαστ")
-        return True
-
-    def __r_step_5f(self):
-        v_1 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            if not self.eq_s_b("ιεστε"):
-                raise lab0()
-            self.bra = self.cursor
-            self.slice_del()
-            self.B_test1 = False
-            self.ket = self.cursor
-            self.bra = self.cursor
-            if self.find_among_b(GreekStemmer.a_44) == 0:
-                raise lab0()
-            if self.cursor > self.limit_backward:
-                raise lab0()
-            self.slice_from("ιεστ")
-        except lab0: pass
-        self.cursor = self.limit - v_1
-        self.ket = self.cursor
-        if not self.eq_s_b("εστε"):
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_45) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ιεστ")
-        return True
-
-    def __r_step_5g(self):
-        v_1 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            if self.find_among_b(GreekStemmer.a_46) == 0:
-                raise lab0()
-            self.bra = self.cursor
-            self.slice_del()
-            self.B_test1 = False
-        except lab0: pass
-        self.cursor = self.limit - v_1
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_49) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_2 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if self.find_among_b(GreekStemmer.a_47) == 0:
-                    raise lab0()
-                self.slice_from("ηκ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_2
-            self.ket = self.cursor
-            self.bra = self.cursor
-            if self.find_among_b(GreekStemmer.a_48) == 0:
-                return False
-            if self.cursor > self.limit_backward:
-                return False
-            self.slice_from("ηκ")
-            break
-        return True
-
-    def __r_step_5h(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_52) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if self.find_among_b(GreekStemmer.a_50) == 0:
-                    raise lab0()
-                self.slice_from("ουσ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            self.ket = self.cursor
-            self.bra = self.cursor
-            if self.find_among_b(GreekStemmer.a_51) == 0:
-                return False
-            if self.cursor > self.limit_backward:
-                return False
-            self.slice_from("ουσ")
-            break
-        return True
-
-    def __r_step_5i(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_55) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        while True:
-            v_1 = self.limit - self.cursor
-            try:
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if not self.eq_s_b("κολλ"):
-                    raise lab0()
-                self.slice_from("αγ")
-                break
-            except lab0: pass
-            self.cursor = self.limit - v_1
-            while True:
-                v_2 = self.limit - self.cursor
-                try:
-                    self.ket = self.cursor
-                    self.bra = self.cursor
-                    among_var = self.find_among_b(GreekStemmer.a_53)
-                    if among_var == 0:
-                        raise lab0()
-                    if among_var == 1:
-                        self.slice_from("αγ")
-                    break
-                except lab0: pass
-                self.cursor = self.limit - v_2
-                self.ket = self.cursor
-                self.bra = self.cursor
-                if self.find_among_b(GreekStemmer.a_54) == 0:
-                    return False
-                if self.cursor > self.limit_backward:
-                    return False
-                self.slice_from("αγ")
-                break
-            break
-        return True
-
-    def __r_step_5j(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_56) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_57) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ησ")
-        return True
-
-    def __r_step_5k(self):
-        self.ket = self.cursor
-        if not self.eq_s_b("ηστε"):
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_58) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ηστ")
-        return True
-
-    def __r_step_5l(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_59) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_60) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ουν")
-        return True
-
-    def __r_step_5m(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_61) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        self.B_test1 = False
-        self.ket = self.cursor
-        self.bra = self.cursor
-        if self.find_among_b(GreekStemmer.a_62) == 0:
-            return False
-        if self.cursor > self.limit_backward:
-            return False
-        self.slice_from("ουμ")
-        return True
-
-    def __r_step_6(self):
-        v_1 = self.limit - self.cursor
-        try:
-            self.ket = self.cursor
-            if self.find_among_b(GreekStemmer.a_63) == 0:
-                raise lab0()
-            self.bra = self.cursor
-            self.slice_from("μα")
-        except lab0: pass
-        self.cursor = self.limit - v_1
-        if not self.B_test1:
-            return False
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_64) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
-
-    def __r_step_7(self):
-        self.ket = self.cursor
-        if self.find_among_b(GreekStemmer.a_65) == 0:
-            return False
-        self.bra = self.cursor
-        self.slice_del()
-        return True
 
     def _stem(self):
         self.limit_backward = self.cursor
         self.cursor = self.limit
         v_1 = self.limit - self.cursor
-        self.__r_tolower()
+        try:
+            while True:
+                v_2 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    among_var = self.find_among_b(GreekStemmer.a_0)
+                    self.bra = self.cursor
+                    if among_var == 1:
+                        self.slice_from("α")
+                    elif among_var == 2:
+                        self.slice_from("β")
+                    elif among_var == 3:
+                        self.slice_from("γ")
+                    elif among_var == 4:
+                        self.slice_from("δ")
+                    elif among_var == 5:
+                        self.slice_from("ε")
+                    elif among_var == 6:
+                        self.slice_from("ζ")
+                    elif among_var == 7:
+                        self.slice_from("η")
+                    elif among_var == 8:
+                        self.slice_from("θ")
+                    elif among_var == 9:
+                        self.slice_from("ι")
+                    elif among_var == 10:
+                        self.slice_from("κ")
+                    elif among_var == 11:
+                        self.slice_from("λ")
+                    elif among_var == 12:
+                        self.slice_from("μ")
+                    elif among_var == 13:
+                        self.slice_from("ν")
+                    elif among_var == 14:
+                        self.slice_from("ξ")
+                    elif among_var == 15:
+                        self.slice_from("ο")
+                    elif among_var == 16:
+                        self.slice_from("π")
+                    elif among_var == 17:
+                        self.slice_from("ρ")
+                    elif among_var == 18:
+                        self.slice_from("σ")
+                    elif among_var == 19:
+                        self.slice_from("τ")
+                    elif among_var == 20:
+                        self.slice_from("υ")
+                    elif among_var == 21:
+                        self.slice_from("φ")
+                    elif among_var == 22:
+                        self.slice_from("χ")
+                    elif among_var == 23:
+                        self.slice_from("ψ")
+                    elif among_var == 24:
+                        self.slice_from("ω")
+                    else:
+                        if self.cursor <= self.limit_backward:
+                            raise lab1()
+                        self.cursor -= 1
+                    continue
+                except lab1: pass
+                self.cursor = self.limit - v_2
+                break
+        except lab0: pass
         self.cursor = self.limit - v_1
         if len(self.current) < 3:
             return False
-        self.B_test1 = True
-        v_2 = self.limit - self.cursor
-        self.__r_step_1()
-        self.cursor = self.limit - v_2
+        B_test1 = True
         v_3 = self.limit - self.cursor
-        self.__r_step_s1()
+        try:
+            self.ket = self.cursor
+            among_var = self.find_among_b(GreekStemmer.a_1)
+            if among_var == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_from(GreekStemmer.as_1[among_var - 1])
+            B_test1 = False
+        except lab0: pass
         self.cursor = self.limit - v_3
         v_4 = self.limit - self.cursor
-        self.__r_step_s2()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_3) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            among_var = self.find_among_b(GreekStemmer.a_2)
+            if among_var == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from(GreekStemmer.as_2[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_4
         v_5 = self.limit - self.cursor
-        self.__r_step_s3()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_5) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_4) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ων")
+        except lab0: pass
         self.cursor = self.limit - v_5
         v_6 = self.limit - self.cursor
-        self.__r_step_s4()
+        try:
+            while True:
+                v_7 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    if not self.eq_s_b("ισα"):
+                        raise lab1()
+                    self.bra = self.cursor
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    self.slice_from("ισ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_7
+                self.ket = self.cursor
+                break
+            if self.find_among_b(GreekStemmer.a_7) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            among_var = self.find_among_b(GreekStemmer.a_6)
+            if among_var == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from(GreekStemmer.as_6[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_6
-        v_7 = self.limit - self.cursor
-        self.__r_step_s5()
-        self.cursor = self.limit - v_7
         v_8 = self.limit - self.cursor
-        self.__r_step_s6()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_9) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_8) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ι")
+        except lab0: pass
         self.cursor = self.limit - v_8
         v_9 = self.limit - self.cursor
-        self.__r_step_s7()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_11) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            among_var = self.find_among_b(GreekStemmer.a_10)
+            if among_var == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from(GreekStemmer.as_10[among_var - 1])
+        except lab0: pass
         self.cursor = self.limit - v_9
         v_10 = self.limit - self.cursor
-        self.__r_step_s8()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_14) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_11 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    among_var = self.find_among_b(GreekStemmer.a_12)
+                    if among_var == 0:
+                        raise lab1()
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    self.slice_from(GreekStemmer.as_12[among_var - 1])
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_11
+                self.ket = self.cursor
+                among_var = self.find_among_b(GreekStemmer.a_13)
+                if among_var == 0:
+                    raise lab0()
+                self.bra = self.cursor
+                self.slice_from(GreekStemmer.as_13[among_var - 1])
+                break
+        except lab0: pass
         self.cursor = self.limit - v_10
-        v_11 = self.limit - self.cursor
-        self.__r_step_s9()
-        self.cursor = self.limit - v_11
         v_12 = self.limit - self.cursor
-        self.__r_step_s10()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_16) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_15) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("αρακ")
+        except lab0: pass
         self.cursor = self.limit - v_12
         v_13 = self.limit - self.cursor
-        self.__r_step_2a()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_18) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_14 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    among_var = self.find_among_b(GreekStemmer.a_17)
+                    if among_var == 0:
+                        raise lab1()
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    self.slice_from(GreekStemmer.as_17[among_var - 1])
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_14
+                self.ket = self.cursor
+                self.bra = self.cursor
+                if not self.eq_s_b("κορ"):
+                    raise lab0()
+                self.slice_from("ιτσ")
+                break
+        except lab0: pass
         self.cursor = self.limit - v_13
-        v_14 = self.limit - self.cursor
-        self.__r_step_2b()
-        self.cursor = self.limit - v_14
         v_15 = self.limit - self.cursor
-        self.__r_step_2c()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_21) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_16 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if self.find_among_b(GreekStemmer.a_19) == 0:
+                        raise lab1()
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    self.slice_from("ιδ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_16
+                self.ket = self.cursor
+                self.bra = self.cursor
+                if self.find_among_b(GreekStemmer.a_20) == 0:
+                    raise lab0()
+                self.slice_from("ιδ")
+                break
+        except lab0: pass
         self.cursor = self.limit - v_15
-        v_16 = self.limit - self.cursor
-        self.__r_step_2d()
-        self.cursor = self.limit - v_16
         v_17 = self.limit - self.cursor
-        self.__r_step_3()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_23) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_22) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ισκ")
+        except lab0: pass
         self.cursor = self.limit - v_17
         v_18 = self.limit - self.cursor
-        self.__r_step_4()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_24) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            v_19 = self.limit - self.cursor
+            try:
+                if self.find_among_b(GreekStemmer.a_25) == 0:
+                    raise lab1()
+                raise lab0()
+            except lab1: pass
+            self.cursor = self.limit - v_19
+            c = self.cursor
+            self.insert(self.cursor, self.cursor, "αδ")
+            self.cursor = c
+        except lab0: pass
         self.cursor = self.limit - v_18
-        v_19 = self.limit - self.cursor
-        self.__r_step_5a()
-        self.cursor = self.limit - v_19
         v_20 = self.limit - self.cursor
-        self.__r_step_5b()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_26) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_27) == 0:
+                raise lab0()
+            self.slice_from("εδ")
+        except lab0: pass
         self.cursor = self.limit - v_20
         v_21 = self.limit - self.cursor
-        self.__r_step_5c()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_28) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_29) == 0:
+                raise lab0()
+            self.slice_from("ουδ")
+        except lab0: pass
         self.cursor = self.limit - v_21
         v_22 = self.limit - self.cursor
-        self.__r_step_5d()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_30) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_31) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ε")
+        except lab0: pass
         self.cursor = self.limit - v_22
         v_23 = self.limit - self.cursor
-        self.__r_step_5e()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_32) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if not self.in_grouping_b(GreekStemmer.g_v):
+                raise lab0()
+            self.slice_from("ι")
+        except lab0: pass
         self.cursor = self.limit - v_23
         v_24 = self.limit - self.cursor
-        self.__r_step_5f()
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_33) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_25 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if not self.in_grouping_b(GreekStemmer.g_v):
+                        raise lab1()
+                    self.slice_from("ικ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_25
+                self.ket = self.cursor
+                break
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_34) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ικ")
+        except lab0: pass
         self.cursor = self.limit - v_24
-        v_25 = self.limit - self.cursor
-        self.__r_step_5g()
-        self.cursor = self.limit - v_25
         v_26 = self.limit - self.cursor
-        self.__r_step_5h()
+        try:
+            v_27 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                if not self.eq_s_b("αγαμε"):
+                    raise lab1()
+                self.bra = self.cursor
+                if self.cursor > self.limit_backward:
+                    raise lab1()
+                self.slice_from("αγαμ")
+            except lab1: pass
+            self.cursor = self.limit - v_27
+            v_28 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                if self.find_among_b(GreekStemmer.a_35) == 0:
+                    raise lab1()
+                self.bra = self.cursor
+                self.slice_del()
+                B_test1 = False
+            except lab1: pass
+            self.cursor = self.limit - v_28
+            self.ket = self.cursor
+            if not self.eq_s_b("αμε"):
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_36) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("αμ")
+        except lab0: pass
         self.cursor = self.limit - v_26
-        v_27 = self.limit - self.cursor
-        self.__r_step_5j()
-        self.cursor = self.limit - v_27
-        v_28 = self.limit - self.cursor
-        self.__r_step_5i()
-        self.cursor = self.limit - v_28
         v_29 = self.limit - self.cursor
-        self.__r_step_5k()
+        try:
+            v_30 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                if self.find_among_b(GreekStemmer.a_38) == 0:
+                    raise lab1()
+                self.bra = self.cursor
+                self.slice_del()
+                B_test1 = False
+                self.ket = self.cursor
+                self.bra = self.cursor
+                if self.find_among_b(GreekStemmer.a_37) == 0:
+                    raise lab1()
+                if self.cursor > self.limit_backward:
+                    raise lab1()
+                self.slice_from("αγαν")
+            except lab1: pass
+            self.cursor = self.limit - v_30
+            self.ket = self.cursor
+            if not self.eq_s_b("ανε"):
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_31 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if not self.in_grouping_b(GreekStemmer.g_v2):
+                        raise lab1()
+                    self.slice_from("αν")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_31
+                self.ket = self.cursor
+                break
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_39) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("αν")
+        except lab0: pass
         self.cursor = self.limit - v_29
-        v_30 = self.limit - self.cursor
-        self.__r_step_5l()
-        self.cursor = self.limit - v_30
-        v_31 = self.limit - self.cursor
-        self.__r_step_5m()
-        self.cursor = self.limit - v_31
         v_32 = self.limit - self.cursor
-        self.__r_step_6()
+        try:
+            v_33 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                if not self.eq_s_b("ησετε"):
+                    raise lab1()
+                self.bra = self.cursor
+                self.slice_del()
+                B_test1 = False
+            except lab1: pass
+            self.cursor = self.limit - v_33
+            self.ket = self.cursor
+            if not self.eq_s_b("ετε"):
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_34 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if not self.in_grouping_b(GreekStemmer.g_v2):
+                        raise lab1()
+                    self.slice_from("ετ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_34
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if self.find_among_b(GreekStemmer.a_40) == 0:
+                        raise lab1()
+                    self.slice_from("ετ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_34
+                self.ket = self.cursor
+                break
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_41) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ετ")
+        except lab0: pass
         self.cursor = self.limit - v_32
-        v_33 = self.limit - self.cursor
-        self.__r_step_7()
-        self.cursor = self.limit - v_33
+        v_35 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_42) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_36 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if not self.eq_s_b("αρχ"):
+                        raise lab1()
+                    if self.cursor > self.limit_backward:
+                        raise lab1()
+                    self.slice_from("οντ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_36
+                self.ket = self.cursor
+                self.bra = self.cursor
+                if not self.eq_s_b("κρε"):
+                    raise lab0()
+                self.slice_from("ωντ")
+                break
+        except lab0: pass
+        self.cursor = self.limit - v_35
+        v_37 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_43) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if not self.eq_s_b("ον"):
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ομαστ")
+        except lab0: pass
+        self.cursor = self.limit - v_37
+        v_38 = self.limit - self.cursor
+        try:
+            v_39 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                if not self.eq_s_b("ιεστε"):
+                    raise lab1()
+                self.bra = self.cursor
+                self.slice_del()
+                B_test1 = False
+                self.ket = self.cursor
+                self.bra = self.cursor
+                if self.find_among_b(GreekStemmer.a_44) == 0:
+                    raise lab1()
+                if self.cursor > self.limit_backward:
+                    raise lab1()
+                self.slice_from("ιεστ")
+            except lab1: pass
+            self.cursor = self.limit - v_39
+            self.ket = self.cursor
+            if not self.eq_s_b("εστε"):
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_45) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ιεστ")
+        except lab0: pass
+        self.cursor = self.limit - v_38
+        v_40 = self.limit - self.cursor
+        try:
+            v_41 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                if self.find_among_b(GreekStemmer.a_46) == 0:
+                    raise lab1()
+                self.bra = self.cursor
+                self.slice_del()
+                B_test1 = False
+            except lab1: pass
+            self.cursor = self.limit - v_41
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_49) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_42 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if self.find_among_b(GreekStemmer.a_47) == 0:
+                        raise lab1()
+                    self.slice_from("ηκ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_42
+                self.ket = self.cursor
+                self.bra = self.cursor
+                if self.find_among_b(GreekStemmer.a_48) == 0:
+                    raise lab0()
+                if self.cursor > self.limit_backward:
+                    raise lab0()
+                self.slice_from("ηκ")
+                break
+        except lab0: pass
+        self.cursor = self.limit - v_40
+        v_43 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_52) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_44 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if self.find_among_b(GreekStemmer.a_50) == 0:
+                        raise lab1()
+                    self.slice_from("ουσ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_44
+                self.ket = self.cursor
+                self.bra = self.cursor
+                if self.find_among_b(GreekStemmer.a_51) == 0:
+                    raise lab0()
+                if self.cursor > self.limit_backward:
+                    raise lab0()
+                self.slice_from("ουσ")
+                break
+        except lab0: pass
+        self.cursor = self.limit - v_43
+        v_45 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_56) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_57) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ησ")
+        except lab0: pass
+        self.cursor = self.limit - v_45
+        v_46 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_55) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            while True:
+                v_47 = self.limit - self.cursor
+                try:
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if not self.eq_s_b("κολλ"):
+                        raise lab1()
+                    self.slice_from("αγ")
+                    break
+                except lab1: pass
+                self.cursor = self.limit - v_47
+                while True:
+                    v_48 = self.limit - self.cursor
+                    try:
+                        self.ket = self.cursor
+                        self.bra = self.cursor
+                        among_var = self.find_among_b(GreekStemmer.a_53)
+                        if among_var == 0:
+                            raise lab1()
+                        if among_var == 1:
+                            self.slice_from("αγ")
+                        break
+                    except lab1: pass
+                    self.cursor = self.limit - v_48
+                    self.ket = self.cursor
+                    self.bra = self.cursor
+                    if self.find_among_b(GreekStemmer.a_54) == 0:
+                        raise lab0()
+                    if self.cursor > self.limit_backward:
+                        raise lab0()
+                    self.slice_from("αγ")
+                    break
+                break
+        except lab0: pass
+        self.cursor = self.limit - v_46
+        v_49 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if not self.eq_s_b("ηστε"):
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_58) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ηστ")
+        except lab0: pass
+        self.cursor = self.limit - v_49
+        v_50 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_59) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_60) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ουν")
+        except lab0: pass
+        self.cursor = self.limit - v_50
+        v_51 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_61) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+            B_test1 = False
+            self.ket = self.cursor
+            self.bra = self.cursor
+            if self.find_among_b(GreekStemmer.a_62) == 0:
+                raise lab0()
+            if self.cursor > self.limit_backward:
+                raise lab0()
+            self.slice_from("ουμ")
+        except lab0: pass
+        self.cursor = self.limit - v_51
+        v_52 = self.limit - self.cursor
+        try:
+            v_53 = self.limit - self.cursor
+            try:
+                self.ket = self.cursor
+                if self.find_among_b(GreekStemmer.a_63) == 0:
+                    raise lab1()
+                self.bra = self.cursor
+                self.slice_from("μα")
+            except lab1: pass
+            self.cursor = self.limit - v_53
+            if not B_test1:
+                raise lab0()
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_64) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_52
+        v_54 = self.limit - self.cursor
+        try:
+            self.ket = self.cursor
+            if self.find_among_b(GreekStemmer.a_65) == 0:
+                raise lab0()
+            self.bra = self.cursor
+            self.slice_del()
+        except lab0: pass
+        self.cursor = self.limit - v_54
         self.cursor = self.limit_backward
         return True
 
@@ -2035,3 +1968,6 @@ class GreekStemmer(BaseStemmer):
 
 
 class lab0(BaseException): pass
+
+
+class lab1(BaseException): pass

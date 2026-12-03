@@ -37,6 +37,7 @@ from typing import (
     Tuple,
     Union,
 )
+import urllib.parse
 
 from google.api_core import exceptions
 from google.cloud import storage
@@ -47,7 +48,6 @@ from google.cloud.aiplatform_v1 import types as aip_types
 from google.cloud.aiplatform_v1.types import reasoning_engine_service
 from vertexai.agent_engines import _utils
 from vertexai._genai import _agent_engines_utils
-import httpx
 import proto
 
 from google.protobuf import field_mask_pb2
@@ -115,6 +115,12 @@ try:
     ADKAgent = BaseAgent
 except (ImportError, AttributeError):
     ADKAgent = None
+
+try:
+    import httpx  # pylint: disable=g-import-not-at-top
+except ImportError:
+    # Only A2A operations use httpx, and a2a-sdk requires it.
+    httpx = None  # type: ignore[assignment]
 
 try:
     from a2a.types import (
@@ -465,7 +471,14 @@ class AgentEngine(base.VertexAiResourceNounWithFutureManager):
                 Agent Engine. If it is a list of strings, each string should be
                 a valid key to `os.environ`. If it is a dictionary, the keys are
                 the environment variable names, and the values are the
-                corresponding values.
+                corresponding values (strings or `SecretRef` entries for Secret
+                Manager secrets). When referencing Secret Manager secrets, grant
+                `roles/secretmanager.secretAccessor` on the specific secret to
+                an isolated `AGENT_IDENTITY` (create the Agent Engine first
+                without secrets, grant access to
+                `principal://{effective_identity}`, then update) or a dedicated
+                custom `service_account`; avoid granting secret access to the
+                shared default Reasoning Engine Service Agent.
             build_options (Dict[str, Sequence[str]]):
                 Optional. The build options for the Agent Engine.
                 The following keys are supported:
@@ -478,17 +491,29 @@ class AgentEngine(base.VertexAiResourceNounWithFutureManager):
                     working directory and included in `extra_packages`.
             service_account (str):
                 Optional. The service account to be used for the Agent Engine.
-                If not specified, the default reasoning engine service agent
-                service account will be used.
+                If not specified and `identity_type` is not `AGENT_IDENTITY`,
+                the default Vertex AI Reasoning Engine Service Agent,
+                `service-{project_number}@gcp-sa-aiplatform-re.iam.gserviceaccount.com`,
+                will be used. WARNING: That default service agent is shared
+                across all Agent Engines in the project that do not specify an
+                isolated identity or custom service account, so any principal
+                with permission to deploy or update agents in the project can
+                access permissions or secrets granted to it. Use
+                `identity_type="AGENT_IDENTITY"` (restricting
+                `aiplatform.reasoningEngines.update` access on the engine) or a
+                dedicated custom `service_account` for sensitive resources such
+                as Secret Manager secrets.
             identity_type (Union[str, aip_types.ReasoningEngineSpec.IdentityType]):
                 Optional. The identity type to be used by the Agent Engine at
                 runtime. Set it to `AGENT_IDENTITY` to run the Agent Engine
                 under a resource-scoped workload identity with no default
                 project permissions, instead of the shared Reasoning Engine
-                Service Agent. `service_account` must not be specified when
-                `AGENT_IDENTITY` is used. If not specified, `service_account`
-                is used if set, otherwise the default Reasoning Engine Service
-                Agent is used.
+                Service Agent. Restrict `aiplatform.reasoningEngines.update`
+                permissions on `AGENT_IDENTITY` engines because any principal
+                permitted to update the engine can run code as its identity.
+                `service_account` must not be specified when `AGENT_IDENTITY` is
+                used. If not specified, `service_account` is used if set,
+                otherwise the default Reasoning Engine Service Agent is used.
             psc_interface_config (aip_types.PscInterfaceConfig):
                 Optional. The Private Service Connect interface config for the
                 Agent Engine.
@@ -537,6 +562,9 @@ class AgentEngine(base.VertexAiResourceNounWithFutureManager):
         _validate_identity_type_or_raise(
             identity_type=identity_type,
             service_account=service_account,
+        )
+        _agent_engines_utils._validate_env_var_names_or_raise(
+            _get_env_var_names(env_vars)
         )
         gcs_dir_name = gcs_dir_name or _DEFAULT_GCS_DIR_NAME
         staging_bucket = initializer.global_config.staging_bucket
@@ -737,7 +765,12 @@ class AgentEngine(base.VertexAiResourceNounWithFutureManager):
                 Agent Engine. If it is a list of strings, each string should be
                 a valid key to `os.environ`. If it is a dictionary, the keys are
                 the environment variable names, and the values are the
-                corresponding values.
+                corresponding values (strings or `SecretRef` entries for Secret
+                Manager secrets). When referencing Secret Manager secrets, grant
+                `roles/secretmanager.secretAccessor` on the specific secret to
+                an isolated `AGENT_IDENTITY` or a dedicated custom
+                `service_account`; avoid granting secret access to the shared
+                default Reasoning Engine Service Agent.
             build_options (Dict[str, Sequence[str]]):
                 Optional. The build options for the Agent Engine.
                 The following keys are supported:
@@ -750,16 +783,22 @@ class AgentEngine(base.VertexAiResourceNounWithFutureManager):
                     working directory and included in `extra_packages`.
             service_account (str):
                 Optional. The service account to be used for the Agent Engine.
-                If not specified, the default reasoning engine service agent
-                service account will be used.
+                If not specified, the existing service account is used.
+                Avoid granting sensitive permissions or Secret Manager secrets
+                to the shared default Reasoning Engine Service Agent; prefer
+                `identity_type="AGENT_IDENTITY"` (restricting
+                `aiplatform.reasoningEngines.update` access) or a dedicated
+                custom `service_account`.
             identity_type (Union[str, aip_types.ReasoningEngineSpec.IdentityType]):
                 Optional. The identity type to be used by the Agent Engine at
                 runtime. Set it to `AGENT_IDENTITY` to run the Agent Engine
                 under a resource-scoped workload identity with no default
                 project permissions, instead of the shared Reasoning Engine
-                Service Agent. `service_account` must not be specified when
-                `AGENT_IDENTITY` is used. If not specified, the existing
-                identity type will be used.
+                Service Agent. Restrict `aiplatform.reasoningEngines.update`
+                permissions on `AGENT_IDENTITY` engines because any principal
+                permitted to update the engine can run code as its identity.
+                `service_account` must not be specified when `AGENT_IDENTITY` is
+                used. If not specified, the existing identity type will be used.
             psc_interface_config (aip_types.PscInterfaceConfig):
                 Optional. The Private Service Connect interface config for the
                 Agent Engine.
@@ -805,6 +844,9 @@ class AgentEngine(base.VertexAiResourceNounWithFutureManager):
         staging_bucket = _validate_staging_bucket_or_raise(staging_bucket)
         historical_operation_schemas = self.operation_schemas()
         gcs_dir_name = gcs_dir_name or _DEFAULT_GCS_DIR_NAME
+        _agent_engines_utils._validate_env_var_names_or_raise(
+            _get_env_var_names(env_vars)
+        )
 
         # Validate the arguments.
         if not any(
@@ -1214,6 +1256,14 @@ def _add_telemetry_enablement_env(*, env_vars: EnvVars) -> EnvVars:
     raise TypeError(
         f"env_vars must be a list, tuple or a dict, but got {type(env_vars)}."
     )
+
+
+def _get_env_var_names(env_vars: EnvVars) -> List[Any]:
+    """Returns the env var names in `env_vars`, for the shapes that have them."""
+    # Any other shape is rejected later by _generate_deployment_spec_or_raise.
+    if isinstance(env_vars, (dict, list, tuple)):
+        return list(env_vars)
+    return []
 
 
 def _validate_requirements_or_raise(
@@ -1773,6 +1823,61 @@ def _wrap_bidi_stream_query_operation(
         )
 
 
+def _get_url_origin(url: str) -> Tuple[str, str, Optional[int]]:
+    """Returns the normalized `(scheme, hostname, port)` origin of `url`."""
+    try:
+        parsed = urllib.parse.urlsplit(str(url))
+        port = parsed.port
+    except ValueError:
+        return ("", "", None)
+    scheme = parsed.scheme.lower()
+    hostname = (parsed.hostname or "").lower()
+    if port is None:
+        if scheme == "https":
+            port = 443
+        elif scheme == "http":
+            port = 80
+    return (scheme, hostname, port)
+
+
+def _create_origin_pinned_auth(
+    target_url: str, token: Any
+) -> Tuple[Callable[[Any], Any], Dict[str, List[Callable[[Any], Any]]]]:
+    """Creates an httpx auth callable and request event hook pinned to `target_url`."""
+    expected_origin = _get_url_origin(target_url)
+    expected_path = urllib.parse.urlsplit(str(target_url)).path.rstrip("/")
+
+    def _pin_request_credentials(request: Any) -> Any:
+        request_url = str(request.url)
+        request_origin = _get_url_origin(request_url)
+        raw_path = urllib.parse.urlsplit(request_url).path
+        unquoted_segments = urllib.parse.unquote(raw_path).split("/")
+        path_matches = (
+            bool(expected_path)
+            and ".." not in unquoted_segments
+            and (raw_path == expected_path or raw_path.startswith(expected_path + "/"))
+        )
+        if (
+            not expected_origin[0]
+            or not expected_origin[1]
+            or request_origin != expected_origin
+            or not path_matches
+        ):
+            request.headers.pop("Authorization", None)
+            raise ValueError(
+                f"Outbound A2A request URL {request_url!r} does not match "
+                f"expected origin {expected_origin} and path prefix "
+                f"{expected_path!r}."
+            )
+        request.headers["Authorization"] = f"Bearer {token}"
+        return request
+
+    async def _on_request(request: Any) -> None:
+        _pin_request_credentials(request)
+
+    return _pin_request_credentials, {"request": [_on_request]}
+
+
 def _wrap_a2a_operation(method_name: str, agent_card: str) -> Callable[..., list]:
     """Wraps an Agent Engine method, creating a callable for A2A API.
 
@@ -1855,10 +1960,22 @@ def _wrap_a2a_operation(method_name: str, agent_card: str) -> Callable[..., list
 
         # agent_card is set on the class_methods before set_up is invoked.
         # Ensure that the agent_card url is set correctly before the client is created.
-        url = f"https://{initializer.global_config.api_endpoint}/v1beta1/{self.resource_name}/a2a"
+        api_endpoint = (
+            initializer.global_config.api_endpoint
+            or initializer.global_config.get_client_options().api_endpoint
+        )
+        url = f"https://{api_endpoint}/v1beta1/{self.resource_name}/a2a"
         a2a_agent_card.supported_interfaces[0].url = url
+        if getattr(a2a_agent_card.supported_interfaces[0], "tenant", None):
+            a2a_agent_card.supported_interfaces[0].tenant = ""
+        del a2a_agent_card.supported_interfaces[1:]
+        if getattr(a2a_agent_card, "additional_interfaces", None):
+            a2a_agent_card.additional_interfaces = []
 
         timeout = kwargs.pop("timeout", None)
+        auth, event_hooks = _create_origin_pinned_auth(
+            url, initializer.global_config.credentials.token
+        )
 
         # Using a2a client, inject the auth token from the global config.
         config = ClientConfig(
@@ -1867,11 +1984,8 @@ def _wrap_a2a_operation(method_name: str, agent_card: str) -> Callable[..., list
             ],
             use_client_preference=True,
             httpx_client=httpx.AsyncClient(
-                headers={
-                    "Authorization": (
-                        f"Bearer {initializer.global_config.credentials.token}"
-                    )
-                },
+                auth=auth,
+                event_hooks=event_hooks,
                 timeout=timeout,
             ),
         )
