@@ -1,5 +1,6 @@
 from keras.src import backend
 from keras.src.api_export import keras_export
+from keras.src.backend.common import standardize_data_format
 from keras.src.layers.preprocessing.image_preprocessing.base_image_preprocessing_layer import (  # noqa: E501
     BaseImagePreprocessingLayer,
 )
@@ -66,7 +67,7 @@ class RandomCrop(BaseImagePreprocessingLayer):
             seed if seed is not None else backend.random.make_default_seed()
         )
         self.generator = SeedGenerator(seed)
-        self.data_format = backend.standardize_data_format(data_format)
+        self.data_format = standardize_data_format(data_format)
 
         if self.data_format == "channels_first":
             self.height_axis = -2
@@ -85,9 +86,9 @@ class RandomCrop(BaseImagePreprocessingLayer):
             seed = self._get_seed_generator(self.backend._backend)
 
         if isinstance(data, dict):
-            input_shape = self.backend.shape(data["images"])
+            input_shape = self.backend.ops.shape(data["images"])
         else:
-            input_shape = self.backend.shape(data)
+            input_shape = self.backend.ops.shape(data)
 
         input_height, input_width = (
             input_shape[self.height_axis],
@@ -100,7 +101,7 @@ class RandomCrop(BaseImagePreprocessingLayer):
             )
 
         if training and input_height > self.height and input_width > self.width:
-            h_start = self.backend.cast(
+            h_start = self.backend.ops.cast(
                 self.backend.random.uniform(
                     (),
                     0,
@@ -109,7 +110,7 @@ class RandomCrop(BaseImagePreprocessingLayer):
                 ),
                 "int32",
             )
-            w_start = self.backend.cast(
+            w_start = self.backend.ops.cast(
                 self.backend.random.uniform(
                     (),
                     0,
@@ -130,59 +131,67 @@ class RandomCrop(BaseImagePreprocessingLayer):
 
     def transform_images(self, images, transformation, training=True):
         if training:
-            images = self.backend.cast(images, self.compute_dtype)
-            crop_box_hstart, crop_box_wstart = transformation
-            crop_height = self.height
-            crop_width = self.width
+            images = self.backend.ops.cast(images, self.compute_dtype)
+            images = self._random_crop(
+                images, transformation, interpolation="bilinear"
+            )
+            # The resize fallback in `_random_crop` may upcast on some backends
+            # (e.g. TF upcasts float16 to float32); restore the compute dtype.
+            images = self.backend.ops.cast(images, self.compute_dtype)
+        return images
 
-            if self.data_format == "channels_last":
-                if len(images.shape) == 4:
-                    images = images[
-                        :,
-                        crop_box_hstart : crop_box_hstart + crop_height,
-                        crop_box_wstart : crop_box_wstart + crop_width,
-                        :,
-                    ]
-                else:
-                    images = images[
-                        crop_box_hstart : crop_box_hstart + crop_height,
-                        crop_box_wstart : crop_box_wstart + crop_width,
-                        :,
-                    ]
+    def _random_crop(self, images, transformation, interpolation="bilinear"):
+        crop_box_hstart, crop_box_wstart = transformation
+        crop_height = self.height
+        crop_width = self.width
+
+        if self.data_format == "channels_last":
+            if len(images.shape) == 4:
+                images = images[
+                    :,
+                    crop_box_hstart : crop_box_hstart + crop_height,
+                    crop_box_wstart : crop_box_wstart + crop_width,
+                    :,
+                ]
             else:
-                if len(images.shape) == 4:
-                    images = images[
-                        :,
-                        :,
-                        crop_box_hstart : crop_box_hstart + crop_height,
-                        crop_box_wstart : crop_box_wstart + crop_width,
-                    ]
-                else:
-                    images = images[
-                        :,
-                        crop_box_hstart : crop_box_hstart + crop_height,
-                        crop_box_wstart : crop_box_wstart + crop_width,
-                    ]
+                images = images[
+                    crop_box_hstart : crop_box_hstart + crop_height,
+                    crop_box_wstart : crop_box_wstart + crop_width,
+                    :,
+                ]
+        else:
+            if len(images.shape) == 4:
+                images = images[
+                    :,
+                    :,
+                    crop_box_hstart : crop_box_hstart + crop_height,
+                    crop_box_wstart : crop_box_wstart + crop_width,
+                ]
+            else:
+                images = images[
+                    :,
+                    crop_box_hstart : crop_box_hstart + crop_height,
+                    crop_box_wstart : crop_box_wstart + crop_width,
+                ]
 
-            shape = self.backend.shape(images)
-            new_height = shape[self.height_axis]
-            new_width = shape[self.width_axis]
-            if (
-                not isinstance(new_height, int)
-                or not isinstance(new_width, int)
-                or new_height != self.height
-                or new_width != self.width
-            ):
-                # Resize images if size mismatch or
-                # if size mismatch cannot be determined
-                # (in the case of a TF dynamic shape).
-                images = self.backend.image.resize(
-                    images,
-                    size=(self.height, self.width),
-                    data_format=self.data_format,
-                )
-                # Resize may have upcasted the outputs
-                images = self.backend.cast(images, self.compute_dtype)
+        shape = self.backend.ops.shape(images)
+        new_height = shape[self.height_axis]
+        new_width = shape[self.width_axis]
+        if (
+            not isinstance(new_height, int)
+            or not isinstance(new_width, int)
+            or new_height != self.height
+            or new_width != self.width
+        ):
+            # Resize images if size mismatch or
+            # if size mismatch cannot be determined
+            # (in the case of a TF dynamic shape).
+            images = self.backend.ops.image.resize(
+                images,
+                size=(self.height, self.width),
+                interpolation=interpolation,
+                data_format=self.data_format,
+            )
         return images
 
     def transform_labels(self, labels, transformation, training=True):
@@ -208,7 +217,7 @@ class RandomCrop(BaseImagePreprocessingLayer):
 
         if training:
             h_start, w_start = transformation
-            if not self.backend.is_tensor(bounding_boxes["boxes"]):
+            if not self.backend.ops.is_tensor(bounding_boxes["boxes"]):
                 bounding_boxes = densify_bounding_boxes(
                     bounding_boxes, backend=self.backend
                 )
@@ -221,28 +230,24 @@ class RandomCrop(BaseImagePreprocessingLayer):
                 height=self.height,
                 width=self.width,
             )
-            h_start = self.backend.cast(h_start, boxes.dtype)
-            w_start = self.backend.cast(w_start, boxes.dtype)
-            if len(self.backend.shape(boxes)) == 3:
-                boxes = self.backend.numpy.stack(
-                    [
-                        self.backend.numpy.maximum(boxes[:, :, 0] - h_start, 0),
-                        self.backend.numpy.maximum(boxes[:, :, 1] - w_start, 0),
-                        self.backend.numpy.maximum(boxes[:, :, 2] - h_start, 0),
-                        self.backend.numpy.maximum(boxes[:, :, 3] - w_start, 0),
-                    ],
-                    axis=-1,
-                )
-            else:
-                boxes = self.backend.numpy.stack(
-                    [
-                        self.backend.numpy.maximum(boxes[:, 0] - h_start, 0),
-                        self.backend.numpy.maximum(boxes[:, 1] - w_start, 0),
-                        self.backend.numpy.maximum(boxes[:, 2] - h_start, 0),
-                        self.backend.numpy.maximum(boxes[:, 3] - w_start, 0),
-                    ],
-                    axis=-1,
-                )
+            h_start = self.backend.ops.cast(h_start, boxes.dtype)
+            w_start = self.backend.ops.cast(w_start, boxes.dtype)
+            # Shift by the crop offsets and clip to the crop size so boxes
+            # stay within the cropped image. `boxes[..., i]` handles both
+            # batched (B, N, 4) and unbatched (N, 4) boxes.
+            x1 = self.backend.ops.numpy.clip(
+                boxes[..., 0] - w_start, 0, self.width
+            )
+            y1 = self.backend.ops.numpy.clip(
+                boxes[..., 1] - h_start, 0, self.height
+            )
+            x2 = self.backend.ops.numpy.clip(
+                boxes[..., 2] - w_start, 0, self.width
+            )
+            y2 = self.backend.ops.numpy.clip(
+                boxes[..., 3] - h_start, 0, self.height
+            )
+            boxes = self.backend.ops.numpy.stack([x1, y1, x2, y2], axis=-1)
 
             # Convert to user defined bounding box format
             boxes = convert_format(
@@ -262,7 +267,15 @@ class RandomCrop(BaseImagePreprocessingLayer):
     def transform_segmentation_masks(
         self, segmentation_masks, transformation, training=True
     ):
-        return self.transform_images(segmentation_masks, transformation)
+        # Use nearest-neighbor interpolation on the resize fallback so masks
+        # keep their discrete class indices and their original (typically
+        # integer) dtype; no `compute_dtype` cast is applied.
+        masks = self.backend.ops.convert_to_tensor(segmentation_masks)
+        if training:
+            masks = self._random_crop(
+                masks, transformation, interpolation="nearest"
+            )
+        return masks
 
     def compute_output_shape(self, input_shape, *args, **kwargs):
         input_shape = list(input_shape)

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Awaitable, Callable
-from typing import cast
 
 
 class TailCall[**P]:
@@ -27,13 +26,13 @@ def tailrec[**P, TResult](fn: Callable[P, TailCallResult[TResult, P]]) -> Callab
     stack overflow. To recurse the function needs to return an instance
     of `TailCall` with the next arguments to be used for the next call.
     """
+    # A tail call replays stored arguments, which a checker cannot tie back to `P`.
+    step: Callable[..., TailCallResult[TResult, P]] = fn
 
     def trampoline(bouncer: TailCallResult[TResult, P]) -> TResult:
         while isinstance(bouncer, TailCall):
-            bouncer = cast(TailCall[P], bouncer)
-
-            args, kw = bouncer.args, bouncer.kw
-            bouncer = fn(*args, **kw)
+            call: TailCall[P] = bouncer
+            bouncer = step(*call.args, **call.kw)
 
         return bouncer
 
@@ -48,12 +47,13 @@ def tailrec_async[**P, TResult](
     fn: Callable[P, Awaitable[TailCallResult[TResult, P]]],
 ) -> Callable[P, Awaitable[TResult]]:
     """Tail call recursive async function decorator."""
+    # A tail call replays stored arguments, which a checker cannot tie back to `P`.
+    step: Callable[..., Awaitable[TailCallResult[TResult, P]]] = fn
 
     async def trampoline(bouncer: TailCallResult[TResult, P]) -> TResult:
         while isinstance(bouncer, TailCall):
-            bouncer = cast(TailCall[P], bouncer)
-            args, kw = bouncer.args, bouncer.kw
-            bouncer = await fn(*args, **kw)
+            call: TailCall[P] = bouncer
+            bouncer = await step(*call.args, **call.kw)
 
         return bouncer
 

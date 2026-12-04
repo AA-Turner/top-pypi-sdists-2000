@@ -11,7 +11,7 @@ sync twins. Regenerate with ``python gen/gen_sync.py``;
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Optional
+from typing import Literal, Optional
 
 from typing_extensions import Self
 
@@ -19,17 +19,6 @@ from .. import sandbox as _async
 from .._bridge import SyncBridge
 from ..sandbox import *
 from . import _runtime as _rt
-
-if TYPE_CHECKING:
-    from .computer_use import ComputerUseService
-    from .docker import DockerService
-    from .filesystem import FileSystemService
-    from .git import GitService
-    from .interpreter import InterpreterService
-    from .ports import PortsService
-    from .process import ProcessService, PtyService
-    from .sandbox_volumes import SandboxVolumesService
-    from .types import InterpreterContext
 
 
 class Sandbox:
@@ -350,11 +339,15 @@ class Sandbox:
         """Read the sandbox's metadata from the API again."""
         return self._bridge.call(lambda: self._impl.refresh_data())
 
-    def replace_secrets(self, *, secrets: Sequence[str], if_match: str) -> SandboxSecretsInfo:
+    def replace_secrets(
+        self, *, secrets: Sequence[Union[str, SandboxSecretAttachment]], if_match: str
+    ) -> SandboxSecretsInfo:
         """Replace the full set of project secrets attached to this sandbox (``PUT /sandboxes/{id}/secrets``).
 
-        ``secrets`` names project secrets; unchanged names remain attached. ``if_match`` is
-        the ``etag`` of the last read; a stale one raises :class:`PreconditionFailedError`. The change
+        ``secrets`` accepts project secret names or :class:`SandboxSecretAttachment`
+        objects. An omitted, ``None`` or empty ``env`` preserves an existing attachment's alias.
+        Send ``[]`` to detach all secrets. ``if_match`` is the ``etag`` of the last read;
+        a stale one raises :class:`PreconditionFailedError`. The change
         applies asynchronously: poll :meth:`get_secrets` until ``status`` is ``applied``. Running
         processes keep their environment; processes started afterwards see the new names.
         """
@@ -609,6 +602,13 @@ class Sandbox:
     def update_network_policy(
         self, *, network_policy: NetworkPolicyInput, if_match: str
     ) -> NetworkPolicyInfo:
+        """Replace the sandbox's whole network policy.
+
+        Fields left out are not kept from the current policy: an update with
+        only ``outbound_proxy`` drops ``block_all`` and the allow lists (open
+        egress through the proxy), and one without ``outbound_proxy`` removes
+        the proxy. ``if_match`` is the ``etag`` of the last read or update.
+        """
         return self._bridge.call(
             lambda: self._impl.update_network_policy(network_policy=network_policy, if_match=if_match)
         )
@@ -668,8 +668,6 @@ class Sandbox:
 
     @property
     def computer_use(self) -> ComputerUseService:
-        from .computer_use import ComputerUseService
-
         return ComputerUseService(self._bridge.call_sync(lambda: self._impl.computer_use), self._bridge)
 
     @property
@@ -701,8 +699,6 @@ class Sandbox:
     @property
     def docker(self) -> DockerService:
         """Docker Engine status inside the sandbox; see :class:`DockerService`."""
-        from .docker import DockerService
-
         return DockerService(self._bridge.call_sync(lambda: self._impl.docker), self._bridge)
 
     @property
@@ -716,14 +712,10 @@ class Sandbox:
 
     @property
     def fs(self) -> FileSystemService:
-        from .filesystem import FileSystemService
-
         return FileSystemService(self._bridge.call_sync(lambda: self._impl.fs), self._bridge)
 
     @property
     def git(self) -> GitService:
-        from .git import GitService
-
         return GitService(self._bridge.call_sync(lambda: self._impl.git), self._bridge)
 
     @property
@@ -742,8 +734,6 @@ class Sandbox:
 
     @property
     def interpreter(self) -> InterpreterService:
-        from .interpreter import InterpreterService
-
         return InterpreterService(self._bridge.call_sync(lambda: self._impl.interpreter), self._bridge)
 
     @property
@@ -789,20 +779,14 @@ class Sandbox:
 
     @property
     def ports(self) -> PortsService:
-        from .ports import PortsService
-
         return PortsService(self._bridge.call_sync(lambda: self._impl.ports), self._bridge)
 
     @property
     def process(self) -> ProcessService:
-        from .process import ProcessService
-
         return ProcessService(self._bridge.call_sync(lambda: self._impl.process), self._bridge)
 
     @property
     def pty(self) -> PtyService:
-        from .process import PtyService
-
         return PtyService(self._bridge.call_sync(lambda: self._impl.pty), self._bridge)
 
     @property
@@ -911,6 +895,15 @@ class Sandbox:
 
     @property
     def volumes(self) -> SandboxVolumesService:
-        from .sandbox_volumes import SandboxVolumesService
-
         return SandboxVolumesService(self._bridge.call_sync(lambda: self._impl.volumes), self._bridge)
+
+
+from .computer_use import ComputerUseService
+from .docker import DockerService
+from .filesystem import FileSystemService
+from .git import GitService
+from .interpreter import InterpreterService
+from .ports import PortsService
+from .process import ProcessService, PtyService
+from .sandbox_volumes import SandboxVolumesService
+from .types import InterpreterContext

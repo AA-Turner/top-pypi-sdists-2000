@@ -1,9 +1,10 @@
-from keras.src import backend
 from keras.src import constraints
 from keras.src import initializers
 from keras.src import ops
 from keras.src import regularizers
 from keras.src.api_export import keras_export
+from keras.src.backend import config
+from keras.src.backend.common import result_type
 from keras.src.layers.input_spec import InputSpec
 from keras.src.layers.layer import Layer
 
@@ -181,7 +182,7 @@ class BatchNormalization(Layer):
         super().__init__(**kwargs)
         self.axis = int(axis)
 
-        if synchronized and backend.backend() != "tensorflow":
+        if synchronized and config.backend() != "tensorflow":
             raise ValueError(
                 "Argument synchronized=True is only supported "
                 "with the TensorFlow backend."
@@ -189,6 +190,11 @@ class BatchNormalization(Layer):
         self.synchronized = synchronized
 
         self.momentum = float(momentum)
+        if not 0 <= self.momentum <= 1:
+            raise ValueError(
+                "Argument `momentum` must be a float in the range "
+                f"[0, 1]. Received: momentum={momentum}"
+            )
         self.epsilon = float(epsilon)
         self.center = center
         self.scale = scale
@@ -314,7 +320,9 @@ class BatchNormalization(Layer):
 
         reduction_axes = list(range(len(input_shape)))
         del reduction_axes[self.axis]
-        self._reduction_axes = reduction_axes
+        # torch compilation will cast list to TrackedList and
+        # force unnecessary graph break if used for reduction directly
+        self._reduction_axes = tuple(reduction_axes)
 
     def compute_output_shape(self, input_shape):
         if isinstance(self.axis, int):
@@ -342,7 +350,7 @@ class BatchNormalization(Layer):
                     f"mask.shape={mask.shape}, inputs.shape={inputs.shape}"
                 )
 
-        compute_dtype = backend.result_type(inputs.dtype, "float32")
+        compute_dtype = result_type(inputs.dtype, "float32")
         # BN is prone to overflow with float16/bfloat16 inputs, so we upcast to
         # float32 for the subsequent computations.
         inputs = ops.cast(inputs, compute_dtype)
@@ -454,7 +462,7 @@ class BatchNormalization(Layer):
             self._reduction_axes,
             keepdims=True,
         )
-        mean = masked_input_sum / (sum_of_weights + backend.epsilon())
+        mean = masked_input_sum / (sum_of_weights + config.epsilon())
         # Explicit del to free large intermediates in eager mode (e.g. Torch).
         # No effect under jit/tf.function, but harmless.
         del masked_inputs, masked_input_sum
@@ -468,7 +476,7 @@ class BatchNormalization(Layer):
             keepdims=True,
         )
         del squared_difference
-        variance = weighted_distsq / (sum_of_weights + backend.epsilon())
+        variance = weighted_distsq / (sum_of_weights + config.epsilon())
         del weighted_distsq
 
         return ops.squeeze(mean), ops.squeeze(variance)

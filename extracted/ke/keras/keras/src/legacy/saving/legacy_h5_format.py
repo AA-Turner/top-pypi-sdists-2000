@@ -6,6 +6,7 @@ import numpy as np
 from absl import logging
 
 from keras.src import backend
+from keras.src.backend import config
 from keras.src.backend.common import global_state
 from keras.src.legacy.saving import json_utils
 from keras.src.legacy.saving import saving_options
@@ -217,7 +218,7 @@ def save_weights_to_hdf5_group(group, model):
         "layer_names",
         [layer.name.encode("utf8") for layer in model.layers],
     )
-    group.attrs["backend"] = backend.backend().encode("utf8")
+    group.attrs["backend"] = config.backend().encode("utf8")
     group.attrs["keras_version"] = str(keras_version).encode("utf8")
 
     # Sort model layers by layer name to ensure that group names are strictly
@@ -242,7 +243,7 @@ def save_subset_weights_to_hdf5_group(group, weights):
         group: HDF5 group.
         weights: List of weight variables.
     """
-    weight_values = [backend.convert_to_numpy(w) for w in weights]
+    weight_values = [backend.ops.convert_to_numpy(w) for w in weights]
     weight_names = [str(w.path).encode("utf8") for w in weights]
     save_attributes_to_hdf5_group(group, "weight_names", weight_names)
     for name, val in zip(weight_names, weight_values):
@@ -273,7 +274,9 @@ def save_optimizer_weights_to_hdf5_group(group, optimizer):
         save_attributes_to_hdf5_group(
             weights_group, "weight_names", weight_names
         )
-        weight_values = [backend.convert_to_numpy(w) for w in symbolic_weights]
+        weight_values = [
+            backend.ops.convert_to_numpy(w) for w in symbolic_weights
+        ]
         for name, val in zip(weight_names, weight_values):
             param_dset = weights_group.create_dataset(
                 name, val.shape, dtype=val.dtype

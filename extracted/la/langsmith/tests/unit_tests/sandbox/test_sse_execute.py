@@ -4,11 +4,15 @@ Requests are served through httpx's MockTransport rather than pytest-httpx so
 the tests hold whichever HTTPX backend the SDK selected.
 """
 
+import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 
 from langsmith import _features
+from langsmith import utils as ls_utils
 from langsmith._httpx import httpx
 from langsmith.sandbox import (
     CommandTimeoutError,
@@ -19,7 +23,7 @@ from langsmith.sandbox import (
 from langsmith.sandbox._async_client import AsyncSandboxClient
 from langsmith.sandbox._async_sandbox import AsyncSandbox
 from langsmith.sandbox._sandbox import Sandbox
-from langsmith.sandbox._sse_execute import _ChunkDecoder, _iter_sse
+from langsmith.sandbox._sse_execute import _ChunkDecoder, _iter_sse, _stream_kwargs, connect_timeout, read_timeout
 
 from ._sse_fixtures import SSE_HEADERS, out, sse_bytes, started
 
@@ -133,6 +137,30 @@ class TestChunkDecoder:
 
 
 class TestRun:
+    def test_close_requires_active_reader_to_stop(self, server: Server, sandbox):
+        reading, release = Event(), Event()
+
+        class Stream(httpx.SyncByteStream):
+            def __iter__(self):
+                reading.set()
+                assert release.wait(5)
+                yield sse_bytes(started(), ("exit", {"exit_code": 0}))
+
+        response = httpx.Response(200, stream=Stream(), headers=SSE_HEADERS)
+        server.on(RESUME_PATH, response)
+        handle = sandbox.reconnect("cmd-1")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(lambda: handle.result)
+            try:
+                assert reading.wait(5)
+                with pytest.raises(SandboxOperationError, match="Stop reading"):
+                    handle.close()
+            finally:
+                release.set()
+            assert pending.result(timeout=5).exit_code == 0
+        handle.close()
+        assert response.is_closed
+
     def test_streams_output_and_exit(self, server: Server, sandbox):
         server.on(
             START_PATH,
@@ -359,8 +387,41 @@ class TestReconnect:
 
         assert [request.url.path for request in server.requests] == [RESUME_PATH]
 
+    def test_caller_supplied_command_id_sent_on_start(self, server: Server, sandbox):
+        server.on(START_PATH, sse(started(command_id="custom-sse-1"), ("exit", {"exit_code": 0})))
+
+        result = sandbox.run("x", command_id="custom-sse-1")
+
+        assert result.exit_code == 0
+        assert server.bodies()[0]["command_id"] == "custom-sse-1"
+
 
 class TestAsyncRun:
+    @pytest.mark.asyncio
+    async def test_close_requires_active_reader_to_stop(self, server: Server, async_sandbox):
+        reading, release = asyncio.Event(), asyncio.Event()
+
+        class Stream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                reading.set()
+                await asyncio.wait_for(release.wait(), timeout=5)
+                yield sse_bytes(started(), ("exit", {"exit_code": 0}))
+
+        response = httpx.Response(200, stream=Stream(), headers=SSE_HEADERS)
+        server.on(RESUME_PATH, response)
+        handle = await async_sandbox.reconnect("cmd-1")
+        pending = asyncio.create_task(handle.result)
+        try:
+            await asyncio.wait_for(reading.wait(), timeout=5)
+            with pytest.raises(SandboxOperationError, match="Stop reading"):
+                await handle.aclose()
+        finally:
+            release.set()
+            result = await asyncio.wait_for(pending, timeout=5)
+        assert result.exit_code == 0
+        await handle.aclose()
+        assert response.is_closed
+
     @pytest.mark.asyncio
     async def test_streams_output_and_resumes(self, server: Server, async_sandbox):
         server.on(
@@ -439,3 +500,37 @@ class TestFeatureFlags:
 
         assert _features.enabled(_features.SANDBOX_SSE_EXEC)
         assert "not_a_feature" in caplog.text
+
+
+class TestTimeouts:
+    @pytest.fixture(autouse=True)
+    def _fresh_env(self, monkeypatch: pytest.MonkeyPatch):
+        for name in ("SANDBOX_SSE_TIMEOUT_READ", "SANDBOX_SSE_TIMEOUT_CONNECT"):
+            monkeypatch.delenv(f"LANGSMITH_{name}", raising=False)
+            monkeypatch.delenv(f"LANGCHAIN_{name}", raising=False)
+        ls_utils.get_env_var.cache_clear()
+        yield
+        ls_utils.get_env_var.cache_clear()
+
+    def test_defaults(self):
+        assert read_timeout() == 60.0
+        assert connect_timeout() == 30.0
+
+    def test_connect_override_reaches_the_request(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setenv("LANGSMITH_SANDBOX_SSE_TIMEOUT_CONNECT", "5")
+
+        timeout = _stream_kwargs({}, None)["timeout"]
+
+        assert timeout.connect == 5.0
+        assert timeout.read == 60.0
+
+    @pytest.mark.parametrize("value", ["0", "-1"])
+    def test_non_positive_disables(self, monkeypatch: pytest.MonkeyPatch, value):
+        monkeypatch.setenv("LANGSMITH_SANDBOX_SSE_TIMEOUT_CONNECT", value)
+        assert connect_timeout() is None
+
+    def test_invalid_value_warns_and_uses_default(self, monkeypatch: pytest.MonkeyPatch, caplog):
+        monkeypatch.setenv("LANGSMITH_SANDBOX_SSE_TIMEOUT_CONNECT", "soon")
+
+        assert connect_timeout() == 30.0
+        assert "LANGSMITH_SANDBOX_SSE_TIMEOUT_CONNECT" in caplog.text

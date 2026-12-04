@@ -37,7 +37,8 @@ class KerasTensor:
         name=None,
         **kwargs,
     ):
-        from keras.src import backend
+        from keras.src.backend.common import standardize_dtype
+        from keras.src.backend.common import standardize_shape
 
         ragged_rank = kwargs.pop("ragged_rank", None)
         row_splits_dtype = kwargs.pop("row_splits_dtype", None)
@@ -46,8 +47,8 @@ class KerasTensor:
                 f"Unexpected keyword arguments: {', '.join(kwargs.keys())}"
             )
 
-        self._shape = backend.standardize_shape(shape)
-        self._dtype = backend.standardize_dtype(dtype)
+        self._shape = standardize_shape(shape)
+        self._dtype = standardize_dtype(dtype)
         self._sparse = bool(sparse)
         self._ragged = bool(ragged)
         if self._sparse and self._ragged:
@@ -59,7 +60,7 @@ class KerasTensor:
             int(ragged_rank) if ragged_rank is not None else None
         )
         self._row_splits_dtype = (
-            backend.standardize_dtype(row_splits_dtype)
+            standardize_dtype(row_splits_dtype)
             if row_splits_dtype is not None
             else None
         )
@@ -160,7 +161,7 @@ class KerasTensor:
             "You cannot convert it to a float."
         )
 
-    def __array__(self):
+    def __array__(self, dtype=None, *, copy=None):
         raise ValueError(
             "A KerasTensor is symbolic: it's a placeholder for a shape "
             "an a dtype. It doesn't have any actual numerical value. "

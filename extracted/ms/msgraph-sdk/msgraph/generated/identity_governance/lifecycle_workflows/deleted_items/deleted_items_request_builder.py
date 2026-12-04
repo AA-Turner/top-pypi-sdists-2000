@@ -16,6 +16,7 @@ from warnings import warn
 if TYPE_CHECKING:
     from ....models.deleted_item_container import DeletedItemContainer
     from ....models.o_data_errors.o_data_error import ODataError
+    from .lifecycle_policies.lifecycle_policies_request_builder import LifecyclePoliciesRequestBuilder
     from .workflows.workflows_request_builder import WorkflowsRequestBuilder
 
 class DeletedItemsRequestBuilder(BaseRequestBuilder):
@@ -51,7 +52,7 @@ class DeletedItemsRequestBuilder(BaseRequestBuilder):
     
     async def get(self,request_configuration: Optional[RequestConfiguration[DeletedItemsRequestBuilderGetQueryParameters]] = None) -> Optional[DeletedItemContainer]:
         """
-        Deleted workflows in your lifecycle workflows instance.
+        Deleted workflows and lifecycle policies in your lifecycle workflows instance.
         param request_configuration: Configuration for the request such as headers, query parameters, and middleware options.
         Returns: Optional[DeletedItemContainer]
         """
@@ -82,7 +83,7 @@ class DeletedItemsRequestBuilder(BaseRequestBuilder):
     
     def to_get_request_information(self,request_configuration: Optional[RequestConfiguration[DeletedItemsRequestBuilderGetQueryParameters]] = None) -> RequestInformation:
         """
-        Deleted workflows in your lifecycle workflows instance.
+        Deleted workflows and lifecycle policies in your lifecycle workflows instance.
         param request_configuration: Configuration for the request such as headers, query parameters, and middleware options.
         Returns: RequestInformation
         """
@@ -100,6 +101,15 @@ class DeletedItemsRequestBuilder(BaseRequestBuilder):
         if raw_url is None:
             raise TypeError("raw_url cannot be null.")
         return DeletedItemsRequestBuilder(self.request_adapter, raw_url)
+    
+    @property
+    def lifecycle_policies(self) -> LifecyclePoliciesRequestBuilder:
+        """
+        Provides operations to manage the lifecyclePolicies property of the microsoft.graph.deletedItemContainer entity.
+        """
+        from .lifecycle_policies.lifecycle_policies_request_builder import LifecyclePoliciesRequestBuilder
+
+        return LifecyclePoliciesRequestBuilder(self.request_adapter, self.path_parameters)
     
     @property
     def workflows(self) -> WorkflowsRequestBuilder:
@@ -120,7 +130,7 @@ class DeletedItemsRequestBuilder(BaseRequestBuilder):
     @dataclass
     class DeletedItemsRequestBuilderGetQueryParameters():
         """
-        Deleted workflows in your lifecycle workflows instance.
+        Deleted workflows and lifecycle policies in your lifecycle workflows instance.
         """
         def get_query_parameter(self,original_name: str) -> str:
             """

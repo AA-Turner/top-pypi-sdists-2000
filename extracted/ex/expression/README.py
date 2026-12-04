@@ -1,16 +1,15 @@
 # %% [raw]
 # ruff: noqa: D212, D415, E402, E731, F811
-# pyright: reportRedeclaration=false, reportInvalidStringEscapeSequence=false
 
 # %% [markdown]
 """
 # Expression
 
 [![PyPI](https://img.shields.io/pypi/v/expression.svg)](https://pypi.python.org/pypi/Expression)
-![Python package](https://github.com/cognitedata/expression/workflows/Python%20package/badge.svg)
+[![Python package](https://github.com/dbrattli/Expression/actions/workflows/python-package.yml/badge.svg)](https://github.com/dbrattli/Expression/actions/workflows/python-package.yml)
 [![Publish Package](https://github.com/dbrattli/Expression/actions/workflows/python-publish.yml/badge.svg)](https://github.com/dbrattli/Expression/actions/workflows/python-publish.yml)
 [![Documentation Status](https://readthedocs.org/projects/expression/badge/?version=latest)](https://expression.readthedocs.io/en/latest/?badge=latest)
-[![codecov](https://codecov.io/gh/cognitedata/expression/branch/main/graph/badge.svg)](https://codecov.io/gh/cognitedata/expression)
+[![codecov](https://codecov.io/gh/dbrattli/Expression/branch/main/graph/badge.svg)](https://codecov.io/gh/dbrattli/Expression)
 
 > Pragmatic functional programming
 """
@@ -128,9 +127,7 @@ then pipelines, optional values, expected failures, collections, and domain mode
 - Provide [type-hints](https://docs.python.org/3/library/typing.html) for all
   functions and methods.
 - Support PEP 634 and structural pattern matching.
-- Code must pass strict static type checking by
-  [Pylance](https://devblogs.microsoft.com/python/announcing-pylance-fast-feature-rich-language-support-for-python-in-visual-studio-code/).
-  Pylance is awesome, use it!
+- Code must pass static type checking by [Pyrefly](https://pyrefly.org/).
 - [Pydantic](https://pydantic-docs.helpmanual.io/) friendly data types. Use Expression
   types as part of your Pydantic data model and (de)serialize to/from JSON.
 """
@@ -299,7 +296,7 @@ since mypy may have problems inferring types through larger pipelines.
 #### Functional syntax
 
 The functional syntax is a bit more verbose but you can easily add new operations on new
-lines. The functional syntax is great to use together with pylance/pyright.
+lines. The functional syntax is great to use together with a static type checker.
 """
 
 # %%
@@ -401,6 +398,10 @@ xs = fn3()
 
 # %% [markdown]
 """
+For type checking, you can wrap the operand in `iter()`, e.g.
+`y = yield from iter(Some(43))`. Both spellings behave the same at runtime. Pyrefly needs
+the `iter()` form to infer the type of `y`.
+
 This enables ["railway oriented programming"](https://fsharpforfunandprofit.com/rop/),
 e.g., if one part of the function yields from `Nothing()` then the function is
 side-tracked (short-circuit) and the following statements will never be executed. The
@@ -839,9 +840,9 @@ by running:
 
 This project follows <https://www.contributor-covenant.org>, see our [Code
 of
-Conduct](https://github.com/cognitedata/Expression/blob/main/CODE_OF_CONDUCT.md).
+Conduct](https://github.com/dbrattli/Expression/blob/main/CODE_OF_CONDUCT.md).
 
 ## License
 
-MIT, see [LICENSE](https://github.com/cognitedata/Expression/blob/main/LICENSE).
+MIT, see [LICENSE](https://github.com/dbrattli/Expression/blob/main/LICENSE).
 """

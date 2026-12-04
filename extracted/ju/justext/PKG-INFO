@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: jusText
-Version: 4.0.0
+Version: 4.0.1
 Summary: Heuristic based boilerplate removal tool
 Author: Jan Pomikálek
 Author-email: Jan Pomikálek <jan.pomikalek@gmail.com>
@@ -74,14 +74,13 @@ Some currently (Jan 2020) maintained alternatives:
 
 ## Installation
 
-Make sure you have [Python](http://www.python.org/) 3.8+ and [pip](https://pip.pypa.io/en/stable/)
-([Windows](http://docs.python-guide.org/en/latest/starting/install/win/),
-[Linux](http://docs.python-guide.org/en/latest/starting/install/linux/)) installed.
-Run simply:
+jusText needs Python 3.8+. Add it to your project with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-$ pip install justext
+$ uv add justext
 ```
+
+or install it with pip via `pip install justext`.
 
 ## Dependencies
 
@@ -92,10 +91,12 @@ lxml (version depends on your Python version)
 ## Usage
 
 ```bash
-$ python -m justext -s Czech -o text.txt http://www.zdrojak.cz/clanky/automaticke-zabezpeceni/
-$ python -m justext -s English -o plain_text.txt english_page.html
-$ python -m justext --help # for more info
+$ uv run python -m justext -s Czech -o text.txt http://www.zdrojak.cz/clanky/automaticke-zabezpeceni/
+$ uv run python -m justext -s English -o plain_text.txt english_page.html
+$ uv run python -m justext --help # for more info
 ```
+
+Without a project, prefix the commands with `uv run --with justext` instead of `uv run`.
 
 ## Python API
 
@@ -112,12 +113,28 @@ for paragraph in paragraphs:
 
 ## Development
 
-Install [uv](https://docs.astral.sh/uv/) and run tests and the linter via
+Install [uv](https://docs.astral.sh/uv/) and run tests, the linter and the formatter via
 
 ```bash
 $ uv run pytest
 $ uv run ruff check
+$ uv run ruff format
 ```
+
+To skip formatting-only commits in `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+
+## Releasing
+
+Go to Actions → Release → Run workflow and pick `patch`, `minor` or `major`. The workflow runs the tests,
+bumps the version, moves the "Unreleased" part of the CHANGELOG under the new version, pushes the commit and tag
+to `main`, publishes to PyPI and creates a GitHub release.
+
+Publishing needs PyPI [trusted publisher](https://docs.pypi.org/trusted-publishers/) set up for
+the `publish-to-pypi.yaml` workflow.
+
+If `uv publish` fails after the push, don't re-run the workflow, it would bump the version again.
+Check out the new tag and run `uv build && uv publish` by hand instead. Outside of GitHub Actions `uv publish`
+needs a PyPI API token in `UV_PUBLISH_TOKEN`.
 
 ## Acknowledgements
 

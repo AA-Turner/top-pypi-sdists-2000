@@ -1431,7 +1431,7 @@ bool cmd_context::try_mk_macro_app(symbol const & s, unsigned num_args, expr * c
               tout << "s: " << s << "\n";
               tout << "body:\n" << mk_ismt2_pp(_t, m()) << "\n";
               tout << "args:\n"; for (unsigned i = 0; i < num_args; ++i) tout << mk_ismt2_pp(args[i], m()) << "\n" << mk_pp(args[i]->get_sort(), m()) << "\n";);
-        scoped_rlimit no_limit(m().limit(), 0);
+        scoped_suspend_rlimit no_limit(m().limit());
         result = rev_subst()(_t, coerced_args);
         if (well_sorted_check_enabled() && !is_well_sorted(m(), result))
             throw cmd_exception("invalid macro application, sort mismatch ", s);
@@ -1628,6 +1628,14 @@ void cmd_context::erase_psort_decl(symbol const & s) {
     erase_psort_decl_core(s);
 }
 
+void cmd_context::rollback_psort_decl(symbol const & s) {
+    erase_psort_decl_core(s);
+    if (!m_global_decls) {
+        SASSERT(!m_psort_decls_stack.empty() && m_psort_decls_stack.back() == s);
+        m_psort_decls_stack.pop_back();
+    }
+}
+
 void cmd_context::erase_cmd(symbol const & s) {
     cmd * c;
     if (m_cmds.find(s, c)) {
@@ -1764,7 +1772,7 @@ void cmd_context::reset(bool finalize) {
 }
 
 void cmd_context::assert_expr(expr * t) {
-    scoped_rlimit no_limit(m().limit(), 0);
+    scoped_suspend_rlimit no_limit(m().limit());
     if (!m_check_logic(t))
         throw cmd_exception(m_check_logic.get_last_error());
     m_check_sat_result = nullptr;
@@ -1783,7 +1791,7 @@ void cmd_context::assert_expr(symbol const & name, expr * t) {
         assert_expr(t);
         return;
     }
-    scoped_rlimit no_limit(m().limit(), 0);
+    scoped_suspend_rlimit no_limit(m().limit());
 
     m_check_sat_result = nullptr;
     m().inc_ref(t);

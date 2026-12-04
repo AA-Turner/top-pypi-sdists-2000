@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: types-tqdm
-Version: 4.70.0.20261201
+Version: 4.70.0.20261204
 Summary: Typing stubs for tqdm
 License-Expression: Apache-2.0
 Project-URL: Homepage, https://github.com/python/typeshed
@@ -41,10 +41,10 @@ This package was tested with the following type checkers:
 * [mypy](https://www.mypy-lang.org/) 2.4.1
 * [pyrefly](https://pyrefly.org/) 1.5.0
 * [pyright](https://microsoft.github.io/pyright/) 1.1.414
-* [ty](https://docs.astral.sh/ty/) 0.0.109
+* [ty](https://docs.astral.sh/ty/) 0.0.112
 
 It was generated from typeshed commit
-[`df25c7465155444cb21b8e87a29dac636b05e4a5`](https://github.com/python/typeshed/commit/df25c7465155444cb21b8e87a29dac636b05e4a5).
+[`4e64aa91290bfa4bb9090aaaf64e660e4724f07c`](https://github.com/python/typeshed/commit/4e64aa91290bfa4bb9090aaaf64e660e4724f07c).
 
 ## Optional dependencies
 

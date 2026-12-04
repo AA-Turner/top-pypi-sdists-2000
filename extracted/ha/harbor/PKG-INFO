@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: harbor
-Version: 0.27.0
+Version: 0.28.0
 Summary: A framework for evaluating and optimizing agents and models using sandboxed environments.
 Author: Alex Shaw
 Author-email: Alex Shaw <alexgshaw64@gmail.com>
@@ -79,12 +79,12 @@ Requires-Dist: cua-train>=0.1.0 ; extra == 'cua'
 Requires-Dist: cwsandbox[wandb]>=1.14.2 ; extra == 'cwsandbox'
 Requires-Dist: daytona>=0.210.0,<1 ; extra == 'daytona'
 Requires-Dist: dspy>=2.6.0 ; extra == 'dspy'
-Requires-Dist: e2b>=2.52.0 ; extra == 'e2b'
+Requires-Dist: e2b>=2.55.0 ; extra == 'e2b'
 Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'e2b'
 Requires-Dist: boto3>=1.41.5 ; extra == 'ec2'
-Requires-Dist: nemo-fabric-runtime>=0.6.0,<0.7 ; extra == 'fabric'
-Requires-Dist: nemo-fabric-adapter-catalog>=0.6.0,<0.7 ; extra == 'fabric'
-Requires-Dist: nemo-fabric-evidence>=0.6.0,<0.7 ; extra == 'fabric'
+Requires-Dist: nemo-fabric-runtime>=0.7.0,<0.8 ; extra == 'fabric'
+Requires-Dist: nemo-fabric-adapter-catalog>=0.7.0,<0.8 ; extra == 'fabric'
+Requires-Dist: nemo-fabric-evidence>=0.7.0,<0.8 ; extra == 'fabric'
 Requires-Dist: kubernetes>=32.0.0 ; extra == 'gke'
 Requires-Dist: huggingface-hub>=1.22.0 ; extra == 'hf-sandbox'
 Requires-Dist: datasets>=4.4.1 ; extra == 'huggingface'

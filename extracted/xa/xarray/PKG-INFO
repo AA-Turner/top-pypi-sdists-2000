@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: xarray
-Version: 2026.9.0
+Version: 2026.12.0
 Summary: N-D labeled arrays and datasets in Python
 Author-email: xarray Developers <xarray@googlegroups.com>
 License-Expression: Apache-2.0
@@ -14,18 +14,19 @@ Classifier: Operating System :: OS Independent
 Classifier: Intended Audience :: Science/Research
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Scientific/Engineering
-Requires-Python: >=3.11
+Requires-Python: >=3.12
 Description-Content-Type: text/markdown
 License-File: LICENSE
-Requires-Dist: numpy>=1.26
-Requires-Dist: packaging>=24.2
-Requires-Dist: pandas>=2.2
+Requires-Dist: numpy>=2.2
+Requires-Dist: packaging>=25.0
+Requires-Dist: pandas>=2.3
 Provides-Extra: accel
-Requires-Dist: scipy>=1.15; extra == "accel"
+Requires-Dist: scipy>=1.16; extra == "accel"
 Requires-Dist: bottleneck; extra == "accel"
 Requires-Dist: numbagg!=0.9.5,>=0.9; extra == "accel"
 Requires-Dist: numba>=0.62; extra == "accel"
@@ -34,22 +35,22 @@ Requires-Dist: opt_einsum; extra == "accel"
 Provides-Extra: complete
 Requires-Dist: xarray[accel,etc,io,parallel,viz]; extra == "complete"
 Provides-Extra: io
-Requires-Dist: netCDF4>=1.6.0; extra == "io"
+Requires-Dist: netCDF4>=1.7.0; extra == "io"
 Requires-Dist: h5netcdf[h5py]>=1.8.0; extra == "io"
 Requires-Dist: pydap; extra == "io"
-Requires-Dist: scipy>=1.15; extra == "io"
-Requires-Dist: zarr>=3.0; extra == "io"
+Requires-Dist: scipy>=1.16; extra == "io"
+Requires-Dist: zarr>=3.1; extra == "io"
 Requires-Dist: fsspec; extra == "io"
 Requires-Dist: cftime; extra == "io"
 Requires-Dist: pooch; extra == "io"
 Provides-Extra: arrow
 Requires-Dist: pyarrow; extra == "arrow"
 Provides-Extra: etc
-Requires-Dist: sparse>=0.15; extra == "etc"
+Requires-Dist: sparse>=0.17; extra == "etc"
 Provides-Extra: parallel
 Requires-Dist: dask[complete]; extra == "parallel"
 Provides-Extra: viz
-Requires-Dist: cartopy>=0.24; extra == "viz"
+Requires-Dist: cartopy>=0.25; extra == "viz"
 Requires-Dist: matplotlib>=3.10; extra == "viz"
 Requires-Dist: nc-time-axis; extra == "viz"
 Requires-Dist: seaborn; extra == "viz"
@@ -82,10 +83,10 @@ Dynamic: license-file
 [![Powered by Pixi](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/prefix-dev/pixi/main/assets/badge/v0.json)](https://pixi.sh)
 [![CI](https://github.com/pydata/xarray/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/pydata/xarray/actions/workflows/ci.yaml?query=branch%3Amain)
 [![Code coverage](https://codecov.io/gh/pydata/xarray/branch/main/graph/badge.svg?flag=unittests)](https://codecov.io/gh/pydata/xarray)
-[![Docs](https://readthedocs.org/projects/xray/badge/?version=latest)](https://docs.xarray.dev/)
+[![Docs](https://img.shields.io/readthedocs/xray/latest)](https://docs.xarray.dev/)
 [![Benchmarked with asv](https://img.shields.io/badge/benchmarked%20by-asv-green.svg?style=flat)](https://asv-runner.github.io/asv-collection/xarray/)
-[![Formatted with black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/python/black)
-[![Checked with mypy](http://www.mypy-lang.org/static/mypy_badge.svg)](http://mypy-lang.org/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Checked with mypy](https://www.mypy-lang.org/static/mypy_badge.svg)](https://mypy-lang.org/)
 [![Available on pypi](https://img.shields.io/pypi/v/xarray.svg)](https://pypi.python.org/pypi/xarray/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/xarray)](https://pypistats.org/packages/xarray)
 [![Conda - Downloads](https://img.shields.io/conda/dn/anaconda/xarray?label=conda%7Cdownloads)](https://anaconda.org/anaconda/xarray)

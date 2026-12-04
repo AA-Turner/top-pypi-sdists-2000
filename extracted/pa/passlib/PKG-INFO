@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: passlib
-Version: 1.9.5
+Version: 1.9.6
 Summary: Comprehensive password hashing framework supporting over 30 schemes
 Project-URL: Homepage, https://github.com/notypecheck/passlib
 Project-URL: Repository, https://github.com/notypecheck/passlib
@@ -17,6 +17,8 @@ Classifier: Intended Audience :: Developers
 Classifier: Natural Language :: English
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.9
+Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
@@ -25,7 +27,7 @@ Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Topic :: Security :: Cryptography
 Classifier: Topic :: Software Development :: Libraries
-Requires-Python: >=3.11
+Requires-Python: >=3.9
 Provides-Extra: argon2
 Requires-Dist: argon2-cffi>=18.2.0; extra == 'argon2'
 Provides-Extra: bcrypt

@@ -11,6 +11,7 @@ from fastapi.routing import APIRoute
 from secured_models import PetsGetResponse
 from starlette.middleware import Middleware
 from starlette.middleware.gzip import GZipMiddleware
+from typing_extensions import override
 
 from secured import (
     AsyncAuthorize,
@@ -62,6 +63,7 @@ def record(request: Request) -> None:
 
 
 class Pets(PetsService[User]):
+    @override
     def list_pets(self, *, principal: User) -> PetsGetResponse:
         return store[principal.name]
 
@@ -72,16 +74,20 @@ class Public:
 
 
 class Default(DefaultService[User]):
+    @override
     async def get_maybe(self, *, principal: User | None, principal_1: str | None) -> PlainTextResponse:
         name = "anonymous" if principal is None else principal.name
         return PlainTextResponse(name if principal_1 is None else principal_1)
 
+    @override
     def put_pet(self, *, principal: object, petId: int) -> HTTPResult[None]:
         return HTTPResult(204, headers={"x-pet": f"{principal} {petId}"})
 
+    @override
     def get_session(self, *, principal: User) -> None:
         del principal
 
+    @override
     async def get_custom(self, *, principal: User) -> None:
         del principal
 
@@ -113,9 +119,9 @@ app: FastAPI = create_app(
     strict_content_type=False,
 )
 router: APIRouter = build_router(
-    pets=Pets(),  # ty: ignore[invalid-argument-type]
+    pets=Pets(),
     public=Public(),
-    default=Default(),  # ty: ignore[invalid-argument-type]
+    default=Default(),
     authorize=async_authorizer,
 )
 pets_router: APIRouter = pets.build_router(pets=Pets(), authorize=authorizer)

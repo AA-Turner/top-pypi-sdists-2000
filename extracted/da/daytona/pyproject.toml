@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "daytona"
-version = "2.6.0"
+version = "2.8.0"
 description = "Daytona Python SDK."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -37,7 +37,10 @@ dependencies = [
   "pydantic>=2.8; python_version >= '3.13'",
   "pydantic>=2.12; python_version >= '3.14'",
   "typing-extensions>=4.6.1,<5",
-  "websockets>=13,<18",
+  # 14.1 is the first release whose asyncio client still returns the messages
+  # it buffered once the close frame arrives; earlier ones drop them, which
+  # loses a PTY's last output.
+  "websockets>=14.1,<18",
 ]
 
 [project.urls]
@@ -52,7 +55,7 @@ Issues = "https://github.com/daytona/clients/issues"
 # release.
 v0-sdk = [
   "python-dotenv>=1.0.0,<2.0.0",
-  "pydantic>=2.4.2,<3.0.0",
+  "pydantic>=2.8.0,<3.0.0",
   "Deprecated>=1.2.18,<2.0.0",
   "httpx>=0.28.0,<0.29.0",
   "httpx-ws>=0.7.0,<1.0.0",
@@ -69,12 +72,12 @@ v0-sdk = [
   "opentelemetry-instrumentation-aiohttp-client>=0.59b0",
   "urllib3>=2.1.0,<3.0.0",
   "python-socketio[asyncio-client,client]>=5.0.0,<6.0.0",
-  "daytona_api_client==0.234.1",
-  "daytona_api_client_async==0.234.1",
-  "daytona_toolbox_api_client==0.234.1",
-  "daytona_toolbox_api_client_async==0.234.1",
-  "daytona_analytics_api_client==0.234.1",
-  "daytona_analytics_api_client_async==0.234.1",
+  "daytona_api_client==0.234.3",
+  "daytona_api_client_async==0.234.3",
+  "daytona_toolbox_api_client==0.234.3",
+  "daytona_toolbox_api_client_async==0.234.3",
+  "daytona_analytics_api_client==0.234.3",
+  "daytona_analytics_api_client_async==0.234.3",
 ]
 otel = [
   "opentelemetry-api>=1.27,<2",

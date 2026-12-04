@@ -1,11 +1,10 @@
 import gc
 import threading
 
-from keras.src import backend
 from keras.src.api_export import keras_export
+from keras.src.backend import config
 
 GLOBAL_STATE_TRACKER = threading.local()
-GLOBAL_SETTINGS_TRACKER = threading.local()
 
 
 def set_global_attribute(name, value):
@@ -54,7 +53,7 @@ def clear_session(free_memory=True):
       # With `clear_session()` called at the beginning,
       # Keras starts with a blank state at each iteration
       # and memory consumption is constant over time.
-      keras.backend.clear_session()
+      keras.utils.clear_session()
       model = keras.Sequential([
           keras.layers.Dense(10) for _ in range(10)])
     ```
@@ -65,18 +64,24 @@ def clear_session(free_memory=True):
     >>> new_layer = keras.layers.Dense(10)
     >>> print(new_layer.name)
     dense_10
-    >>> keras.backend.clear_session()
+    >>> keras.utils.clear_session()
     >>> new_layer = keras.layers.Dense(10)
     >>> print(new_layer.name)
     dense
     """
     global GLOBAL_STATE_TRACKER
-    global GLOBAL_SETTINGS_TRACKER
+
+    # Reset the distribution through its own API, so the backend can undo what
+    # `set_distribution()` started. The torch backend exits its DTensor
+    # promotion mode here, which a new tracker would not reset.
+    # Local import: `distribution_lib` imports this module.
+    from keras.src.distribution import distribution_lib
+
+    distribution_lib.set_distribution(None)
 
     GLOBAL_STATE_TRACKER = threading.local()
-    GLOBAL_SETTINGS_TRACKER = threading.local()
 
-    if backend.backend() == "tensorflow":
+    if config.backend() == "tensorflow":
         from keras.src.utils.module_utils import tensorflow as tf
 
         tf.compat.v1.reset_default_graph()
@@ -86,7 +91,7 @@ def clear_session(free_memory=True):
             from tensorflow.python.eager import context
 
             context.context().clear_kernel_cache()
-    elif backend.backend() == "torch":
+    elif config.backend() == "torch":
         import torch._dynamo as dynamo
 
         # reset's torchdynamo's cache so that  cached guards, compiled fn, etc

@@ -169,3 +169,48 @@ def test_translations_keep_the_placeholders_of_their_message(catalog: Path) -> N
 def test_days_before_the_last_day_of_the_month_in_every_locale(catalog: Path) -> None:
     descriptor = ExpressionDescriptor("0 0 L-5 * *", locale_code=catalog.stem, use_24hour_time_format=True)
     assert "5" in descriptor.get_description()
+
+
+def _catalogs_with_th_th_expected_to_fail() -> list[object]:
+    # Most th_TH entries are still marked fuzzy, so they are left out of th_TH.mo
+    fuzzy = pytest.mark.xfail(strict=True, reason="th_TH entries are fuzzy and not compiled")
+    return [pytest.param(path, marks=fuzzy) if path.stem == "th_TH" else path for path in _catalogs()]
+
+
+@pytest.mark.parametrize("catalog", _catalogs_with_th_th_expected_to_fail(), ids=lambda path: path.stem)  # type: ignore[untyped-decorator]
+@pytest.mark.parametrize("expression", ["7/10 * * * *", "0 0 7/3 * *"])  # type: ignore[untyped-decorator]
+def test_the_start_of_a_step_in_every_locale(catalog: Path, expression: str) -> None:
+    descriptor = ExpressionDescriptor(expression, locale_code=catalog.stem, use_24hour_time_format=True)
+    assert "7" in descriptor.get_description()
+
+
+def test_thai_every_minute_is_described_instead_of_raising() -> None:
+    # The verbose ", every ..." messages must keep their leading comma in every
+    # catalog, otherwise stripping them from the description leaves it empty.
+    descriptor = ExpressionDescriptor("* * * * *", locale_code="th_TH")
+    assert descriptor.get_description() == "ทุกนาที"
+
+
+def test_thai_every_second_day_keeps_the_time_of_day() -> None:
+    descriptor = ExpressionDescriptor("0 0 */2 * *", locale_code="th_TH", use_24hour_time_format=True)
+    assert descriptor.get_description() == "00:00, ทุก 2 วัน"
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("locale_code", "expression", "expected"),
+    [
+        ("ta_IN", "30 6,14,16 * * *", "14:30 மற்றும் 16:30"),
+        ("ta_IN", "0 0 * * 1#2", "அதன் மேல் இரண்டாவது"),
+        ("el_GR", "0 0 * * 1#2", "την δεύτερος"),
+    ],
+)
+def test_separator_translations_keep_the_whitespace_of_the_msgid(locale_code: str, expression: str, expected: str) -> None:
+    # " and" and ", on the " are concatenated with the neighbouring text, so a
+    # msgstr that drops their whitespace glues two words together.
+    descriptor = ExpressionDescriptor(expression, locale_code=locale_code, use_24hour_time_format=True)
+    assert expected in descriptor.get_description()
+
+
+def test_hungarian_hour_list_has_no_double_space() -> None:
+    descriptor = ExpressionDescriptor("30 6,14,16 * * *", locale_code="hu_HU", use_24hour_time_format=True)
+    assert "14:30 és 16:30" in descriptor.get_description()

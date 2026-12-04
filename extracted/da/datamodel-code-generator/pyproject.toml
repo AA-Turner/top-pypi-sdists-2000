@@ -174,7 +174,7 @@ fastapi = [
   "uvicorn>=0.54",
 ]
 fix = [ "prek>=0.2.22" ]
-heki = [ "heki==0.14.2" ]
+heki = [ "heki==0.18" ]
 isort6 = [ "isort>=6,<7" ]
 isort7 = [ "isort>=7,<8" ]
 pkg-meta = [ "check-wheel-contents>=0.6.1", "twine>=7", "uv>=0.13.4" ]
@@ -420,6 +420,10 @@ ini_options.markers = [
   """,
   "isolate_builtin_formatter_config: marks tests that must not inherit repository formatter config",
   "perf: marks tests as performance tests (excluded from CI benchmarks)",
+  """\
+  xdist_group(name): marks tests that share what one process builds once; the collection order puts each group in one \
+  xdist worker's chunk, and --test-part and --test-shard keep a group that weighs up to one part's share in one part\
+  """,
 ]
 ini_options.filterwarnings = [
   "error",

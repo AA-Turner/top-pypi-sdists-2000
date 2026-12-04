@@ -24,11 +24,13 @@ if TYPE_CHECKING:
     from .custom_security_attribute_value import CustomSecurityAttributeValue
     from .device_management_troubleshooting_event import DeviceManagementTroubleshootingEvent
     from .directory_object import DirectoryObject
+    from .distribution_list import DistributionList
     from .drive import Drive
     from .employee_experience_user import EmployeeExperienceUser
     from .employee_org_data import EmployeeOrgData
     from .event import Event
     from .extension import Extension
+    from .identity_governance.user_identity_lifecycle import UserIdentityLifecycle
     from .inference_classification import InferenceClassification
     from .item_insights import ItemInsights
     from .license_assignment_state import LicenseAssignmentState
@@ -145,6 +147,8 @@ class User(DirectoryObject, Parsable):
     direct_reports: Optional[list[DirectoryObject]] = None
     # The name displayed in the address book for the user. This value is usually the combination of the user's first name, middle initial, and family name. This property is required when a user is created and it can't be cleared during updates. Maximum length is 256 characters. Returned by default. Supports $filter (eq, ne, not , ge, le, in, startsWith, and eq on null values), $orderby, and $search.
     display_name: Optional[str] = None
+    # The personal distribution lists in the user's mailbox. Read-only. Nullable.
+    distribution_lists: Optional[list[DistributionList]] = None
     # The user's OneDrive. Read-only.
     drive: Optional[Drive] = None
     # A collection of drives available for this user. Read-only.
@@ -205,6 +209,8 @@ class User(DirectoryObject, Parsable):
     license_assignment_states: Optional[list[LicenseAssignmentState]] = None
     # A collection of this user's license details. Read-only.
     license_details: Optional[list[LicenseDetails]] = None
+    # The user's lifecycle policy state, including compliance and attestation information. Read-only.
+    lifecycle: Optional[UserIdentityLifecycle] = None
     # The SMTP address for the user, for example, jeff@contoso.com. Changes to this property update the user's proxyAddresses collection to include the value as an SMTP address. This property can't contain accent characters.  NOTE: We don't recommend updating this property for Azure AD B2C user profiles. Use the otherMails property instead. Returned by default. Supports $filter (eq, ne, not, ge, le, in, startsWith, endsWith, and eq on null values).
     mail: Optional[str] = None
     # The user's mail folders. Read-only. Nullable.
@@ -360,7 +366,9 @@ class User(DirectoryObject, Parsable):
             mapping_value = child_node.get_str_value() if child_node else None
         except AttributeError:
             mapping_value = None
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.agentUser".casefold():
+        if not mapping_value:
+            return User()
+        if mapping_value.casefold() == "#microsoft.graph.agentUser".casefold():
             from .agent_user import AgentUser
 
             return AgentUser()
@@ -389,11 +397,13 @@ class User(DirectoryObject, Parsable):
         from .custom_security_attribute_value import CustomSecurityAttributeValue
         from .device_management_troubleshooting_event import DeviceManagementTroubleshootingEvent
         from .directory_object import DirectoryObject
+        from .distribution_list import DistributionList
         from .drive import Drive
         from .employee_experience_user import EmployeeExperienceUser
         from .employee_org_data import EmployeeOrgData
         from .event import Event
         from .extension import Extension
+        from .identity_governance.user_identity_lifecycle import UserIdentityLifecycle
         from .inference_classification import InferenceClassification
         from .item_insights import ItemInsights
         from .license_assignment_state import LicenseAssignmentState
@@ -450,11 +460,13 @@ class User(DirectoryObject, Parsable):
         from .custom_security_attribute_value import CustomSecurityAttributeValue
         from .device_management_troubleshooting_event import DeviceManagementTroubleshootingEvent
         from .directory_object import DirectoryObject
+        from .distribution_list import DistributionList
         from .drive import Drive
         from .employee_experience_user import EmployeeExperienceUser
         from .employee_org_data import EmployeeOrgData
         from .event import Event
         from .extension import Extension
+        from .identity_governance.user_identity_lifecycle import UserIdentityLifecycle
         from .inference_classification import InferenceClassification
         from .item_insights import ItemInsights
         from .license_assignment_state import LicenseAssignmentState
@@ -530,6 +542,7 @@ class User(DirectoryObject, Parsable):
             "deviceManagementTroubleshootingEvents": lambda n : setattr(self, 'device_management_troubleshooting_events', n.get_collection_of_object_values(DeviceManagementTroubleshootingEvent)),
             "directReports": lambda n : setattr(self, 'direct_reports', n.get_collection_of_object_values(DirectoryObject)),
             "displayName": lambda n : setattr(self, 'display_name', n.get_str_value()),
+            "distributionLists": lambda n : setattr(self, 'distribution_lists', n.get_collection_of_object_values(DistributionList)),
             "drive": lambda n : setattr(self, 'drive', n.get_object_value(Drive)),
             "drives": lambda n : setattr(self, 'drives', n.get_collection_of_object_values(Drive)),
             "employeeExperience": lambda n : setattr(self, 'employee_experience', n.get_object_value(EmployeeExperienceUser)),
@@ -560,6 +573,7 @@ class User(DirectoryObject, Parsable):
             "legalAgeGroupClassification": lambda n : setattr(self, 'legal_age_group_classification', n.get_str_value()),
             "licenseAssignmentStates": lambda n : setattr(self, 'license_assignment_states', n.get_collection_of_object_values(LicenseAssignmentState)),
             "licenseDetails": lambda n : setattr(self, 'license_details', n.get_collection_of_object_values(LicenseDetails)),
+            "lifecycle": lambda n : setattr(self, 'lifecycle', n.get_object_value(UserIdentityLifecycle)),
             "mail": lambda n : setattr(self, 'mail', n.get_str_value()),
             "mailFolders": lambda n : setattr(self, 'mail_folders', n.get_collection_of_object_values(MailFolder)),
             "mailNickname": lambda n : setattr(self, 'mail_nickname', n.get_str_value()),
@@ -680,6 +694,7 @@ class User(DirectoryObject, Parsable):
         writer.write_collection_of_object_values("deviceManagementTroubleshootingEvents", self.device_management_troubleshooting_events)
         writer.write_collection_of_object_values("directReports", self.direct_reports)
         writer.write_str_value("displayName", self.display_name)
+        writer.write_collection_of_object_values("distributionLists", self.distribution_lists)
         writer.write_object_value("drive", self.drive)
         writer.write_collection_of_object_values("drives", self.drives)
         writer.write_object_value("employeeExperience", self.employee_experience)
@@ -710,6 +725,7 @@ class User(DirectoryObject, Parsable):
         writer.write_str_value("legalAgeGroupClassification", self.legal_age_group_classification)
         writer.write_collection_of_object_values("licenseAssignmentStates", self.license_assignment_states)
         writer.write_collection_of_object_values("licenseDetails", self.license_details)
+        writer.write_object_value("lifecycle", self.lifecycle)
         writer.write_str_value("mail", self.mail)
         writer.write_collection_of_object_values("mailFolders", self.mail_folders)
         writer.write_str_value("mailNickname", self.mail_nickname)

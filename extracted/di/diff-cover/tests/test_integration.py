@@ -80,8 +80,14 @@ def patch_git_command(patch_popen, mocker):
             "diff.noprefix=no",
             "diff",
         ]:
+            # The staged and unstaged diffs are relative to the committed one,
+            # so the same output is never a valid answer for more than one of them.
+            is_committed_diff = command[-1].endswith("HEAD")
             mock = mocker.Mock()
-            mock.communicate.return_value = (helper.stdout, helper.stderr)
+            mock.communicate.return_value = (
+                helper.stdout if is_committed_diff else "",
+                helper.stderr,
+            )
             mock.returncode = helper.returncode
             mock.__enter__ = mocker.Mock(return_value=mock)
             mock.__exit__ = mocker.Mock(return_value=None)
@@ -176,6 +182,15 @@ class TestDiffCoverIntegration:
         assert runbin(["missing_coverage.xml"]) == 1
         assert "Failure: " in caplog.text
         assert "missing_coverage.xml" in caplog.text
+
+    def test_malformed_coverage_file(self, runbin, patch_git_command, caplog, tmp_path):
+        patch_git_command.set_stdout("git_diff_add.txt")
+        malformed = tmp_path / "malformed.xml"
+        malformed.write_text("<coverage><sources>", encoding="utf-8")
+        assert runbin([str(malformed)]) == 1
+        assert "Failure: " in caplog.text
+        assert "malformed.xml" in caplog.text
+        assert "no element found" in caplog.text
 
     def test_added_file_console(self, runbin, patch_git_command, capsys):
         patch_git_command.set_stdout("git_diff_add.txt")

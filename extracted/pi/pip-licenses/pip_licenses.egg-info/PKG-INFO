@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pip-licenses
-Version: 6.0.0
+Version: 6.0.1
 Summary: Dump the software license list of Python packages installed with pip.
 Author-email: raimon <raimon49@users.noreply.github.com>, "Mr. Walls" <reactive-firewall@users.noreply.github.com>
 Maintainer-email: "Mr. Walls" <reactive-firewall@users.noreply.github.com>
@@ -1035,6 +1035,11 @@ $ pip uninstall pip-licenses prettytable wcwidth
 See [contribution guidelines](https://github.com/raimon49/pip-licenses/blob/master/CONTRIBUTING.md).
 
 ## CHANGELOG
+
+### 6.0.1
+
+* Fixes regression: Keep the order of multiple licenses stable in the output, see PR #464
+* Other minor project upkeep (improved stability for CodeQL scanning, etc.)
 
 ### 6.0.0
 

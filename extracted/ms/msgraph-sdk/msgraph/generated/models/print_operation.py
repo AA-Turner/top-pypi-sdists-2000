@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from .entity import Entity
     from .printer_create_operation import PrinterCreateOperation
     from .print_operation_status import PrintOperationStatus
+    from .pull_print_printer_create_operation import PullPrintPrinterCreateOperation
 
 from .entity import Entity
 
@@ -35,10 +36,16 @@ class PrintOperation(Entity, Parsable):
             mapping_value = child_node.get_str_value() if child_node else None
         except AttributeError:
             mapping_value = None
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.printerCreateOperation".casefold():
+        if not mapping_value:
+            return PrintOperation()
+        if mapping_value.casefold() == "#microsoft.graph.printerCreateOperation".casefold():
             from .printer_create_operation import PrinterCreateOperation
 
             return PrinterCreateOperation()
+        if mapping_value.casefold() == "#microsoft.graph.pullPrintPrinterCreateOperation".casefold():
+            from .pull_print_printer_create_operation import PullPrintPrinterCreateOperation
+
+            return PullPrintPrinterCreateOperation()
         return PrintOperation()
     
     def get_field_deserializers(self,) -> dict[str, Callable[[ParseNode], None]]:
@@ -49,10 +56,12 @@ class PrintOperation(Entity, Parsable):
         from .entity import Entity
         from .printer_create_operation import PrinterCreateOperation
         from .print_operation_status import PrintOperationStatus
+        from .pull_print_printer_create_operation import PullPrintPrinterCreateOperation
 
         from .entity import Entity
         from .printer_create_operation import PrinterCreateOperation
         from .print_operation_status import PrintOperationStatus
+        from .pull_print_printer_create_operation import PullPrintPrinterCreateOperation
 
         fields: dict[str, Callable[[Any], None]] = {
             "createdDateTime": lambda n : setattr(self, 'created_date_time', n.get_datetime_value()),

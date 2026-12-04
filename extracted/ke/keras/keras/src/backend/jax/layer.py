@@ -1,4 +1,4 @@
-from keras.src.backend.common.symbolic_scope import in_symbolic_scope
+from keras.src.backend.common import in_symbolic_scope
 from keras.src.backend.config import is_nnx_enabled
 
 if is_nnx_enabled():
@@ -10,7 +10,9 @@ if is_nnx_enabled():
 
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
-            from keras.src.backend.jax.core import stamp_with_enclosing_trace
+            from keras.src.backend.jax.ops.core import (
+                stamp_with_enclosing_trace,
+            )
 
             stamp_with_enclosing_trace(self)
 

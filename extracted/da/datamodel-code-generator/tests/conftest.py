@@ -11,7 +11,7 @@ import shlex
 import socket
 import sys
 import time
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from copy import deepcopy
@@ -575,32 +575,92 @@ def worksteal_chunk_sizes(total: int, workers: int) -> list[int]:
     return sizes
 
 
+def xdist_group(item: pytest.Item) -> str | None:
+    """Return the group of a test's ``xdist_group`` marks as ``--dist=loadgroup`` names it, or None without one."""
+    names = {
+        str(mark.args[0] if mark.args else mark.kwargs.get("name", "default"))
+        for mark in item.iter_markers("xdist_group")
+    }
+    return "_".join(sorted(names)) if names else None
+
+
 def order_slow_tests_first(items: list[pytest.Item], durations: dict[str, int], workers: int) -> list[pytest.Item]:
-    """Start every worker chunk with a balanced share of the measured slow tests, longest first."""
-    slow = sorted(
-        (item for item in items if item.nodeid in durations),
-        key=lambda item: (-durations[item.nodeid], item.nodeid),
-    )
-    light = iter(item for item in items if item.nodeid not in durations)
-    groups: list[list[pytest.Item]] = [[] for _ in range(workers)]
+    """Start every worker chunk with a balanced share of the measured slow tests, longest first.
+
+    The tests of one ``xdist_group`` share a chunk, right after its slow tests: they read what one process builds once
+    and keeps (a parse of the whole package), so only the worker that runs them builds it, and the chunk's head runs
+    before another worker steals from its tail. Groups are placed first, each in the least loaded chunk with room for
+    it. A group without measured slow tests goes to the chunk with the most room, so that every chunk keeps room for
+    the slow tests placed after the groups. A group no chunk has room for fills the least loaded one and leaves its
+    other tests to be placed one by one.
+    """
+    units: dict[tuple[bool, str], list[pytest.Item]] = {}
+    for item in items:
+        if (group := xdist_group(item)) is not None:
+            units.setdefault((False, group), []).append(item)
+        elif item.nodeid in durations:
+            units[True, item.nodeid] = [item]
+    placed = {id(item) for unit in units.values() for item in unit}
+    light = iter(item for item in items if id(item) not in placed)
+
+    def weight(unit: list[pytest.Item]) -> int:
+        return sum(durations.get(item.nodeid, 0) for item in unit)
+
+    def slow_first(item: pytest.Item) -> tuple[int, str]:
+        return (-durations[item.nodeid], item.nodeid) if item.nodeid in durations else (0, "")
+
+    chunks: list[list[pytest.Item]] = [[] for _ in range(workers)]
     loads = [0] * workers
-    for item in slow:
-        target = loads.index(min(loads))
-        groups[target].append(item)
-        loads[target] += durations[item.nodeid]
+    rooms = worksteal_chunk_sizes(len(items), workers)
+    ranked = sorted(units.items(), key=lambda entry: (entry[0][0], -weight(entry[1]), entry[1][0].nodeid))
+    pending = deque(unit for _, unit in ranked)
+    while pending:
+        unit = pending.popleft()
+        balance = loads if weight(unit) else [-room for room in rooms]
+        target = min((rooms[index] < len(unit), balance[index], index) for index in range(workers))[2]
+        kept = unit[: rooms[target]]
+        pending.extendleft([item] for item in reversed(unit[len(kept) :]))
+        chunks[target] += kept
+        rooms[target] -= len(kept)
+        loads[target] += weight(kept)
     ordered: list[pytest.Item] = []
-    for group, size in zip(groups, worksteal_chunk_sizes(len(items), workers), strict=True):
-        ordered.extend(group)
-        ordered.extend(islice(light, max(0, size - len(group))))
-    ordered.extend(light)
+    for chunk, room in zip(chunks, rooms, strict=True):
+        ordered.extend(sorted(chunk, key=slow_first))
+        ordered.extend(islice(light, room))
     return ordered
+
+
+def shard_units(tests: list[tuple[str, str | None]], estimates: dict[str, int], total: int) -> list[list[str]]:
+    """Return the node ids a split into ``total`` parts assigns together: a group's, or each test's on its own.
+
+    ``tests`` pairs each node id with its ``xdist_group`` or None. The tests of a group that weighs at most one part's
+    share stay together, as they stay in one xdist worker's chunk; a heavier group's tests go one by one. If keeping
+    the groups leaves fewer than ``total`` units, every test is its own unit, so that every part gets one.
+    """
+    share = sum(estimates.values()) / total
+    groups: dict[str, list[str]] = {}
+    units: list[list[str]] = []
+    for nodeid, group in tests:
+        if group is None:
+            units.append([nodeid])
+        else:
+            groups.setdefault(group, []).append(nodeid)
+    for nodeids in groups.values():
+        if sum(estimates[nodeid] for nodeid in nodeids) <= share:
+            units.append(nodeids)
+        else:
+            units.extend([nodeid] for nodeid in nodeids)
+    return units if len(units) >= total else [[nodeid] for nodeid, _ in tests]
 
 
 def _shard_nodeids(items: list[pytest.Item], durations: dict[str, int], index: int, total: int) -> set[str]:
     from scripts.select_ci_test_shard import estimate_test_durations, select_shard
 
     estimates = estimate_test_durations((item.nodeid for item in items), durations, fast_test_durations())
-    return set(select_shard(estimates, index, total))
+    tests = [(item.nodeid, xdist_group(item)) for item in items]
+    units = {unit[0]: unit for unit in shard_units(tests, estimates, total)}
+    weights = {key: sum(estimates[nodeid] for nodeid in unit) for key, unit in units.items()}
+    return {nodeid for key in select_shard(weights, index, total) for nodeid in units[key]}
 
 
 def _keep_selected(config: pytest.Config, items: list[pytest.Item], selected: set[str]) -> list[pytest.Item]:
@@ -613,7 +673,8 @@ def select_test_shard(
 ) -> list[pytest.Item]:
     """Keep one ``INDEX/TOTAL`` shard of the items, split heaviest-first like the CI file shards.
 
-    Tests without a measured slow duration weigh the mean of their item's fast tests, and the rest are deselected.
+    Tests without a measured slow duration weigh the mean of their item's fast tests, and the rest are deselected. The
+    tests of a group up to a shard's share stay in one shard (``shard_units``).
     """
     index, total = map(int, shard.split("/"))
     return _keep_selected(config, items, _shard_nodeids(items, durations, index, total))

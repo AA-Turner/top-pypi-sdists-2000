@@ -22,11 +22,30 @@ assert total("2", "three") == Error("Count must be numeric.")
 
 # %% [markdown]
 """
+## Bind steps to local variables
+
+To name each intermediate value, bind it with `yield from iter(step)`:
+"""
+# %%
+@effect.result[int, str]()
+def total_direct(left: str, right: str) -> Generator[int, int, int]:
+    first = yield from iter(parse_count(left))
+    second = yield from iter(parse_count(right))
+    return first + second
+
+assert total_direct("2", "3") == Ok(5)
+assert total_direct("2", "three") == Error("Count must be numeric.")
+
+# %% [markdown]
+"""
+`yield from step` without `iter()` behaves the same at runtime, but type checkers follow
+the `iter()` form more reliably. Pyrefly needs `iter()` to see the value's type at all.
+
 ## Preserve types in Option workflows
 
 Python's generator type models every `yield` and sent value with one type parameter.
 For an Option workflow with differently typed intermediate values, use a generator
-comprehension. Pyright can infer each binding independently:
+comprehension. The type checker can then infer each binding independently:
 """
 # %%
 @effect.option[int]()

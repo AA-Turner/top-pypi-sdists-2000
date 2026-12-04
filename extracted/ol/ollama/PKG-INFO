@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: ollama
-Version: 0.6.4
+Version: 0.6.5
 Summary: The official Python client for Ollama.
 Project-URL: homepage, https://ollama.com
 Project-URL: repository, https://github.com/ollama/ollama-python

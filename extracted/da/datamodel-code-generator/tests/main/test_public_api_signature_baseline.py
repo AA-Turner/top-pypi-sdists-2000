@@ -282,6 +282,7 @@ def _baseline_generate(
     use_strict_str_for_base64: bool = False,
     use_msgspec_meta_for_map_keys: bool = False,
     merge_msgspec_str_like_union_members: bool = False,
+    order_bool_before_float_union_members: bool = False,
     omit_redundant_constraints: bool = False,
     read_length_keywords_by_type: bool = False,
     read_object_keywords_by_type: bool = False,
@@ -583,6 +584,7 @@ class _BaselineParser:
         use_strict_str_for_base64: bool = False,
         use_msgspec_meta_for_map_keys: bool = False,
         merge_msgspec_str_like_union_members: bool = False,
+        order_bool_before_float_union_members: bool = False,
         omit_redundant_constraints: bool = False,
         read_length_keywords_by_type: bool = False,
         read_object_keywords_by_type: bool = False,
@@ -869,6 +871,7 @@ def _public_api() -> public_api_record.PublicApi:
     return public_api_record.read(Path(__file__).parents[2] / "src")
 
 
+@pytest.mark.xdist_group("public-api-record")
 def test_public_api_record_matches_stored_output() -> None:
     """Pin the public API: each public module's names, followed to their definitions and written from source.
 
@@ -1002,6 +1005,7 @@ def _runtime_problems(module: types.ModuleType, facts: public_api_record.ModuleF
 
 
 @pytest.mark.allow_direct_assert("the run-time check of the record fails on its own, never through a stored output")
+@pytest.mark.xdist_group("public-api-record")
 def test_public_api_record_matches_runtime_namespaces(monkeypatch: pytest.MonkeyPatch) -> None:
     """Check the record's reading of every public module against the imported module (it writes nothing).
 

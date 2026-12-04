@@ -1,6 +1,6 @@
 [project]
 name = "ty"
-version = "1.0.0"
+version = "1.1.0"
 requires-python = ">=3.8"
 dependencies = []
 description = "An extremely fast Python type checker, written in Rust."
@@ -41,7 +41,7 @@ requires = ["maturin>=1.0,<2.0"]
 build-backend = "maturin"
 
 [dependency-groups]
-dev = ["prek==0.5.7"]
+dev = ["prek==0.5.9"]
 release = ["rooster"]
 docs = [
     "mdformat>=0.7.17",
@@ -139,34 +139,21 @@ build-constraint-dependencies = [
 
 [tool.uv.exclude-newer-package]
 certifi = "2026-10-20T02:24:17Z"
+rooster = "2026-12-01T19:01:14Z"
+ty = false
 
 [tool.uv.dependency-groups]
 dev = {requires-python = ">=3.12"}
-release = {requires-python = ">=3.12"}
+release = {requires-python = ">=3.14"}
 docs = {requires-python = ">=3.12"}
 docker = {requires-python = ">=3.12"}
 
 [tool.ruff]
 preview = true
 extend-exclude = ["ruff"]
-per-file-target-version = { "scripts/**" = "py315" }
 
 [tool.ruff.lint]
 extend-select = ["missing-required-import"]
-
-ignore = [
-    # only relevant if you run a script with `python -0`,
-    # which seems unlikely for any of the scripts in this repo
-    "assert-false",
-    # Leave it to the formatter to split long lines and
-    # the judgement of all of us.
-    "line-too-long",
-]
-
-[tool.ruff.lint.per-file-ignores]
-# Python 3.15 defers annotation evaluation by default, so scripts can omit
-# `from __future__ import annotations`.
-"scripts/**" = ["missing-required-import"]
 
 [tool.ruff.lint.isort]
 required-imports = ["from __future__ import annotations"]
@@ -201,8 +188,14 @@ ignore-labels = [
     "release",
 ]
 changelog-ignore-authors = ["github-actions"]
-major-labels = [] # We do not use the major version number yet
-minor-labels = [] # We do not use the minor version number yet
+# Rooster defaults to a minor bump. A patch bump requires the `bug` label on
+# every included pull request. The `breaking` label takes precedence.
+# Override the version as needed to follow
+# https://github.com/astral-sh/ty/blob/main/docs/reference/versioning.md
+major-labels = []
+minor-labels = ["breaking"]
+patch-labels = ["bug"]
+default-bump-type = "minor"
 version-format = "cargo"
 trim-title-prefixes = ["[ty]"]
 

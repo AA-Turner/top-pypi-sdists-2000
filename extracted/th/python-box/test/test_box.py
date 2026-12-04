@@ -8,6 +8,7 @@ import pickle
 import platform
 import shutil
 import warnings
+from collections.abc import Mapping
 from io import StringIO
 from multiprocessing import Queue
 from pathlib import Path
@@ -214,6 +215,54 @@ class TestBox:
         e = Box({"a": [{"item": 3}, {"item": []}]})
         assert e.a[1].item == []
         assert a == b == c == d
+
+    def test_box_from_keys_protocol_object(self):
+        # dict() and Box.update() read anything with keys() and item access as a mapping; so does Box()
+        import sqlite3
+
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        db.execute("create table t (name text, code text, n integer)")
+        db.execute("insert into t values ('ab', 'cd', 3)")
+        row = db.execute("select * from t").fetchone()
+        assert not isinstance(row, Mapping)
+        assert Box(row) == dict(row) == {"name": "ab", "code": "cd", "n": 3}
+        assert Box(row).name == "ab"
+        assert Box(row, extra=1) == {"name": "ab", "code": "cd", "n": 3, "extra": 1}
+
+        # update() and merge_update() take the same objects, as dict.update does; iterating a Row yields
+        # its values, so they must go by keys()
+        updated = Box(extra=1)
+        updated.update(row)
+        assert updated == {"extra": 1, "name": "ab", "code": "cd", "n": 3}
+        merged = Box(extra=1)
+        merged.merge_update(row)
+        assert merged == updated
+        with pytest.raises(TypeError):  # as dict | row: the operator takes a dict only
+            Box(extra=1) | row  # noqa: B018
+        config = ConfigBox(extra=1)
+        config.update(row)
+        assert config == updated
+
+        class KeysOnly:
+            data = {"a": 1, "b": {"c": 2}}
+
+            def keys(self):
+                return self.data.keys()
+
+            def __getitem__(self, key):
+                return self.data[key]
+
+        bx = Box(KeysOnly())
+        assert bx == KeysOnly.data
+        assert bx.b.c == 2
+
+        class BadKeys(KeysOnly):
+            def keys(self):
+                return ["a", "missing"]
+
+        with pytest.raises(KeyError):
+            Box(BadKeys())
 
     def test_bad_inits(self):
         with pytest.raises(ValueError):
@@ -1027,6 +1076,22 @@ a.b: c
         bx_dot = Box(a=Box(b=Box(c="me!")), box_dots=True)
         assert bx_dot.get("a.b.c") == "me!"
         assert bx_dot.get("def.not.in.the.box", 4) == 4
+
+    def test_get_default_keeps_box_config(self):
+        bx = Box(box_dots=True, default_box=True, camel_killer_box=True)
+        default = bx.get("missing", {"a": {"b": 1}, "CamelCase": 2})
+        assert default["a.b"] == 1
+        assert default.camel_case == 2
+        assert isinstance(default.not_there, Box)
+        listed = bx.get("missing", [{"a": {"b": 1}}])
+        assert isinstance(listed, BoxList)
+        assert listed["[0].a.b"] == 1
+
+        class MyBox(Box):
+            pass
+
+        assert type(MyBox().get("missing", {"a": 1})) is MyBox
+        assert "missing" not in bx
 
     def test_contains(self):
         bx_dot = Box(a=Box(b=Box(c=Box())), box_dots=True)
@@ -2334,6 +2399,16 @@ class TestCreateOnSetWithoutCreateOnGet:
         assert b.to_dict() == {}
         b.tags = b.tags + [1]
         assert b.to_dict() == {"tags": [1]}
+
+    def test_list_default_keeps_its_items(self):
+        default = [1, {"a": 2}]
+        b = Box(default_box=True, default_box_attr=default)
+        assert b.tags == [1, {"a": 2}]
+        assert isinstance(b.tags, BoxList)
+        assert isinstance(b.tags[1], Box)
+        b.tags.append(3)
+        assert b.tags == [1, {"a": 2}]
+        assert default == [1, {"a": 2}]
 
     def test_pop_and_delattr_of_missing_key(self):
         b = Box(default_box=True)

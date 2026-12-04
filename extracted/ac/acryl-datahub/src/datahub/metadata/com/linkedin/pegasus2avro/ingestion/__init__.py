@@ -9,6 +9,8 @@
 # isort: skip_file
 from .....schema_classes import DataHubIngestionSourceConfigClass
 from .....schema_classes import DataHubIngestionSourceInfoClass
+from .....schema_classes import DataHubIngestionSourceRunEventClass
+from .....schema_classes import DataHubIngestionSourceRunSummaryClass
 from .....schema_classes import DataHubIngestionSourceScheduleClass
 from .....schema_classes import DataHubIngestionSourceSourceClass
 from .....schema_classes import DataHubIngestionSourceSourceTypeClass
@@ -16,6 +18,8 @@ from .....schema_classes import DataHubIngestionSourceSourceTypeClass
 
 DataHubIngestionSourceConfig = DataHubIngestionSourceConfigClass
 DataHubIngestionSourceInfo = DataHubIngestionSourceInfoClass
+DataHubIngestionSourceRunEvent = DataHubIngestionSourceRunEventClass
+DataHubIngestionSourceRunSummary = DataHubIngestionSourceRunSummaryClass
 DataHubIngestionSourceSchedule = DataHubIngestionSourceScheduleClass
 DataHubIngestionSourceSource = DataHubIngestionSourceSourceClass
 DataHubIngestionSourceSourceType = DataHubIngestionSourceSourceTypeClass

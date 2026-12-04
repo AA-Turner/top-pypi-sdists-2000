@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: line-bot-sdk
-Version: 3.27.0
+Version: 3.28.0
 Summary: LINE Messaging API SDK for Python
 Home-page: https://github.com/line/line-bot-sdk-python
 Author: RyosukeHasebe
@@ -26,7 +26,7 @@ Requires-Dist: aiohttp<4,>=3.10.9
 Requires-Dist: future>=1.0.0
 Requires-Dist: pydantic<3,>=2.0.3
 Requires-Dist: aenum<4,>=3.1.11
-Requires-Dist: python_dateutil<3,>=2.5.3
+Requires-Dist: python_dateutil<4,>=3
 Requires-Dist: Deprecated>=1.2.18
 Dynamic: author
 Dynamic: author-email

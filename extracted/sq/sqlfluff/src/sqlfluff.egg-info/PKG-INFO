@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: sqlfluff
-Version: 4.5.0
+Version: 4.6.0
 Summary: The SQL Linter for Humans
 Author-email: Alan Cruickshank <alan@designingoverload.com>
 License: MIT License
@@ -68,7 +68,7 @@ Requires-Dist: tblib
 Requires-Dist: tomli; python_version < "3.11"
 Requires-Dist: tqdm
 Provides-Extra: rs
-Requires-Dist: sqlfluffrs==4.5.0; extra == "rs"
+Requires-Dist: sqlfluffrs==4.6.0; extra == "rs"
 Provides-Extra: testutils
 Requires-Dist: pytest; extra == "testutils"
 Dynamic: license-file
@@ -219,6 +219,9 @@ or have a play using [**SQLFluff online**](https://online.sqlfluff.com/).
 For full [CLI usage](https://docs.sqlfluff.com/en/stable/perma/cli.html) and
 [rules reference](https://docs.sqlfluff.com/en/stable/perma/rules.html), see
 [the SQLFluff docs](https://docs.sqlfluff.com/en/stable/).
+
+Simple `CASE` operands support expressions such as
+`CASE 'a' || 'b' WHEN 'ab' THEN 1 END` without extra parentheses.
 
 # Documentation
 

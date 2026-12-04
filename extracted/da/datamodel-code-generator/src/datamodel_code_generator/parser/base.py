@@ -108,6 +108,11 @@ from datamodel_code_generator._user_keys import RecordedOverrides as _RecordedOv
 from datamodel_code_generator._user_keys import TypeOverrideLookups as _TypeOverrideLookups
 from datamodel_code_generator._user_keys import class_scope as _class_scope_of
 from datamodel_code_generator._warning_control import quiet
+from datamodel_code_generator.base_config import (
+    _check_config_named_paths,
+    _schema_validator_base_class_name_error,
+    _validate_additional_import_paths,
+)
 from datamodel_code_generator.enums import (
     AllExportsCollisionStrategy,
     AllExportsScope,
@@ -250,6 +255,7 @@ from datamodel_code_generator.parser._tag_plan import (
     writes_member_values,
 )
 from datamodel_code_generator.parser._union_constraints import OMIT_UNTAKEN_UNION_CONSTRAINTS
+from datamodel_code_generator.parser._union_member_order import ORDER_BOOL_BEFORE_FLOAT_UNION_MEMBERS
 from datamodel_code_generator.parser._unique_sets import WRITE_UNIQUE_ITEMS_AS_SETS
 from datamodel_code_generator.parser.generation import GenerationStore
 from datamodel_code_generator.parser.schema_version import SchemaFeaturesT
@@ -729,6 +735,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         MERGE_MSGSPEC_STR_LIKE_UNION_MEMBERS,
         OMIT_UNTAKEN_UNION_CONSTRAINTS,
         WRITE_UNIQUE_ITEMS_AS_SETS,
+        ORDER_BOOL_BEFORE_FLOAT_UNION_MEMBERS,
         OMIT_INCOMPLETE_MODEL_DEFAULTS,
     )
     """The decisions of the decision phase, in registration order; ``parser/_phases.py`` says how they run."""
@@ -1139,11 +1146,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         self.imports: Imports = Imports(config.use_exact_imports)
         self.use_exact_imports: bool = config.use_exact_imports
         self.use_type_checking_imports: bool | None = config.use_type_checking_imports
-        from datamodel_code_generator.base_config import (  # noqa: PLC0415
-            _check_config_named_paths,
-            _schema_validator_base_class_name_error,
-        )
-
         if (
             message := _schema_validator_base_class_name_error(
                 config.schema_validator_base_class_name, config.target_python_version
@@ -1734,8 +1736,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
     def _append_additional_imports(self, additional_imports: list[str] | None, target: PythonVersion) -> None:
         if not additional_imports:
             return
-
-        from datamodel_code_generator.base_config import _validate_additional_import_paths  # noqa: PLC0415
 
         for additional_import_string in _validate_additional_import_paths(additional_imports, target) or []:
             new_import = Import.from_full_path(additional_import_string)

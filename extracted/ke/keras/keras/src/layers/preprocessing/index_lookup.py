@@ -3,12 +3,23 @@ import collections
 import numpy as np
 
 from keras.src import backend
+from keras.src.backend import config
+from keras.src.backend.common import KerasTensor
+from keras.src.backend.common import is_keras_tensor
 from keras.src.layers.layer import Layer
 from keras.src.saving import serialization_lib
 from keras.src.utils import argument_validation
 from keras.src.utils import numerical_utils
 from keras.src.utils import tf_utils
 from keras.src.utils.module_utils import tensorflow as tf
+from keras.src.utils.progbar import Progbar
+
+
+def _extract_batch(batch):
+    """Return input from batch; handle (x, y) or (x, y, sample_weight)."""
+    if isinstance(batch, tuple):
+        return batch[0]
+    return batch
 
 
 class IndexLookup(Layer):
@@ -162,16 +173,15 @@ class IndexLookup(Layer):
                     "`salt` can only be used when `oov_method='farmhash'`. "
                     f"Received: oov_method={oov_method}"
                 )
-            if isinstance(salt, (tuple, list)) and len(salt) == 2:
-                salt = list(salt)
-            elif isinstance(salt, int):
-                salt = [salt, salt]
-            else:
-                raise ValueError(
-                    "The `salt` argument for `IndexLookup` can only be a tuple "
-                    "of 2 integers, or a single integer. "
-                    f"Received: salt={salt}."
+            if isinstance(salt, (tuple, list)):
+                salt = list(
+                    argument_validation.validate_int_sequence(
+                        "salt", salt, length=2
+                    )
                 )
+            else:
+                salt = argument_validation.validate_int("salt", salt)
+                salt = [salt, salt]
 
         # Support deprecated names for output_modes.
         if output_mode == "binary":
@@ -296,7 +306,7 @@ class IndexLookup(Layer):
             if idf_weights is not None:
                 self.idf_weights = tf.Variable(
                     idf_weights,
-                    dtype=backend.floatx(),
+                    dtype=config.floatx(),
                     trainable=False,
                 )
                 self.idf_weights_const = self.idf_weights.value()
@@ -594,7 +604,7 @@ class IndexLookup(Layer):
                 "constant",
                 constant_values=(front_padding_value, back_padding_value),
             )
-            weights = tf.convert_to_tensor(weights, dtype=backend.floatx())
+            weights = tf.convert_to_tensor(weights, dtype=config.floatx())
             self.idf_weights = tf.Variable(
                 weights,
                 trainable=False,
@@ -638,26 +648,40 @@ class IndexLookup(Layer):
         if self.output_mode == "int":
             output_dtype = "int64"
         else:
-            output_dtype = backend.floatx()
+            output_dtype = config.floatx()
         output_shape = self.compute_output_shape(inputs.shape)
-        return backend.KerasTensor(output_shape, dtype=output_dtype)
+        return KerasTensor(output_shape, dtype=output_dtype)
 
     def adapt(self, data, steps=None):
         self.reset_state()
         if isinstance(data, tf.data.Dataset):
+            if steps is None and hasattr(data, "cardinality"):
+                cardinality = data.cardinality()
+                if cardinality.numpy() not in (
+                    tf.data.UNKNOWN_CARDINALITY,
+                    tf.data.INFINITE_CARDINALITY,
+                ):
+                    steps = int(cardinality.numpy())
+
+            progbar = Progbar(target=steps, unit_name="step")
             if steps is not None:
                 data = data.take(steps)
-            for batch in data:
-                self.update_state(batch)
+            for i, batch in enumerate(data):
+                self.update_state(_extract_batch(batch))
+                progbar.update(i + 1)
+            progbar.update(steps if steps is not None else i + 1, finalize=True)
         elif hasattr(data, "__iter__") and not (
             isinstance(data, (list, tuple, np.ndarray))
-            or backend.is_tensor(data)
+            or backend.ops.is_tensor(data)
             or tf.is_tensor(data)
         ):
+            progbar = Progbar(target=steps, unit_name="step")
             for i, batch in enumerate(data):
                 if steps is not None and i >= steps:
                     break
-                self.update_state(batch)
+                self.update_state(_extract_batch(batch))
+                progbar.update(i + 1)
+            progbar.update(steps if steps is not None else i + 1, finalize=True)
         else:
             data = tf_utils.ensure_tensor(data, dtype=self.vocabulary_dtype)
             if data.shape.rank == 1:
@@ -742,7 +766,7 @@ class IndexLookup(Layer):
             idf_weights = self._inverse_document_frequency(
                 token_document_counts, self.num_documents
             )
-            idf_weights = tf.cast(idf_weights, backend.floatx())
+            idf_weights = tf.cast(idf_weights, config.floatx())
             # Pad the front of idf_weights with the average idf weight for OOV
             # tokens.  We cannot compute the real idf weight of OOV in a single
             # pass.
@@ -760,7 +784,7 @@ class IndexLookup(Layer):
                 )
             self.idf_weights = tf.Variable(
                 idf_weights,
-                dtype=backend.floatx(),
+                dtype=config.floatx(),
                 trainable=False,
             )
             self.idf_weights_const = self.idf_weights.value()
@@ -836,8 +860,8 @@ class IndexLookup(Layer):
                         "When `output_mode` is `'tf_idf'`, "
                         "`idf_weights` must be provided."
                     )
-                output = tf_backend.numpy.multiply(
-                    tf_backend.core.cast(output, idf_weights.dtype), idf_weights
+                output = tf_backend.ops.numpy.multiply(
+                    tf_backend.ops.cast(output, idf_weights.dtype), idf_weights
                 )
             return output
 
@@ -849,7 +873,7 @@ class IndexLookup(Layer):
         # layer.call and then attempt to restore the table. We need the table to
         # be uninitialized for the restore to work, but calling the table
         # uninitialized would error.
-        if tf.executing_eagerly() and backend.is_keras_tensor(inputs):
+        if tf.executing_eagerly() and is_keras_tensor(inputs):
             lookups = tf.zeros_like(inputs, dtype=self._value_dtype)
         else:
             lookups = self.lookup_table.lookup(inputs)

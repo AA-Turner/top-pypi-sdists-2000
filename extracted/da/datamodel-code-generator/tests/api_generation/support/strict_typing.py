@@ -1,4 +1,4 @@
-"""Run mypy, Pyright, and ty in strict modes over a directory, and report their errors by file, line, and rule.
+"""Run mypy, Pyright, ty, and Pyrefly in strict modes over a directory, and report their errors by file, line, and rule.
 
 The checkers resolve imports with the test interpreter, or with another interpreter a caller names.
 """
@@ -19,7 +19,42 @@ from typing import Final
 
 PYTHON_VERSION = "3.11"
 MYPY: Final = ("uvx", "--quiet", "mypy@2.4.0")
+MYPY_OPTIONS: Final = (
+    "--strict",
+    "--disallow-any-decorated",
+    "--disallow-any-unimported",
+    "--strict-equality-for-none",
+    "--warn-unreachable",
+    *(
+        f"--enable-error-code={code}"
+        for code in (
+            "deprecated",
+            "exhaustive-match",
+            "explicit-override",
+            "ignore-without-code",
+            "mutable-override",
+            "possibly-undefined",
+            "redundant-expr",
+            "redundant-self",
+            "truthy-bool",
+            "truthy-iterable",
+            "unimported-reveal",
+            "unused-awaitable",
+        )
+    ),
+)
+"""The options of mypy's runs: its strict mode and the stricter flags and error codes it leaves off."""
 PYRIGHT: Final = ("uvx", "--quiet", "pyright@1.1.414")
+PYRIGHT_RULES: Final = (
+    "reportImplicitOverride",
+    "reportImplicitStringConcatenation",
+    "reportMissingModuleSource",
+    "reportPropertyTypeMismatch",
+    "reportUnnecessaryTypeIgnoreComment",
+    "reportUnreachable",
+)
+"""The rules Pyright's strict mode leaves off that the runs report as errors."""
+PYREFLY: Final = ("uvx", "--quiet", "pyrefly@1.5.2")
 TIMEOUT: Final = 600
 BIN = Path(sys.executable).parent
 _MYPY = re.compile(r"^(\S+?):(\d+): error: .*\[([\w-]+)\]$", re.MULTILINE)
@@ -76,7 +111,7 @@ def _mypy(root: Path, targets: list[str], python: str | Path = sys.executable) -
         completed = _run(
             [
                 *MYPY,
-                "--strict",
+                *MYPY_OPTIONS,
                 "--follow-imports=silent",
                 "--cache-dir",
                 cache_dir,
@@ -98,6 +133,8 @@ def _pyright(root: Path, targets: list[str], python: str | Path = sys.executable
     (root / "pyrightconfig.json").write_text(
         json.dumps({
             "typeCheckingMode": "strict",
+            "enableTypeIgnoreComments": False,
+            **dict.fromkeys(PYRIGHT_RULES, "error"),
             "pythonVersion": PYTHON_VERSION,
             "include": targets,
             "extraPaths": ["."],
@@ -120,13 +157,21 @@ def _pyright(root: Path, targets: list[str], python: str | Path = sys.executable
 
 
 def _ty(root: Path, targets: list[str], python: str | Path = sys.executable) -> Found:
-    """Report ty's errors; an ignore that the installed ty no longer needs is not one, as the lanes run different ty."""
+    """Report ty's errors, the rules it leaves off that it can meet included, reading `# type: ignore` as no comment."""
     completed = _run(
         [
             BIN / "ty",
             "check",
-            "--ignore",
+            "--error",
+            "missing-override-decorator",
+            "--error",
+            "redundant-condition-strict",
+            "--error",
+            "truthiness-test-of-none-union",
+            "--error",
             "unused-ignore-comment",
+            "--config",
+            "analysis.respect-type-ignore-comments=false",
             "--python",
             python,
             "--python-version",
@@ -142,7 +187,31 @@ def _ty(root: Path, targets: list[str], python: str | Path = sys.executable) -> 
     return _diagnostics(completed, [(match[1], int(match[2]), match[3]) for match in _TY.finditer(completed.stdout)])
 
 
-CHECKERS = (("mypy", _mypy), ("pyright", _pyright), ("ty", _ty))
+def _pyrefly(root: Path, targets: list[str], python: str | Path = sys.executable) -> Found:
+    """Report Pyrefly's errors under its strict preset, which also checks the modules marked as generated."""
+    (root / "pyrefly.toml").write_text(
+        "\n".join((
+            'preset = "strict"',
+            f'python-version = "{PYTHON_VERSION}"',
+            f"python-interpreter-path = {json.dumps(str(python))}",
+            'search-path = ["."]',
+            "ignore-errors-in-generated-code = false",
+            "",
+        )),
+        encoding="utf-8",
+    )
+    completed = _run([*PYREFLY, "check", "--config", "pyrefly.toml", "--output-format", "json", *targets], root)
+    return _diagnostics(
+        completed,
+        [
+            (Path(item["path"]).as_posix(), item["line"], item["name"])
+            for item in json.loads(completed.stdout)["errors"]
+            if item["severity"] == "error"
+        ],
+    )
+
+
+CHECKERS = (("mypy", _mypy), ("pyright", _pyright), ("ty", _ty), ("pyrefly", _pyrefly))
 
 
 def checked(root: Path, targets: list[str], label: str, python: str | Path = sys.executable) -> list[str]:

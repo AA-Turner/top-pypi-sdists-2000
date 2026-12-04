@@ -21,13 +21,19 @@ Usage::
         DBSnapshotCompletedWaiter,
         DBSnapshotDeletedWaiter,
         DescribeBlueGreenDeploymentsPaginator,
+        DescribeBranchesPaginator,
         DescribeCertificatesPaginator,
         DescribeDBCapacityReservationsPaginator,
         DescribeDBClusterAutomatedBackupsPaginator,
         DescribeDBClusterBacktracksPaginator,
         DescribeDBClusterEndpointsPaginator,
+        DescribeDBClusterGroupAutomatedBackupMembersPaginator,
+        DescribeDBClusterGroupAutomatedBackupsPaginator,
+        DescribeDBClusterGroupSnapshotsPaginator,
+        DescribeDBClusterGroupsPaginator,
         DescribeDBClusterParameterGroupsPaginator,
         DescribeDBClusterParametersPaginator,
+        DescribeDBClusterSnapshotDataGroupsPaginator,
         DescribeDBClusterSnapshotsPaginator,
         DescribeDBClustersPaginator,
         DescribeDBEngineVersionsPaginator,
@@ -46,6 +52,8 @@ Usage::
         DescribeDBSnapshotTenantDatabasesPaginator,
         DescribeDBSnapshotsPaginator,
         DescribeDBSubnetGroupsPaginator,
+        DescribeDataGroupRestoreWindowsPaginator,
+        DescribeDataGroupsPaginator,
         DescribeEngineDefaultClusterParametersPaginator,
         DescribeEngineDefaultParametersPaginator,
         DescribeEventSubscriptionsPaginator,
@@ -84,13 +92,19 @@ Usage::
     tenant_database_deleted_waiter: TenantDatabaseDeletedWaiter = client.get_waiter("tenant_database_deleted")
 
     describe_blue_green_deployments_paginator: DescribeBlueGreenDeploymentsPaginator = client.get_paginator("describe_blue_green_deployments")
+    describe_branches_paginator: DescribeBranchesPaginator = client.get_paginator("describe_branches")
     describe_certificates_paginator: DescribeCertificatesPaginator = client.get_paginator("describe_certificates")
     describe_db_capacity_reservations_paginator: DescribeDBCapacityReservationsPaginator = client.get_paginator("describe_db_capacity_reservations")
     describe_db_cluster_automated_backups_paginator: DescribeDBClusterAutomatedBackupsPaginator = client.get_paginator("describe_db_cluster_automated_backups")
     describe_db_cluster_backtracks_paginator: DescribeDBClusterBacktracksPaginator = client.get_paginator("describe_db_cluster_backtracks")
     describe_db_cluster_endpoints_paginator: DescribeDBClusterEndpointsPaginator = client.get_paginator("describe_db_cluster_endpoints")
+    describe_db_cluster_group_automated_backup_members_paginator: DescribeDBClusterGroupAutomatedBackupMembersPaginator = client.get_paginator("describe_db_cluster_group_automated_backup_members")
+    describe_db_cluster_group_automated_backups_paginator: DescribeDBClusterGroupAutomatedBackupsPaginator = client.get_paginator("describe_db_cluster_group_automated_backups")
+    describe_db_cluster_group_snapshots_paginator: DescribeDBClusterGroupSnapshotsPaginator = client.get_paginator("describe_db_cluster_group_snapshots")
+    describe_db_cluster_groups_paginator: DescribeDBClusterGroupsPaginator = client.get_paginator("describe_db_cluster_groups")
     describe_db_cluster_parameter_groups_paginator: DescribeDBClusterParameterGroupsPaginator = client.get_paginator("describe_db_cluster_parameter_groups")
     describe_db_cluster_parameters_paginator: DescribeDBClusterParametersPaginator = client.get_paginator("describe_db_cluster_parameters")
+    describe_db_cluster_snapshot_data_groups_paginator: DescribeDBClusterSnapshotDataGroupsPaginator = client.get_paginator("describe_db_cluster_snapshot_data_groups")
     describe_db_cluster_snapshots_paginator: DescribeDBClusterSnapshotsPaginator = client.get_paginator("describe_db_cluster_snapshots")
     describe_db_clusters_paginator: DescribeDBClustersPaginator = client.get_paginator("describe_db_clusters")
     describe_db_engine_versions_paginator: DescribeDBEngineVersionsPaginator = client.get_paginator("describe_db_engine_versions")
@@ -109,6 +123,8 @@ Usage::
     describe_db_snapshot_tenant_databases_paginator: DescribeDBSnapshotTenantDatabasesPaginator = client.get_paginator("describe_db_snapshot_tenant_databases")
     describe_db_snapshots_paginator: DescribeDBSnapshotsPaginator = client.get_paginator("describe_db_snapshots")
     describe_db_subnet_groups_paginator: DescribeDBSubnetGroupsPaginator = client.get_paginator("describe_db_subnet_groups")
+    describe_data_group_restore_windows_paginator: DescribeDataGroupRestoreWindowsPaginator = client.get_paginator("describe_data_group_restore_windows")
+    describe_data_groups_paginator: DescribeDataGroupsPaginator = client.get_paginator("describe_data_groups")
     describe_engine_default_cluster_parameters_paginator: DescribeEngineDefaultClusterParametersPaginator = client.get_paginator("describe_engine_default_cluster_parameters")
     describe_engine_default_parameters_paginator: DescribeEngineDefaultParametersPaginator = client.get_paginator("describe_engine_default_parameters")
     describe_event_subscriptions_paginator: DescribeEventSubscriptionsPaginator = client.get_paginator("describe_event_subscriptions")
@@ -132,13 +148,21 @@ Usage::
 from .client import RDSClient
 from .paginator import (
     DescribeBlueGreenDeploymentsPaginator,
+    DescribeBranchesPaginator,
     DescribeCertificatesPaginator,
+    DescribeDataGroupRestoreWindowsPaginator,
+    DescribeDataGroupsPaginator,
     DescribeDBCapacityReservationsPaginator,
     DescribeDBClusterAutomatedBackupsPaginator,
     DescribeDBClusterBacktracksPaginator,
     DescribeDBClusterEndpointsPaginator,
+    DescribeDBClusterGroupAutomatedBackupMembersPaginator,
+    DescribeDBClusterGroupAutomatedBackupsPaginator,
+    DescribeDBClusterGroupSnapshotsPaginator,
+    DescribeDBClusterGroupsPaginator,
     DescribeDBClusterParameterGroupsPaginator,
     DescribeDBClusterParametersPaginator,
+    DescribeDBClusterSnapshotDataGroupsPaginator,
     DescribeDBClusterSnapshotsPaginator,
     DescribeDBClustersPaginator,
     DescribeDBEngineVersionsPaginator,
@@ -204,13 +228,19 @@ __all__ = (
     "DBSnapshotCompletedWaiter",
     "DBSnapshotDeletedWaiter",
     "DescribeBlueGreenDeploymentsPaginator",
+    "DescribeBranchesPaginator",
     "DescribeCertificatesPaginator",
     "DescribeDBCapacityReservationsPaginator",
     "DescribeDBClusterAutomatedBackupsPaginator",
     "DescribeDBClusterBacktracksPaginator",
     "DescribeDBClusterEndpointsPaginator",
+    "DescribeDBClusterGroupAutomatedBackupMembersPaginator",
+    "DescribeDBClusterGroupAutomatedBackupsPaginator",
+    "DescribeDBClusterGroupSnapshotsPaginator",
+    "DescribeDBClusterGroupsPaginator",
     "DescribeDBClusterParameterGroupsPaginator",
     "DescribeDBClusterParametersPaginator",
+    "DescribeDBClusterSnapshotDataGroupsPaginator",
     "DescribeDBClusterSnapshotsPaginator",
     "DescribeDBClustersPaginator",
     "DescribeDBEngineVersionsPaginator",
@@ -229,6 +259,8 @@ __all__ = (
     "DescribeDBSnapshotTenantDatabasesPaginator",
     "DescribeDBSnapshotsPaginator",
     "DescribeDBSubnetGroupsPaginator",
+    "DescribeDataGroupRestoreWindowsPaginator",
+    "DescribeDataGroupsPaginator",
     "DescribeEngineDefaultClusterParametersPaginator",
     "DescribeEngineDefaultParametersPaginator",
     "DescribeEventSubscriptionsPaginator",

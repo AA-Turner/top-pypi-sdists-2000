@@ -120,11 +120,10 @@ class _TextBasedFormatter(TextFormatter):
         >>> self._seconds_to_timestamp(6.93)
         '00:00:06.930'
         """
-        time = float(time)
-        hours_float, remainder = divmod(time, 3600)
-        mins_float, secs_float = divmod(remainder, 60)
-        hours, mins, secs = int(hours_float), int(mins_float), int(secs_float)
-        ms = int(round((time - int(time)) * 1000, 2))
+        milliseconds = round(float(time) * 1000)
+        total_secs, ms = divmod(milliseconds, 1000)
+        total_mins, secs = divmod(total_secs, 60)
+        hours, mins = divmod(total_mins, 60)
         return self._format_timestamp(hours, mins, secs, ms)
 
     def format_transcript(self, transcript: FetchedTranscript, **kwargs) -> str:
@@ -174,7 +173,14 @@ class WebVTTFormatter(_TextBasedFormatter):
     def _format_transcript_helper(
         self, i: int, time_text: str, snippet: FetchedTranscriptSnippet
     ) -> str:
-        return "{}\n{}".format(time_text, snippet.text)
+        # The sequence '-->' inside cue text terminates the cue, so the
+        # text is lost when the output is parsed. Escape it per the
+        # WebVTT spec, which renders it back as '-->'.
+        # https://www.w3.org/TR/webvtt1/#webvtt-cue-text-span
+        return "{}\n{}".format(
+            time_text,
+            snippet.text.replace("-->", "--&gt;"),
+        )
 
 
 class FormatterLoader:

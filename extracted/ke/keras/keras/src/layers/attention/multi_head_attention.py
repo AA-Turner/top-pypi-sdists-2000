@@ -6,14 +6,17 @@ import numpy as np
 from keras.src import backend
 from keras.src import constraints
 from keras.src import initializers
-from keras.src import ops
 from keras.src import regularizers
 from keras.src.api_export import keras_export
+from keras.src.backend.common import KerasTensor
+from keras.src.backend.common import get_keras_mask
+from keras.src.backend.common import set_keras_mask
 from keras.src.backend.config import is_flash_attention_enabled
 from keras.src.layers.activations.softmax import Softmax
 from keras.src.layers.core.einsum_dense import EinsumDense
 from keras.src.layers.layer import Layer
 from keras.src.layers.regularization.dropout import Dropout
+from keras.src.utils import argument_validation
 
 
 @keras_export("keras.layers.MultiHeadAttention")
@@ -134,24 +137,15 @@ class MultiHeadAttention(Layer):
         seed=None,
         **kwargs,
     ):
-        if not isinstance(num_heads, int) or num_heads <= 0:
-            raise ValueError(
-                "Received an invalid value for argument `num_heads`, "
-                f"expected a positive integer. Received: num_heads={num_heads}"
-            )
-        if not isinstance(key_dim, int) or key_dim <= 0:
-            raise ValueError(
-                "Received an invalid value for argument `key_dim`, expected "
-                f"a positive integer. Received: key_dim={key_dim}"
-            )
-        if value_dim is not None and (
-            not isinstance(value_dim, int) or value_dim <= 0
-        ):
-            raise ValueError(
-                "Received an invalid value for argument `value_dim`, "
-                "expected a positive integer or `None`. Received: "
-                f"value_dim={value_dim}"
-            )
+        num_heads = argument_validation.validate_int(
+            "num_heads", num_heads, min_value=1
+        )
+        key_dim = argument_validation.validate_int(
+            "key_dim", key_dim, min_value=1
+        )
+        value_dim = argument_validation.validate_int(
+            "value_dim", value_dim, allow_none=True, min_value=1
+        )
         super().__init__(**kwargs)
         self.supports_masking = True
         self._num_heads = num_heads
@@ -161,15 +155,17 @@ class MultiHeadAttention(Layer):
         self._use_bias = use_bias
         self._use_gate = use_gate
         if output_shape:
-            if isinstance(output_shape, int):
-                output_shape = (output_shape,)
-            try:
-                output_shape = tuple(output_shape)
-            except:
-                raise ValueError(
-                    f"Invalid `output_shape`: {output_shape}. When "
-                    "specified, the `output_shape` should be of type tuple, "
-                    "list, or int."
+            if isinstance(output_shape, (list, tuple)):
+                output_shape = tuple(
+                    argument_validation.validate_int_sequence(
+                        "output_shape", output_shape
+                    )
+                )
+            else:
+                output_shape = (
+                    argument_validation.validate_int(
+                        "output_shape", output_shape
+                    ),
                 )
         self._output_shape = output_shape
         self._flash_attention = flash_attention or is_flash_attention_enabled()
@@ -180,22 +176,20 @@ class MultiHeadAttention(Layer):
         self._activity_regularizer = regularizers.get(activity_regularizer)
         self._kernel_constraint = constraints.get(kernel_constraint)
         self._bias_constraint = constraints.get(bias_constraint)
-        if isinstance(attention_axes, int):
-            attention_axes = (attention_axes,)
-        elif attention_axes and not isinstance(attention_axes, (list, tuple)):
-            raise ValueError(
-                "`attention_axes` must be an int, list, or tuple."
-                f"Received: attention_axes={attention_axes}"
+        if isinstance(attention_axes, (list, tuple)):
+            attention_axes = argument_validation.validate_int_sequence(
+                "attention_axes", attention_axes
+            )
+        elif attention_axes is not None:
+            attention_axes = (
+                argument_validation.validate_int(
+                    "attention_axes", attention_axes
+                ),
             )
         self._attention_axes = attention_axes
-        if sliding_window is not None and (
-            not isinstance(sliding_window, int) or sliding_window <= 0
-        ):
-            raise ValueError(
-                "`sliding_window` must be `None` or a positive integer. "
-                f"Received: sliding_window={sliding_window}"
-            )
-        self._sliding_window = sliding_window
+        self._sliding_window = argument_validation.validate_int(
+            "sliding_window", sliding_window, allow_none=True, min_value=1
+        )
         self.seed = seed
 
         self._inverse_sqrt_key_dim = 1.0 / math.sqrt(float(self._key_dim))
@@ -274,7 +268,7 @@ class MultiHeadAttention(Layer):
         Args:
             query_shape: Shape of the `query` tensor.
             value_shape: Shape of the `value` tensor.
-            key: Optional shape of the `key` tensor.
+            key_shape: Optional shape of the `key` tensor.
         """
         key_shape = value_shape if key_shape is None else key_shape
 
@@ -468,7 +462,7 @@ class MultiHeadAttention(Layer):
             for _ in range(
                 len(attention_scores.shape) - len(attention_mask.shape)
             ):
-                attention_mask = ops.expand_dims(
+                attention_mask = backend.ops.numpy.expand_dims(
                     attention_mask, axis=mask_expansion_axis
                 )
         return self._softmax(attention_scores, mask=attention_mask)
@@ -528,7 +522,7 @@ class MultiHeadAttention(Layer):
             if use_causal_mask and attention_mask is None:
                 # Skip materializing the [T, S] mask and let the backend
                 # use its native causal kernel.
-                attention_output = ops.dot_product_attention(
+                attention_output = backend.ops.nn.dot_product_attention(
                     query=query,
                     key=key,
                     value=value,
@@ -548,12 +542,12 @@ class MultiHeadAttention(Layer):
                 for _ in range(
                     len_attention_scores_shape - len(attention_mask.shape)
                 ):
-                    attention_mask = ops.expand_dims(
+                    attention_mask = backend.ops.numpy.expand_dims(
                         attention_mask, axis=mask_expansion_axis
                     )
-                attention_mask = ops.cast(attention_mask, dtype="bool")
+                attention_mask = backend.ops.cast(attention_mask, dtype="bool")
             # Directly compute the attention output using dot-product attention
-            attention_output = ops.dot_product_attention(
+            attention_output = backend.ops.nn.dot_product_attention(
                 query=query,
                 key=key,
                 value=value,
@@ -576,17 +570,19 @@ class MultiHeadAttention(Layer):
             attention_mask = (
                 causal_mask
                 if attention_mask is None
-                else ops.logical_and(
-                    ops.cast(attention_mask, "bool"), causal_mask
+                else backend.ops.numpy.logical_and(
+                    backend.ops.cast(attention_mask, "bool"), causal_mask
                 )
             )
-        query = ops.multiply(
-            query, ops.cast(self._inverse_sqrt_key_dim, query.dtype)
+        query = backend.ops.numpy.multiply(
+            query, backend.ops.cast(self._inverse_sqrt_key_dim, query.dtype)
         )
 
         # Take the dot product between "query" and "key" to get the raw
         # attention scores.
-        attention_scores = ops.einsum(self._dot_product_equation, key, query)
+        attention_scores = backend.ops.numpy.einsum(
+            self._dot_product_equation, key, query
+        )
 
         # Apply the mask using the custom masked softmax
         attention_scores = self._masked_softmax(
@@ -602,7 +598,7 @@ class MultiHeadAttention(Layer):
             final_attn_scores = attention_scores
 
         # `context_layer` = [B, T, N, H]
-        attention_output = ops.einsum(
+        attention_output = backend.ops.numpy.einsum(
             self._combine_equation, final_attn_scores, value
         )
         return attention_output, attention_scores
@@ -625,10 +621,10 @@ class MultiHeadAttention(Layer):
 
         # Delete the masks because the masks are handled at the level of the
         # layer
-        query_mask = backend.get_keras_mask(query)
-        backend.set_keras_mask(query, None)
-        backend.set_keras_mask(value, None)
-        backend.set_keras_mask(key, None)
+        query_mask = get_keras_mask(query)
+        set_keras_mask(query, None)
+        set_keras_mask(value, None)
+        set_keras_mask(key, None)
 
         # When causal masking is the only mask source, route through the
         # backend's native causal kernel by passing `is_causal=True` rather
@@ -688,14 +684,14 @@ class MultiHeadAttention(Layer):
         )
         if self._use_gate:
             attention_output = self._output_dense(
-                ops.multiply(attention_output, gate)
+                backend.ops.numpy.multiply(attention_output, gate)
             )
         else:
             attention_output = self._output_dense(attention_output)
 
         # Set mask on output if needed
         if query_mask is not None:
-            backend.set_keras_mask(attention_output, query_mask)
+            set_keras_mask(attention_output, query_mask)
 
         if return_attention_scores:
             return attention_output, attention_scores
@@ -743,18 +739,24 @@ class MultiHeadAttention(Layer):
         """
         auto_mask = None
         if query_mask is not None:
-            query_mask = ops.cast(query_mask, "bool")  # defensive casting
+            # defensive casting
+            query_mask = backend.ops.cast(query_mask, "bool")
             # B = batch size, T = max query length
-            auto_mask = ops.expand_dims(query_mask, -1)  # shape is [B, T, 1]
+            # shape is [B, T, 1]
+            auto_mask = backend.ops.numpy.expand_dims(query_mask, -1)
         if value_mask is not None:
-            value_mask = ops.cast(value_mask, "bool")  # defensive casting
+            # defensive casting
+            value_mask = backend.ops.cast(value_mask, "bool")
             # B = batch size, S == max value length
-            mask = ops.expand_dims(value_mask, -2)  # shape is [B, 1, S]
+            # shape is [B, 1, S]
+            mask = backend.ops.numpy.expand_dims(value_mask, -2)
             auto_mask = mask if auto_mask is None else auto_mask & mask
         if key_mask is not None:
-            key_mask = ops.cast(key_mask, "bool")  # defensive casting
+            # defensive casting
+            key_mask = backend.ops.cast(key_mask, "bool")
             # B == batch size, S == max key length == max value length
-            mask = ops.expand_dims(key_mask, -2)  # shape is [B, 1, S]
+            # shape is [B, 1, S]
+            mask = backend.ops.numpy.expand_dims(key_mask, -2)
             auto_mask = mask if auto_mask is None else auto_mask & mask
         if use_causal_mask:
             # the shape of the causal mask is [1, T, S]
@@ -766,7 +768,7 @@ class MultiHeadAttention(Layer):
             auto_mask = mask if auto_mask is None else auto_mask & mask
 
         if attention_mask is not None:
-            attention_mask = ops.cast(attention_mask, "bool")
+            attention_mask = backend.ops.cast(attention_mask, "bool")
         if auto_mask is not None:
             # merge attention_mask & automatic mask, to shape [B, T, S]
             attention_mask = (
@@ -798,12 +800,16 @@ class MultiHeadAttention(Layer):
             mask: a boolean tensor of shape `(1, T, S)` containing a lower
                 triangular matrix of shape `(T, S)`.
         """
-        q_seq_length = ops.shape(query)[1]
-        v_seq_length = q_seq_length if value is None else ops.shape(value)[1]
-        ones_mask = ops.ones((1, q_seq_length, v_seq_length), dtype="int32")
-        row_index = ops.cumsum(ones_mask, axis=-2)
-        col_index = ops.cumsum(ones_mask, axis=-1)
-        return ops.greater_equal(row_index, col_index)
+        q_seq_length = backend.ops.shape(query)[1]
+        v_seq_length = (
+            q_seq_length if value is None else backend.ops.shape(value)[1]
+        )
+        ones_mask = backend.ops.numpy.ones(
+            (1, q_seq_length, v_seq_length), dtype="int32"
+        )
+        row_index = backend.ops.numpy.cumsum(ones_mask, axis=-2)
+        col_index = backend.ops.numpy.cumsum(ones_mask, axis=-1)
+        return backend.ops.numpy.greater_equal(row_index, col_index)
 
     def _compute_sliding_window_mask(self, query, value=None):
         """Computes a banded sliding-window mask of shape `(1, T, S)`.
@@ -814,15 +820,21 @@ class MultiHeadAttention(Layer):
         sliding-window pattern used by Mistral, Llama-3 long-context, and
         Phi-3.
         """
-        q_seq_length = ops.shape(query)[1]
-        v_seq_length = q_seq_length if value is None else ops.shape(value)[1]
-        row_index = ops.reshape(
-            ops.arange(q_seq_length, dtype="int32"), (1, q_seq_length, 1)
+        q_seq_length = backend.ops.shape(query)[1]
+        v_seq_length = (
+            q_seq_length if value is None else backend.ops.shape(value)[1]
         )
-        col_index = ops.reshape(
-            ops.arange(v_seq_length, dtype="int32"), (1, 1, v_seq_length)
+        row_index = backend.ops.numpy.reshape(
+            backend.ops.numpy.arange(q_seq_length, dtype="int32"),
+            (1, q_seq_length, 1),
         )
-        return ops.less(ops.abs(row_index - col_index), self._sliding_window)
+        col_index = backend.ops.numpy.reshape(
+            backend.ops.numpy.arange(v_seq_length, dtype="int32"),
+            (1, 1, v_seq_length),
+        )
+        return backend.ops.numpy.less(
+            backend.ops.numpy.abs(row_index - col_index), self._sliding_window
+        )
 
     def compute_output_shape(
         self,
@@ -867,13 +879,11 @@ class MultiHeadAttention(Layer):
         output_shape = self.compute_output_shape(
             query.shape, value.shape, key_shape
         )
-        output_spec = backend.KerasTensor(
-            output_shape, dtype=self.compute_dtype
-        )
+        output_spec = KerasTensor(output_shape, dtype=self.compute_dtype)
         if return_attention_scores:
             length = query.shape[1]
             attention_shape = (query.shape[0], self.num_heads, length, length)
-            return output_spec, backend.KerasTensor(
+            return output_spec, KerasTensor(
                 attention_shape, dtype=self.compute_dtype
             )
         return output_spec

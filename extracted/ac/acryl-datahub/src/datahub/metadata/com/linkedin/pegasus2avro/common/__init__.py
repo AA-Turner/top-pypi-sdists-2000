@@ -68,7 +68,11 @@ from .....schema_classes import OwnershipSourceTypeClass
 from .....schema_classes import OwnershipTypeClass
 from .....schema_classes import RoleAssociationClass
 from .....schema_classes import SemanticContentClass
+from .....schema_classes import SemanticRefreshMarkerClass
+from .....schema_classes import SemanticSourceTokenClass
 from .....schema_classes import SemanticTextClass
+from .....schema_classes import SemanticVectorStateClass
+from .....schema_classes import SemanticWorkStateClass
 from .....schema_classes import SerializedValueClass
 from .....schema_classes import SerializedValueContentTypeClass
 from .....schema_classes import SerializedValueSchemaTypeClass
@@ -144,7 +148,11 @@ OwnershipSourceType = OwnershipSourceTypeClass
 OwnershipType = OwnershipTypeClass
 RoleAssociation = RoleAssociationClass
 SemanticContent = SemanticContentClass
+SemanticRefreshMarker = SemanticRefreshMarkerClass
+SemanticSourceToken = SemanticSourceTokenClass
 SemanticText = SemanticTextClass
+SemanticVectorState = SemanticVectorStateClass
+SemanticWorkState = SemanticWorkStateClass
 SerializedValue = SerializedValueClass
 SerializedValueContentType = SerializedValueContentTypeClass
 SerializedValueSchemaType = SerializedValueSchemaTypeClass

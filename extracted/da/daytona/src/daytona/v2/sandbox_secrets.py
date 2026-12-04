@@ -3,25 +3,58 @@
 
 from __future__ import annotations
 
-from typing import Final, Sequence
+from typing import Final, Sequence, Union
 
 import httpx
 
-from ._core import finite_number, parse_json_response
+from ._core import finite_number, has_surrogate, parse_json_response
 from .errors import create_error
-from .types import JsonObject, JsonValue, SandboxSecretsInfo
+from .types import JsonObject, JsonValue, SandboxSecretAttachment, SandboxSecretBinding, SandboxSecretsInfo
 
 _INPUT_FIELD: Final[str] = "secrets"
 
 
-def serialize_sandbox_secrets_input(secrets: Sequence[str]) -> JsonObject:
+def serialize_sandbox_secrets_input(
+    secrets: Sequence[Union[str, SandboxSecretAttachment]], *, creating: bool = False
+) -> JsonObject:
     if not isinstance(secrets, Sequence) or isinstance(secrets, (str, bytes, bytearray)):
-        raise create_error("sandbox secrets must be an array of strings", 400, "BAD_REQUEST", "SDK")
-    items: list[str] = []
+        raise create_error("sandbox secrets must be an array of names or attachments", 400, "BAD_REQUEST", "SDK")
+    items: list[JsonValue] = []
     for item in secrets:
-        if not isinstance(item, str):
-            raise create_error("sandbox secrets must be an array of strings", 400, "BAD_REQUEST", "SDK")
-        items.append(item)
+        if isinstance(item, str):
+            if creating and not item:
+                raise create_error("sandbox secret names must not be empty", 400, "BAD_REQUEST", "SDK")
+            if has_surrogate(item):
+                raise create_error(
+                    "sandbox secret names must not contain a lone surrogate", 400, "BAD_REQUEST", "SDK"
+                )
+            items.append(item)
+            continue
+        if not isinstance(item, dict):
+            raise create_error("sandbox secrets must contain names or attachments", 400, "BAD_REQUEST", "SDK")
+        if any(key not in ("name", "env") for key in item):
+            raise create_error("sandbox secret attachment contains unknown fields", 400, "BAD_REQUEST", "SDK")
+        name = item.get("name")
+        if not isinstance(name, str):
+            raise create_error("sandbox secret attachment name must be a string", 400, "BAD_REQUEST", "SDK")
+        if creating and not name:
+            raise create_error("sandbox secret names must not be empty", 400, "BAD_REQUEST", "SDK")
+        if has_surrogate(name):
+            raise create_error(
+                "sandbox secret attachment name must not contain a lone surrogate", 400, "BAD_REQUEST", "SDK"
+            )
+        env = item.get("env")
+        if env is not None and not isinstance(env, str):
+            raise create_error("sandbox secret attachment env must be a string", 400, "BAD_REQUEST", "SDK")
+        attachment: JsonObject = {"name": name}
+        # An empty alias is no alias, as in Go, whose empty Env is omitted.
+        if env:
+            if has_surrogate(env):
+                raise create_error(
+                    "sandbox secret attachment env must not contain a lone surrogate", 400, "BAD_REQUEST", "SDK"
+                )
+            attachment["env"] = env
+        items.append(attachment)
     return {_INPUT_FIELD: items}
 
 
@@ -42,7 +75,28 @@ def parse_sandbox_secrets_response(response: httpx.Response) -> SandboxSecretsIn
             payload.get("capture_unresolved_count"),
             field_name="capture_unresolved_count",
         ),
+        bindings=_bindings(payload.get("bindings")),
     )
+
+
+def _bindings(value: JsonValue) -> tuple[SandboxSecretBinding, ...]:
+    # Optional in the contract: absent (or null, as for the other optional
+    # fields) reads as no bindings.
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise create_error("bindings must be an array of objects", 400, "BAD_REQUEST", "SDK")
+    bindings: list[SandboxSecretBinding] = []
+    for index, item in enumerate(value):
+        if not isinstance(item, dict):
+            raise create_error(f"bindings[{index}] must be an object", 400, "BAD_REQUEST", "SDK")
+        name, env = item.get("name"), item.get("env")
+        if not isinstance(name, str):
+            raise create_error(f"bindings[{index}].name must be a string", 400, "BAD_REQUEST", "SDK")
+        if not isinstance(env, str):
+            raise create_error(f"bindings[{index}].env must be a string", 400, "BAD_REQUEST", "SDK")
+        bindings.append(SandboxSecretBinding(name=name, env=env))
+    return tuple(bindings)
 
 
 def _expect_response_object(value: JsonValue) -> JsonObject:

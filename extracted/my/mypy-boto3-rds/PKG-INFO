@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: mypy-boto3-rds
-Version: 1.44.13
-Summary: Type annotations for boto3 RDS 1.44.13 service generated with mypy-boto3-builder 8.12.0
+Version: 1.44.18
+Summary: Type annotations for boto3 RDS 1.44.18 service generated with mypy-boto3-builder 8.12.0
 Author-email: Vlad Emelianov <vlad.emelianov.nz@gmail.com>
 License-Expression: MIT
 Project-URL: Homepage, https://github.com/youtype/mypy_boto3_builder
@@ -42,7 +42,7 @@ Dynamic: license-file
 
 ![boto3.typed](https://github.com/youtype/mypy_boto3_builder/raw/main/logo.png)
 
-Type annotations for [boto3 RDS 1.44.13](https://pypi.org/project/boto3/)
+Type annotations for [boto3 RDS 1.44.18](https://pypi.org/project/boto3/)
 compatible with [VSCode](https://code.visualstudio.com/),
 [PyCharm](https://www.jetbrains.com/pycharm/),
 [Emacs](https://www.gnu.org/software/emacs/),
@@ -106,7 +106,7 @@ You can generate type annotations for `boto3` package locally with
 isolation.
 
 1. Run mypy-boto3-builder in your package root directory:
-   `uvx --with 'boto3==1.44.13' mypy-boto3-builder`
+   `uvx --with 'boto3==1.44.18' mypy-boto3-builder`
 2. Select `boto3-stubs` AWS SDK.
 3. Add `RDS` service.
 4. Use provided commands to install generated packages.
@@ -365,13 +365,19 @@ from boto3.session import Session
 from mypy_boto3_rds import RDSClient
 from mypy_boto3_rds.paginator import (
     DescribeBlueGreenDeploymentsPaginator,
+    DescribeBranchesPaginator,
     DescribeCertificatesPaginator,
     DescribeDBCapacityReservationsPaginator,
     DescribeDBClusterAutomatedBackupsPaginator,
     DescribeDBClusterBacktracksPaginator,
     DescribeDBClusterEndpointsPaginator,
+    DescribeDBClusterGroupAutomatedBackupMembersPaginator,
+    DescribeDBClusterGroupAutomatedBackupsPaginator,
+    DescribeDBClusterGroupSnapshotsPaginator,
+    DescribeDBClusterGroupsPaginator,
     DescribeDBClusterParameterGroupsPaginator,
     DescribeDBClusterParametersPaginator,
+    DescribeDBClusterSnapshotDataGroupsPaginator,
     DescribeDBClusterSnapshotsPaginator,
     DescribeDBClustersPaginator,
     DescribeDBEngineVersionsPaginator,
@@ -390,6 +396,8 @@ from mypy_boto3_rds.paginator import (
     DescribeDBSnapshotTenantDatabasesPaginator,
     DescribeDBSnapshotsPaginator,
     DescribeDBSubnetGroupsPaginator,
+    DescribeDataGroupRestoreWindowsPaginator,
+    DescribeDataGroupsPaginator,
     DescribeEngineDefaultClusterParametersPaginator,
     DescribeEngineDefaultParametersPaginator,
     DescribeEventSubscriptionsPaginator,
@@ -416,6 +424,7 @@ client: RDSClient = Session().client("rds")
 describe_blue_green_deployments_paginator: DescribeBlueGreenDeploymentsPaginator = (
     client.get_paginator("describe_blue_green_deployments")
 )
+describe_branches_paginator: DescribeBranchesPaginator = client.get_paginator("describe_branches")
 describe_certificates_paginator: DescribeCertificatesPaginator = client.get_paginator(
     "describe_certificates"
 )
@@ -431,11 +440,26 @@ describe_db_cluster_backtracks_paginator: DescribeDBClusterBacktracksPaginator =
 describe_db_cluster_endpoints_paginator: DescribeDBClusterEndpointsPaginator = client.get_paginator(
     "describe_db_cluster_endpoints"
 )
+describe_db_cluster_group_automated_backup_members_paginator: DescribeDBClusterGroupAutomatedBackupMembersPaginator = client.get_paginator(
+    "describe_db_cluster_group_automated_backup_members"
+)
+describe_db_cluster_group_automated_backups_paginator: DescribeDBClusterGroupAutomatedBackupsPaginator = client.get_paginator(
+    "describe_db_cluster_group_automated_backups"
+)
+describe_db_cluster_group_snapshots_paginator: DescribeDBClusterGroupSnapshotsPaginator = (
+    client.get_paginator("describe_db_cluster_group_snapshots")
+)
+describe_db_cluster_groups_paginator: DescribeDBClusterGroupsPaginator = client.get_paginator(
+    "describe_db_cluster_groups"
+)
 describe_db_cluster_parameter_groups_paginator: DescribeDBClusterParameterGroupsPaginator = (
     client.get_paginator("describe_db_cluster_parameter_groups")
 )
 describe_db_cluster_parameters_paginator: DescribeDBClusterParametersPaginator = (
     client.get_paginator("describe_db_cluster_parameters")
+)
+describe_db_cluster_snapshot_data_groups_paginator: DescribeDBClusterSnapshotDataGroupsPaginator = (
+    client.get_paginator("describe_db_cluster_snapshot_data_groups")
 )
 describe_db_cluster_snapshots_paginator: DescribeDBClusterSnapshotsPaginator = client.get_paginator(
     "describe_db_cluster_snapshots"
@@ -490,6 +514,12 @@ describe_db_snapshots_paginator: DescribeDBSnapshotsPaginator = client.get_pagin
 )
 describe_db_subnet_groups_paginator: DescribeDBSubnetGroupsPaginator = client.get_paginator(
     "describe_db_subnet_groups"
+)
+describe_data_group_restore_windows_paginator: DescribeDataGroupRestoreWindowsPaginator = (
+    client.get_paginator("describe_data_group_restore_windows")
+)
+describe_data_groups_paginator: DescribeDataGroupsPaginator = client.get_paginator(
+    "describe_data_groups"
 )
 describe_engine_default_cluster_parameters_paginator: DescribeEngineDefaultClusterParametersPaginator = client.get_paginator(
     "describe_engine_default_cluster_parameters"

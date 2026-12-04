@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -52,10 +53,22 @@ class OAuthLibRequestValidator(RequestValidator):
     def validate_redirect_uri(
         self, client_id, redirect_uri, request, *args, **kwargs
     ) -> bool:
+        challenge = request.code_challenge
+        # RFC 9700 allows variable localhost ports for native apps.
+        # https://www.rfc-editor.org/rfc/rfc9700.html#section-4.1.3
+        # Require S256 PKCE so an intercepted code still needs the verifier.
+        # https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1.1
+        allow_dynamic_localhost_port = (
+            request.response_type == Client.ResponseType.CODE
+            and request.code_challenge_method == "S256"
+            and isinstance(challenge, str)
+            and re.fullmatch(r"[A-Za-z0-9_-]{43}", challenge) is not None
+        )
         return is_redirect_uri_allowed(
             redirect_uri,
             request.client.get_redirect_uris(),
             request.client.allow_uri_wildcards,
+            allow_dynamic_localhost_port=allow_dynamic_localhost_port,
         )
 
     def validate_response_type(
@@ -206,12 +219,10 @@ class OAuthLibRequestValidator(RequestValidator):
         instance = Token.objects.lookup_by_value(types, token)
         if not instance and fallback_types:
             instance = Token.objects.lookup_by_value(fallback_types, token)
-        if not instance:
+        if not instance or not instance.is_valid():
             return None
 
         adapter = get_adapter()
-        if instance.user and not instance.user.is_active:
-            return None
 
         if (
             not app_settings.INTROSPECTION_CROSS_CLIENT_ALLOWED
@@ -314,6 +325,7 @@ class OAuthLibRequestValidator(RequestValidator):
             hash=adapter.hash_token(token["access_token"]),
             expires_at=timezone.now() + timedelta(seconds=token["expires_in"]),
         )
+        access_token.set_user_auth_hash()
         if ctx.grant_id is not None:
             access_token.set_grant_id(ctx.grant_id)
         if resources := ctx.requested_resources:
@@ -369,6 +381,7 @@ class OAuthLibRequestValidator(RequestValidator):
                 else None
             ),
         )
+        new_rt.set_user_auth_hash()
         if resources:
             new_rt.set_resources(resources)
         if grant_id is not None:
@@ -492,9 +505,7 @@ class OAuthLibRequestValidator(RequestValidator):
             # 'referer'.
             return False
         instance = Token.objects.lookup(Token.Type.ACCESS_TOKEN, token)
-        if not instance:
-            return False
-        if instance.user and not instance.user.is_active:
+        if not instance or not instance.is_valid():
             return False
         granted_scopes = instance.get_scopes()
         if not set(scopes).issubset(set(granted_scopes)):
@@ -582,9 +593,7 @@ class OAuthLibRequestValidator(RequestValidator):
         token = Token.objects.filter(client=client).lookup(
             Token.Type.REFRESH_TOKEN, refresh_token
         )
-        if not token:
-            return False
-        if not token.user or not token.user.is_active:
+        if not token or not token.user or not token.is_valid():
             return False
         request.user = token.user
         get_validator_context().refresh_token = token

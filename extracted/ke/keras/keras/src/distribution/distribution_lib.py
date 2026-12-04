@@ -10,8 +10,8 @@ import warnings
 import numpy as np
 
 from keras.src.api_export import keras_export
-from keras.src.backend import KerasTensor
 from keras.src.backend import distribution_lib
+from keras.src.backend.common import KerasTensor
 from keras.src.backend.common import global_state
 
 DEFAULT_BATCH_DIM_NAME = "batch"
@@ -350,6 +350,11 @@ class Distribution:
         raise NotImplementedError()
 
     @property
+    def num_data_shards(self):
+        """Total number of data shards."""
+        return min(self.num_model_replicas, self.num_processes)
+
+    @property
     def data_shard_id(self):
         """ID of the data shard for the current process."""
         num_model_replicas = self.num_model_replicas
@@ -367,7 +372,7 @@ class Distribution:
 
         Returns:
             The `TensorLayout` for the data, which can be used by
-            `backend.distribute_value()` to redistribute a input data.
+            `keras.distribution.distribute_tensor()` to distribute input data.
         """
         raise NotImplementedError()
 
@@ -379,7 +384,7 @@ class Distribution:
 
         return:
             The `TensorLayout` for the variable, which can be used by
-            `backend.distribute_value()` to redistribute a variable.
+            `keras.distribution.distribute_tensor()` to distribute a variable.
         """
         raise NotImplementedError()
 
@@ -391,8 +396,8 @@ class Distribution:
 
         return:
             The `TensorLayout` for the intermediate tensor, which can be used
-            by `backend.relayout()` to reshard the tensor. Could also return
-            None.
+            by `keras.distribution.distribute_tensor()` to distribute the
+            tensor. Can also return None.
         """
         raise NotImplementedError()
 
@@ -421,106 +426,6 @@ class Distribution:
     @auto_shard_dataset.setter
     def auto_shard_dataset(self, auto_shard_dataset):
         self._auto_shard_dataset = auto_shard_dataset
-
-    def distribute_dataset(self, dataset):
-        """Create a distributed dataset from the original global dataset.
-
-        Args:
-            dataset: the original global dataset instance.
-
-        Returns:
-            If `auto_shard_dataset` is `True`, returns a sharded dataset that
-            only produces data for the current local worker/process. Otherwise,
-            returns the original dataset.
-
-        Raises:
-            ValueError: if auto-sharding is requested in a multi-process
-            setting, but the dataset type is not supported.
-        """
-        if not self._is_multi_process or not self.auto_shard_dataset:
-            return dataset
-
-        from keras.src.utils.module_utils import tensorflow as tf
-
-        if tf.available and isinstance(dataset, tf.data.Dataset):
-            return self.distribute_tf_dataset(dataset)
-
-        raise ValueError(
-            f"The dataset type {type(dataset)} is not supported for "
-            "auto-sharding in multi-process setting."
-        )
-
-    def distribute_tf_dataset(self, dataset):
-        from tensorflow.python.data.experimental.ops import (
-            distribute as tf_data_distribute,
-        )
-
-        from keras.src.utils.module_utils import tensorflow as tf
-
-        # Check if the dataset is batched.
-        if not all(
-            hasattr(spec, "shape") and spec.shape.rank > 0
-            for spec in tf.nest.flatten(dataset.element_spec)
-        ):
-            raise ValueError(
-                "The batch size of the input dataset is "
-                "unknown. Please config the batch size for "
-                "the input dataset, e.g via `dataset.batch(batch_size)`"
-            )
-
-        global_batch_size = tf_data_distribute.compute_batch_size(dataset)
-        if global_batch_size.numpy() < 0:
-            raise ValueError(
-                "The batch size of the input dataset is "
-                "unknown. Please config the batch size for "
-                "the input dataset, e.g via `dataset.batch(batch_size)`"
-            )
-
-        global_batch_size = int(global_batch_size.numpy())
-        num_model_replicas = self.num_model_replicas
-
-        if num_model_replicas == 1:
-            # No sharding is needed. Each process runs the global batch size,
-            # and data from the iterator is replicated across all processes.
-            return dataset.prefetch(tf.data.AUTOTUNE)
-
-        num_model_replicas_per_process = num_model_replicas / self.num_processes
-
-        if num_model_replicas_per_process >= 1:
-            # Each process hosts one or more full model replicas (includes
-            # pure DataParallel). Data is sharded across all processes
-            # without inner-process replication.
-            if global_batch_size % self.num_processes != 0:
-                raise ValueError(
-                    "Global batch size must be divisible by the number of "
-                    f"processes. `global_batch_size`={global_batch_size} and "
-                    f"`num_processes`={self.num_processes}"
-                )
-            per_process_batch_size = global_batch_size // self.num_processes
-            distributed_dataset = dataset.rebatch(per_process_batch_size)
-            distributed_dataset = distributed_dataset.shard(
-                num_shards=self.num_processes,
-                index=self._process_id,
-            )
-            return distributed_dataset.prefetch(tf.data.AUTOTUNE)
-
-        else:
-            # Model replicas are sharded across multiple processes. Data is
-            # sharded across model replicas, and replicated across processes
-            # within the same replica.
-            if global_batch_size % num_model_replicas != 0:
-                raise ValueError(
-                    "Global batch size must be divisible by the number of "
-                    f"replicas. `global_batch_size`={global_batch_size} and "
-                    f"`num_model_replicas`={num_model_replicas}"
-                )
-            per_process_batch_size = global_batch_size // num_model_replicas
-            distributed_dataset = dataset.rebatch(per_process_batch_size)
-            distributed_dataset = distributed_dataset.shard(
-                num_shards=num_model_replicas,
-                index=self.data_shard_id,
-            )
-            return distributed_dataset.prefetch(tf.data.AUTOTUNE)
 
     def __repr__(self):
         return f"<{self.__class__.__name__} device_mesh={self.device_mesh}>"
@@ -699,6 +604,12 @@ class ModelParallel(Distribution):
         print(v.path)
     ```
 
+    With the PyTorch backend, each process holds only its own shards of a
+    sharded variable. Reading the full value, for example in `model.save()`,
+    `model.get_weights()`, `model.predict()` or
+    `keras.ops.convert_to_numpy()`, gathers the shards from all processes,
+    so call these methods on every process, not only on process 0.
+
     Args:
         layout_map: `LayoutMap` instance which map the variable path to the
             corresponding tensor layout.
@@ -791,6 +702,8 @@ class LayoutMap(collections.abc.MutableMapping):
     as value, and will be converted to `TensorLayout`.
 
     ```python
+    device_mesh = DeviceMesh((2, 2), ["batch", "model"], list_devices())
+
     layout_map = LayoutMap(device_mesh)
     layout_map['.*dense.*kernel'] = (None, 'model')
     layout_map['.*dense.*bias'] = ('model',)
@@ -926,3 +839,12 @@ def set_distribution(value):
         value: a `Distribution` instance.
     """
     global_state.set_global_attribute(GLOBAL_ATTRIBUTE_NAME, value)
+    # `DataParallel` replicates the variables and keeps the inputs local, so
+    # there is nothing to promote. On torch, the promotion mode would also make
+    # TorchDynamo skip every frame, which disables `jit_compile=True`.
+    if value is not None and not isinstance(value, DataParallel):
+        if hasattr(distribution_lib, "activate_dtensor_promotion"):
+            distribution_lib.activate_dtensor_promotion()
+    else:
+        if hasattr(distribution_lib, "deactivate_dtensor_promotion"):
+            distribution_lib.deactivate_dtensor_promotion()

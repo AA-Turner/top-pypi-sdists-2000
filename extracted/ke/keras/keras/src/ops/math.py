@@ -1,10 +1,17 @@
 """Commonly used math operations not included in NumPy."""
 
+import math as python_math
+
 from keras.src import backend
 from keras.src.api_export import keras_export
-from keras.src.backend import KerasTensor
-from keras.src.backend import any_symbolic_tensors
+from keras.src.backend import config
+from keras.src.backend.common import KerasTensor
+from keras.src.backend.common import any_symbolic_tensors
+from keras.src.backend.common.dtypes import canonicalize_dtype
+from keras.src.backend.common.dtypes import promote_to_float_dtype
 from keras.src.backend.common.dtypes import result_type
+from keras.src.ops.operation import ElementwiseBinaryOperation
+from keras.src.ops.operation import ElementwiseUnaryOperation
 from keras.src.ops.operation import Operation
 from keras.src.ops.operation_utils import broadcast_shapes
 from keras.src.ops.operation_utils import reduce_shape
@@ -41,13 +48,15 @@ class SegmentReduction(Operation):
 
     def compute_output_spec(self, data, _):
         output_shape = (self.num_segments,) + tuple(data.shape[1:])
-        return KerasTensor(shape=output_shape, dtype=data.dtype)
+        return KerasTensor(
+            shape=output_shape, dtype=canonicalize_dtype(data.dtype)
+        )
 
 
 class SegmentSum(SegmentReduction):
     def call(self, data, segment_ids):
         _segment_reduce_validation(data, segment_ids)
-        return backend.math.segment_sum(
+        return backend.ops.math.segment_sum(
             data,
             segment_ids,
             num_segments=self.num_segments,
@@ -85,7 +94,7 @@ def segment_sum(data, segment_ids, num_segments=None, sorted=False):
     _segment_reduce_validation(data, segment_ids)
     if any_symbolic_tensors((data,)):
         return SegmentSum(num_segments, sorted).symbolic_call(data, segment_ids)
-    return backend.math.segment_sum(
+    return backend.ops.math.segment_sum(
         data, segment_ids, num_segments=num_segments, sorted=sorted
     )
 
@@ -93,7 +102,7 @@ def segment_sum(data, segment_ids, num_segments=None, sorted=False):
 class SegmentMax(SegmentReduction):
     def call(self, data, segment_ids):
         _segment_reduce_validation(data, segment_ids)
-        return backend.math.segment_max(
+        return backend.ops.math.segment_max(
             data,
             segment_ids,
             num_segments=self.num_segments,
@@ -130,7 +139,7 @@ def segment_max(data, segment_ids, num_segments=None, sorted=False):
     _segment_reduce_validation(data, segment_ids)
     if any_symbolic_tensors((data,)):
         return SegmentMax(num_segments, sorted).symbolic_call(data, segment_ids)
-    return backend.math.segment_max(
+    return backend.ops.math.segment_max(
         data, segment_ids, num_segments=num_segments, sorted=sorted
     )
 
@@ -138,7 +147,7 @@ def segment_max(data, segment_ids, num_segments=None, sorted=False):
 class SegmentMin(SegmentReduction):
     def call(self, data, segment_ids):
         _segment_reduce_validation(data, segment_ids)
-        return backend.math.segment_min(
+        return backend.ops.math.segment_min(
             data,
             segment_ids,
             num_segments=self.num_segments,
@@ -175,7 +184,7 @@ def segment_min(data, segment_ids, num_segments=None, sorted=False):
     _segment_reduce_validation(data, segment_ids)
     if any_symbolic_tensors((data,)):
         return SegmentMin(num_segments, sorted).symbolic_call(data, segment_ids)
-    return backend.math.segment_min(
+    return backend.ops.math.segment_min(
         data, segment_ids, num_segments=num_segments, sorted=sorted
     )
 
@@ -183,7 +192,7 @@ def segment_min(data, segment_ids, num_segments=None, sorted=False):
 class SegmentProd(SegmentReduction):
     def call(self, data, segment_ids):
         _segment_reduce_validation(data, segment_ids)
-        return backend.math.segment_prod(
+        return backend.ops.math.segment_prod(
             data,
             segment_ids,
             num_segments=self.num_segments,
@@ -224,39 +233,44 @@ def segment_prod(data, segment_ids, num_segments=None, sorted=False):
             num_segments,
             sorted,
         ).symbolic_call(data, segment_ids)
-    return backend.math.segment_prod(
+    return backend.ops.math.segment_prod(
         data, segment_ids, num_segments=num_segments, sorted=sorted
     )
 
 
 class TopK(Operation):
-    def __init__(self, k, sorted=True, *, name=None):
+    def __init__(self, k, sorted=True, is_stable=True, *, name=None):
         super().__init__(name=name)
         self.k = k
         self.sorted = sorted
+        self.is_stable = is_stable
 
     def compute_output_spec(self, x):
         output_shape = list(x.shape)
         output_shape[-1] = self.k
         # Return a tuple (values, indices).
         return (
-            KerasTensor(shape=output_shape, dtype=x.dtype),
+            KerasTensor(shape=output_shape, dtype=canonicalize_dtype(x.dtype)),
             KerasTensor(shape=output_shape, dtype="int32"),
         )
 
     def call(self, x):
-        return backend.math.top_k(x, self.k, self.sorted)
+        return backend.ops.math.top_k(
+            x, self.k, sorted=self.sorted, is_stable=self.is_stable
+        )
 
 
 @keras_export("keras.ops.top_k")
-def top_k(x, k, sorted=True):
+def top_k(x, k, sorted=True, is_stable=True):
     """Finds the top-k values and their indices in a tensor.
 
     Args:
         x: Input tensor.
         k: An integer representing the number of top elements to retrieve.
         sorted: A boolean indicating whether to sort the output in
-        descending order. Defaults to `True`.
+            descending order. Defaults to `True`.
+        is_stable: Optional boolean indicating whether to preserve the relative
+            order of equal elements. Defaults to `True`.
 
     Returns:
         A tuple containing two tensors. The first tensor contains the
@@ -274,8 +288,8 @@ def top_k(x, k, sorted=True):
 
     """
     if any_symbolic_tensors((x,)):
-        return TopK(k, sorted).symbolic_call(x)
-    return backend.math.top_k(x, k, sorted)
+        return TopK(k, sorted=sorted, is_stable=is_stable).symbolic_call(x)
+    return backend.ops.math.top_k(x, k, sorted=sorted, is_stable=is_stable)
 
 
 class InTopK(Operation):
@@ -287,7 +301,7 @@ class InTopK(Operation):
         return KerasTensor(shape=targets.shape, dtype="bool")
 
     def call(self, targets, predictions):
-        return backend.math.in_top_k(targets, predictions, self.k)
+        return backend.ops.math.in_top_k(targets, predictions, self.k)
 
 
 @keras_export("keras.ops.in_top_k")
@@ -315,7 +329,7 @@ def in_top_k(targets, predictions, k):
     """
     if any_symbolic_tensors((targets, predictions)):
         return InTopK(k).symbolic_call(targets, predictions)
-    return backend.math.in_top_k(targets, predictions, k)
+    return backend.ops.math.in_top_k(targets, predictions, k)
 
 
 class Logsumexp(Operation):
@@ -326,10 +340,14 @@ class Logsumexp(Operation):
 
     def compute_output_spec(self, x):
         output_shape = reduce_shape(x.shape, self.axis, self.keepdims)
-        return KerasTensor(shape=output_shape)
+        return KerasTensor(
+            shape=output_shape, dtype=promote_to_float_dtype(x.dtype)
+        )
 
     def call(self, x):
-        return backend.math.logsumexp(x, axis=self.axis, keepdims=self.keepdims)
+        return backend.ops.math.logsumexp(
+            x, axis=self.axis, keepdims=self.keepdims
+        )
 
 
 @keras_export("keras.ops.logsumexp")
@@ -356,16 +374,16 @@ def logsumexp(x, axis=None, keepdims=False):
     """
     if any_symbolic_tensors((x,)):
         return Logsumexp(axis, keepdims).symbolic_call(x)
-    return backend.math.logsumexp(x, axis=axis, keepdims=keepdims)
+    return backend.ops.math.logsumexp(x, axis=axis, keepdims=keepdims)
 
 
 class CDist(Operation):
     def call(self, x, y):
-        diff = backend.numpy.expand_dims(x, -2) - backend.numpy.expand_dims(
-            y, -3
-        )
-        return backend.numpy.sqrt(
-            backend.numpy.sum(backend.numpy.square(diff), axis=-1)
+        diff = backend.ops.numpy.expand_dims(
+            x, -2
+        ) - backend.ops.numpy.expand_dims(y, -3)
+        return backend.ops.numpy.sqrt(
+            backend.ops.numpy.sum(backend.ops.numpy.square(diff), axis=-1)
         )
 
     def compute_output_spec(self, x, y):
@@ -394,7 +412,7 @@ class CDist(Operation):
             )
 
         output_shape = tuple(batch_shape + [x.shape[-2], y.shape[-2]])
-        dtype = result_type(x.dtype, y.dtype, float)
+        dtype = promote_to_float_dtype(result_type(x.dtype, y.dtype))
         return KerasTensor(shape=output_shape, dtype=dtype)
 
 
@@ -421,7 +439,7 @@ def cdist(x, y):
     """
     if any_symbolic_tensors((x, y)):
         return CDist().symbolic_call(x, y)
-    return backend.math.cdist(x, y)
+    return backend.ops.math.cdist(x, y)
 
 
 class ExtractSequences(Operation):
@@ -443,10 +461,10 @@ class ExtractSequences(Operation):
         else:
             num_sequences = None
         new_shape = x.shape[:-1] + (num_sequences, self.sequence_length)
-        return KerasTensor(shape=new_shape, dtype=x.dtype)
+        return KerasTensor(shape=new_shape, dtype=canonicalize_dtype(x.dtype))
 
     def call(self, x):
-        return backend.math.extract_sequences(
+        return backend.ops.math.extract_sequences(
             x,
             sequence_length=self.sequence_length,
             sequence_stride=self.sequence_stride,
@@ -485,7 +503,9 @@ def extract_sequences(x, sequence_length, sequence_stride):
         return ExtractSequences(sequence_length, sequence_stride).symbolic_call(
             x
         )
-    return backend.math.extract_sequences(x, sequence_length, sequence_stride)
+    return backend.ops.math.extract_sequences(
+        x, sequence_length, sequence_stride
+    )
 
 
 class FFT(Operation):
@@ -522,12 +542,12 @@ class FFT(Operation):
             )
 
         return (
-            KerasTensor(shape=real.shape, dtype=real.dtype),
-            KerasTensor(shape=imag.shape, dtype=imag.dtype),
+            KerasTensor(shape=real.shape, dtype=canonicalize_dtype(real.dtype)),
+            KerasTensor(shape=imag.shape, dtype=canonicalize_dtype(imag.dtype)),
         )
 
     def call(self, x):
-        return backend.math.fft(x)
+        return backend.ops.math.fft(x)
 
 
 @keras_export("keras.ops.fft")
@@ -553,7 +573,7 @@ def fft(x):
     """
     if any_symbolic_tensors(x):
         return FFT().symbolic_call(x)
-    return backend.math.fft(x)
+    return backend.ops.math.fft(x)
 
 
 class FFT2(Operation):
@@ -591,12 +611,12 @@ class FFT2(Operation):
             )
 
         return (
-            KerasTensor(shape=real.shape, dtype=real.dtype),
-            KerasTensor(shape=imag.shape, dtype=imag.dtype),
+            KerasTensor(shape=real.shape, dtype=canonicalize_dtype(real.dtype)),
+            KerasTensor(shape=imag.shape, dtype=canonicalize_dtype(imag.dtype)),
         )
 
     def call(self, x):
-        return backend.math.fft2(x)
+        return backend.ops.math.fft2(x)
 
 
 @keras_export("keras.ops.fft2")
@@ -624,7 +644,40 @@ def fft2(x):
     """
     if any_symbolic_tensors(x):
         return FFT2().symbolic_call(x)
-    return backend.math.fft2(x)
+    return backend.ops.math.fft2(x)
+
+
+class Gammainc(ElementwiseBinaryOperation):
+    call_fn = backend.ops.math.gammainc
+    promote_to_float = True
+
+
+@keras_export("keras.ops.gammainc")
+def gammainc(x1, x2):
+    """Computes the regularized lower incomplete gamma function.
+    The regularized lower incomplete gamma function is defined as:
+        P(x1, x2) = 1 / Γ(x1) * ∫₀ˣ² t^(x1 - 1) e^(-t) dt
+    where `Γ(x1)` is the gamma function.
+
+    Args:
+        x1: A tensor containing the shape parameter.
+        x2: A tensor containing the upper limit of integration. Must be
+            broadcast-compatible with `x1`.
+
+    Returns:
+        A tensor containing the regularized lower incomplete gamma function
+        evaluated elementwise.
+
+    Example:
+
+    >>> x1 = keras.ops.convert_to_tensor([1.0, 2.0, 3.0])
+    >>> x2 = keras.ops.convert_to_tensor([0.5, 1.0, 2.0])
+    >>> keras.ops.gammainc(x1, x2)
+    array([0.39346936, 0.26424113, 0.3233236 ], dtype=float32)
+    """
+    if any_symbolic_tensors((x1, x2)):
+        return Gammainc().symbolic_call(x1, x2)
+    return backend.ops.math.gammainc(x1, x2)
 
 
 class IFFT2(Operation):
@@ -662,12 +715,12 @@ class IFFT2(Operation):
             )
 
         return (
-            KerasTensor(shape=real.shape, dtype=real.dtype),
-            KerasTensor(shape=imag.shape, dtype=imag.dtype),
+            KerasTensor(shape=real.shape, dtype=canonicalize_dtype(real.dtype)),
+            KerasTensor(shape=imag.shape, dtype=canonicalize_dtype(imag.dtype)),
         )
 
     def call(self, x):
-        return backend.math.ifft2(x)
+        return backend.ops.math.ifft2(x)
 
 
 @keras_export("keras.ops.ifft2")
@@ -696,7 +749,7 @@ def ifft2(x):
     """
     if any_symbolic_tensors(x):
         return IFFT2().symbolic_call(x)
-    return backend.math.ifft2(x)
+    return backend.ops.math.ifft2(x)
 
 
 class RFFT(Operation):
@@ -722,12 +775,12 @@ class RFFT(Operation):
         new_shape = x.shape[:-1] + (new_last_dimension,)
 
         return (
-            KerasTensor(shape=new_shape, dtype=x.dtype),
-            KerasTensor(shape=new_shape, dtype=x.dtype),
+            KerasTensor(shape=new_shape, dtype=canonicalize_dtype(x.dtype)),
+            KerasTensor(shape=new_shape, dtype=canonicalize_dtype(x.dtype)),
         )
 
     def call(self, x):
-        return backend.math.rfft(x, fft_length=self.fft_length)
+        return backend.ops.math.rfft(x, fft_length=self.fft_length)
 
 
 @keras_export("keras.ops.rfft")
@@ -767,7 +820,7 @@ def rfft(x, fft_length=None):
     """
     if any_symbolic_tensors((x,)):
         return RFFT(fft_length).symbolic_call(x)
-    return backend.math.rfft(x, fft_length)
+    return backend.ops.math.rfft(x, fft_length)
 
 
 class IRFFT(Operation):
@@ -805,10 +858,12 @@ class IRFFT(Operation):
             else:
                 new_last_dimension = None
         new_shape = real.shape[:-1] + (new_last_dimension,)
-        return KerasTensor(shape=new_shape, dtype=real.dtype)
+        return KerasTensor(
+            shape=new_shape, dtype=canonicalize_dtype(real.dtype)
+        )
 
     def call(self, x):
-        return backend.math.irfft(x, fft_length=self.fft_length)
+        return backend.ops.math.irfft(x, fft_length=self.fft_length)
 
 
 @keras_export("keras.ops.irfft")
@@ -852,7 +907,7 @@ def irfft(x, fft_length=None):
     """
     if any_symbolic_tensors(x):
         return IRFFT(fft_length).symbolic_call(x)
-    return backend.math.irfft(x, fft_length)
+    return backend.ops.math.irfft(x, fft_length)
 
 
 class STFT(Operation):
@@ -885,12 +940,12 @@ class STFT(Operation):
             num_sequences = None
         new_shape = x.shape[:-1] + (num_sequences, self.fft_length // 2 + 1)
         return (
-            KerasTensor(shape=new_shape, dtype=x.dtype),
-            KerasTensor(shape=new_shape, dtype=x.dtype),
+            KerasTensor(shape=new_shape, dtype=canonicalize_dtype(x.dtype)),
+            KerasTensor(shape=new_shape, dtype=canonicalize_dtype(x.dtype)),
         )
 
     def call(self, x):
-        return backend.math.stft(
+        return backend.ops.math.stft(
             x,
             sequence_length=self.sequence_length,
             sequence_stride=self.sequence_stride,
@@ -952,7 +1007,7 @@ def stft(
             window=window,
             center=center,
         ).symbolic_call(x)
-    return backend.math.stft(
+    return backend.ops.math.stft(
         x,
         sequence_length=sequence_length,
         sequence_stride=sequence_stride,
@@ -1015,10 +1070,12 @@ class ISTFT(Operation):
             if self.length is not None:
                 output_size = self.length
         new_shape = real.shape[:-2] + (output_size,)
-        return KerasTensor(shape=new_shape, dtype=real.dtype)
+        return KerasTensor(
+            shape=new_shape, dtype=canonicalize_dtype(real.dtype)
+        )
 
     def call(self, x):
-        return backend.math.istft(
+        return backend.ops.math.istft(
             x,
             sequence_length=self.sequence_length,
             sequence_stride=self.sequence_stride,
@@ -1086,7 +1143,7 @@ def istft(
             window=window,
             center=center,
         ).symbolic_call(x)
-    return backend.math.istft(
+    return backend.ops.math.istft(
         x,
         sequence_length=sequence_length,
         sequence_stride=sequence_stride,
@@ -1097,13 +1154,9 @@ def istft(
     )
 
 
-class Rsqrt(Operation):
-    def call(self, x):
-        x = backend.convert_to_tensor(x)
-        return backend.math.rsqrt(x)
-
-    def compute_output_spec(self, x):
-        return KerasTensor(x.shape, dtype=x.dtype)
+class Rsqrt(ElementwiseUnaryOperation):
+    call_fn = backend.ops.math.rsqrt
+    promote_to_float = True
 
 
 @keras_export("keras.ops.rsqrt")
@@ -1124,15 +1177,12 @@ def rsqrt(x):
     """
     if any_symbolic_tensors((x,)):
         return Rsqrt().symbolic_call(x)
-    return backend.math.rsqrt(x)
+    return backend.ops.math.rsqrt(x)
 
 
-class Erf(Operation):
-    def compute_output_spec(self, x):
-        return KerasTensor(shape=x.shape, dtype=x.dtype)
-
-    def call(self, x):
-        return backend.math.erf(x)
+class Erf(ElementwiseUnaryOperation):
+    call_fn = backend.ops.math.erf
+    promote_to_float = True
 
 
 @keras_export("keras.ops.erf")
@@ -1153,16 +1203,16 @@ def erf(x):
     """
     if any_symbolic_tensors((x,)):
         return Erf().symbolic_call(x)
-    x = backend.convert_to_tensor(x)
-    return backend.math.erf(x)
+    x = backend.ops.convert_to_tensor(x)
+    return backend.ops.math.erf(x)
 
 
 class Erfc(Operation):
     def compute_output_spec(self, x):
-        return KerasTensor(shape=x.shape, dtype=result_type(x.dtype, float))
+        return KerasTensor(shape=x.shape, dtype=promote_to_float_dtype(x.dtype))
 
     def call(self, x):
-        return backend.math.erfc(x)
+        return backend.ops.math.erfc(x)
 
 
 @keras_export("keras.ops.erfc")
@@ -1183,15 +1233,12 @@ def erfc(x):
     """
     if any_symbolic_tensors((x,)):
         return Erfc().symbolic_call(x)
-    return backend.math.erfc(x)
+    return backend.ops.math.erfc(x)
 
 
-class Erfinv(Operation):
-    def compute_output_spec(self, x):
-        return KerasTensor(shape=x.shape, dtype=x.dtype)
-
-    def call(self, x):
-        return backend.math.erfinv(x)
+class Erfinv(ElementwiseUnaryOperation):
+    call_fn = backend.ops.math.erfinv
+    promote_to_float = True
 
 
 @keras_export("keras.ops.erfinv")
@@ -1212,15 +1259,15 @@ def erfinv(x):
     """
     if any_symbolic_tensors((x,)):
         return Erfinv().symbolic_call(x)
-    return backend.math.erfinv(x)
+    return backend.ops.math.erfinv(x)
 
 
 class Logdet(Operation):
     def call(self, x):
-        return backend.math.logdet(x)
+        return backend.ops.math.logdet(x)
 
     def compute_output_spec(self, x):
-        return KerasTensor(x.shape[:-2], dtype=x.dtype)
+        return KerasTensor(x.shape[:-2], dtype=canonicalize_dtype(x.dtype))
 
 
 @keras_export(["keras.ops.logdet"])
@@ -1235,12 +1282,12 @@ def logdet(x):
     """
     if any_symbolic_tensors((x,)):
         return Logdet().symbolic_call(x)
-    return backend.math.logdet(x)
+    return backend.ops.math.logdet(x)
 
 
 class ViewAsComplex(Operation):
     def call(self, x):
-        x = backend.convert_to_tensor(x)
+        x = backend.ops.convert_to_tensor(x)
         if len(x.shape) < 1 or x.shape[-1] != 2:
             raise ValueError(
                 "Input tensor's last dimension must be 2 (real and imaginary)."
@@ -1253,10 +1300,10 @@ class ViewAsComplex(Operation):
 
 class ViewAsReal(Operation):
     def call(self, x):
-        x = backend.convert_to_tensor(x)
-        real_part = backend.numpy.real(x)
-        imag_part = backend.numpy.imag(x)
-        return backend.numpy.stack((real_part, imag_part), axis=-1)
+        x = backend.ops.convert_to_tensor(x)
+        real_part = backend.ops.numpy.real(x)
+        imag_part = backend.ops.numpy.imag(x)
+        return backend.ops.numpy.stack((real_part, imag_part), axis=-1)
 
     def compute_output_spec(self, x):
         return KerasTensor(shape=x.shape + (2,), dtype="float32")
@@ -1289,7 +1336,7 @@ def view_as_complex(x):
     if any_symbolic_tensors((x,)):
         return ViewAsComplex().symbolic_call(x)
 
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     if len(x.shape) < 1 or x.shape[-1] != 2:
         raise ValueError(
             "Last dimension of input must be size 2 (real and imaginary). "
@@ -1298,9 +1345,9 @@ def view_as_complex(x):
     real_part = x[..., 0]
     imag_part = x[..., 1]
 
-    return backend.cast(real_part, dtype="complex64") + 1j * backend.cast(
-        imag_part, dtype="complex64"
-    )
+    return backend.ops.cast(
+        real_part, dtype="complex64"
+    ) + 1j * backend.ops.cast(imag_part, dtype="complex64")
 
 
 @keras_export("keras.ops.view_as_real")
@@ -1330,7 +1377,130 @@ def view_as_real(x):
     if any_symbolic_tensors((x,)):
         return ViewAsReal().symbolic_call(x)
 
-    x = backend.convert_to_tensor(x)
-    real_part = backend.numpy.real(x)
-    imag_part = backend.numpy.imag(x)
-    return backend.numpy.stack((real_part, imag_part), axis=-1)
+    x = backend.ops.convert_to_tensor(x)
+    real_part = backend.ops.numpy.real(x)
+    imag_part = backend.ops.numpy.imag(x)
+    return backend.ops.numpy.stack((real_part, imag_part), axis=-1)
+
+
+class Lgamma(Operation):
+    def compute_output_spec(self, x):
+        return KerasTensor(shape=x.shape, dtype=promote_to_float_dtype(x.dtype))
+
+    def call(self, x):
+        return _lgamma(x)
+
+
+@keras_export("keras.ops.lgamma")
+def lgamma(x):
+    """Computes the natural log of the absolute value of the Gamma function.
+
+    `lgamma(x) = log(|Gamma(x)|)`
+
+    Args:
+        x: Input tensor.
+
+    Returns:
+        A tensor with the same shape and floating-point dtype as `x`.
+
+    Example:
+
+    >>> x = np.array([1.0, 2.0, 3.0, 4.0])
+    >>> keras.ops.lgamma(x)
+    array([0.       , 0.       , 0.6931472, 1.7917595], dtype=float32)
+    """
+    if any_symbolic_tensors((x,)):
+        return Lgamma().symbolic_call(x)
+    return _lgamma(x)
+
+
+# Lanczos approximation parameters
+_LANCZOS_GAMMA = 7.0
+_BASE_LANCZOS_COEFF = 0.99999999999980993227684700473478
+_LANCZOS_COEFFICIENTS = (
+    676.520368121885098567009190444019,
+    -1259.13921672240287047156078755283,
+    771.3234287776530788486528258894,
+    -176.61502916214059906584551354,
+    12.507343278686904814458936853,
+    -0.13857109526572011689554707,
+    9.984369578019570859563e-6,
+    1.50563273514931155834e-7,
+)
+_PI = 3.14159265358979323846
+_LOG_SQRT_TWO_PI = (python_math.log(2.0) + python_math.log(_PI)) / 2.0
+_LANCZOS_GAMMA_PLUS_HALF = _LANCZOS_GAMMA + 0.5
+_LOG_LANCZOS_GAMMA_PLUS_HALF = python_math.log(_LANCZOS_GAMMA_PLUS_HALF)
+
+
+def _lgamma(x):
+    if not config._use_backend_agnostic_ops() and hasattr(
+        backend.ops.math, "lgamma"
+    ):
+        return backend.ops.math.lgamma(x)
+
+    x = backend.ops.convert_to_tensor(x)
+    orig_dtype = x.dtype
+    target_dtype = promote_to_float_dtype(orig_dtype)
+    compute_dtype = (
+        "float32" if target_dtype in ("float16", "bfloat16") else target_dtype
+    )
+    x = backend.ops.cast(x, compute_dtype)
+
+    # If the input is less than 0.5 use Euler's reflection formula:
+    # gamma(x) = pi / (sin(pi * x) * gamma(1 - x))
+    need_to_reflect = backend.ops.numpy.less(x, 0.5)
+    z = backend.ops.numpy.where(need_to_reflect, -x, x - 1.0)
+
+    series = backend.ops.cast(_BASE_LANCZOS_COEFF, compute_dtype)
+    for i, coeff in enumerate(_LANCZOS_COEFFICIENTS):
+        series = series + backend.ops.cast(coeff, compute_dtype) / (
+            z + float(i + 1)
+        )
+
+    lanczos_gamma_plus_half = backend.ops.cast(
+        _LANCZOS_GAMMA_PLUS_HALF, compute_dtype
+    )
+    log_lanczos_gamma_plus_half = backend.ops.cast(
+        _LOG_LANCZOS_GAMMA_PLUS_HALF, compute_dtype
+    )
+    pi = backend.ops.cast(_PI, compute_dtype)
+    t = z + lanczos_gamma_plus_half
+    log_t = log_lanczos_gamma_plus_half + backend.ops.numpy.log1p(
+        z / lanczos_gamma_plus_half
+    )
+
+    log_sqrt_two_pi = backend.ops.cast(_LOG_SQRT_TWO_PI, compute_dtype)
+    log_y = (
+        log_sqrt_two_pi
+        + (z + 0.5 - t / log_t) * log_t
+        + backend.ops.numpy.log(series)
+    )
+
+    abs_x = backend.ops.numpy.abs(x)
+    abs_frac_x = abs_x - backend.ops.numpy.floor(abs_x)
+    reduced_frac_x = backend.ops.numpy.where(
+        backend.ops.numpy.greater(abs_frac_x, 0.5), 1.0 - abs_frac_x, abs_frac_x
+    )
+    reflection_denom = backend.ops.numpy.log(
+        backend.ops.numpy.sin(pi * reduced_frac_x)
+    )
+
+    reflection = backend.ops.numpy.where(
+        backend.ops.numpy.isfinite(reflection_denom),
+        backend.ops.cast(backend.ops.numpy.log(pi), compute_dtype)
+        - reflection_denom
+        - log_y,
+        -reflection_denom,
+    )
+    result = backend.ops.numpy.where(need_to_reflect, reflection, log_y)
+
+    # Handle +/-inf edge cases: lgamma(+/-inf) = +inf
+    inf_val = backend.ops.cast(float("inf"), compute_dtype)
+    result = backend.ops.numpy.where(
+        backend.ops.numpy.isinf(x), inf_val, result
+    )
+
+    if compute_dtype != target_dtype:
+        result = backend.ops.cast(result, target_dtype)
+    return result

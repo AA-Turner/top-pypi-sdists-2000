@@ -20,6 +20,7 @@ from datamodel_code_generator._format_types import (
     PythonVersionMin,
 )
 from datamodel_code_generator._shared_types import DefaultPutDict, LiteralType
+from datamodel_code_generator._template_data import lift_template_data_imports
 from datamodel_code_generator.base_config import (
     _NAMED_PATHS,
     BaseGenerateConfig,
@@ -144,6 +145,11 @@ class GenerateConfig(BaseGenerateConfig):
         ``Error``, as on the command line (``option_path``).
         """
         return None if value is None else option_path(cast("str", info.field_name), value)
+
+
+def _lift_template_data_imports(config: GenerateConfig) -> GenerateConfig:
+    """Return the config with the imports its template data declares moved into ``additional_imports``."""
+    return lift_template_data_imports(config)
 
 
 def _rebuild_config_model(model_type: type[BaseModel], types_namespace: dict[str, Any]) -> None:
@@ -327,6 +333,7 @@ class ParserConfig(BaseModel):
     use_strict_str_for_base64: bool = False
     use_msgspec_meta_for_map_keys: bool = False
     merge_msgspec_str_like_union_members: bool = False
+    order_bool_before_float_union_members: bool = False
     omit_redundant_constraints: bool = False
     read_length_keywords_by_type: bool = False
     read_object_keywords_by_type: bool = False

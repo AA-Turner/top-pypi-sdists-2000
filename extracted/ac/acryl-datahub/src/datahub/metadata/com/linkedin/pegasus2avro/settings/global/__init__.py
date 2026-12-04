@@ -12,6 +12,9 @@ from ......schema_classes import DocPropagationFeatureSettingsClass
 from ......schema_classes import GlobalHomePageSettingsClass
 from ......schema_classes import GlobalSettingsInfoClass
 from ......schema_classes import GlobalViewsSettingsClass
+from ......schema_classes import McpInstructionSizeClass
+from ......schema_classes import McpServerConfigClass
+from ......schema_classes import McpSettingsClass
 from ......schema_classes import OAuthProviderClass
 from ......schema_classes import OAuthSettingsClass
 from ......schema_classes import OidcSettingsClass
@@ -23,6 +26,9 @@ DocPropagationFeatureSettings = DocPropagationFeatureSettingsClass
 GlobalHomePageSettings = GlobalHomePageSettingsClass
 GlobalSettingsInfo = GlobalSettingsInfoClass
 GlobalViewsSettings = GlobalViewsSettingsClass
+McpInstructionSize = McpInstructionSizeClass
+McpServerConfig = McpServerConfigClass
+McpSettings = McpSettingsClass
 OAuthProvider = OAuthProviderClass
 OAuthSettings = OAuthSettingsClass
 OidcSettings = OidcSettingsClass

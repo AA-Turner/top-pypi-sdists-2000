@@ -1,5 +1,6 @@
 from keras.src import tree
 from keras.src.api_export import keras_export
+from keras.src.backend.common import get_keras_mask
 from keras.src.layers.layer import Layer
 from keras.src.saving import serialization_lib
 
@@ -60,10 +61,7 @@ class Pipeline(Layer):
             outputs = layer(inputs, **kwargs)
             inputs = outputs
 
-            def _get_mask_from_keras_tensor(kt):
-                return getattr(kt, "_keras_mask", None)
-
-            mask = tree.map_structure(_get_mask_from_keras_tensor, outputs)
+            mask = tree.map_structure(get_keras_mask, outputs)
         return outputs
 
     @classmethod

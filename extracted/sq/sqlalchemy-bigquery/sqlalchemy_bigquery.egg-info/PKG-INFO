@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: sqlalchemy-bigquery
-Version: 1.18.0
+Version: 1.19.0
 Summary: SQLAlchemy dialect for BigQuery
 Home-page: https://github.com/googleapis/google-cloud-python/tree/main/packages/sqlalchemy-bigquery
 Author: The Sqlalchemy-Bigquery Authors
@@ -12,7 +12,6 @@ Classifier: Intended Audience :: Developers
 Classifier: License :: OSI Approved :: MIT License
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
@@ -21,20 +20,20 @@ Classifier: Programming Language :: Python :: 3.15
 Classifier: Operating System :: OS Independent
 Classifier: Topic :: Database :: Front-Ends
 Obsoletes: pybigquery
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/x-rst
 License-File: LICENSE
 License-File: AUTHORS
 Requires-Dist: google-api-core<3.0.0,>=2.25.0
 Requires-Dist: google-auth<3.0.0,>=2.14.1
-Requires-Dist: google-cloud-bigquery<4.0.0,>=3.20.0
+Requires-Dist: google-cloud-bigquery<4.0.0,>=3.20.1
 Requires-Dist: packaging
-Requires-Dist: sqlalchemy<3.0.0,>=1.4.16
+Requires-Dist: sqlalchemy<3.0.0,>=1.4.41
 Provides-Extra: geography
 Requires-Dist: GeoAlchemy2; extra == "geography"
 Requires-Dist: shapely; extra == "geography"
 Provides-Extra: alembic
-Requires-Dist: alembic; extra == "alembic"
+Requires-Dist: alembic>=1.7.7; extra == "alembic"
 Provides-Extra: tests
 Requires-Dist: packaging; extra == "tests"
 Requires-Dist: pytz; extra == "tests"
@@ -42,17 +41,17 @@ Provides-Extra: bqstorage
 Requires-Dist: google-cloud-bigquery-storage<3.0.0,>=2.29.0; extra == "bqstorage"
 Requires-Dist: grpcio<2.0.0,>=1.59.0; extra == "bqstorage"
 Requires-Dist: grpcio<2.0.0,>=1.75.1; python_version >= "3.14" and extra == "bqstorage"
-Requires-Dist: pyarrow>=6.0.0; extra == "bqstorage"
+Requires-Dist: pyarrow>=10.0.1; extra == "bqstorage"
 Provides-Extra: all
-Requires-Dist: pyarrow>=6.0.0; extra == "all"
-Requires-Dist: GeoAlchemy2; extra == "all"
-Requires-Dist: alembic; extra == "all"
-Requires-Dist: google-cloud-bigquery-storage<3.0.0,>=2.29.0; extra == "all"
-Requires-Dist: grpcio<2.0.0,>=1.59.0; extra == "all"
-Requires-Dist: packaging; extra == "all"
 Requires-Dist: pytz; extra == "all"
+Requires-Dist: alembic>=1.7.7; extra == "all"
 Requires-Dist: shapely; extra == "all"
+Requires-Dist: packaging; extra == "all"
+Requires-Dist: grpcio<2.0.0,>=1.59.0; extra == "all"
 Requires-Dist: grpcio<2.0.0,>=1.75.1; python_version >= "3.14" and extra == "all"
+Requires-Dist: google-cloud-bigquery-storage<3.0.0,>=2.29.0; extra == "all"
+Requires-Dist: pyarrow>=10.0.1; extra == "all"
+Requires-Dist: GeoAlchemy2; extra == "all"
 Dynamic: author
 Dynamic: author-email
 Dynamic: classifier
@@ -121,11 +120,11 @@ dependencies.
 
 Supported Python Versions
 ^^^^^^^^^^^^^^^^^^^^^^^^^
-Python >= 3.10, <= 3.14
+Python >= 3.11, <= 3.15
 
 Unsupported Python Versions
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-Python <= 3.9
+Python <= 3.10
 
 
 Mac/Linux
@@ -279,7 +278,7 @@ Note that specifying a default dataset doesn't restrict execution of queries to 
 Connection String Parameters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-There are many situations where you can't call ``create_engine`` directly, such as when using tools like `Flask SQLAlchemy <http://flask-sqlalchemy.pocoo.org/2.3/>`_. For situations like these, or for situations where you want the ``Client`` to have a `default_query_job_config <https://googlecloudplatform.github.io/google-cloud-python/latest/bigquery/generated/google.cloud.bigquery.client.Client.html#google.cloud.bigquery.client.Client>`_, you can pass many arguments in the query of the connection string.
+There are many situations where you can't call ``create_engine`` directly, such as when using tools like `Flask SQLAlchemy <https://flask-sqlalchemy.palletsprojects.com/>`_. For situations like these, or for situations where you want the ``Client`` to have a `default_query_job_config <https://googlecloudplatform.github.io/google-cloud-python/latest/bigquery/generated/google.cloud.bigquery.client.Client.html#google.cloud.bigquery.client.Client>`_, you can pass many arguments in the query of the connection string.
 
 The ``credentials_path``, ``credentials_info``, ``credentials_base64``, ``location``, ``arraysize`` and ``list_tables_page_size`` parameters are used by this library, and the rest are used to create a `QueryJobConfig <https://googlecloudplatform.github.io/google-cloud-python/latest/bigquery/generated/google.cloud.bigquery.job.QueryJobConfig.html#google.cloud.bigquery.job.QueryJobConfig>`_
 
@@ -310,6 +309,10 @@ Here are examples of all the supported arguments. Any not present are either for
 
 In cases where you wish to include the full credentials in the connection URI you can base64 the credentials JSON file and supply the encoded string to the ``credentials_base64`` parameter.
 
+.. warning::
+
+    The ``credentials_base64`` parameter puts your service account's private key in the connection string. ``sqlalchemy-bigquery`` hides the key wherever SQLAlchemy hides the password of the engine's URL, such as in ``repr(engine)``. It can't hide the connection string itself, so a configuration file, an environment variable, a log message or any other URL parsed from that string still exposes the key. Where you can, use `Application Default Credentials <https://cloud.google.com/docs/authentication/application-default-credentials>`_ instead, or pass ``credentials_path`` or ``credentials_info`` to ``create_engine()`` as shown under Authentication.
+
 .. code-block:: python
 
     engine = create_engine(
@@ -333,7 +336,7 @@ In cases where you wish to include the full credentials in the connection URI yo
 
 To create the base64 encoded string you can use the command line tool ``base64``, or ``openssl base64``, or ``python -m base64``.
 
-Alternatively, you can use an online generator like `www.base64encode.org <https://www.base64encode.org>_` to paste your credentials JSON file to be encoded.
+Don't use a website to encode the file: the file contains your service account's private key.
 
 
 Supplying Your Own BigQuery Client

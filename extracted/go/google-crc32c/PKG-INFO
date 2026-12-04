@@ -1,11 +1,11 @@
 Metadata-Version: 2.4
 Name: google-crc32c
-Version: 1.9.0
+Version: 1.9.1
 Summary: A python wrapper of the C library 'Google CRC32C'
-Home-page: https://github.com/googleapis/python-crc32c
+Home-page: https://github.com/googleapis/google-cloud-python/tree/main/packages/google-crc32c
 Author: Google LLC
 Author-email: googleapis-packages@google.com
-License: Apache-2.0
+License-Expression: Apache-2.0
 Platform: Posix
 Platform: MacOS X
 Platform: Windows

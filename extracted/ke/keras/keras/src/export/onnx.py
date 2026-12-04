@@ -1,13 +1,14 @@
 import warnings
 
-from keras.src import backend
+from packaging.version import parse as parse_version
+
 from keras.src import tree
+from keras.src.backend import config
 from keras.src.export.export_utils import convert_spec_to_tensor
 from keras.src.export.export_utils import get_input_signature
 from keras.src.export.export_utils import make_tf_tensor_spec
 from keras.src.export.saved_model import DEFAULT_ENDPOINT_NAME
 from keras.src.export.saved_model import ExportArchive
-from keras.src.export.tf2onnx_lib import patch_tf2onnx
 from keras.src.utils import io_utils
 
 
@@ -36,8 +37,8 @@ def export_onnx(
             formats.
         input_signature: Optional. Specifies the shape and dtype of the model
             inputs. Can be a structure of `keras.InputSpec`, `tf.TensorSpec`,
-            `backend.KerasTensor`, or backend tensor. If not provided, it will
-            be automatically computed. Defaults to `None`.
+            `KerasTensor`, or backend tensor. If not provided, it will be
+            automatically computed. Defaults to `None`.
         opset_version: Optional. An integer value that specifies the ONNX opset
             version. If not provided, the default version for the backend will
             be used. Defaults to `None`.
@@ -50,10 +51,15 @@ def export_onnx(
     optimize the ONNX artifact using the ONNX toolkit. Learn more here:
     [https://onnxruntime.ai/docs/performance/](https://onnxruntime.ai/docs/performance/).
 
-    **Note:** The dynamic shape feature is not yet supported with Torch
-    backend. As a result, you must fully define the shapes of the inputs using
-    `input_signature`. If `input_signature` is not provided, all instances of
-    `None` (such as the batch size) will be replaced with `1`.
+    **Note:** With the Torch backend, dynamic input shapes are supported for
+    non-recurrent models, so the exported graph accepts variable batch,
+    spatial, or sequence dimensions. Recurrent layers (e.g. `SimpleRNN`,
+    `LSTM`, `GRU`) are an exception: their time dimension must be static,
+    because TorchScript bakes the sequence length into the exported graph.
+    Exporting a recurrent model whose time axis is dynamic raises a
+    `ValueError`, so leave only the batch dimension as `None` in that case.
+    If `input_signature` is not provided, all instances of `None` (such as
+    the batch size) are replaced with `1`.
 
     Example:
 
@@ -91,8 +97,17 @@ def export_onnx(
         for i, spec in enumerate(specs_for_names)
     ]
 
-    if backend.backend() == "tensorflow":
+    if config.backend() == "tensorflow":
         from keras.src.utils.module_utils import tf2onnx
+
+        if parse_version(tf2onnx.__version__) < parse_version("1.17.0"):
+            raise ImportError(
+                "ONNX export with the TensorFlow backend requires "
+                f"`tf2onnx>=1.17.0`, but found "
+                f"`tf2onnx=={tf2onnx.__version__}`. You can install a "
+                "compatible version via "
+                "`pip install 'tf2onnx>=1.17.0'`."
+            )
 
         input_signature = tree.map_structure(
             make_tf_tensor_spec, input_signature
@@ -100,7 +115,6 @@ def export_onnx(
         decorated_fn = get_concrete_fn(model, input_signature, **kwargs)
 
         # Use `tf2onnx` to convert the `decorated_fn` to the ONNX format.
-        patch_tf2onnx()  # TODO: Remove this once `tf2onnx` supports numpy 2.
         tf2onnx.convert.from_function(
             decorated_fn,
             input_signature,
@@ -108,10 +122,10 @@ def export_onnx(
             output_path=filepath,
         )
 
-    elif backend.backend() == "jax":
+    elif config.backend() == "jax":
         _export_onnx_jax(model, filepath, input_signature, opset_version)
 
-    elif backend.backend() == "torch":
+    elif config.backend() == "torch":
         import torch
 
         # Flatten `input_signature` so nested structures (e.g. dict, list,
@@ -143,6 +157,39 @@ def export_onnx(
 
             if dynamic_dims:
                 dynamic_axes[input_names[input_idx]] = dynamic_dims
+
+        # TorchScript bakes the build-time sequence length into recurrent
+        # layers, so exporting an RNN whose time axis is dynamic silently
+        # produces wrong outputs or fails at runtime. Raise for that case.
+        # A dynamic batch dimension, or dynamic axes on non-recurrent layers,
+        # export correctly and are left alone, so each recurrent layer is
+        # checked against its own input sequence shape.
+        from keras.src.layers.rnn.rnn import RNN
+
+        dynamic_recurrent_layers = set()
+        for layer in model._flatten_layers():
+            if not isinstance(layer, RNN):
+                continue
+            build_shapes = getattr(layer, "_build_shapes_dict", None) or {}
+            sequences_shape = build_shapes.get("sequences_shape")
+            # The sequence (time) axis is dimension 1: `[batch, time, ...]`.
+            if (
+                sequences_shape is not None
+                and len(sequences_shape) > 1
+                and sequences_shape[1] is None
+            ):
+                dynamic_recurrent_layers.add(layer.__class__.__name__)
+
+        if dynamic_recurrent_layers:
+            raise ValueError(
+                "ONNX export with the torch backend does not support a "
+                "dynamic time dimension for recurrent layers (found: "
+                f"{sorted(dynamic_recurrent_layers)}). TorchScript bakes in "
+                "the sequence length at export time, which yields incorrect "
+                "results for other lengths. Provide a static sequence length "
+                "in `input_signature`; only the batch dimension may be "
+                "dynamic for models with recurrent layers."
+            )
 
         sample_inputs = tree.map_structure(
             lambda x: convert_spec_to_tensor(x, replace_none_number=1),
@@ -220,55 +267,56 @@ def export_onnx(
                 category=torch.jit.TracerWarning,
             )
 
-        # When dynamic shapes are present, prefer TorchScript over
-        # TorchDynamo because TorchDynamo has constraint inference issues
-        # with dynamic dimensions
-        if not dynamic_axes:
-            try:
-                # Try the TorchDynamo-based ONNX exporter first for static
-                # shapes
-                export_kwargs = {
-                    "verbose": actual_verbose,
-                    "opset_version": opset_version,
-                    "input_names": input_names,
-                    "dynamo": True,
-                }
+            # When dynamic shapes are present, prefer TorchScript over
+            # TorchDynamo because TorchDynamo has constraint inference issues
+            # with dynamic dimensions
+            if not dynamic_axes:
+                try:
+                    # Try the TorchDynamo-based ONNX exporter first for static
+                    # shapes
+                    export_kwargs = {
+                        "verbose": actual_verbose,
+                        "opset_version": opset_version,
+                        "input_names": input_names,
+                        "dynamo": True,
+                    }
 
-                onnx_program = torch.onnx.export(
-                    export_model, sample_inputs, **export_kwargs
-                )
-                if hasattr(onnx_program, "optimize"):
-                    onnx_program.optimize()  # Only supported by torch>=2.6.0.
-                onnx_program.save(filepath)
+                    onnx_program = torch.onnx.export(
+                        export_model, sample_inputs, **export_kwargs
+                    )
+                    if hasattr(onnx_program, "optimize"):
+                        # Only supported by torch>=2.6.0.
+                        onnx_program.optimize()
+                    onnx_program.save(filepath)
 
-                return
-            except Exception:
-                pass
+                    return
+                except Exception:
+                    pass
 
-        """Export using TorchScript-based ONNX exporter."""
-        # Set verbose to False for TorchScript due to file system leakage
-        torchscript_verbose = verbose
-        if verbose is None:
-            # Set to `False` due to file system leakage issue:
-            # https://github.com/keras-team/keras/issues/20826
-            torchscript_verbose = False
+            # Export using the TorchScript-based ONNX exporter.
+            # Set verbose to False for TorchScript due to file system leakage
+            torchscript_verbose = verbose
+            if verbose is None:
+                # Set to `False` due to file system leakage issue:
+                # https://github.com/keras-team/keras/issues/20826
+                torchscript_verbose = False
 
-        export_kwargs = {
-            "verbose": torchscript_verbose,
-            "opset_version": opset_version,
-            "input_names": input_names,
-            "export_params": True,
-            "do_constant_folding": True,
-            "dynamo": False,
-        }
+            export_kwargs = {
+                "verbose": torchscript_verbose,
+                "opset_version": opset_version,
+                "input_names": input_names,
+                "export_params": True,
+                "do_constant_folding": True,
+                "dynamo": False,
+            }
 
-        # For TorchScript (dynamo=False), use dynamic_axes parameter
-        if dynamic_axes:
-            export_kwargs["dynamic_axes"] = dynamic_axes
+            # For TorchScript (dynamo=False), use dynamic_axes parameter
+            if dynamic_axes:
+                export_kwargs["dynamic_axes"] = dynamic_axes
 
-        torch.onnx.export(
-            export_model, sample_inputs, filepath, **export_kwargs
-        )
+            torch.onnx.export(
+                export_model, sample_inputs, filepath, **export_kwargs
+            )
     else:
         raise NotImplementedError(
             "`export_onnx` is only compatible with TensorFlow, JAX and "
@@ -339,6 +387,6 @@ def get_concrete_fn(model, input_signature, **kwargs):
     export_archive.track_and_add_endpoint(
         DEFAULT_ENDPOINT_NAME, model, input_signature, **kwargs
     )
-    if backend.backend() == "tensorflow":
+    if config.backend() == "tensorflow":
         export_archive._filter_and_track_resources()
     return export_archive._get_concrete_fn(DEFAULT_ENDPOINT_NAME)

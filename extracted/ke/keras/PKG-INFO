@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: keras
-Version: 3.15.1
+Version: 3.16.0
 Summary: Multi-backend Keras
 Author-email: Keras team <keras-users@googlegroups.com>
 License: Apache License 2.0
@@ -18,7 +18,6 @@ Classifier: Topic :: Scientific/Engineering
 Classifier: Topic :: Software Development
 Requires-Python: >=3.11
 Description-Content-Type: text/markdown
-License-File: LICENSE
 Requires-Dist: absl-py
 Requires-Dist: numpy
 Requires-Dist: rich
@@ -27,7 +26,12 @@ Requires-Dist: h5py
 Requires-Dist: optree
 Requires-Dist: ml-dtypes
 Requires-Dist: packaging
-Dynamic: license-file
+Provides-Extra: gcs
+Requires-Dist: etils[epath-gcs]; extra == "gcs"
+Provides-Extra: openvino
+Requires-Dist: keras-openvino~=3.16.0; extra == "openvino"
+Provides-Extra: mlx
+Requires-Dist: keras-mlx~=3.16.0; extra == "mlx"
 
 # Keras 3: Deep Learning for Humans
 
@@ -60,6 +64,14 @@ pip install keras --upgrade
 
 To use `keras`, you should also install the backend of choice: `tensorflow`, `jax`, or `torch`. Additionally,
 The `openvino` backend is available with support for model inference only.
+
+3. (Optional) Install remote file access support.
+
+To save to and load from Google Cloud Storage (`gs://` paths) without TensorFlow, install the `gcs` extra:
+
+```
+pip install "keras[gcs]"
+```
 
 ### Local installation
 
@@ -94,8 +106,8 @@ The following table lists the minimum supported versions of each backend for the
 |------------|---------------------------|
 | TensorFlow | 2.16.1                    |
 | JAX        | 0.4.20                    |
-| PyTorch    | 2.1.0                     |
-| OpenVINO   | 2025.3.0                  |
+| PyTorch    | 2.6.0                     |
+| OpenVINO   | 2026.2.0                  |
 
 #### Adding GPU support
 
@@ -124,6 +136,7 @@ In Colab, you can do:
 
 ```python
 import os
+
 os.environ["KERAS_BACKEND"] = "jax"
 
 import keras

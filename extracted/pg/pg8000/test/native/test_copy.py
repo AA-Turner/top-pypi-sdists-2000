@@ -1,4 +1,5 @@
-from io import BytesIO, StringIO
+from io import BytesIO, IOBase, StringIO
+from tempfile import SpooledTemporaryFile
 
 import pytest
 
@@ -62,6 +63,25 @@ def test_copy_from_with_text_stream(db_table):
 
     retval = db_table.run("SELECT * FROM t1 ORDER BY f1")
     assert retval == [[1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]
+
+
+def test_copy_from_with_spooled_temporary_file(db_table):
+    with SpooledTemporaryFile() as stream:
+        stream.write(b"1\t1\t1\n2\t2\t2\n3\t3\t3\n")
+        stream.seek(0)
+        db_table.run("copy t1 from STDIN", stream=stream)
+    assert db_table.row_count == 3
+
+    retval = db_table.run("SELECT * FROM t1 ORDER BY f1")
+    assert retval == [[1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]
+
+
+def test_copy_from_with_io_stream_without_readinto(db_table):
+    class Stream(IOBase):
+        pass
+
+    with pytest.raises(AttributeError, match="read"):
+        db_table.run("copy t1 from STDIN", stream=Stream())
 
 
 def test_copy_from_with_query(db_table):

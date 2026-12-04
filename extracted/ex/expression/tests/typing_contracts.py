@@ -1,10 +1,10 @@
-"""Consumer contracts checked by Pyright alongside the runtime tests."""
+"""Consumer contracts checked by Pyrefly alongside the runtime tests."""
 
 from __future__ import annotations
 
 from collections.abc import Generator, Iterable
 from dataclasses import field
-from typing import Generic, Literal, TypeAlias, TypeVar, assert_never, assert_type, cast, final
+from typing import Generic, Literal, TypeAlias, TypeVar, assert_never, assert_type, final
 
 from expression import (
     NOTHING,
@@ -52,7 +52,8 @@ def option_contract(value: Option[int]) -> None:
     nothing_ = Nothing()
     assert_type(nothing_, Nothing)
     assert_type(value.map(str), Option[str])
-    assert_type(Nothing().or_else(Some(42)), Some[int])
+    fallback = Some(42)
+    assert_type(Nothing().or_else(fallback), Some[int])
     assert_type(value.pipe(option.map(str)), Option[str])
     items: list[int] = value.to_list()
     assert_type(items, list[int])
@@ -70,7 +71,7 @@ def option_contract(value: Option[int]) -> None:
 def modern_generic_option_contract[T](value: T) -> Option[T]:
     present = Some(value)
     widened: Option[object] = present
-    assert_type(widened, Some[T])
+    assert_type(widened, Option[object])
     assert_type(present.map(lambda item: (item,)), Some[tuple[T]])
 
     def wrap(item: T) -> tuple[T]:
@@ -216,17 +217,16 @@ def custom_recursive_match(value: Tree) -> int:
 
 @effect.option[int]()
 def optional_computation(value: Option[int]) -> Generator[int, int, int]:
-    # Pyright #11881: unions of iterable classes lose the return type.
-    number = cast(int, (yield from value))
-    direct = yield from Some(1)
+    number = yield from iter(value)
+    direct = yield from iter(Some(1))
     assert_type(direct, int)
     return number + direct
 
 
 @effect.result[int, str]()
 def result_computation(value: Result[int, str]) -> Generator[int, int, int]:
-    number = cast(int, (yield from value))
-    direct = yield from Ok(1)
+    number = yield from iter(value)
+    direct = yield from iter(Ok(1))
     assert_type(direct, int)
     return number + direct
 
@@ -279,5 +279,6 @@ def downcast_contract(value: object) -> None:
 def upcast_target_contract(value: object) -> None:
     from expression import upcast
 
-    assert_type(upcast(str, value), str)
-    assert_type(upcast(object, "value"), object)
+    assert_type(upcast(object)(value), object)
+    assert_type(upcast(object)("value"), object)
+    assert_type(upcast(str)("value"), str)

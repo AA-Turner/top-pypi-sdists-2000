@@ -164,6 +164,7 @@ from ._sync import (
     PortsService,
     DockerService,
     PtyService,
+    PtyConnection,
     ComputerUseService,
     A11yService,
     AddonProcessesService,
@@ -283,6 +284,7 @@ from .errors import (
     SandboxNotRunningError,
     SandboxWakingError,
     SandboxStartFailedError,
+    TextDecodeError,
     TransferCancelledError,
     AuthenticationError,
     UnprocessableEntityError,
@@ -303,7 +305,7 @@ from .docker import AsyncDockerService
 from .git import AsyncGitService
 from .interpreter import AsyncInterpreterService
 from .ports import PREVIEW_WARNING_SKIP_HEADER, PREVIEW_WARNING_SKIP_HEADER_VALUE, AsyncPortsService
-from .process import AsyncProcessHandle, AsyncProcessService, AsyncPtyService
+from .process import AsyncProcessHandle, AsyncProcessService, AsyncPtyConnection, AsyncPtyService
 from .session import AsyncSession
 from .sandbox import AsyncSandbox
 from .sandbox_volumes import PullVolumeResult, PullVolumeStatus, AsyncSandboxVolumesService
@@ -347,6 +349,8 @@ from .types import (
     NetworkPolicy,
     NetworkPolicyInfo,
     NetworkPolicyInput,
+    OutboundProxy,
+    OutboundProxyInput,
     ProcessInfo,
     ProcessResult,
     ProjectBudget,
@@ -355,6 +359,8 @@ from .types import (
     PreviewLink,
     SandboxAccessToken,
     SandboxLifecycle,
+    SandboxSecretAttachment,
+    SandboxSecretBinding,
     SandboxSecretsInfo,
     SandboxSearchFilters,
     SearchOrder,
@@ -634,6 +640,10 @@ __all__ = [
     "NetworkPolicy",
     "NetworkPolicyInfo",
     "NetworkPolicyInput",
+    "OutboundProxy",
+    "OutboundProxyInput",
+    "SandboxSecretAttachment",
+    "SandboxSecretBinding",
     "SandboxSecretsInfo",
     "NotFoundError",
     "NotSupportedError",
@@ -672,6 +682,7 @@ __all__ = [
     "ProjectBudgetExceededError",
     "ProtectedProcessError",
     "AsyncPtyService",
+    "AsyncPtyConnection",
     "RateLimitError",
     "AsyncRecordingService",
     "RequestTimeoutError",
@@ -695,6 +706,7 @@ __all__ = [
     "WatchHandle",
     "PortsService",
     "PtyService",
+    "PtyConnection",
     "ComputerUseService",
     "A11yService",
     "AddonProcessesService",
@@ -747,6 +759,7 @@ __all__ = [
     "StdinUnavailableError",
     "SystemMetrics",
     "TerminalSize",
+    "TextDecodeError",
     "TransferCancelledError",
     "TransferCancelSignal",
     "TransferProgressCallback",

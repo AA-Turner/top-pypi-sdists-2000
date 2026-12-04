@@ -1,6 +1,6 @@
-from keras.src import backend
 from keras.src import utils
 from keras.src.api_export import keras_export
+from keras.src.backend import config
 
 
 @keras_export("keras.callbacks.Callback")
@@ -76,7 +76,7 @@ class Callback:
 
     @property
     def model(self):
-        if backend.backend() == "torch":
+        if config.backend() == "torch":
             from torch.nn.parallel import DistributedDataParallel
 
             if isinstance(self._model, DistributedDataParallel):
@@ -89,14 +89,12 @@ class Callback:
                 # instances instead.
                 return self._model.module
 
-        if backend.backend() == "jax" and hasattr(
-            self._model, "jax_state_sync"
-        ):
-            # With JAX, by default the model state is not
-            # attached to the model in the middle of an
-            # epoch. We have to force a sync before
-            # accessing model state for e.g. checkpointing.
-            self._model.jax_state_sync()
+        if hasattr(self._model, "state_sync"):
+            # A backend with a stateless training function does not keep the
+            # model state attached to the model in the middle of an epoch. We
+            # have to force a sync before accessing model state for e.g.
+            # checkpointing.
+            self._model.state_sync()
         return self._model
 
     @utils.default

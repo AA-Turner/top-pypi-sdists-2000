@@ -10,10 +10,11 @@ from keras.src import backend
 from keras.src import ops
 from keras.src import tree
 from keras.src import utils
+from keras.src.backend import config
+from keras.src.backend.common import KerasTensor
 from keras.src.backend.common import is_float_dtype
 from keras.src.backend.common import standardize_dtype
 from keras.src.backend.common.global_state import clear_session
-from keras.src.backend.common.keras_tensor import KerasTensor
 from keras.src.losses.loss import Loss
 from keras.src.models import Model
 from keras.src.utils import traceback_utils
@@ -41,8 +42,8 @@ class TestCase(parameterized.TestCase):
     def convert_to_numpy(self, x):
         if isinstance(x, np.ndarray):
             return x
-        elif backend.is_tensor(x) or isinstance(x, backend.Variable):
-            return backend.convert_to_numpy(x)
+        elif backend.ops.is_tensor(x) or isinstance(x, backend.Variable):
+            return backend.ops.convert_to_numpy(x)
         return np.array(x)
 
     def assertAllClose(
@@ -66,6 +67,10 @@ class TestCase(parameterized.TestCase):
             rtol = tpu_rtol
         actual = self.convert_to_numpy(actual)
         desired = self.convert_to_numpy(desired)
+        shape_msg = (
+            f"Shapes don't match. {msg}" if msg else "Shapes don't match"
+        )
+        self.assertEqual(actual.shape, desired.shape, shape_msg)
         np.testing.assert_allclose(
             actual, desired, atol=atol, rtol=rtol, err_msg=msg or ""
         )
@@ -93,6 +98,10 @@ class TestCase(parameterized.TestCase):
         msg = msg or ""
         actual = self.convert_to_numpy(actual)
         desired = self.convert_to_numpy(desired)
+        shape_msg = (
+            f"Shapes don't match. {msg}" if msg else "Shapes don't match"
+        )
+        self.assertEqual(actual.shape, desired.shape, shape_msg)
         np.testing.assert_almost_equal(
             actual, desired, decimal=decimal, err_msg=msg or ""
         )
@@ -105,6 +114,10 @@ class TestCase(parameterized.TestCase):
         """
         actual = self.convert_to_numpy(actual)
         desired = self.convert_to_numpy(desired)
+        shape_msg = (
+            f"Shapes don't match. {msg}" if msg else "Shapes don't match"
+        )
+        self.assertEqual(actual.shape, desired.shape, shape_msg)
         np.testing.assert_array_equal(actual, desired, err_msg=msg or "")
 
     def assertLen(self, iterable, expected_len, msg=None):
@@ -113,14 +126,14 @@ class TestCase(parameterized.TestCase):
     def assertSparse(self, x, sparse=True):
         if isinstance(x, KerasTensor):
             self.assertEqual(x.sparse, sparse)
-        elif backend.backend() == "tensorflow":
+        elif config.backend() == "tensorflow":
             import tensorflow as tf
 
             if sparse:
                 self.assertIsInstance(x, tf.SparseTensor)
             else:
                 self.assertNotIsInstance(x, tf.SparseTensor)
-        elif backend.backend() == "jax":
+        elif config.backend() == "jax":
             import jax.experimental.sparse as jax_sparse
 
             if sparse:
@@ -130,13 +143,13 @@ class TestCase(parameterized.TestCase):
         else:
             self.assertFalse(
                 sparse,
-                f"Backend {backend.backend()} does not support sparse tensors",
+                f"Backend {config.backend()} does not support sparse tensors",
             )
 
     def assertRagged(self, x, ragged=True):
         if isinstance(x, KerasTensor):
             self.assertEqual(x.ragged, ragged)
-        elif backend.backend() == "tensorflow":
+        elif config.backend() == "tensorflow":
             import tensorflow as tf
 
             if ragged:
@@ -146,16 +159,16 @@ class TestCase(parameterized.TestCase):
         else:
             self.assertFalse(
                 ragged,
-                f"Backend {backend.backend()} does not support ragged tensors",
+                f"Backend {config.backend()} does not support ragged tensors",
             )
 
     def assertDType(self, x, dtype, msg=None):
         if hasattr(x, "dtype"):
-            x_dtype = backend.standardize_dtype(x.dtype)
+            x_dtype = standardize_dtype(x.dtype)
         else:
             # If x is a python number
-            x_dtype = backend.standardize_dtype(type(x))
-        standardized_dtype = backend.standardize_dtype(dtype)
+            x_dtype = standardize_dtype(type(x))
+        standardized_dtype = standardize_dtype(dtype)
         default_msg = (
             "The dtype of x does not match the expected one. "
             f"Received: x.dtype={x_dtype} and dtype={dtype}"
@@ -397,7 +410,7 @@ class TestCase(parameterized.TestCase):
                     msg="Unexpected number of seed_generators",
                 )
             if (
-                backend.backend() == "torch"
+                config.backend() == "torch"
                 and expected_num_trainable_weights is not None
                 and expected_num_non_trainable_weights is not None
                 and expected_num_seed_generators is not None
@@ -435,7 +448,7 @@ class TestCase(parameterized.TestCase):
             if expected_output_dtype is not None:
 
                 def verify_dtype(expected_dtype, x):
-                    return expected_dtype == backend.standardize_dtype(x.dtype)
+                    return expected_dtype == standardize_dtype(x.dtype)
 
                 dtypes_match = tree.map_structure(
                     verify_dtype, expected_output_dtype, output
@@ -479,8 +492,8 @@ class TestCase(parameterized.TestCase):
             model = TestModel(layer)
 
             data = (input_data, output_data)
-            if backend.backend() == "torch":
-                data = tree.map_structure(backend.convert_to_numpy, data)
+            if config.backend() == "torch":
+                data = tree.map_structure(backend.ops.convert_to_numpy, data)
 
             def data_generator():
                 while True:
@@ -505,7 +518,7 @@ class TestCase(parameterized.TestCase):
             #    TORCHDYNAMO_VERBOSE=1
             #    TORCHDYNAMO_REPORT_GUARD_FAILURES=1
             jit_compile = "auto"
-            if backend.backend() == "tensorflow" and input_sparse:
+            if config.backend() == "tensorflow" and input_sparse:
                 jit_compile = False
             model.compile(
                 optimizer="sgd", loss=TestLoss(), jit_compile=jit_compile
@@ -599,14 +612,11 @@ class TestCase(parameterized.TestCase):
                 tpu_rtol=tpu_rtol,
             )
 
-            if run_training_check and backend.backend() not in (
-                "numpy",
-                "openvino",
-            ):
+            if run_training_check and backend.SUPPORTS_GRADIENT:
                 run_training_step(layer, input_data, output_data)
 
             # Never test mixed precision on torch CPU. Torch lacks support.
-            if run_mixed_precision_check and backend.backend() == "torch":
+            if run_mixed_precision_check and config.backend() == "torch":
                 import torch
 
                 run_mixed_precision_check = torch.cuda.is_available()
@@ -618,8 +628,7 @@ class TestCase(parameterized.TestCase):
                         spec.shape,
                         dtype=(
                             layer.compute_dtype
-                            if layer.autocast
-                            and backend.is_float_dtype(spec.dtype)
+                            if layer.autocast and is_float_dtype(spec.dtype)
                             else spec.dtype
                         ),
                     ),
@@ -660,7 +669,7 @@ def _tensorflow_uses(device_type):
 
 def _torch_uses(device_type):
     if device_type == "gpu":
-        from keras.src.backend.torch.core import get_device
+        from keras.src.backend.torch.ops.core import get_device
 
         return get_device() == "cuda"
     return device_type == "cpu"
@@ -668,11 +677,11 @@ def _torch_uses(device_type):
 
 def uses_gpu():
     if not hasattr(uses_gpu, "_value"):
-        if backend.backend() == "tensorflow":
+        if config.backend() == "tensorflow":
             uses_gpu._value = _tensorflow_uses("gpu")
-        elif backend.backend() == "jax":
+        elif config.backend() == "jax":
             uses_gpu._value = _jax_uses("gpu")
-        elif backend.backend() == "torch":
+        elif config.backend() == "torch":
             uses_gpu._value = _torch_uses("gpu")
         else:
             uses_gpu._value = False
@@ -681,9 +690,9 @@ def uses_gpu():
 
 def uses_tpu():
     if not hasattr(uses_tpu, "_value"):
-        if backend.backend() == "tensorflow":
+        if config.backend() == "tensorflow":
             uses_tpu._value = _tensorflow_uses("tpu")
-        elif backend.backend() == "jax":
+        elif config.backend() == "jax":
             uses_tpu._value = _jax_uses("tpu")
         else:
             uses_tpu._value = False
@@ -691,23 +700,23 @@ def uses_tpu():
 
 
 def jax_uses_gpu():
-    return backend.backend() == "jax" and uses_gpu()
+    return config.backend() == "jax" and uses_gpu()
 
 
 def jax_uses_tpu():
-    return backend.backend() == "jax" and uses_tpu()
+    return config.backend() == "jax" and uses_tpu()
 
 
 def tensorflow_uses_gpu():
-    return backend.backend() == "tensorflow" and uses_gpu()
+    return config.backend() == "tensorflow" and uses_gpu()
 
 
 def tensorflow_uses_tpu():
-    return backend.backend() == "tensorflow" and uses_tpu()
+    return config.backend() == "tensorflow" and uses_tpu()
 
 
 def torch_uses_gpu():
-    return backend.backend() == "torch" and uses_gpu()
+    return config.backend() == "torch" and uses_gpu()
 
 
 def create_keras_tensors(input_shape, dtype, sparse, ragged):
@@ -751,7 +760,7 @@ def create_eager_tensors(input_shape, dtype, sparse, ragged):
         )
 
     if sparse:
-        if backend.backend() == "tensorflow":
+        if config.backend() == "tensorflow":
             import tensorflow as tf
 
             def create_fn(shape, dt):
@@ -760,7 +769,7 @@ def create_eager_tensors(input_shape, dtype, sparse, ragged):
                 x = np.multiply(x, rng.random(shape) < 0.7)
                 return tf.sparse.from_dense(x)
 
-        elif backend.backend() == "jax":
+        elif config.backend() == "jax":
             import jax.experimental.sparse as jax_sparse
 
             def create_fn(shape, dt):
@@ -771,11 +780,11 @@ def create_eager_tensors(input_shape, dtype, sparse, ragged):
 
         else:
             raise ValueError(
-                f"Sparse is unsupported with backend {backend.backend()}"
+                f"Sparse is unsupported with backend {config.backend()}"
             )
 
     elif ragged:
-        if backend.backend() == "tensorflow":
+        if config.backend() == "tensorflow":
             import tensorflow as tf
 
             def create_fn(shape, dt):
@@ -786,7 +795,7 @@ def create_eager_tensors(input_shape, dtype, sparse, ragged):
 
         else:
             raise ValueError(
-                f"Ragged is unsupported with backend {backend.backend()}"
+                f"Ragged is unsupported with backend {config.backend()}"
             )
 
     else:

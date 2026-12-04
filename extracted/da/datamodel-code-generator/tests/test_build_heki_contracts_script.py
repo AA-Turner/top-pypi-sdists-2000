@@ -40,10 +40,13 @@ from scripts.fact_tables import (
 from scripts.pass_decls import DECISION_DECLS, PASS_DECLS, PassDecl, PassKind, Scope
 from tests.capabilities import needs
 from tests.conftest import assert_output
+from tests.test_check_ratchets_script import _repository, _stable
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
+pytestmark = pytest.mark.xdist_group("where-repo")
+"""`scripts/where.py` parses the package and the scripts once per process (`Repo`)."""
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "build_heki_contracts.py"
 CONTRACTS = ROOT / "scripts" / "heki.toml"
@@ -59,11 +62,10 @@ HEKI_SEEDED = Path(__file__).parent / "data" / "heki_seeded"
 def _contracts_file(path: Path, contracts: Iterable[str], *, unmatched: bool = False) -> None:
     """Write ``contracts`` failing as scripts/heki.toml writes them, so their findings fail the run as they do there.
 
-    With ``unmatched``, an entry that names nothing is what scripts/heki.toml makes it too.
+    With ``unmatched``, an entry that names nothing, or only what a base class declares, is what scripts/heki.toml makes
+    it too.
     """
-    lint = (
-        ["[lint]", f'unmatched-contract-entries = "{build_heki_contracts.UNMATCHED_ENTRIES}"', ""] if unmatched else []
-    )
+    lint = ["[lint]", *build_heki_contracts.ENTRY_SETTINGS, ""] if unmatched else []
     path.write_text("\n".join([*lint, *build_heki_contracts.failing(contracts)]), encoding="utf-8")
 
 
@@ -126,6 +128,72 @@ def test_the_package_has_no_heki_finding_beyond_the_baseline(tmp_path: Path) -> 
     )
 
 
+RUN = ("MUT201", "Model.fields", "fields")
+ENVIRONMENT = ("EFF201", "no-environment-reads:reads-environment", "no-environment-reads")
+PASS = ("EFF201", "pass:run:Model.fields", "pass:run")
+GLUE = ("EFF201", "pass-glue:Parser.state", "pass-glue")
+HASH_SPLIT = ("MUT204", '<any>.partition("#")', "hash-split")
+UNKNOWN_KIND = ("EFF201", "new-boundary:Model.fields", "new-boundary")
+"""Baseline entries as (rule, target, contract): a write, a read of the environment, a write of a pass, a write between
+the passes, a cut at ``#`` and a boundary of a kind the counter has no key and no help for."""
+
+
+def _baseline(sites: dict[tuple[str, str, str], int]) -> str:
+    """Return a baseline of version 7 with an entry of each (rule, target, contract) and its count of sites."""
+    entries = "".join(
+        f'  {{ path = "src/pkg/a.py", qualname = "run", rule_code = "{rule}", target = \'{target}\', count = {count}, '
+        f'contracts = ["{contract}"] }},\n'
+        for (rule, target, contract), count in sites.items()
+    )
+    return f'version = 7\nwritten-by = "0.16.0"\nentries = [\n{entries}]\n'
+
+
+RATCHET_CASES: dict[str, tuple[str | None, str]] = {
+    "grows": (_baseline({RUN: 1}), _baseline({RUN: 3})),
+    "shrinks": (_baseline({RUN: 3}), _baseline({RUN: 1})),
+    "environment-swap": (_baseline({RUN: 2, ENVIRONMENT: 1}), _baseline({RUN: 1, ENVIRONMENT: 2})),
+    "hash-split-swap": (_baseline({RUN: 2, HASH_SPLIT: 1}), _baseline({RUN: 1, HASH_SPLIT: 2})),
+    "pass-boundaries": (_baseline({RUN: 1, ENVIRONMENT: 1}), _baseline({RUN: 1, ENVIRONMENT: 1, PASS: 1, GLUE: 1})),
+    "kind-swap": (_baseline({RUN: 1, ENVIRONMENT: 1, PASS: 1}), _baseline({RUN: 1, ENVIRONMENT: 2})),
+    "kind-moves": (_baseline({RUN: 1, ENVIRONMENT: 1, PASS: 1, GLUE: 1}), _baseline({RUN: 1, PASS: 2, GLUE: 1})),
+    "effect-boundaries-shrink": (
+        _baseline({RUN: 1, ENVIRONMENT: 1, PASS: 1, GLUE: 1}),
+        _baseline({RUN: 1, PASS: 1, GLUE: 1}),
+    ),
+    "unknown-boundary-kind": (_baseline({RUN: 1, ENVIRONMENT: 1}), _baseline({RUN: 1, UNKNOWN_KIND: 1})),
+    "unreadable": (None, "version = 7\n[[entries]\n"),
+    "no-contracts": (
+        None,
+        _baseline({RUN: 1}).replace("version = 7", "version = 5").replace(', contracts = ["fields"]', ""),
+    ),
+}
+"""Baselines of the base and the head revision (``None``: the base has none) whose counts the ratchet compares."""
+
+
+@needs("heki")
+@pytest.mark.parametrize("case", RATCHET_CASES)
+def test_the_ratchet_counts_the_baseline_per_contract(
+    case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """scripts/check_ratchets.py counts the sites ``heki baseline summary`` gives per contract.
+
+    The sites of each kind of effect boundary count under a key of their own, those of the hash-split contract under
+    its source rule and the rest under one key, so a site of one kind cannot pay for another. A baseline the summary
+    refuses, or whose entries name no contract (a version before 7), is unreadable, and so is a boundary of a kind the
+    counter has no help for: both fail.
+    """
+    base, head = RATCHET_CASES[case]
+    for name in ("GITHUB_EVENT_NAME", "GITHUB_REF"):
+        monkeypatch.delenv(name, raising=False)
+    baseline = check_ratchets.HEKI_BASELINE
+    repository = _repository(tmp_path, {baseline: base} if base else {}, {baseline: head})
+    monkeypatch.chdir(repository)
+
+    code = check_ratchets.main(["--base", "base", "--enforce"])
+
+    assert_output(f"exit status {code}\n{_stable(capsys.readouterr().out)}")
+
+
 MODULE_LEVEL_CYCLES = """\
 [lint]
 select = ["IMP101"]
@@ -169,6 +237,15 @@ def _seeded(case: str, path: Path) -> Path:
     (path / "pyproject.toml").write_text(SEEDED_PYPROJECT, encoding="utf-8")
     (path / BASELINE.name).write_text("version = 3\n", encoding="utf-8")
     return path
+
+
+def _write_seeded_files(path: Path, files: dict[str, str]) -> None:
+    """Write an inline seeded package and its scripts directory."""
+    for name, text in files.items():
+        target = path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    (path / "scripts").mkdir()
 
 
 def _reports(result: subprocess.CompletedProcess[str]) -> str:
@@ -460,21 +537,23 @@ SEEDED_KEY_ROWS = [
     _key_row("DataType", "_READ_ONLY_KEY", FactKind.CACHE),
     _key_row("DataModel", "gone_cached", FactKind.CACHE, Access.CACHED_PROPERTY),
     _key_row("DataType", "gone_attribute", FactKind.PRESENTATION, Access.ATTRIBUTE),
+    _key_row("Enum", "fields", FactKind.FACT, Access.ATTRIBUTE),
 ]
 """Rows for the seeded package: one attribute of each owner, a presentation and a bookkeeping key that a pass writes,
-and five rows that name nothing the package has: a presentation key and a bookkeeping key no code writes, a cache
-key only read, a cached property no class declares and an attribute no class declares."""
+and six rows that name nothing their owner has: a presentation key and a bookkeeping key no code writes, a cache key
+only read, a cached property no class declares, an attribute no class declares and one only a base class declares."""
 
 
 @needs("heki")
 def test_heki_reports_unlisted_dict_keys_and_rows_that_name_nothing(tmp_path: Path) -> None:
-    """A write of a ``__dict__`` key no row names is a finding, in every form; a row naming nothing is an error.
+    """A write of a ``__dict__`` key no row names is a finding; a row naming nothing its owner declares is an error.
 
-    On an owner of a row or a subclass of one the write is ``MUT201``, on a value heki cannot tie to a class
-    ``MUT205``; a key a fact row names is judged by that row's contract, a bookkeeping key any function may write, and
-    the store module any key. A write whose key heki cannot read, or a call on the namespace that may write one, is
-    ``MUT205`` on the class. A mutation of an entry writes no key: the entry exists only after a write of its key, which
-    is judged. The namespaces of a callable, a schema object and a class no row describes are none of the contracts'.
+    The write is a finding in every form. On an owner of a row or a subclass of one the write is ``MUT201``, on a value
+    heki cannot tie to a class ``MUT205``; a key a fact row names is judged by that row's contract, a bookkeeping key
+    any function may write, and the store module any key. A write whose key heki cannot read, or a call on the
+    namespace that may write one, is ``MUT205`` on the class. A mutation of an entry writes no key: the entry exists
+    only after a write of its key, which is judged. The namespaces of a callable, a schema object and a class no row
+    describes are none of the contracts'.
     """
     assert_output(
         _record_reports(
@@ -790,7 +869,7 @@ def test_decision_writes_name_a_method_of_the_writer(changes: dict[str, Any], me
 
 
 SEEDED_DECISION_READS = {
-    "pyproject.toml": '[project]\nname = "seeded"\nrequires-python = ">=3.11"\n',
+    "pyproject.toml": SEEDED_PYPROJECT,
     f"{PACKAGE}/__init__.py": "",
     f"{PACKAGE}/types.py": (
         "class DataType:\n    def __init__(self) -> None:\n"
@@ -854,10 +933,7 @@ def test_heki_reports_a_decision_that_reads_a_render_fact(tmp_path: Path) -> Non
     fact's attribute on an untyped value is one heki cannot tell, which it reports. An entry that holds a render fact
     makes its whole dict attribute one, as heki reads an entry as the attribute.
     """
-    for name, text in SEEDED_DECISION_READS.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text, encoding="utf-8")
-    (tmp_path / "scripts").mkdir()
+    _write_seeded_files(tmp_path, SEEDED_DECISION_READS)
     repo = build_heki_contracts.Repo(tmp_path, build_heki_contracts.Page([], [], [], []))
     contracts = tmp_path / "contracts.toml"
     accessors = [
@@ -867,15 +943,7 @@ def test_heki_reports_a_decision_that_reads_a_render_fact(tmp_path: Path) -> Non
     _contracts_file(
         contracts, build_heki_contracts.decision_contracts(repo, SEEDED_DECISION_DECLS, accessors, SEEDED_DECISION_ROWS)
     )
-    heki = shutil.which("heki", path=sysconfig.get_path("scripts")) or "heki"
-
-    result = subprocess.run(
-        [heki, "check", "--config", str(contracts), "--output-format", "json", "src"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = _heki("--output-format", "json", cwd=tmp_path, config=contracts)
 
     found = sorted(
         (Path(item["path"]).name, item["qualname"], item["rule_code"], item["target"])
@@ -902,7 +970,7 @@ def test_heki_reports_a_decision_that_reads_a_render_fact(tmp_path: Path) -> Non
 
 
 SEEDED_IMPORT_WRITES = {
-    "pyproject.toml": '[project]\nname = "seeded"\nrequires-python = ">=3.11"\n',
+    "pyproject.toml": SEEDED_PYPROJECT,
     f"{PACKAGE}/__init__.py": "",
     f"{PACKAGE}/imports.py": (
         "class Imports:\n    def __init__(self) -> None:\n        self.names: list[str] = []\n\n"
@@ -945,23 +1013,12 @@ def test_heki_reports_imports_written_outside_the_ledger(tmp_path: Path) -> None
     a ``cast`` keeps the class heki knows; one on a value only ``Any`` types is not seen (a gap of heki, which a
     write-owners form would close).
     """
-    for name, text in SEEDED_IMPORT_WRITES.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text, encoding="utf-8")
-    (tmp_path / "scripts").mkdir()
+    _write_seeded_files(tmp_path, SEEDED_IMPORT_WRITES)
     repo = build_heki_contracts.Repo(tmp_path, build_heki_contracts.Page([], [], [], []))
     contracts = tmp_path / "contracts.toml"
     writers = [LedgerWriter("parser/_init_exports.py", "build_all_exports_code", "re-exports")]
     _contracts_file(contracts, build_heki_contracts.import_ledger_contracts(repo, ("append",), writers))
-    heki = shutil.which("heki", path=sysconfig.get_path("scripts")) or "heki"
-
-    result = subprocess.run(
-        [heki, "check", "--config", str(contracts), "--output-format", "json", "src"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = _heki("--output-format", "json", cwd=tmp_path, config=contracts)
 
     found = sorted(
         (Path(item["path"]).name, item["qualname"], item["rule_code"], item["target"].rpartition(".")[2])
@@ -991,7 +1048,7 @@ def test_import_ledger_rows_name_defined_methods() -> None:
 
 
 SEEDED_STORE_CALLS = {
-    "pyproject.toml": '[project]\nname = "seeded"\nrequires-python = ">=3.11"\n',
+    "pyproject.toml": SEEDED_PYPROJECT,
     f"{PACKAGE}/__init__.py": "",
     f"{PACKAGE}/parser/__init__.py": "",
     f"{PACKAGE}/parser/generation.py": (
@@ -1024,21 +1081,10 @@ def test_heki_reports_store_operations_called_outside_the_builder(tmp_path: Path
 
     A call elsewhere, a helper's in the helper, is a finding, and so is one on a value heki cannot tie to a class.
     """
-    for name, text in SEEDED_STORE_CALLS.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text, encoding="utf-8")
-    (tmp_path / "scripts").mkdir()
+    _write_seeded_files(tmp_path, SEEDED_STORE_CALLS)
     contracts = tmp_path / "contracts.toml"
     _contracts_file(contracts, build_heki_contracts.store_operation_contracts(("omit_field_default",)))
-    heki = shutil.which("heki", path=sysconfig.get_path("scripts")) or "heki"
-
-    result = subprocess.run(
-        [heki, "check", "--config", str(contracts), "--output-format", "json", "src"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = _heki("--output-format", "json", cwd=tmp_path, config=contracts)
 
     found = sorted(
         (Path(item["path"]).name, item["qualname"], item["rule_code"], item["target"].rpartition(".")[2])

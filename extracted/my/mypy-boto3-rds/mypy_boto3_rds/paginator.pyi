@@ -13,13 +13,19 @@ Usage::
     from mypy_boto3_rds.client import RDSClient
     from mypy_boto3_rds.paginator import (
         DescribeBlueGreenDeploymentsPaginator,
+        DescribeBranchesPaginator,
         DescribeCertificatesPaginator,
         DescribeDBCapacityReservationsPaginator,
         DescribeDBClusterAutomatedBackupsPaginator,
         DescribeDBClusterBacktracksPaginator,
         DescribeDBClusterEndpointsPaginator,
+        DescribeDBClusterGroupAutomatedBackupMembersPaginator,
+        DescribeDBClusterGroupAutomatedBackupsPaginator,
+        DescribeDBClusterGroupSnapshotsPaginator,
+        DescribeDBClusterGroupsPaginator,
         DescribeDBClusterParameterGroupsPaginator,
         DescribeDBClusterParametersPaginator,
+        DescribeDBClusterSnapshotDataGroupsPaginator,
         DescribeDBClusterSnapshotsPaginator,
         DescribeDBClustersPaginator,
         DescribeDBEngineVersionsPaginator,
@@ -38,6 +44,8 @@ Usage::
         DescribeDBSnapshotTenantDatabasesPaginator,
         DescribeDBSnapshotsPaginator,
         DescribeDBSubnetGroupsPaginator,
+        DescribeDataGroupRestoreWindowsPaginator,
+        DescribeDataGroupsPaginator,
         DescribeEngineDefaultClusterParametersPaginator,
         DescribeEngineDefaultParametersPaginator,
         DescribeEventSubscriptionsPaginator,
@@ -61,13 +69,19 @@ Usage::
     client: RDSClient = session.client("rds")
 
     describe_blue_green_deployments_paginator: DescribeBlueGreenDeploymentsPaginator = client.get_paginator("describe_blue_green_deployments")
+    describe_branches_paginator: DescribeBranchesPaginator = client.get_paginator("describe_branches")
     describe_certificates_paginator: DescribeCertificatesPaginator = client.get_paginator("describe_certificates")
     describe_db_capacity_reservations_paginator: DescribeDBCapacityReservationsPaginator = client.get_paginator("describe_db_capacity_reservations")
     describe_db_cluster_automated_backups_paginator: DescribeDBClusterAutomatedBackupsPaginator = client.get_paginator("describe_db_cluster_automated_backups")
     describe_db_cluster_backtracks_paginator: DescribeDBClusterBacktracksPaginator = client.get_paginator("describe_db_cluster_backtracks")
     describe_db_cluster_endpoints_paginator: DescribeDBClusterEndpointsPaginator = client.get_paginator("describe_db_cluster_endpoints")
+    describe_db_cluster_group_automated_backup_members_paginator: DescribeDBClusterGroupAutomatedBackupMembersPaginator = client.get_paginator("describe_db_cluster_group_automated_backup_members")
+    describe_db_cluster_group_automated_backups_paginator: DescribeDBClusterGroupAutomatedBackupsPaginator = client.get_paginator("describe_db_cluster_group_automated_backups")
+    describe_db_cluster_group_snapshots_paginator: DescribeDBClusterGroupSnapshotsPaginator = client.get_paginator("describe_db_cluster_group_snapshots")
+    describe_db_cluster_groups_paginator: DescribeDBClusterGroupsPaginator = client.get_paginator("describe_db_cluster_groups")
     describe_db_cluster_parameter_groups_paginator: DescribeDBClusterParameterGroupsPaginator = client.get_paginator("describe_db_cluster_parameter_groups")
     describe_db_cluster_parameters_paginator: DescribeDBClusterParametersPaginator = client.get_paginator("describe_db_cluster_parameters")
+    describe_db_cluster_snapshot_data_groups_paginator: DescribeDBClusterSnapshotDataGroupsPaginator = client.get_paginator("describe_db_cluster_snapshot_data_groups")
     describe_db_cluster_snapshots_paginator: DescribeDBClusterSnapshotsPaginator = client.get_paginator("describe_db_cluster_snapshots")
     describe_db_clusters_paginator: DescribeDBClustersPaginator = client.get_paginator("describe_db_clusters")
     describe_db_engine_versions_paginator: DescribeDBEngineVersionsPaginator = client.get_paginator("describe_db_engine_versions")
@@ -86,6 +100,8 @@ Usage::
     describe_db_snapshot_tenant_databases_paginator: DescribeDBSnapshotTenantDatabasesPaginator = client.get_paginator("describe_db_snapshot_tenant_databases")
     describe_db_snapshots_paginator: DescribeDBSnapshotsPaginator = client.get_paginator("describe_db_snapshots")
     describe_db_subnet_groups_paginator: DescribeDBSubnetGroupsPaginator = client.get_paginator("describe_db_subnet_groups")
+    describe_data_group_restore_windows_paginator: DescribeDataGroupRestoreWindowsPaginator = client.get_paginator("describe_data_group_restore_windows")
+    describe_data_groups_paginator: DescribeDataGroupsPaginator = client.get_paginator("describe_data_groups")
     describe_engine_default_cluster_parameters_paginator: DescribeEngineDefaultClusterParametersPaginator = client.get_paginator("describe_engine_default_cluster_parameters")
     describe_engine_default_parameters_paginator: DescribeEngineDefaultParametersPaginator = client.get_paginator("describe_engine_default_parameters")
     describe_event_subscriptions_paginator: DescribeEventSubscriptionsPaginator = client.get_paginator("describe_event_subscriptions")
@@ -134,15 +150,31 @@ from .type_defs import (
     DBSubnetGroupMessageTypeDef,
     DescribeBlueGreenDeploymentsRequestPaginateTypeDef,
     DescribeBlueGreenDeploymentsResponseTypeDef,
+    DescribeBranchesMessagePaginateTypeDef,
+    DescribeBranchesResponseTypeDef,
     DescribeCertificatesMessagePaginateTypeDef,
+    DescribeDataGroupRestoreWindowsMessagePaginateTypeDef,
+    DescribeDataGroupRestoreWindowsResponseTypeDef,
+    DescribeDataGroupsMessagePaginateTypeDef,
+    DescribeDataGroupsResponseTypeDef,
     DescribeDBCapacityReservationsRequestPaginateTypeDef,
     DescribeDBCapacityReservationsResponseTypeDef,
     DescribeDBClusterAutomatedBackupsMessagePaginateTypeDef,
     DescribeDBClusterBacktracksMessagePaginateTypeDef,
     DescribeDBClusterEndpointsMessagePaginateTypeDef,
+    DescribeDBClusterGroupAutomatedBackupMembersMessagePaginateTypeDef,
+    DescribeDBClusterGroupAutomatedBackupMembersResponseTypeDef,
+    DescribeDBClusterGroupAutomatedBackupsMessagePaginateTypeDef,
+    DescribeDBClusterGroupAutomatedBackupsResponseTypeDef,
+    DescribeDBClusterGroupsMessagePaginateTypeDef,
+    DescribeDBClusterGroupSnapshotsMessagePaginateTypeDef,
+    DescribeDBClusterGroupSnapshotsResponseTypeDef,
+    DescribeDBClusterGroupsResponseTypeDef,
     DescribeDBClusterParameterGroupsMessagePaginateTypeDef,
     DescribeDBClusterParametersMessagePaginateTypeDef,
     DescribeDBClustersMessagePaginateTypeDef,
+    DescribeDBClusterSnapshotDataGroupsMessagePaginateTypeDef,
+    DescribeDBClusterSnapshotDataGroupsResponseTypeDef,
     DescribeDBClusterSnapshotsMessagePaginateTypeDef,
     DescribeDBEngineVersionsMessagePaginateTypeDef,
     DescribeDBInstanceAutomatedBackupsMessagePaginateTypeDef,
@@ -209,13 +241,19 @@ else:
 
 __all__ = (
     "DescribeBlueGreenDeploymentsPaginator",
+    "DescribeBranchesPaginator",
     "DescribeCertificatesPaginator",
     "DescribeDBCapacityReservationsPaginator",
     "DescribeDBClusterAutomatedBackupsPaginator",
     "DescribeDBClusterBacktracksPaginator",
     "DescribeDBClusterEndpointsPaginator",
+    "DescribeDBClusterGroupAutomatedBackupMembersPaginator",
+    "DescribeDBClusterGroupAutomatedBackupsPaginator",
+    "DescribeDBClusterGroupSnapshotsPaginator",
+    "DescribeDBClusterGroupsPaginator",
     "DescribeDBClusterParameterGroupsPaginator",
     "DescribeDBClusterParametersPaginator",
+    "DescribeDBClusterSnapshotDataGroupsPaginator",
     "DescribeDBClusterSnapshotsPaginator",
     "DescribeDBClustersPaginator",
     "DescribeDBEngineVersionsPaginator",
@@ -234,6 +272,8 @@ __all__ = (
     "DescribeDBSnapshotTenantDatabasesPaginator",
     "DescribeDBSnapshotsPaginator",
     "DescribeDBSubnetGroupsPaginator",
+    "DescribeDataGroupRestoreWindowsPaginator",
+    "DescribeDataGroupsPaginator",
     "DescribeEngineDefaultClusterParametersPaginator",
     "DescribeEngineDefaultParametersPaginator",
     "DescribeEventSubscriptionsPaginator",
@@ -271,6 +311,24 @@ class DescribeBlueGreenDeploymentsPaginator(_DescribeBlueGreenDeploymentsPaginat
         """
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeBlueGreenDeployments.html#RDS.Paginator.DescribeBlueGreenDeployments.paginate)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describebluegreendeploymentspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeBranchesPaginatorBase = Paginator[DescribeBranchesResponseTypeDef]
+else:
+    _DescribeBranchesPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeBranchesPaginator(_DescribeBranchesPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeBranches.html#RDS.Paginator.DescribeBranches)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describebranchespaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeBranchesMessagePaginateTypeDef]
+    ) -> PageIterator[DescribeBranchesResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeBranches.html#RDS.Paginator.DescribeBranches.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describebranchespaginator)
         """
 
 if TYPE_CHECKING:
@@ -368,6 +426,88 @@ class DescribeDBClusterEndpointsPaginator(_DescribeDBClusterEndpointsPaginatorBa
         """
 
 if TYPE_CHECKING:
+    _DescribeDBClusterGroupAutomatedBackupMembersPaginatorBase = Paginator[
+        DescribeDBClusterGroupAutomatedBackupMembersResponseTypeDef
+    ]
+else:
+    _DescribeDBClusterGroupAutomatedBackupMembersPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeDBClusterGroupAutomatedBackupMembersPaginator(
+    _DescribeDBClusterGroupAutomatedBackupMembersPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterGroupAutomatedBackupMembers.html#RDS.Paginator.DescribeDBClusterGroupAutomatedBackupMembers)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustergroupautomatedbackupmemberspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDBClusterGroupAutomatedBackupMembersMessagePaginateTypeDef]
+    ) -> PageIterator[DescribeDBClusterGroupAutomatedBackupMembersResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterGroupAutomatedBackupMembers.html#RDS.Paginator.DescribeDBClusterGroupAutomatedBackupMembers.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustergroupautomatedbackupmemberspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeDBClusterGroupAutomatedBackupsPaginatorBase = Paginator[
+        DescribeDBClusterGroupAutomatedBackupsResponseTypeDef
+    ]
+else:
+    _DescribeDBClusterGroupAutomatedBackupsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeDBClusterGroupAutomatedBackupsPaginator(
+    _DescribeDBClusterGroupAutomatedBackupsPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterGroupAutomatedBackups.html#RDS.Paginator.DescribeDBClusterGroupAutomatedBackups)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustergroupautomatedbackupspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDBClusterGroupAutomatedBackupsMessagePaginateTypeDef]
+    ) -> PageIterator[DescribeDBClusterGroupAutomatedBackupsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterGroupAutomatedBackups.html#RDS.Paginator.DescribeDBClusterGroupAutomatedBackups.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustergroupautomatedbackupspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeDBClusterGroupSnapshotsPaginatorBase = Paginator[
+        DescribeDBClusterGroupSnapshotsResponseTypeDef
+    ]
+else:
+    _DescribeDBClusterGroupSnapshotsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeDBClusterGroupSnapshotsPaginator(_DescribeDBClusterGroupSnapshotsPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterGroupSnapshots.html#RDS.Paginator.DescribeDBClusterGroupSnapshots)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustergroupsnapshotspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDBClusterGroupSnapshotsMessagePaginateTypeDef]
+    ) -> PageIterator[DescribeDBClusterGroupSnapshotsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterGroupSnapshots.html#RDS.Paginator.DescribeDBClusterGroupSnapshots.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustergroupsnapshotspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeDBClusterGroupsPaginatorBase = Paginator[DescribeDBClusterGroupsResponseTypeDef]
+else:
+    _DescribeDBClusterGroupsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeDBClusterGroupsPaginator(_DescribeDBClusterGroupsPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterGroups.html#RDS.Paginator.DescribeDBClusterGroups)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustergroupspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDBClusterGroupsMessagePaginateTypeDef]
+    ) -> PageIterator[DescribeDBClusterGroupsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterGroups.html#RDS.Paginator.DescribeDBClusterGroups.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustergroupspaginator)
+        """
+
+if TYPE_CHECKING:
     _DescribeDBClusterParameterGroupsPaginatorBase = Paginator[
         DBClusterParameterGroupsMessageTypeDef
     ]
@@ -403,6 +543,28 @@ class DescribeDBClusterParametersPaginator(_DescribeDBClusterParametersPaginator
         """
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterParameters.html#RDS.Paginator.DescribeDBClusterParameters.paginate)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclusterparameterspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeDBClusterSnapshotDataGroupsPaginatorBase = Paginator[
+        DescribeDBClusterSnapshotDataGroupsResponseTypeDef
+    ]
+else:
+    _DescribeDBClusterSnapshotDataGroupsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeDBClusterSnapshotDataGroupsPaginator(
+    _DescribeDBClusterSnapshotDataGroupsPaginatorBase
+):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterSnapshotDataGroups.html#RDS.Paginator.DescribeDBClusterSnapshotDataGroups)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustersnapshotdatagroupspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDBClusterSnapshotDataGroupsMessagePaginateTypeDef]
+    ) -> PageIterator[DescribeDBClusterSnapshotDataGroupsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBClusterSnapshotDataGroups.html#RDS.Paginator.DescribeDBClusterSnapshotDataGroups.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbclustersnapshotdatagroupspaginator)
         """
 
 if TYPE_CHECKING:
@@ -735,6 +897,44 @@ class DescribeDBSubnetGroupsPaginator(_DescribeDBSubnetGroupsPaginatorBase):
         """
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDBSubnetGroups.html#RDS.Paginator.DescribeDBSubnetGroups.paginate)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedbsubnetgroupspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeDataGroupRestoreWindowsPaginatorBase = Paginator[
+        DescribeDataGroupRestoreWindowsResponseTypeDef
+    ]
+else:
+    _DescribeDataGroupRestoreWindowsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeDataGroupRestoreWindowsPaginator(_DescribeDataGroupRestoreWindowsPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDataGroupRestoreWindows.html#RDS.Paginator.DescribeDataGroupRestoreWindows)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedatagrouprestorewindowspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDataGroupRestoreWindowsMessagePaginateTypeDef]
+    ) -> PageIterator[DescribeDataGroupRestoreWindowsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDataGroupRestoreWindows.html#RDS.Paginator.DescribeDataGroupRestoreWindows.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedatagrouprestorewindowspaginator)
+        """
+
+if TYPE_CHECKING:
+    _DescribeDataGroupsPaginatorBase = Paginator[DescribeDataGroupsResponseTypeDef]
+else:
+    _DescribeDataGroupsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class DescribeDataGroupsPaginator(_DescribeDataGroupsPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDataGroups.html#RDS.Paginator.DescribeDataGroups)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedatagroupspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[DescribeDataGroupsMessagePaginateTypeDef]
+    ) -> PageIterator[DescribeDataGroupsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/rds/paginator/DescribeDataGroups.html#RDS.Paginator.DescribeDataGroups.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_rds/paginators/#describedatagroupspaginator)
         """
 
 if TYPE_CHECKING:

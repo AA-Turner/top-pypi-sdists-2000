@@ -5,11 +5,12 @@ import contextlib
 from keras.src import backend
 from keras.src import layers
 from keras.src import tree
+from keras.src.backend import config
 from keras.src.export.export_utils import make_tf_tensor_spec
 from keras.src.utils.module_utils import tensorflow as tf
 
 
-class SavedModelExportArchive:
+class BaseSavedModelExportArchive:
     """Base class for SavedModel export archive.
 
     This class contains all the common SavedModel export logic that is shared
@@ -22,7 +23,7 @@ class SavedModelExportArchive:
     """
 
     def __init__(self):
-        if backend.backend() not in ("tensorflow", "jax", "torch"):
+        if config.backend() not in ("tensorflow", "jax", "torch"):
             raise NotImplementedError(
                 "`ExportArchive` is only compatible with TensorFlow, JAX and "
                 "Torch backends."
@@ -94,18 +95,18 @@ class SavedModelExportArchive:
 
     def _backend_track_layer(self, layer):
         raise NotImplementedError(
-            "_backend_track_layer() must be implemented in backend subclasses."
+            f"`ExportArchive` is not supported by backend {config.backend()}."
         )
 
     def add_endpoint(self, name, fn, input_signature=None, **kwargs):
         if name in self._endpoint_names:
             raise ValueError(f"Endpoint name '{name}' is already taken.")
 
-        if backend.backend() != "jax":
+        if config.backend() != "jax":
             if "jax2tf_kwargs" in kwargs or "is_static" in kwargs:
                 raise ValueError(
                     "'jax2tf_kwargs' and 'is_static' are only supported with "
-                    f"the jax backend. Current backend: {backend.backend()}"
+                    f"the jax backend. Current backend: {config.backend()}"
                 )
 
         # The fast path if `fn` is already a `tf.function`.
@@ -156,7 +157,7 @@ class SavedModelExportArchive:
 
     def _backend_add_endpoint(self, name, fn, input_signature, **kwargs):
         raise NotImplementedError(
-            "_backend_add_endpoint() must be implemented in backend subclasses."
+            f"`ExportArchive` is not supported by backend {config.backend()}."
         )
 
     def track_and_add_endpoint(self, name, resource, input_signature, **kwargs):
@@ -171,10 +172,10 @@ class SavedModelExportArchive:
             resource: A trackable Keras resource, such as a layer or model.
             input_signature: Optional. Specifies the shape and dtype of `fn`.
                 Can be a structure of `keras.InputSpec`, `tf.TensorSpec`,
-                `backend.KerasTensor`, or backend tensor (see below for an
-                example showing a `Functional` model with 2 input arguments). If
-                not provided, `fn` must be a `tf.function` that has been called
-                at least once. Defaults to `None`.
+                `KerasTensor`, or backend tensor (see below for an example
+                showing a `Functional` model with 2 input arguments). If not
+                provided, `fn` must be a `tf.function` that has been called at
+                least once. Defaults to `None`.
             **kwargs: Additional keyword arguments:
                 - Specific to the JAX backend:
                     - `is_static`: Optional `bool`. Indicates whether `fn` is
@@ -236,10 +237,9 @@ class SavedModelExportArchive:
                 "`tf.Variable` instances. Found instead the following types: "
                 f"{list(set(type(v) for v in variables))}"
             )
-        if backend.backend() == "jax":
-            variables = tree.flatten(
-                tree.map_structure(self._convert_to_tf_variable, variables)
-            )
+        variables = tree.flatten(
+            tree.map_structure(self._convert_to_tf_variable, variables)
+        )
         setattr(self._tf_trackable, name, list(variables))
 
     def write_out(self, filepath, options=None, verbose=True):
@@ -299,6 +299,10 @@ class SavedModelExportArchive:
             )
 
     def _convert_to_tf_variable(self, backend_variable):
+        # `add_variable_collection()` accepts plain `tf.Variable`s, which
+        # require no conversion.
+        if isinstance(backend_variable, tf.Variable):
+            return backend_variable
         if not isinstance(backend_variable, backend.Variable):
             raise TypeError(
                 "`backend_variable` must be a `backend.Variable`. "

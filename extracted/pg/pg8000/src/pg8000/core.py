@@ -1,9 +1,10 @@
 import codecs
 import socket
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from hashlib import md5
 from importlib.metadata import version
-from io import BufferedIOBase, IOBase, RawIOBase, TextIOBase
+from io import DEFAULT_BUFFER_SIZE, TextIOBase
 from itertools import count
 from struct import Struct
 
@@ -245,6 +246,23 @@ def _make_socket(
     return sock, channel_binding
 
 
+def _iter_chunks(stream, size=DEFAULT_BUFFER_SIZE):
+    """Yield str or bytes-like chunks from a file-like object or an Iterable."""
+    if hasattr(stream, "read"):
+        while chunk := stream.read(size):
+            yield chunk
+    elif hasattr(stream, "readinto"):
+        buf = bytearray(size)
+        while n := stream.readinto(buf):
+            yield bytes(buf[:n])
+    elif isinstance(stream, Iterable):
+        yield from stream
+    else:
+        raise InterfaceError(
+            "A context stream must be a file-like object or an Iterable"
+        )
+
+
 class CoreConnection:
     def __enter__(self):
         return self
@@ -472,62 +490,24 @@ class CoreConnection:
         is_binary, _num_cols = bh_unpack(data)
         # column_formats = unpack_from('!' + 'h' * num_cols, data, 3)
 
-        if context.stream is None:
+        stream = context.stream
+        if stream is None:
             raise InterfaceError(
                 "The 'stream' parameter is required for the COPY IN response. The "
-                "'stream' parameter can be an I/O stream or an iterable."
+                "'stream' parameter can be a file-like object or an iterable."
             )
 
-        if isinstance(context.stream, IOBase):
-            if isinstance(context.stream, TextIOBase):
+        for item in _iter_chunks(stream):
+            if isinstance(item, str):
                 if is_binary:
                     raise InterfaceError(
-                        "The COPY IN stream is binary, but the stream parameter is a "
-                        "text stream."
+                        "The COPY IN stream is binary, but the stream parameter "
+                        "yields str items."
                     )
+                item = item.encode(self._client_encoding)
 
-                else:
-
-                    def ri(bffr):
-                        bffr.clear()
-                        bffr.extend(
-                            context.stream.read(4096).encode(self._client_encoding)
-                        )
-                        return len(bffr)
-
-                    readinto = ri
-            elif isinstance(context.stream, (BufferedIOBase, RawIOBase)):
-                readinto = context.stream.readinto
-            else:
-                raise InterfaceError(
-                    "A context stream inheriting IOBase must be one of (TextIOBase, "
-                    "BufferedIOBase, RawIOBase)."
-                )
-
-            bffr = bytearray(8192)
-            while True:
-                bytes_read = readinto(bffr)
-                if bytes_read == 0:
-                    break
-                _write(self._sock, COPY_DATA)
-                _write(self._sock, i_pack(bytes_read + 4))
-                _write(self._sock, bffr[:bytes_read])
-                _flush(self._sock)
-
-        else:
-            for k in context.stream:
-                if isinstance(k, str):
-                    if is_binary:
-                        raise InterfaceError(
-                            "The COPY IN stream is binary, but the stream parameter "
-                            "is an iterable with str type items."
-                        )
-                    b = k.encode(self._client_encoding)
-                else:
-                    b = k
-
-                self._send_message(COPY_DATA, b)
-                _flush(self._sock)
+            self._send_message(COPY_DATA, item)
+            _flush(self._sock)
 
         # Send CopyDone
         _write(self._sock, COPY_DONE_MSG)

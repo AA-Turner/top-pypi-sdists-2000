@@ -18,7 +18,8 @@ that holds it (``attribution = "lexical"``), as the guards of those records do:
   cached property writes its own name into ``__dict__``: the baseline keeps today's, which cache rows name. Each of
   these contracts reports a write of a ``__dict__`` key that no row names (``unlisted-dict-keys``), so a new key
   needs its row first; the ``bookkeeping`` contract names the bookkeeping rows, which any function may write. A row
-  whose attribute or key the package no longer has is an error (``unmatched-contract-entries``).
+  whose attribute or key the package no longer has is an error (``unmatched-contract-entries``), and so is one whose
+  owner only inherits the attribute from a base class (``inherited-contract-entries``).
 - ``call-owners`` (``MUT204``, ``MUT207``) of the store operations: each operation that
   ``GENERATION_STORE_MUTATION_METHODS`` names is called only in the store module, where ``GraphBuilder`` calls it for
   the passes, and only the store module makes a ``GraphBuilder``.
@@ -169,9 +170,11 @@ from scripts.check_ratchets import (
     ENVIRONMENT_ADVICE,
     GLUE_ADVICE,
     HASH_SPLIT_ADVICE,
+    HASH_SPLIT_CONTRACT,
     HASH_SPLIT_TARGETS,
     PASS_ADVICE,
     WHEN_ADVICE,
+    heki_pin,
 )
 from scripts.decision_homes import BUILDER_HOMES, DECISION_HOMES, LAYER, Caller, Home, Mark
 from scripts.fact_tables import (
@@ -246,6 +249,10 @@ warning, and the contracts fail through their own ``fail = true`` (`failing`).""
 UNMATCHED_ENTRIES = "error"
 """What heki does with a contract entry that names nothing in src: an error, so a row whose attribute or key the code no
 longer has fails the check, in every run, also one over part of the package."""
+ENTRY_SETTINGS = (f'unmatched-contract-entries = "{UNMATCHED_ENTRIES}"', "inherited-contract-entries = true")
+"""The ``[lint]`` settings of the contract entries: an entry that names nothing is `UNMATCHED_ENTRIES`, and so is a
+``Class.attr`` entry whose class declares nothing named ``attr`` where only a base class does, so that a row names the
+class that declares its attribute."""
 SHARED_PRODUCERS = (
     ("parser/_schema_graph.py", "SchemaGraphBuilder.schema"),
     ("parser/_schema_graph.py", "SchemaGraphBuilder.pointer_value"),
@@ -350,8 +357,10 @@ def group_contracts(contracts: Iterable[str]) -> list[str]:
             members[0][1],
             name=f"{members[0][2]['name']} +{len(members) - 1}",
             targets=list(dict.fromkeys(target for *_, targets in members for target in targets)),
-            **{key: value for key, value in members[0][2].items() if key not in _IDENTITY},
-            **({"targets_call_each_other": "report"} if members[0][1] == "call-owners" else {}),
+            **(
+                {key: value for key, value in members[0][2].items() if key not in _IDENTITY}
+                | ({"targets-call-each-other": "report"} if members[0][1] == "call-owners" else {})
+            ),
         )
         for members in groups.values()
     ]
@@ -364,6 +373,7 @@ def _hashable(value: object) -> object:
 
 HEKI_KEY_DEFAULTS: Mapping[str, Mapping[str, object]] = {
     "write-owners": {
+        "unlisted-dict-keys": "ignore",
         "fresh-objects": "allow",
         "unresolved": "ignore",
         "attribution": "call-graph",
@@ -379,6 +389,7 @@ HEKI_KEY_DEFAULTS: Mapping[str, Mapping[str, object]] = {
         "targets-call-each-other": "allow",
     },
     "effect-boundaries": {
+        "allowed-callees": [],
         "write-universe": [],
         "allow-writes": [],
         "fresh-objects": "allow",
@@ -389,10 +400,10 @@ HEKI_KEY_DEFAULTS: Mapping[str, Mapping[str, object]] = {
     "import-boundaries": {"type-checking": "ignore", "reach": "statement", "unresolved": "ignore"},
 }
 """The value heki takes for a key a table of a kind leaves out, for the keys whose default is a value and not a choice
-of what to judge (heki 0.9.0, the "Default" column of the key tables of each kind on
+of what to judge (the "Default" column for each kind in the pinned release of heki, documented on
 https://heki.koxudaxi.dev/configuration/: write-owners, read-owners, call-owners, effect-boundaries, import-boundaries).
 The installed package carries no configuration text, so the page is the one source; ``message``, ``fail`` and the keys
-that select what a table judges (targets, scopes, importers, allowed-*, forbidden-*, forbid, read-targets, ...) are not
+that select what a table judges (targets, scopes, importers, forbidden-*, forbid, read-targets, ...) are not
 listed, since leaving one out is not a value another table could share. ``kind_defaults`` writes a key a table leaves
 out as heki's value where the kind's defaults table gives the key another one."""
 
@@ -751,6 +762,7 @@ def decision_home_contracts(repo: Repo, records: Iterable[DecisionHome] = DECISI
             "call-owners",
             name=f"home:{home.path}:{home.name}",
             targets=[f"{_module(home.path)}.{home.name}"],
+            targets_call_each_other="report",
             allowed_callers=sorted(allowed),
             references="reads",
             subclasses=False,
@@ -936,6 +948,16 @@ def _mark_targets(mark: Mark, protocols: _Protocols) -> list[str]:
     return protocols.targets(mark.callee, f"({mark.keyword}={value})" if mark.keyword else "")
 
 
+def _table_scopes(table: Home) -> list[str]:
+    """Return the scopes that run the definition of a dispatch table.
+
+    The class whose body defines the table owns that code from heki 0.15 on; under heki 0.14 the module body does.
+    """
+    holder, _, _ = table.name.rpartition(".")
+    module = _module(table.path)
+    return [f"{module}:<module>", *([f"{module}:{holder}"] if holder else [])]
+
+
 def builder_contracts(repo: Repo, records: Iterable[BuilderHome] = BUILDER_HOMES) -> list[str]:
     """Return the contracts of the builder records: tables read by their builders, held parse methods, marked outputs.
 
@@ -948,7 +970,7 @@ def builder_contracts(repo: Repo, records: Iterable[BuilderHome] = BUILDER_HOMES
     contracts: list[str] = []
     protocols = _Protocols(repo)
     records = list(records)
-    tables = sorted({_module(record.table.path) for record in records if record.table})
+    table_scopes = sorted({scope for record in records if record.table for scope in _table_scopes(record.table)})
     for record in records:
         builder = _scope(_module(record.builder.path), record.builder.name)
         if record.table:
@@ -980,7 +1002,7 @@ def builder_contracts(repo: Repo, records: Iterable[BuilderHome] = BUILDER_HOMES
             "call-owners",
             name=f"held:{method.path}:{method.name}",
             targets=protocols.targets(f"{_module(method.path)}.{method.name}"),
-            allowed_callers=[f"{table}:<module>" for table in tables],
+            allowed_callers=table_scopes,
             references="calls",
             attribution="lexical",
         )
@@ -1441,6 +1463,11 @@ functions of the configuration read none, and the module imports only this backe
 The narrowing (owner 2026-11-26): the contract allows any module-body read of this backend, not exactly the four
 defaults the checker allowed, until heki attributes the body of a class to the class; the contract then names the
 defaults of ``ParserConfig`` alone (a heki request follows)."""
+CONFIG_DEFAULTS_HOLDER: Final = f"{PACKAGE}.config:ParserConfig"
+"""The class whose body holds the defaults of `CONFIG_DEFAULTS_BACKEND`. heki 0.15 owns the code of a class body by
+the class, not by the module body: the contract that keeps the configuration's functions off every backend leaves this
+scope out, and the contract of the module body, which keeps the others, names it too. Under heki 0.14 the scope holds
+nothing and the module body holds the defaults."""
 ENTRYPOINT_PRIVATE_READERS: Final = (
     "_generation:_build_parser",
     "_generation:_parse_run",
@@ -1474,6 +1501,8 @@ def architecture_contracts(repo: Repo, *, partial: bool = False) -> list[str]:
     parsers = [*layers["parser"], *layers["parser-passes"]]
     backends = f"{PACKAGE}.model.{{{','.join(sorted(CONCRETE_BACKEND_ROOTS))}}}"
     parser_private = [f"{PACKAGE}.parser.base.Parser._[!_]*"]
+    # A seeded package without the configuration module has no holder to name (``partial``).
+    defaults_holder = [CONFIG_DEFAULTS_HOLDER] if CONFIG_DEFAULTS_HOLDER.partition(":")[0] in layers["config"] else []
     entry_allowed = [f"{PACKAGE}.{scope}{{,.*}}" for scope in ENTRYPOINT_PRIVATE_READERS]
     output_policy = "parser code must query output capabilities instead of selecting concrete backend policy"
     config = "configuration must receive output implementations through a neutral registry or injection"
@@ -1554,14 +1583,14 @@ def architecture_contracts(repo: Repo, *, partial: bool = False) -> list[str]:
                 "call-owners",
                 "config-backend-reference",
                 [f"{PACKAGE}.model.{{{','.join(found)}}}{{,.*}}:*"],
-                [f"{module}:{scope}" for module in layers["config"]],
-                [],
+                [*(f"{module}:{scope}" for module in layers["config"]), *holders],
+                exempt,
                 {**reads, "subclasses": False},
                 config,
             )
-            for scope, found in (
-                ("[!<]*", sorted(CONCRETE_BACKEND_ROOTS)),
-                ("<module>", sorted(CONCRETE_BACKEND_ROOTS - {CONFIG_DEFAULTS_BACKEND})),
+            for scope, found, exempt, holders in (
+                ("[!<]*", sorted(CONCRETE_BACKEND_ROOTS), defaults_holder, []),
+                ("<module>", sorted(CONCRETE_BACKEND_ROOTS - {CONFIG_DEFAULTS_BACKEND}), [], defaults_holder),
             )
         ),
         *(
@@ -1694,7 +1723,7 @@ def hash_split_contracts() -> list[str]:
     return [
         _table(
             "call-owners",
-            name="hash-split",
+            name=HASH_SPLIT_CONTRACT,
             targets=list(HASH_SPLIT_TARGETS),
             allowed_callers=[f"{REFERENCE_HOME}:*"],
             references="calls",
@@ -2141,8 +2170,7 @@ def when_contracts(repo: Repo, options: Iterable[str] = WHEN_OPTIONS) -> list[st
 
 def required_version() -> str:
     """Return the ``required-version`` of the contracts: at least the heki that the ``heki`` dependency group pins."""
-    group = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["dependency-groups"]["heki"]
-    return f">={next(pin.removeprefix('heki==') for pin in group if pin.startswith('heki=='))}"
+    return f">={heki_pin(ROOT)}"
 
 
 def generate() -> str:
@@ -2179,7 +2207,7 @@ def generate() -> str:
         "[lint]",
         f"select = {_array(RULES)}",
         f"fail = {_array(FAIL)}",
-        f"unmatched-contract-entries = {_quote(UNMATCHED_ENTRIES)}",
+        *ENTRY_SETTINGS,
         "",
         "[imports]",
         f"cycle-edges = {_array(IMPORT_EDGES)}",

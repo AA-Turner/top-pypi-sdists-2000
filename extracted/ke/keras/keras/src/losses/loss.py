@@ -3,6 +3,8 @@ from keras.src import dtype_policies
 from keras.src import ops
 from keras.src import tree
 from keras.src.api_export import keras_export
+from keras.src.backend import config
+from keras.src.backend.common import get_keras_mask
 from keras.src.saving.keras_saveable import KerasSaveable
 from keras.src.utils.naming import auto_name
 
@@ -24,9 +26,9 @@ class Loss(KerasSaveable):
             perform no aggregation. Defaults to `"sum_over_batch_size"`.
         name: Optional name for the loss instance.
         dtype: The dtype of the loss's computations. Defaults to `None`, which
-            means using `keras.backend.floatx()`. `keras.backend.floatx()` is a
+            means using `keras.config.floatx()`. `keras.config.floatx()` is a
             `"float32"` unless set to different value
-            (via `keras.backend.set_floatx()`). If a `keras.DTypePolicy` is
+            (via `keras.config.set_floatx()`). If a `keras.DTypePolicy` is
             provided, then the `compute_dtype` will be utilized.
 
     To be implemented by subclasses:
@@ -46,7 +48,8 @@ class Loss(KerasSaveable):
     def __init__(self, name=None, reduction="sum_over_batch_size", dtype=None):
         self.name = name or auto_name(self.__class__.__name__)
         self.reduction = standardize_reduction(reduction)
-        self._dtype_policy = dtype_policies.get(dtype or backend.floatx())
+        self._initial_dtype = dtype
+        self._dtype_policy = dtype_policies.get(dtype or config.floatx())
         self._dtype = self._dtype_policy.compute_dtype
 
     @property
@@ -54,9 +57,9 @@ class Loss(KerasSaveable):
         return self._dtype
 
     def __call__(self, y_true, y_pred, sample_weight=None):
-        in_mask = backend.get_keras_mask(y_pred)
+        in_mask = get_keras_mask(y_pred)
 
-        with ops.name_scope(self.name):
+        with backend.name_scope(self.name):
             y_pred = tree.map_structure(
                 lambda x: ops.convert_to_tensor(x, dtype=self.dtype), y_pred
             )
@@ -65,7 +68,7 @@ class Loss(KerasSaveable):
             )
 
             losses = self.call(y_true, y_pred)
-            out_mask = backend.get_keras_mask(losses)
+            out_mask = get_keras_mask(losses)
 
             if in_mask is not None and out_mask is not None:
                 mask = in_mask & out_mask
@@ -88,7 +91,10 @@ class Loss(KerasSaveable):
         raise NotImplementedError
 
     def get_config(self):
-        return {"name": self.name, "reduction": self.reduction}
+        config = {"name": self.name, "reduction": self.reduction}
+        if self._initial_dtype is not None:
+            config["dtype"] = dtype_policies.serialize(self._initial_dtype)
+        return config
 
     @classmethod
     def from_config(cls, config):
@@ -220,7 +226,7 @@ def apply_mask(sample_weight, mask, dtype, reduction):
             float_mask, sample_weight = squeeze_or_expand_to_same_rank(
                 float_mask, sample_weight
             )
-            sample_weight *= float_mask
+            sample_weight = sample_weight * float_mask
         else:
             sample_weight = float_mask
     return sample_weight
@@ -232,7 +238,7 @@ def scale_loss_for_distribution(value):
     Currently, this function is only effective when using the tensorflow backend
     and `tf.distribute`.
     """
-    if backend.backend() == "tensorflow":
+    if config.backend() == "tensorflow":
         import tensorflow as tf
 
         num_replicas = tf.distribute.get_strategy().num_replicas_in_sync
@@ -249,7 +255,7 @@ def unscale_loss_for_distribution(value):
     Currently, this function is only effective when using the tensorflow backend
     and `tf.distribute`.
     """
-    if backend.backend() == "tensorflow":
+    if config.backend() == "tensorflow":
         import tensorflow as tf
 
         num_replicas = tf.distribute.get_strategy().num_replicas_in_sync

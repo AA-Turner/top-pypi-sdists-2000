@@ -11,15 +11,12 @@ sync twins. Regenerate with ``python gen/gen_sync.py``;
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import Optional
 
 from .. import interpreter as _async
 from .._bridge import SyncBridge
 from ..interpreter import *
 from . import _runtime as _rt
-
-if TYPE_CHECKING:
-    from .types import InterpreterContext
 
 
 class InterpreterService:
@@ -49,8 +46,6 @@ class InterpreterService:
         that differs from the context's language raises
         :class:`~daytona.v2.errors.BadRequestError`.
         """
-        from .types import InterpreterContext
-
         return InterpreterContext(
             self._bridge.call_sync(
                 lambda: self._impl.connect_context(_rt.unwrap(context), language=language)
@@ -77,8 +72,6 @@ class InterpreterService:
         :meth:`run` for what the first use of a language installs). ``cwd``
         and ``env`` apply to every run in the context.
         """
-        from .types import InterpreterContext
-
         return InterpreterContext(
             self._bridge.call(
                 lambda: self._impl.create_context(language=language, context_id=context_id, cwd=cwd, env=env)
@@ -90,8 +83,6 @@ class InterpreterService:
         return self._bridge.call(lambda: self._impl.delete_context(_rt.unwrap(context)))
 
     def list_contexts(self) -> list[InterpreterContext]:
-        from .types import InterpreterContext
-
         return _rt.wrap_list(
             self._bridge.call(lambda: self._impl.list_contexts()), self._bridge, InterpreterContext
         )
@@ -129,8 +120,30 @@ class InterpreterService:
         wait/kill, but it does not reconstruct this decomposed result on
         another worker. A vanished explicit context surfaces the API's typed
         ``SESSION_NOT_FOUND`` error; callers decide whether to recreate the
-        context and what to rerun. ``timeout`` is the caller wait budget in
-        seconds; ``0`` waits unbounded.
+        context and what to rerun.
+
+        **Timeout.** ``timeout`` is the caller wait budget in seconds; ``0``
+        waits unbounded. It is enforced client-side and covers the whole run:
+
+        - Time queued behind another run in the same context counts. A run
+          whose budget runs out while queued returns a result with
+          ``process.reason == "timed_out"`` without starting, and nothing is
+          interrupted.
+        - The setup requests (creating an ``isolated=True`` run's throwaway
+          context, then submitting the code) are bounded by the budget left.
+          One that outlives it raises
+          :class:`~daytona.v2.errors.ClientTimeoutError` (408,
+          ``REQUEST_TIMEOUT``), and an isolated run whose context creation
+          used up the budget raises
+          :class:`~daytona.v2.errors.RequestTimeoutError` (408,
+          ``REQUEST_TIMEOUT``) without running the code. The throwaway context
+          is deleted (best effort) either way.
+        - When the budget runs out during the run, the SDK interrupts the
+          kernel (like ^C) and waits up to about 10 more seconds for the run
+          to stop before returning the interrupted result, so a run can take
+          up to about 10 seconds longer than ``timeout`` (up to about 20 when
+          the sandbox cannot take the interrupt at once and the SDK keeps
+          retrying it).
 
         **First run of a language.** The sandbox starts the language's kernel
         on its first run, installing it when the image does not ship it:
@@ -165,3 +178,6 @@ class InterpreterService:
                 env=env,
             )
         )
+
+
+from .types import InterpreterContext

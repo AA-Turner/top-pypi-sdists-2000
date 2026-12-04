@@ -1,8 +1,11 @@
 from keras.src import backend
 from keras.src import tree
 from keras.src.api_export import keras_export
-from keras.src.backend import KerasTensor
-from keras.src.backend import any_symbolic_tensors
+from keras.src.backend import config
+from keras.src.backend.common import KerasTensor
+from keras.src.backend.common import any_symbolic_tensors
+from keras.src.backend.common.dtypes import canonicalize_dtype
+from keras.src.backend.common.dtypes import promote_to_float_dtype
 from keras.src.ops.operation import Operation
 from keras.src.ops.operation_utils import reduce_shape
 
@@ -18,7 +21,7 @@ class Cholesky(Operation):
     def compute_output_spec(self, x):
         _assert_2d(x)
         _assert_square(x)
-        return KerasTensor(x.shape, x.dtype)
+        return KerasTensor(x.shape, canonicalize_dtype(x.dtype))
 
 
 @keras_export(["keras.ops.cholesky", "keras.ops.linalg.cholesky"])
@@ -39,11 +42,11 @@ def cholesky(x, upper=False):
 
 
 def _cholesky(x, upper=False):
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     _assert_2d(x)
     _assert_square(x)
     try:
-        return backend.linalg.cholesky(x, upper=upper)
+        return backend.ops.linalg.cholesky(x, upper=upper)
     except Exception as e:
         raise ValueError(f"Cholesky decomposition failed: {e}")
 
@@ -59,7 +62,7 @@ class CholeskyInverse(Operation):
     def compute_output_spec(self, x):
         _assert_2d(x)
         _assert_square(x)
-        return KerasTensor(x.shape, x.dtype)
+        return KerasTensor(x.shape, canonicalize_dtype(x.dtype))
 
 
 @keras_export(
@@ -85,11 +88,11 @@ def cholesky_inverse(x, upper=False):
 
 
 def _cholesky_inverse(x, upper=False):
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     _assert_2d(x)
     _assert_square(x)
     try:
-        return backend.linalg.cholesky_inverse(x, upper=upper)
+        return backend.ops.linalg.cholesky_inverse(x, upper=upper)
     except Exception as e:
         raise ValueError(f"Cholesky inverse failed: {e}")
 
@@ -101,7 +104,7 @@ class Det(Operation):
     def compute_output_spec(self, x):
         _assert_2d(x)
         _assert_square(x)
-        return KerasTensor(x.shape[:-2], x.dtype)
+        return KerasTensor(x.shape[:-2], canonicalize_dtype(x.dtype))
 
 
 @keras_export(["keras.ops.det", "keras.ops.linalg.det"])
@@ -121,10 +124,10 @@ def det(x):
 
 
 def _det(x):
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     _assert_2d(x)
     _assert_square(x)
-    return backend.linalg.det(x)
+    return backend.ops.linalg.det(x)
 
 
 class Eig(Operation):
@@ -135,8 +138,8 @@ class Eig(Operation):
         _assert_square(x)
         _assert_2d(x)
         return (
-            KerasTensor(x.shape[:-1], x.dtype),
-            KerasTensor(x.shape, x.dtype),
+            KerasTensor(x.shape[:-1], canonicalize_dtype(x.dtype)),
+            KerasTensor(x.shape, canonicalize_dtype(x.dtype)),
         )
 
 
@@ -157,10 +160,10 @@ def eig(x):
 
 
 def _eig(x):
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     _assert_square(x)
     _assert_2d(x)
-    return backend.linalg.eig(x)
+    return backend.ops.linalg.eig(x)
 
 
 class Eigh(Operation):
@@ -171,8 +174,8 @@ class Eigh(Operation):
         _assert_square(x)
         _assert_2d(x)
         return (
-            KerasTensor(x.shape[:-1], x.dtype),
-            KerasTensor(x.shape, x.dtype),
+            KerasTensor(x.shape[:-1], canonicalize_dtype(x.dtype)),
+            KerasTensor(x.shape, canonicalize_dtype(x.dtype)),
         )
 
 
@@ -194,10 +197,10 @@ def eigh(x):
 
 
 def _eigh(x):
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     _assert_square(x)
     _assert_2d(x)
-    return backend.linalg.eigh(x)
+    return backend.ops.linalg.eigh(x)
 
 
 class Inv(Operation):
@@ -207,7 +210,7 @@ class Inv(Operation):
     def compute_output_spec(self, x):
         _assert_2d(x)
         _assert_square(x)
-        return KerasTensor(x.shape, x.dtype)
+        return KerasTensor(x.shape, canonicalize_dtype(x.dtype))
 
 
 @keras_export(["keras.ops.inv", "keras.ops.linalg.inv"])
@@ -227,10 +230,10 @@ def inv(x):
 
 
 def _inv(x):
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     _assert_2d(x)
     _assert_square(x)
-    return backend.linalg.inv(x)
+    return backend.ops.linalg.inv(x)
 
 
 class LuFactor(Operation):
@@ -243,8 +246,9 @@ class LuFactor(Operation):
         m, n = x.shape[-2:]
         k = min(m, n)
         return (
-            KerasTensor(batch_shape + (m, n), x.dtype),
-            KerasTensor(batch_shape + (k,), x.dtype),
+            KerasTensor(batch_shape + (m, n), canonicalize_dtype(x.dtype)),
+            # The pivots are indices, not values drawn from `x`.
+            KerasTensor(batch_shape + (k,), "int32"),
         )
 
 
@@ -267,9 +271,9 @@ def lu_factor(x):
 
 
 def _lu_factor(x):
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     _assert_2d(x)
-    if backend.backend() == "tensorflow":
+    if config.backend() == "tensorflow":
         try:
             _assert_square(x)
         except ValueError as e:
@@ -277,7 +281,7 @@ def _lu_factor(x):
                 f"LU decomposition failed: {e}. LU decomposition is only "
                 "supported for square matrices in Tensorflow."
             )
-    return backend.linalg.lu_factor(x)
+    return backend.ops.linalg.lu_factor(x)
 
 
 class Norm(Operation):
@@ -290,21 +294,18 @@ class Norm(Operation):
                     "Expected one of {'fro', 'nuc'} when using string. "
                     f"Received: ord={ord}"
                 )
-        if isinstance(axis, int):
-            axis = [axis]
         self.ord = ord
         self.axis = axis
         self.keepdims = keepdims
 
     def compute_output_spec(self, x):
-        output_dtype = backend.standardize_dtype(x.dtype)
-        if "int" in output_dtype or output_dtype == "bool":
-            output_dtype = backend.floatx()
+        output_dtype = promote_to_float_dtype(x.dtype)
         if self.axis is None:
-            axis = tuple(range(len(x.shape)))
+            num_axes = len(x.shape)
+        elif isinstance(self.axis, int):
+            num_axes = 1
         else:
-            axis = self.axis
-        num_axes = len(axis)
+            num_axes = len(self.axis)
         if num_axes == 1 and isinstance(self.ord, str):
             raise ValueError(
                 "Invalid `ord` argument for vector norm. "
@@ -331,8 +332,8 @@ class Norm(Operation):
         )
 
     def call(self, x):
-        x = backend.convert_to_tensor(x)
-        return backend.linalg.norm(
+        x = backend.ops.convert_to_tensor(x)
+        return backend.ops.linalg.norm(
             x, ord=self.ord, axis=self.axis, keepdims=self.keepdims
         )
 
@@ -395,8 +396,8 @@ def norm(x, ord=None, axis=None, keepdims=False):
     """
     if any_symbolic_tensors((x,)):
         return Norm(ord=ord, axis=axis, keepdims=keepdims).symbolic_call(x)
-    x = backend.convert_to_tensor(x)
-    return backend.linalg.norm(x, ord=ord, axis=axis, keepdims=keepdims)
+    x = backend.ops.convert_to_tensor(x)
+    return backend.ops.linalg.norm(x, ord=ord, axis=axis, keepdims=keepdims)
 
 
 class Qr(Operation):
@@ -428,18 +429,22 @@ class Qr(Operation):
         base = tuple(x.shape[:-2])
         if self.mode == "reduced":
             return (
-                KerasTensor(shape=base + (m, k), dtype=x.dtype),
-                KerasTensor(shape=base + (k, n), dtype=x.dtype),
+                KerasTensor(
+                    shape=base + (m, k), dtype=canonicalize_dtype(x.dtype)
+                ),
+                KerasTensor(
+                    shape=base + (k, n), dtype=canonicalize_dtype(x.dtype)
+                ),
             )
         # 'complete' mode.
         return (
-            KerasTensor(shape=base + (m, m), dtype=x.dtype),
-            KerasTensor(shape=base + (m, n), dtype=x.dtype),
+            KerasTensor(shape=base + (m, m), dtype=canonicalize_dtype(x.dtype)),
+            KerasTensor(shape=base + (m, n), dtype=canonicalize_dtype(x.dtype)),
         )
 
     def call(self, x):
-        x = backend.convert_to_tensor(x)
-        return backend.linalg.qr(x, mode=self.mode)
+        x = backend.ops.convert_to_tensor(x)
+        return backend.ops.linalg.qr(x, mode=self.mode)
 
 
 @keras_export(["keras.ops.qr", "keras.ops.linalg.qr"])
@@ -468,8 +473,8 @@ def qr(x, mode="reduced"):
     """
     if any_symbolic_tensors((x,)):
         return Qr(mode=mode).symbolic_call(x)
-    x = backend.convert_to_tensor(x)
-    return backend.linalg.qr(x, mode=mode)
+    x = backend.ops.convert_to_tensor(x)
+    return backend.ops.linalg.qr(x, mode=mode)
 
 
 class Solve(Operation):
@@ -481,7 +486,7 @@ class Solve(Operation):
         _assert_square(a)
         _assert_1d(b)
         _assert_a_b_compat(a, b)
-        return KerasTensor(b.shape, b.dtype)
+        return KerasTensor(b.shape, canonicalize_dtype(b.dtype))
 
 
 @keras_export(["keras.ops.solve", "keras.ops.linalg.solve"])
@@ -504,13 +509,13 @@ def solve(a, b):
 
 
 def _solve(a, b):
-    a = backend.convert_to_tensor(a)
-    b = backend.convert_to_tensor(b)
+    a = backend.ops.convert_to_tensor(a)
+    b = backend.ops.convert_to_tensor(b)
     _assert_2d(a)
     _assert_square(a)
     _assert_1d(b)
     _assert_a_b_compat(a, b)
-    return backend.linalg.solve(a, b)
+    return backend.ops.linalg.solve(a, b)
 
 
 class SolveTriangular(Operation):
@@ -526,7 +531,7 @@ class SolveTriangular(Operation):
         _assert_square(a)
         _assert_1d(b)
         _assert_a_b_compat(a, b)
-        return KerasTensor(b.shape, b.dtype)
+        return KerasTensor(b.shape, canonicalize_dtype(b.dtype))
 
 
 @keras_export(
@@ -551,13 +556,13 @@ def solve_triangular(a, b, lower=False):
 
 
 def _solve_triangular(a, b, lower=False):
-    a = backend.convert_to_tensor(a)
-    b = backend.convert_to_tensor(b)
+    a = backend.ops.convert_to_tensor(a)
+    b = backend.ops.convert_to_tensor(b)
     _assert_2d(a)
     _assert_square(a)
     _assert_1d(b)
     _assert_a_b_compat(a, b)
-    return backend.linalg.solve_triangular(a, b, lower)
+    return backend.ops.linalg.solve_triangular(a, b, lower)
 
 
 class SVD(Operation):
@@ -583,11 +588,11 @@ class SVD(Operation):
 
         if self.compute_uv:
             return (
-                KerasTensor(u_shape, x.dtype),
-                KerasTensor(s_shape, x.dtype),
-                KerasTensor(v_shape, x.dtype),
+                KerasTensor(u_shape, canonicalize_dtype(x.dtype)),
+                KerasTensor(s_shape, canonicalize_dtype(x.dtype)),
+                KerasTensor(v_shape, canonicalize_dtype(x.dtype)),
             )
-        return KerasTensor(s_shape, x.dtype)
+        return KerasTensor(s_shape, canonicalize_dtype(x.dtype))
 
 
 @keras_export(["keras.ops.svd", "keras.ops.linalg.svd"])
@@ -610,9 +615,9 @@ def svd(x, full_matrices=True, compute_uv=True):
 
 
 def _svd(x, full_matrices=True, compute_uv=True):
-    x = backend.convert_to_tensor(x)
+    x = backend.ops.convert_to_tensor(x)
     _assert_2d(x)
-    return backend.linalg.svd(x, full_matrices, compute_uv)
+    return backend.ops.linalg.svd(x, full_matrices, compute_uv)
 
 
 class Lstsq(Operation):
@@ -621,7 +626,7 @@ class Lstsq(Operation):
         self.rcond = rcond
 
     def call(self, a, b):
-        return backend.linalg.lstsq(a, b, rcond=self.rcond)
+        return backend.ops.linalg.lstsq(a, b, rcond=self.rcond)
 
     def compute_output_spec(self, a, b):
         if len(a.shape) != 2:
@@ -641,9 +646,9 @@ class Lstsq(Operation):
             )
         if len(b.shape) == 2:
             k = b.shape[1]
-            x = KerasTensor((n, k), dtype=a.dtype)
+            x = KerasTensor((n, k), dtype=canonicalize_dtype(a.dtype))
         else:
-            x = KerasTensor((n,), dtype=a.dtype)
+            x = KerasTensor((n,), dtype=canonicalize_dtype(a.dtype))
         return x
 
 
@@ -688,7 +693,7 @@ def lstsq(a, b, rcond=None):
     """
     if any_symbolic_tensors((a, b)):
         return Lstsq(rcond=rcond).symbolic_call(a, b)
-    return backend.linalg.lstsq(a, b, rcond=rcond)
+    return backend.ops.linalg.lstsq(a, b, rcond=rcond)
 
 
 class MatrixRank(Operation):
@@ -697,7 +702,7 @@ class MatrixRank(Operation):
         self.tol = tol
 
     def call(self, x):
-        return backend.linalg.matrix_rank(x, tol=self.tol)
+        return backend.ops.linalg.matrix_rank(x, tol=self.tol)
 
     def compute_output_spec(self, x):
         _assert_2d(x)
@@ -729,7 +734,64 @@ def matrix_rank(x, tol=None):
     """
     if any_symbolic_tensors((x,)):
         return MatrixRank(tol=tol).symbolic_call(x)
-    return backend.linalg.matrix_rank(x, tol=tol)
+    return backend.ops.linalg.matrix_rank(x, tol=tol)
+
+
+class MatrixPower(Operation):
+    def __init__(self, n, *, name=None):
+        super().__init__(name=name)
+        if not isinstance(n, int):
+            raise TypeError(
+                f"n must be an integer. Received: n={n} of type {type(n)}"
+            )
+        self.n = n
+
+    def call(self, x):
+        return _matrix_power(x, self.n)
+
+    def compute_output_spec(self, x):
+        _assert_2d(x)
+        _assert_square(x)
+        return KerasTensor(x.shape, canonicalize_dtype(x.dtype))
+
+
+@keras_export(["keras.ops.matrix_power", "keras.ops.linalg.matrix_power"])
+def matrix_power(x, n):
+    """Raise a square matrix to the (integer) power `n`.
+
+    For positive integers `n`, the power is computed by repeated matrix
+    squarings and matrix multiplications. If `n == 0`, the identity matrix
+    of the same shape as `x` is returned. If `n < 0`, the inverse is
+    computed and then raised to the `abs(n)`.
+
+    Args:
+        x: Input tensor of shape `(..., M, M)`.
+        n: Exponent (integer).
+
+    Returns:
+        A tensor of shape `(..., M, M)` representing `x**n`.
+
+    Example:
+
+    >>> x = keras.ops.convert_to_tensor([[1., 2.], [3., 4.]])
+    >>> matrix_power(x, 3)
+    array([[ 37.,  54.],
+           [ 81., 118.]], dtype=float32)
+    """
+    if any_symbolic_tensors((x,)):
+        return MatrixPower(n).symbolic_call(x)
+    return _matrix_power(x, n)
+
+
+def _matrix_power(x, n):
+    if not isinstance(n, int):
+        raise TypeError(
+            f"n must be an integer. Received: n={n} of type {type(n)}"
+        )
+    x = backend.ops.convert_to_tensor(x)
+    _assert_2d(x)
+    _assert_square(x)
+    return backend.ops.linalg.matrix_power(x, n)
 
 
 class Pinv(Operation):
@@ -738,13 +800,13 @@ class Pinv(Operation):
         self.rcond = rcond
 
     def call(self, x):
-        return backend.linalg.pinv(x, rcond=self.rcond)
+        return backend.ops.linalg.pinv(x, rcond=self.rcond)
 
     def compute_output_spec(self, x):
         _assert_2d(x)
         batch_shape = x.shape[:-2]
         m, n = x.shape[-2:]
-        return KerasTensor(batch_shape + (n, m), x.dtype)
+        return KerasTensor(batch_shape + (n, m), canonicalize_dtype(x.dtype))
 
 
 @keras_export(["keras.ops.pinv", "keras.ops.linalg.pinv"])
@@ -775,7 +837,7 @@ def pinv(x, rcond=None):
     """
     if any_symbolic_tensors((x,)):
         return Pinv(rcond=rcond).symbolic_call(x)
-    return backend.linalg.pinv(x, rcond=rcond)
+    return backend.ops.linalg.pinv(x, rcond=rcond)
 
 
 def _assert_1d(*arrays):
@@ -848,7 +910,9 @@ class JVP(Operation):
                 A tuple (primals_out, tangents_out, aux) where:
                 - aux: Auxiliary data returned by `fun`
         """
-        return backend.linalg.jvp(fun, primals, tangents, has_aux=self.has_aux)
+        return backend.ops.linalg.jvp(
+            fun, primals, tangents, has_aux=self.has_aux
+        )
 
     def compute_output_spec(self, fun, primals, tangents):
         # Infer primal output spec
@@ -911,4 +975,4 @@ def jvp(fun, primals, tangents, has_aux=False):
     """
     if any_symbolic_tensors((primals, tangents)):
         return JVP(has_aux=has_aux).symbolic_call(fun, primals, tangents)
-    return backend.linalg.jvp(fun, primals, tangents, has_aux=has_aux)
+    return backend.ops.linalg.jvp(fun, primals, tangents, has_aux=has_aux)

@@ -1,6 +1,6 @@
 from keras.src import ops
 from keras.src.api_export import keras_export
-from keras.src.backend import standardize_dtype
+from keras.src.backend.common import standardize_dtype
 from keras.src.initializers.initializer import Initializer
 from keras.src.saving import serialization_lib
 from keras.src.utils.module_utils import scipy
@@ -67,9 +67,9 @@ class Zeros(Initializer):
         Args:
             shape: Shape of the tensor.
             dtype: Optional dtype of the tensor. Only numeric or boolean dtypes
-                are supported. If not specified, `keras.backend.floatx()`
+                are supported. If not specified, `keras.config.floatx()`
                 is used, which default to `float32` unless you configured it
-                otherwise (via `keras.backend.set_floatx(float_dtype)`).
+                otherwise (via `keras.config.set_floatx(float_dtype)`).
         """
         dtype = standardize_dtype(dtype)
         return ops.zeros(shape, dtype=dtype)
@@ -98,9 +98,9 @@ class Ones(Initializer):
         Args:
             shape: Shape of the tensor.
             dtype: Optional dtype of the tensor. Only numeric or boolean dtypes
-                are supported. If not specified, `keras.backend.floatx()`
+                are supported. If not specified, `keras.config.floatx()`
                 is used, which default to `float32` unless you configured it
-                otherwise (via `keras.backend.set_floatx(float_dtype)`).
+                otherwise (via `keras.config.set_floatx(float_dtype)`).
         """
         dtype = standardize_dtype(dtype)
         return ops.ones(shape, dtype=dtype)
@@ -141,9 +141,9 @@ class Identity(Initializer):
         Args:
             shape: Shape of the tensor.
             dtype: Optional dtype of the tensor. Only numeric or boolean dtypes
-                are supported. If not specified, `keras.backend.floatx()`
+                are supported. If not specified, `keras.config.floatx()`
                 is used, which default to `float32` unless you configured it
-                otherwise (via `keras.backend.set_floatx(float_dtype)`).
+                otherwise (via `keras.config.set_floatx(float_dtype)`).
         """
         if len(shape) != 2:
             raise ValueError(
@@ -152,6 +152,9 @@ class Identity(Initializer):
             )
         dtype = standardize_dtype(dtype)
         return self.gain * ops.eye(*shape, dtype=dtype)
+
+    def get_config(self):
+        return {"gain": self.gain}
 
 
 @keras_export(
@@ -225,9 +228,9 @@ class STFT(Initializer):
         Args:
             shape: Shape of the tensor.
             dtype: Optional dtype of the tensor. Only numeric or boolean dtypes
-                are supported. If not specified, `keras.backend.floatx()`
+                are supported. If not specified, `keras.config.floatx()`
                 is used, which default to `float32` unless you configured it
-                otherwise (via `keras.backend.set_floatx(float_dtype)`).
+                otherwise (via `keras.config.set_floatx(float_dtype)`).
         """
         dtype = standardize_dtype(dtype)
         frame_length, input_channels, fft_length = shape

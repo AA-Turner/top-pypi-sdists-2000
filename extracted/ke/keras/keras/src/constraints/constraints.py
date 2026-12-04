@@ -1,6 +1,7 @@
 from keras.src import backend
 from keras.src import ops
 from keras.src.api_export import keras_export
+from keras.src.backend import config
 
 
 @keras_export("keras.constraints.Constraint")
@@ -107,12 +108,10 @@ class MaxNorm(Constraint):
         self.axis = axis
 
     def __call__(self, w):
-        w = backend.convert_to_tensor(w)
+        w = backend.ops.convert_to_tensor(w)
         norms = ops.sqrt(ops.sum(ops.square(w), axis=self.axis, keepdims=True))
         desired = ops.clip(norms, 0, self.max_value)
-        return ops.cast(w, norms.dtype) * (
-            desired / (backend.epsilon() + norms)
-        )
+        return ops.cast(w, norms.dtype) * (desired / (config.epsilon() + norms))
 
     def get_config(self):
         return {"max_value": self.max_value, "axis": self.axis}
@@ -123,7 +122,7 @@ class NonNeg(Constraint):
     """Constrains the weights to be non-negative."""
 
     def __call__(self, w):
-        w = backend.convert_to_tensor(w)
+        w = backend.ops.convert_to_tensor(w)
         return ops.maximum(w, 0)
 
 
@@ -149,9 +148,9 @@ class UnitNorm(Constraint):
         self.axis = axis
 
     def __call__(self, w):
-        w = backend.convert_to_tensor(w)
+        w = backend.ops.convert_to_tensor(w)
         norms = ops.sqrt(ops.sum(ops.square(w), axis=self.axis, keepdims=True))
-        return ops.cast(w, norms.dtype) / (backend.epsilon() + norms)
+        return ops.cast(w, norms.dtype) / (config.epsilon() + norms)
 
     def get_config(self):
         return {"axis": self.axis}
@@ -196,15 +195,13 @@ class MinMaxNorm(Constraint):
         self.axis = axis
 
     def __call__(self, w):
-        w = backend.convert_to_tensor(w)
+        w = backend.ops.convert_to_tensor(w)
         norms = ops.sqrt(ops.sum(ops.square(w), axis=self.axis, keepdims=True))
         desired = (
             self.rate * ops.clip(norms, self.min_value, self.max_value)
             + (1 - self.rate) * norms
         )
-        return ops.cast(w, norms.dtype) * (
-            desired / (backend.epsilon() + norms)
-        )
+        return ops.cast(w, norms.dtype) * (desired / (config.epsilon() + norms))
 
     def get_config(self):
         return {

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pandas-gbq
-Version: 0.35.4
+Version: 0.35.5
 Summary: Google BigQuery connector for pandas
 Home-page: https://github.com/googleapis/google-cloud-python/tree/main/packages/pandas-gbq
 Author: pandas-gbq authors
@@ -25,7 +25,6 @@ Classifier: Topic :: Scientific/Engineering
 Requires-Python: >=3.11
 License-File: LICENSE.txt
 License-File: AUTHORS.md
-Requires-Dist: setuptools
 Requires-Dist: db-dtypes<2.0.0,>=1.1.1
 Requires-Dist: numpy>=1.26.4
 Requires-Dist: pandas>=1.5.3
@@ -33,18 +32,18 @@ Requires-Dist: pyarrow>=12.0.0
 Requires-Dist: pyarrow>=22.0.0; python_version >= "3.14"
 Requires-Dist: pydata-google-auth>=1.5.0
 Requires-Dist: psutil>=5.9.8
-Requires-Dist: google-api-core<3.0.0,>=2.25.0
-Requires-Dist: google-auth>=2.14.1
+Requires-Dist: google-api-core<3.0.0,>=2.34.0
+Requires-Dist: google-auth>=2.62.0
 Requires-Dist: google-auth-oauthlib>=0.7.0
-Requires-Dist: google-cloud-bigquery<4.0.0,>=3.20.0
-Requires-Dist: packaging>=22.0.0
+Requires-Dist: google-cloud-bigquery<4.0.0,>=3.43.0
+Requires-Dist: packaging>=24.2.0
 Provides-Extra: bqstorage
-Requires-Dist: google-cloud-bigquery-storage<3.0.0,>=2.29.0; extra == "bqstorage"
+Requires-Dist: google-cloud-bigquery-storage<3.0.0,>=2.40.0; extra == "bqstorage"
 Provides-Extra: tqdm
 Requires-Dist: tqdm>=4.23.0; extra == "tqdm"
 Provides-Extra: geopandas
-Requires-Dist: geopandas>=0.14.4; extra == "geopandas"
-Requires-Dist: Shapely>=1.8.5; extra == "geopandas"
+Requires-Dist: geopandas>=1.0.0; extra == "geopandas"
+Requires-Dist: Shapely>=2.0.0; extra == "geopandas"
 Dynamic: author
 Dynamic: author-email
 Dynamic: classifier

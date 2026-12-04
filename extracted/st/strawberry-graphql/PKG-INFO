@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: strawberry-graphql
-Version: 0.343.3
+Version: 0.345.0
 Summary: A library for creating GraphQL APIs
 Keywords: graphql,api,rest,starlette,async
 Author: Patrick Arminio
@@ -126,7 +126,7 @@ strawberry dev app
 ```
 
 Open the dev server by clicking on the following link:
-[http://0.0.0.0:8000/graphql](http://0.0.0.0:8000/graphql)
+[http://127.0.0.1:8000/graphql](http://127.0.0.1:8000/graphql)
 
 This will open GraphiQL where you can test the API.
 

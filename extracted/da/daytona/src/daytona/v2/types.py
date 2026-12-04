@@ -500,10 +500,39 @@ class VolumeMount:
     read_only: Optional[bool] = None
 
 
+class OutboundProxyInput(TypedDict):
+    """The HTTP or HTTPS forward proxy a network policy sends web egress through.
+
+    ``url`` is ``http://`` or ``https://``, a host and an optional port.
+    ``credentials_secret`` names a project secret whose value is
+    ``username:password``, sent to the proxy as basic proxy authorization; it
+    needs an ``https`` URL, and the secret's ``allowed_domains`` must include
+    the proxy host (``["*"]`` for an IP address host). Omitting it, or passing
+    ``None`` or ``""``, uses the proxy without credentials. macOS sandboxes
+    refuse an outbound proxy.
+    """
+
+    url: str
+    credentials_secret: NotRequired[Optional[str]]
+
+
 class NetworkPolicyInput(TypedDict, total=False):
     block_all: bool | None
     allow_cidrs: Sequence[str]
     allow_domains: Optional[Sequence[str]]
+    outbound_proxy: Optional[OutboundProxyInput]
+
+
+@dataclass(frozen=True, kw_only=True)
+class OutboundProxy:
+    """The forward proxy a policy sends egress through, as the API reports it.
+
+    ``url`` is normalized (``<scheme>://<host>:<port>``); ``credentials_secret``
+    is ``None`` when the proxy is used without credentials.
+    """
+
+    url: str
+    credentials_secret: Optional[str] = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -512,6 +541,8 @@ class NetworkPolicy:
     block_all: bool = False
     allow_cidrs: tuple[str, ...] = ()
     allow_domains: Optional[tuple[str, ...]] = None
+    # None when egress is not proxied.
+    outbound_proxy: Optional[OutboundProxy] = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -526,6 +557,26 @@ class NetworkPolicyInfo:
     error: Optional[str] = None
 
 
+class SandboxSecretAttachment(TypedDict):
+    """Attach a project secret by name, optionally under an environment variable alias.
+
+    Omitting ``env``, or passing ``None`` or ``""``, sends no alias: create uses
+    ``name``, and replacement keeps an already attached secret's current alias.
+    An alias other than ``name`` needs server support for aliases.
+    """
+
+    name: str
+    env: NotRequired[Optional[str]]
+
+
+@dataclass(frozen=True, kw_only=True)
+class SandboxSecretBinding:
+    """An attached secret and the environment variable it is injected under."""
+
+    name: str
+    env: str
+
+
 @dataclass(frozen=True, kw_only=True)
 class SandboxSecretsInfo:
     secrets: tuple[str, ...]
@@ -536,6 +587,9 @@ class SandboxSecretsInfo:
     error: Optional[str] = None
     capture_status: Optional[str] = None
     capture_unresolved_count: Optional[int] = None
+    # Each attached secret and the variable it is injected under, in the order
+    # of ``secrets``; empty when the response carries none.
+    bindings: tuple[SandboxSecretBinding, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1573,7 +1627,15 @@ class AsyncInterpreterContext:
         reached a kernel raises
         :class:`~daytona.v2.errors.KernelUnavailableError`, as
         :meth:`AsyncInterpreterService.run` describes. ``timeout`` is the
-        caller wait budget in seconds; ``0`` waits unbounded.
+        caller wait budget in seconds; ``0`` waits unbounded. A run whose
+        budget runs out while queued behind another run in this context
+        returns a result with ``process.reason == "timed_out"`` without
+        starting; a code submission that outlives the budget left raises
+        :class:`~daytona.v2.errors.ClientTimeoutError` (408,
+        ``REQUEST_TIMEOUT``); a run whose budget runs out while it runs is
+        interrupted, and the SDK waits up to about 10 more seconds (up to
+        about 20 when the interrupt has to be retried) for it to stop, as
+        :meth:`AsyncInterpreterService.run` describes.
         """
         return await self._require_binding().runner(code, cwd, timeout)
 

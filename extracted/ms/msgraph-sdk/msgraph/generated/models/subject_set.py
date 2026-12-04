@@ -10,8 +10,13 @@ if TYPE_CHECKING:
     from .connected_organization_members import ConnectedOrganizationMembers
     from .external_sponsors import ExternalSponsors
     from .group_members import GroupMembers
+    from .identity_governance.all_excluding_agent_builder_platforms_subject_set import AllExcludingAgentBuilderPlatformsSubjectSet
+    from .identity_governance.all_excluding_groups_subject_set import AllExcludingGroupsSubjectSet
+    from .identity_governance.all_excluding_specific_objects_subject_set import AllExcludingSpecificObjectsSubjectSet
     from .identity_governance.group_based_subject_set import GroupBasedSubjectSet
     from .identity_governance.rule_based_subject_set import RuleBasedSubjectSet
+    from .identity_governance.selected_agent_builder_platforms_subject_set import SelectedAgentBuilderPlatformsSubjectSet
+    from .identity_governance.selected_objects_subject_set import SelectedObjectsSubjectSet
     from .internal_sponsors import InternalSponsors
     from .requestor_manager import RequestorManager
     from .single_service_principal import SingleServicePrincipal
@@ -45,59 +50,81 @@ class SubjectSet(AdditionalDataHolder, BackedModel, Parsable):
             mapping_value = child_node.get_str_value() if child_node else None
         except AttributeError:
             mapping_value = None
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.attributeRuleMembers".casefold():
+        if not mapping_value:
+            return SubjectSet()
+        if mapping_value.casefold() == "#microsoft.graph.attributeRuleMembers".casefold():
             from .attribute_rule_members import AttributeRuleMembers
 
             return AttributeRuleMembers()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.connectedOrganizationMembers".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.connectedOrganizationMembers".casefold():
             from .connected_organization_members import ConnectedOrganizationMembers
 
             return ConnectedOrganizationMembers()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.externalSponsors".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.externalSponsors".casefold():
             from .external_sponsors import ExternalSponsors
 
             return ExternalSponsors()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.groupMembers".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.groupMembers".casefold():
             from .group_members import GroupMembers
 
             return GroupMembers()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.identityGovernance.groupBasedSubjectSet".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.identityGovernance.allExcludingAgentBuilderPlatformsSubjectSet".casefold():
+            from .identity_governance.all_excluding_agent_builder_platforms_subject_set import AllExcludingAgentBuilderPlatformsSubjectSet
+
+            return AllExcludingAgentBuilderPlatformsSubjectSet()
+        if mapping_value.casefold() == "#microsoft.graph.identityGovernance.allExcludingGroupsSubjectSet".casefold():
+            from .identity_governance.all_excluding_groups_subject_set import AllExcludingGroupsSubjectSet
+
+            return AllExcludingGroupsSubjectSet()
+        if mapping_value.casefold() == "#microsoft.graph.identityGovernance.allExcludingSpecificObjectsSubjectSet".casefold():
+            from .identity_governance.all_excluding_specific_objects_subject_set import AllExcludingSpecificObjectsSubjectSet
+
+            return AllExcludingSpecificObjectsSubjectSet()
+        if mapping_value.casefold() == "#microsoft.graph.identityGovernance.groupBasedSubjectSet".casefold():
             from .identity_governance.group_based_subject_set import GroupBasedSubjectSet
 
             return GroupBasedSubjectSet()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.identityGovernance.ruleBasedSubjectSet".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.identityGovernance.ruleBasedSubjectSet".casefold():
             from .identity_governance.rule_based_subject_set import RuleBasedSubjectSet
 
             return RuleBasedSubjectSet()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.internalSponsors".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.identityGovernance.selectedAgentBuilderPlatformsSubjectSet".casefold():
+            from .identity_governance.selected_agent_builder_platforms_subject_set import SelectedAgentBuilderPlatformsSubjectSet
+
+            return SelectedAgentBuilderPlatformsSubjectSet()
+        if mapping_value.casefold() == "#microsoft.graph.identityGovernance.selectedObjectsSubjectSet".casefold():
+            from .identity_governance.selected_objects_subject_set import SelectedObjectsSubjectSet
+
+            return SelectedObjectsSubjectSet()
+        if mapping_value.casefold() == "#microsoft.graph.internalSponsors".casefold():
             from .internal_sponsors import InternalSponsors
 
             return InternalSponsors()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.requestorManager".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.requestorManager".casefold():
             from .requestor_manager import RequestorManager
 
             return RequestorManager()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.singleServicePrincipal".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.singleServicePrincipal".casefold():
             from .single_service_principal import SingleServicePrincipal
 
             return SingleServicePrincipal()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.singleUser".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.singleUser".casefold():
             from .single_user import SingleUser
 
             return SingleUser()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.targetAgentIdentitySponsorsOrOwners".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.targetAgentIdentitySponsorsOrOwners".casefold():
             from .target_agent_identity_sponsors_or_owners import TargetAgentIdentitySponsorsOrOwners
 
             return TargetAgentIdentitySponsorsOrOwners()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.targetApplicationOwners".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.targetApplicationOwners".casefold():
             from .target_application_owners import TargetApplicationOwners
 
             return TargetApplicationOwners()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.targetManager".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.targetManager".casefold():
             from .target_manager import TargetManager
 
             return TargetManager()
-        if mapping_value and mapping_value.casefold() == "#microsoft.graph.targetUserSponsors".casefold():
+        if mapping_value.casefold() == "#microsoft.graph.targetUserSponsors".casefold():
             from .target_user_sponsors import TargetUserSponsors
 
             return TargetUserSponsors()
@@ -112,8 +139,13 @@ class SubjectSet(AdditionalDataHolder, BackedModel, Parsable):
         from .connected_organization_members import ConnectedOrganizationMembers
         from .external_sponsors import ExternalSponsors
         from .group_members import GroupMembers
+        from .identity_governance.all_excluding_agent_builder_platforms_subject_set import AllExcludingAgentBuilderPlatformsSubjectSet
+        from .identity_governance.all_excluding_groups_subject_set import AllExcludingGroupsSubjectSet
+        from .identity_governance.all_excluding_specific_objects_subject_set import AllExcludingSpecificObjectsSubjectSet
         from .identity_governance.group_based_subject_set import GroupBasedSubjectSet
         from .identity_governance.rule_based_subject_set import RuleBasedSubjectSet
+        from .identity_governance.selected_agent_builder_platforms_subject_set import SelectedAgentBuilderPlatformsSubjectSet
+        from .identity_governance.selected_objects_subject_set import SelectedObjectsSubjectSet
         from .internal_sponsors import InternalSponsors
         from .requestor_manager import RequestorManager
         from .single_service_principal import SingleServicePrincipal
@@ -127,8 +159,13 @@ class SubjectSet(AdditionalDataHolder, BackedModel, Parsable):
         from .connected_organization_members import ConnectedOrganizationMembers
         from .external_sponsors import ExternalSponsors
         from .group_members import GroupMembers
+        from .identity_governance.all_excluding_agent_builder_platforms_subject_set import AllExcludingAgentBuilderPlatformsSubjectSet
+        from .identity_governance.all_excluding_groups_subject_set import AllExcludingGroupsSubjectSet
+        from .identity_governance.all_excluding_specific_objects_subject_set import AllExcludingSpecificObjectsSubjectSet
         from .identity_governance.group_based_subject_set import GroupBasedSubjectSet
         from .identity_governance.rule_based_subject_set import RuleBasedSubjectSet
+        from .identity_governance.selected_agent_builder_platforms_subject_set import SelectedAgentBuilderPlatformsSubjectSet
+        from .identity_governance.selected_objects_subject_set import SelectedObjectsSubjectSet
         from .internal_sponsors import InternalSponsors
         from .requestor_manager import RequestorManager
         from .single_service_principal import SingleServicePrincipal

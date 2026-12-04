@@ -674,8 +674,11 @@ namespace smt {
             for (unsigned i = 0; i < q->get_num_decls(); ++i)
                 skolems.push_back(m.mk_fresh_const(q->get_decl_name(i), q->get_decl_sort(i)));
             expr_ref body = var_subst(m)(q->get_expr(), skolems);
+            get_rewriter()(body);
             internalize(body, true);
             mk_gate_clause(literal(v), ~get_literal(body));
+            // A false quantifier requires its witness body to be relevant.
+            add_rel_watch(~literal(v), bool_var2expr(get_literal(body).var()));
         }
     }
 
@@ -1113,7 +1116,7 @@ namespace smt {
                 bool_var v = enode2bool_var(e);
                 assign(literal(v), mk_justification(eq_propagation_justification(e->get_arg(0), e->get_arg(1))));
                 e->m_cg    = e;
-                push_eq(e, m_true_enode, eq_justification());
+                push_eq(e, m_true_enode, eq_justification(literal(v)));
             }
             else {
                 if (cgc_enabled) {

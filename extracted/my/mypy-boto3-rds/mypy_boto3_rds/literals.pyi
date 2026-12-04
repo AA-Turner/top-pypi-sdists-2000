@@ -29,12 +29,18 @@ __all__ = (
     "AuditPolicyStateType",
     "AuthSchemeType",
     "AutomationModeType",
+    "BranchStatusType",
     "ClientPasswordAuthTypeType",
     "ClusterScalabilityTypeType",
     "CustomEngineVersionStatusType",
     "DBCapacityReservationStateType",
     "DBClusterAvailableWaiterName",
     "DBClusterDeletedWaiterName",
+    "DBClusterGroupAutomatedBackupStatusType",
+    "DBClusterGroupEngineType",
+    "DBClusterGroupSnapshotStatusType",
+    "DBClusterGroupSnapshotTypeType",
+    "DBClusterGroupStatusType",
     "DBClusterSnapshotAvailableWaiterName",
     "DBClusterSnapshotDeletedWaiterName",
     "DBInstanceAvailableWaiterName",
@@ -45,16 +51,23 @@ __all__ = (
     "DBSnapshotAvailableWaiterName",
     "DBSnapshotCompletedWaiterName",
     "DBSnapshotDeletedWaiterName",
+    "DataGroupStatusType",
     "DatabaseInsightsModeType",
     "DefaultAuthSchemeType",
     "DescribeBlueGreenDeploymentsPaginatorName",
+    "DescribeBranchesPaginatorName",
     "DescribeCertificatesPaginatorName",
     "DescribeDBCapacityReservationsPaginatorName",
     "DescribeDBClusterAutomatedBackupsPaginatorName",
     "DescribeDBClusterBacktracksPaginatorName",
     "DescribeDBClusterEndpointsPaginatorName",
+    "DescribeDBClusterGroupAutomatedBackupMembersPaginatorName",
+    "DescribeDBClusterGroupAutomatedBackupsPaginatorName",
+    "DescribeDBClusterGroupSnapshotsPaginatorName",
+    "DescribeDBClusterGroupsPaginatorName",
     "DescribeDBClusterParameterGroupsPaginatorName",
     "DescribeDBClusterParametersPaginatorName",
+    "DescribeDBClusterSnapshotDataGroupsPaginatorName",
     "DescribeDBClusterSnapshotsPaginatorName",
     "DescribeDBClustersPaginatorName",
     "DescribeDBEngineVersionsPaginatorName",
@@ -73,6 +86,8 @@ __all__ = (
     "DescribeDBSnapshotTenantDatabasesPaginatorName",
     "DescribeDBSnapshotsPaginatorName",
     "DescribeDBSubnetGroupsPaginatorName",
+    "DescribeDataGroupRestoreWindowsPaginatorName",
+    "DescribeDataGroupsPaginatorName",
     "DescribeEngineDefaultClusterParametersPaginatorName",
     "DescribeEngineDefaultParametersPaginatorName",
     "DescribeEventSubscriptionsPaginatorName",
@@ -102,11 +117,13 @@ __all__ = (
     "LimitlessDatabaseStatusType",
     "LocalWriteForwardingStatusType",
     "MasterUserAuthenticationTypeType",
+    "MoveDataGroupOperationType",
     "PaginatorName",
     "RDSServiceName",
     "RegionName",
     "ReplicaModeType",
     "ResourceServiceName",
+    "RoutingEndpointStatusType",
     "ServiceName",
     "SourceTypeType",
     "StorageEncryptionTypeType",
@@ -129,6 +146,9 @@ ApplyMethodType = Literal["immediate", "pending-reboot"]
 AuditPolicyStateType = Literal["locked", "unlocked"]
 AuthSchemeType = Literal["SECRETS"]
 AutomationModeType = Literal["all-paused", "full"]
+BranchStatusType = Literal[
+    "available", "creating", "deleting", "failed", "incompatible-network", "insufficient-capacity"
+]
 ClientPasswordAuthTypeType = Literal[
     "MYSQL_CACHING_SHA2_PASSWORD",
     "MYSQL_NATIVE_PASSWORD",
@@ -151,6 +171,13 @@ DBCapacityReservationStateType = Literal[
 ]
 DBClusterAvailableWaiterName = Literal["db_cluster_available"]
 DBClusterDeletedWaiterName = Literal["db_cluster_deleted"]
+DBClusterGroupAutomatedBackupStatusType = Literal["active", "creating", "deleting", "retained"]
+DBClusterGroupEngineType = Literal["aurora-mysql", "aurora-postgresql"]
+DBClusterGroupSnapshotStatusType = Literal["available", "creating", "deleting", "failed"]
+DBClusterGroupSnapshotTypeType = Literal["automated", "awsbackup", "manual"]
+DBClusterGroupStatusType = Literal[
+    "available", "creating", "deleting", "incompatible-restore", "modifying"
+]
 DBClusterSnapshotAvailableWaiterName = Literal["db_cluster_snapshot_available"]
 DBClusterSnapshotDeletedWaiterName = Literal["db_cluster_snapshot_deleted"]
 DBInstanceAvailableWaiterName = Literal["db_instance_available"]
@@ -178,16 +205,41 @@ DBProxyStatusType = Literal[
 DBSnapshotAvailableWaiterName = Literal["db_snapshot_available"]
 DBSnapshotCompletedWaiterName = Literal["db_snapshot_completed"]
 DBSnapshotDeletedWaiterName = Literal["db_snapshot_deleted"]
+DataGroupStatusType = Literal[
+    "active",
+    "cancelling-move",
+    "create-failed",
+    "creating",
+    "deleting",
+    "inaccessible-encryption-credentials",
+    "modifying",
+    "move-in-progress",
+    "preparing-for-move",
+    "ready-to-move",
+    "restoring",
+]
 DatabaseInsightsModeType = Literal["advanced", "standard"]
 DefaultAuthSchemeType = Literal["IAM_AUTH", "NONE"]
 DescribeBlueGreenDeploymentsPaginatorName = Literal["describe_blue_green_deployments"]
+DescribeBranchesPaginatorName = Literal["describe_branches"]
 DescribeCertificatesPaginatorName = Literal["describe_certificates"]
 DescribeDBCapacityReservationsPaginatorName = Literal["describe_db_capacity_reservations"]
 DescribeDBClusterAutomatedBackupsPaginatorName = Literal["describe_db_cluster_automated_backups"]
 DescribeDBClusterBacktracksPaginatorName = Literal["describe_db_cluster_backtracks"]
 DescribeDBClusterEndpointsPaginatorName = Literal["describe_db_cluster_endpoints"]
+DescribeDBClusterGroupAutomatedBackupMembersPaginatorName = Literal[
+    "describe_db_cluster_group_automated_backup_members"
+]
+DescribeDBClusterGroupAutomatedBackupsPaginatorName = Literal[
+    "describe_db_cluster_group_automated_backups"
+]
+DescribeDBClusterGroupSnapshotsPaginatorName = Literal["describe_db_cluster_group_snapshots"]
+DescribeDBClusterGroupsPaginatorName = Literal["describe_db_cluster_groups"]
 DescribeDBClusterParameterGroupsPaginatorName = Literal["describe_db_cluster_parameter_groups"]
 DescribeDBClusterParametersPaginatorName = Literal["describe_db_cluster_parameters"]
+DescribeDBClusterSnapshotDataGroupsPaginatorName = Literal[
+    "describe_db_cluster_snapshot_data_groups"
+]
 DescribeDBClusterSnapshotsPaginatorName = Literal["describe_db_cluster_snapshots"]
 DescribeDBClustersPaginatorName = Literal["describe_db_clusters"]
 DescribeDBEngineVersionsPaginatorName = Literal["describe_db_engine_versions"]
@@ -206,6 +258,8 @@ DescribeDBSecurityGroupsPaginatorName = Literal["describe_db_security_groups"]
 DescribeDBSnapshotTenantDatabasesPaginatorName = Literal["describe_db_snapshot_tenant_databases"]
 DescribeDBSnapshotsPaginatorName = Literal["describe_db_snapshots"]
 DescribeDBSubnetGroupsPaginatorName = Literal["describe_db_subnet_groups"]
+DescribeDataGroupRestoreWindowsPaginatorName = Literal["describe_data_group_restore_windows"]
+DescribeDataGroupsPaginatorName = Literal["describe_data_groups"]
 DescribeEngineDefaultClusterParametersPaginatorName = Literal[
     "describe_engine_default_cluster_parameters"
 ]
@@ -256,11 +310,23 @@ LocalWriteForwardingStatusType = Literal[
     "disabled", "disabling", "enabled", "enabling", "requested"
 ]
 MasterUserAuthenticationTypeType = Literal["iam-db-auth", "password"]
+MoveDataGroupOperationType = Literal["cancel-move", "execute-move", "prepare-move"]
 ReplicaModeType = Literal["mounted", "open-read-only"]
+RoutingEndpointStatusType = Literal[
+    "available",
+    "creating",
+    "deleting",
+    "incompatible-network",
+    "insufficient-resource-limits",
+    "modifying",
+]
 SourceTypeType = Literal[
     "blue-green-deployment",
     "custom-engine-version",
+    "data-group",
     "db-cluster",
+    "db-cluster-group",
+    "db-cluster-group-snapshot",
     "db-cluster-snapshot",
     "db-instance",
     "db-parameter-group",
@@ -268,6 +334,7 @@ SourceTypeType = Literal[
     "db-security-group",
     "db-shard-group",
     "db-snapshot",
+    "integration-s3tables",
     "zero-etl",
 ]
 StorageEncryptionTypeType = Literal["none", "sse-kms", "sse-rds"]
@@ -303,12 +370,14 @@ ServiceName = Literal[
     "amp",
     "amplify",
     "amplifybackend",
+    "amplifygen3",
     "amplifyuibuilder",
     "apigateway",
     "apigatewaymanagementapi",
     "apigatewayv2",
     "apiportal",
     "appconfig",
+    "appconfigcloudextension",
     "appconfigdata",
     "appfabric",
     "appflow",
@@ -318,18 +387,21 @@ ServiceName = Literal[
     "application-signals",
     "applicationcostprofiler",
     "appmesh",
+    "appmonetization",
     "apprunner",
     "appstream",
     "appsync",
     "arc-region-switch",
     "arc-zonal-shift",
     "artifact",
+    "assurance",
     "athena",
     "auditmanager",
     "autoscaling",
     "autoscaling-plans",
     "b2bi",
     "backup",
+    "backup-external",
     "backup-gateway",
     "backupsearch",
     "batch",
@@ -362,6 +434,7 @@ ServiceName = Literal[
     "cloud9",
     "cloudcontrol",
     "clouddirectory",
+    "cloudextensions",
     "cloudformation",
     "cloudfront",
     "cloudfront-keyvaluestore",
@@ -401,10 +474,13 @@ ServiceName = Literal[
     "connecthealth",
     "connectparticipant",
     "connectscheduling",
+    "context",
     "continuum",
     "controlcatalog",
     "controltower",
     "cost-optimization-hub",
+    "credentialbroker",
+    "credentialbroker-control",
     "cur",
     "customer-profiles",
     "databrew",
@@ -740,13 +816,21 @@ ResourceServiceName = Literal[
 ]
 PaginatorName = Literal[
     "describe_blue_green_deployments",
+    "describe_branches",
     "describe_certificates",
+    "describe_data_group_restore_windows",
+    "describe_data_groups",
     "describe_db_capacity_reservations",
     "describe_db_cluster_automated_backups",
     "describe_db_cluster_backtracks",
     "describe_db_cluster_endpoints",
+    "describe_db_cluster_group_automated_backup_members",
+    "describe_db_cluster_group_automated_backups",
+    "describe_db_cluster_group_snapshots",
+    "describe_db_cluster_groups",
     "describe_db_cluster_parameter_groups",
     "describe_db_cluster_parameters",
+    "describe_db_cluster_snapshot_data_groups",
     "describe_db_cluster_snapshots",
     "describe_db_clusters",
     "describe_db_engine_versions",

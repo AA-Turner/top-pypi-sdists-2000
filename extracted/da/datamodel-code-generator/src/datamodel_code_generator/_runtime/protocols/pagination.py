@@ -8,14 +8,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
-from decimal import Decimal
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Generic, Literal, cast, final
 
-from typing_extensions import Self, TypeVar
+from typing_extensions import Self, TypeVar, override
 
 from ..client.responses import ResponseInfo
-from ..model_codecs.media import JSONValue, ascii_digits, json_integer, json_value, typed
+from ..model_codecs.media import JSONValue, ascii_digits, exact_integer, json_integer, typed
 from ..model_codecs.unset import UNSET
 from .errors import ProtocolDataError, SessionLimitError, configuration_error, data_error, data_refusal
 from .options import AsyncStepHandle, HelperLimits, PaginationOptions, StepHandle, StepLock, layered, new_session
@@ -78,10 +77,9 @@ T_co = TypeVar("T_co", covariant=True, default=object)
 P_co = TypeVar("P_co", covariant=True, default=object)
 
 _BOOLEANS: Final = MappingProxyType({"true": True, "false": False})
-_REFERENCE: Final = re.compile(
-    r"(?:(?:[A-Za-z][A-Za-z0-9+.\-]*:)?//\[[0-9A-Fa-f:.]+\](?::[0-9]*)?)?"
-    r"(?:[A-Za-z0-9\-._~:/?@!$&'()*+,;=]|%[0-9A-Fa-f]{2})*"
-)
+_AUTHORITY: Final = r"(?:(?:[A-Za-z][A-Za-z0-9+.\-]*:)?//\[[0-9A-Fa-f:.]+\](?::[0-9]*)?)?"
+_REFERENCE_CHARACTERS: Final = r"(?:[A-Za-z0-9\-._~:/?@!$&'()*+,;=]|%[0-9A-Fa-f]{2})*"
+_REFERENCE: Final = re.compile(_AUTHORITY + _REFERENCE_CHARACTERS)
 _USERINFO: Final = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.\-]*:)?//[^/?#]*@")
 
 
@@ -415,6 +413,7 @@ class Page(Sealed, Generic[T_co, P_co]):
         """Return the position after this page, or None on the last page."""
         return _copied(self._continuation)
 
+    @override
     def __repr__(self) -> str:
         """Name the item count, response metadata, and presence of a continuation."""
         return (
@@ -564,10 +563,9 @@ def _integer(value: object) -> int | None:
 def _exact(plan: PaginationPlan[T, P], read: Selector, content: bytes, info: ResponseInfo) -> int | None:
     """Return the integer a page's JSON number spells, read again from the body's text, or None for a fraction.
 
-    The parsed page holds the number as a float, which may have rounded it, so it is read once more as a Decimal.
+    The parsed page holds the number as a float, which may have rounded it, so it is read once more as an exact number.
     """
-    number = _selected(plan, read, json_value(content, floats="decimal"), info)
-    return int(number) if isinstance(number, Decimal) and number == number.to_integral_value() else None
+    return exact_integer(content, lambda wire: _selected(plan, read, wire, info))
 
 
 def _total(plan: PaginationPlan[T, P], read: Selector, wire: JSONValue, content: bytes, info: ResponseInfo) -> int:
@@ -581,7 +579,9 @@ def _total(plan: PaginationPlan[T, P], read: Selector, wire: JSONValue, content:
             value = int(value)
         except ValueError:
             raise _data_error(plan, info, "value", read) from None
-    count = _exact(plan, read, content, info) if isinstance(value, float) and value.is_integer() else _integer(value)
+    count = (
+        _exact(plan, read, content, info) if isinstance(value, float) and float.is_integer(value) else _integer(value)
+    )
     if count is None:
         raise _data_error(plan, info, unfit(value), read)
     if count < 0:
@@ -1020,6 +1020,7 @@ class _Traversal(StepLock, Generic[T, P]):
         """Return the pages fetched, the items delivered, and the session's sends so far."""
         return self._walk.progress()
 
+    @override
     def _refused(self) -> str | None:
         """Return the state that refuses every step of the pager: closed, failed, or None."""
         return "closed" if self._closed else "failed" if self._failed else None

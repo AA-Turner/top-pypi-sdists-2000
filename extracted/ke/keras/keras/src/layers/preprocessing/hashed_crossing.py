@@ -1,5 +1,5 @@
-from keras.src import backend
 from keras.src.api_export import keras_export
+from keras.src.backend import config
 from keras.src.layers.layer import Layer
 from keras.src.utils import argument_validation
 from keras.src.utils import backend_utils
@@ -88,7 +88,7 @@ class HashedCrossing(Layer):
             dtype = "int64"
 
         super().__init__(name=name, dtype=dtype)
-        if sparse and backend.backend() != "tensorflow":
+        if sparse and config.backend() != "tensorflow":
             raise ValueError(
                 "`sparse=True` can only be used with the TensorFlow backend."
             )
@@ -147,9 +147,13 @@ class HashedCrossing(Layer):
             first_shape = tuple(inputs[0].shape)
             rank = len(first_shape)
             if rank < 2:
-                inputs = [tf_backend.numpy.expand_dims(x, -1) for x in inputs]
+                inputs = [
+                    tf_backend.ops.numpy.expand_dims(x, -1) for x in inputs
+                ]
             if rank < 1:
-                inputs = [tf_backend.numpy.expand_dims(x, -1) for x in inputs]
+                inputs = [
+                    tf_backend.ops.numpy.expand_dims(x, -1) for x in inputs
+                ]
 
             # Perform the cross and convert to dense
             outputs = tf.sparse.cross_hashed(inputs, self.num_bins)

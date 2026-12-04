@@ -31,13 +31,24 @@ from keras.src import regularizers
 from keras.src import tree
 from keras.src import utils
 from keras.src.api_export import keras_export
-from keras.src.backend import KerasTensor
+from keras.src.backend import config
+from keras.src.backend.common import AutocastScope
+from keras.src.backend.common import KerasTensor
+from keras.src.backend.common import StatelessScope
+from keras.src.backend.common import any_symbolic_tensors
+from keras.src.backend.common import get_autocast_scope
+from keras.src.backend.common import get_keras_mask
+from keras.src.backend.common import get_stateless_scope
 from keras.src.backend.common import global_state
+from keras.src.backend.common import in_stateless_scope
+from keras.src.backend.common import in_symbolic_scope
+from keras.src.backend.common import is_float_dtype
 from keras.src.backend.common import remat
-from keras.src.backend.common.keras_tensor import any_symbolic_tensors
+from keras.src.backend.common import set_keras_mask
+from keras.src.backend.common import standardize_dtype
+from keras.src.backend.common import standardize_shape
 from keras.src.backend.common.name_scope import current_path
 from keras.src.backend.common.remat import get_current_remat_mode
-from keras.src.backend.common.symbolic_scope import in_symbolic_scope
 from keras.src.backend.config import is_nnx_enabled
 from keras.src.distribution import distribution_lib
 from keras.src.dtype_policies import DTypePolicyMap
@@ -45,26 +56,32 @@ from keras.src.layers import input_spec
 from keras.src.metrics.metric import Metric
 from keras.src.ops.node import Node
 from keras.src.ops.operation import Operation
+from keras.src.quantizers import strategy_registry
 from keras.src.quantizers.quantization_config import validate_and_resolve_config
 from keras.src.utils import python_utils
 from keras.src.utils import summary_utils
 from keras.src.utils import traceback_utils
 from keras.src.utils import tracking
+from keras.src.utils.module_utils import get_pluggable_backend_module
 
-if backend.backend() == "tensorflow":
+if config.backend() == "tensorflow":
     from keras.src.backend.tensorflow.layer import TFLayer as BackendLayer
-elif backend.backend() == "jax":
+elif config.backend() == "jax":
     from keras.src.backend.jax.layer import JaxLayer as BackendLayer
-elif backend.backend() == "torch":
+elif config.backend() == "torch":
     from keras.src.backend.torch.layer import TorchLayer as BackendLayer
-elif backend.backend() == "numpy":
+elif config.backend() == "numpy":
     from keras.src.backend.numpy.layer import NumpyLayer as BackendLayer
-elif backend.backend() == "openvino":
-    from keras.src.backend.openvino.layer import OpenvinoLayer as BackendLayer
 else:
-    raise RuntimeError(
-        f"Backend '{backend.backend()}' must implement a layer mixin class."
+    backend_layer_module = get_pluggable_backend_module(
+        "src.layer", allow_missing=True
     )
+    if backend_layer_module is not None:
+        BackendLayer = getattr(backend_layer_module, "BackendLayer")
+    else:
+
+        class BackendLayer:
+            pass
 
 
 @keras_export(["keras.Layer", "keras.layers.Layer"])
@@ -219,6 +236,10 @@ class Layer(BackendLayer, Operation):
     ```
     """
 
+    # Whether this layer's own weights carry a LoRA update. A layer that
+    # supports LoRA sets it in `enable_lora()`.
+    lora_enabled = False
+
     def __new__(cls, *args, **kwargs):
         obj = super().__new__(cls, *args, **kwargs)
         # Wrap the user-provided `build` method in the `build_wrapper`
@@ -229,6 +250,9 @@ class Layer(BackendLayer, Operation):
         def build_wrapper(*args, **kwargs):
             with obj._open_name_scope():
                 obj._path = current_path()
+                # Before any variable exists: the layer builds from its
+                # policy name and the config it holds, which must agree.
+                obj._check_config_matches_policy(obj.quantization_config)
                 original_build_method(*args, **kwargs)
             # Record build config.
             signature = inspect.signature(original_build_method)
@@ -239,25 +263,6 @@ class Layer(BackendLayer, Operation):
             obj._lock_state()
 
         obj.build = build_wrapper
-
-        # Wrap the user-provided `quantize` method in the `quantize_wrapper`
-        # to add tracker support.
-        original_quantize_method = obj.quantize
-
-        @wraps(original_quantize_method)
-        def quantize_wrapper(mode=None, config=None, **kwargs):
-            config = validate_and_resolve_config(mode, config)
-            mode = config.mode
-            obj._check_quantize_args(mode, obj.compute_dtype)
-            obj._tracker.unlock()
-            try:
-                original_quantize_method(mode=mode, config=config, **kwargs)
-            except Exception:
-                raise
-            finally:
-                obj._tracker.lock()
-
-        obj.quantize = quantize_wrapper
 
         return obj
 
@@ -275,6 +280,13 @@ class Layer(BackendLayer, Operation):
         self._lock = False
         Operation.__init__(self, name=name)
         self._dtype_policy = dtype_policies.get(dtype)
+        # Quantization bookkeeping, always initialized so the quantization
+        # paths read it directly: whether `quantized_build` has created the
+        # mode's variables, and the `QuantizationConfig` recorded by
+        # `quantize()` (subclasses with a `quantization_config` constructor
+        # argument overwrite the latter).
+        self._is_quantized = False
+        self.quantization_config = None
         self.activity_regularizer = regularizers.get(activity_regularizer)
         input_dim_arg = kwargs.pop("input_dim", None)
         if input_dim_arg is not None:
@@ -379,7 +391,7 @@ class Layer(BackendLayer, Operation):
             },
             exclusions={"non_trainable_variables": ["trainable_variables"]},
         )
-        if backend.backend() == "tensorflow":
+        if config.backend() == "tensorflow":
             # Remove attribute tracking for lists (TF-specific attribute)
             _self_setattr_tracking = getattr(
                 self, "_self_setattr_tracking", True
@@ -392,7 +404,7 @@ class Layer(BackendLayer, Operation):
         self._metrics = metrics
         self._seed_generators = seed_generators
 
-        if backend.backend() == "tensorflow":
+        if config.backend() == "tensorflow":
             # Reset attribute tracking (TF-specific)
             self._self_setattr_tracking = _self_setattr_tracking
 
@@ -504,6 +516,7 @@ class Layer(BackendLayer, Operation):
         autocast=True,
         regularizer=None,
         constraint=None,
+        layout=None,
         name=None,
     ):
         """Add a weight variable to the layer.
@@ -518,6 +531,7 @@ class Layer(BackendLayer, Operation):
             autocast=autocast,
             regularizer=regularizer,
             constraint=constraint,
+            layout=layout,
             name=name,
         )
 
@@ -533,6 +547,7 @@ class Layer(BackendLayer, Operation):
         constraint=None,
         aggregation="none",
         overwrite_with_gradient=False,
+        layout=None,
         name=None,
     ):
         """Add a weight variable to the layer.
@@ -567,6 +582,10 @@ class Layer(BackendLayer, Operation):
             overwrite_with_gradient: Boolean, whether to overwrite the variable
                 with the computed gradient. This is useful for float8 training.
                 Defaults to `False`.
+            layout: Optional. Sharding layout for the variable, used instead of
+                the one the active Distribution would assign. Either a
+                `keras.distribution.TensorLayout` with its `device_mesh` set, or
+                a backend-specific layout.
             name: String name of the variable. Useful for debugging purposes.
         """
         self._check_super_called()
@@ -609,7 +628,7 @@ class Layer(BackendLayer, Operation):
         if shape is None:
             shape = ()
         if dtype is not None:
-            dtype = backend.standardize_dtype(dtype)
+            dtype = standardize_dtype(dtype)
         else:
             dtype = self.variable_dtype
         if initializer is None:
@@ -618,6 +637,9 @@ class Layer(BackendLayer, Operation):
             else:
                 initializer = "zeros"
         initializer = initializers.get(initializer)
+        # Note: this should not be `self._open_name_scope()`, which is reserved
+        # for `__call__` and `build`. `_open_name_scope` captures the current
+        # path as `_parent_path`, which is incorrect within `__init__`.
         with backend.name_scope(self.name, caller=self):
             variable = backend.Variable(
                 initializer=initializer,
@@ -626,6 +648,7 @@ class Layer(BackendLayer, Operation):
                 trainable=trainable,
                 autocast=autocast,
                 aggregation=aggregation,
+                layout=layout,
                 name=name,
             )
         # Will be added to layer.losses
@@ -802,18 +825,39 @@ class Layer(BackendLayer, Operation):
             self._dtype_policy[self.path] = policy
         else:
             self._dtype_policy = policy
+        policy = self._own_dtype_policy
         if policy.quantization_mode is not None:
-            if self.built and not getattr(self, "_is_quantized", False):
-                if policy.quantization_mode == "gptq":
-                    raise ValueError(
-                        "Implicitly enabling GPTQ quantization by setting "
-                        f"`dtype_policy` to '{value}' is not supported. "
-                        "GPTQ requires a calibration dataset and a "
-                        "`GPTQConfig` object.\n\n"
-                        "Please use the `.quantize('gptq', config=...)` method "
-                        "on the layer or model instead."
-                    )
-                self.quantize(policy.quantization_mode)
+            if self.built and not self._is_quantized:
+                # Forward the policy's full parameters into `quantize` so the
+                # built variables agree with the policy name: assigning
+                # "int4/32_from_float32" quantizes with block_size=32 instead
+                # of silently falling back to the default block size while
+                # keeping a name that says 32. A mode may refuse
+                # policy-triggered quantization by raising here (GPTQ needs
+                # a calibration dataset that a bare policy cannot carry).
+                strategy = strategy_registry.get_strategy(
+                    policy.quantization_mode
+                )
+                config = (
+                    strategy.config_from_policy(policy)
+                    if strategy is not None
+                    else None
+                )
+                self.quantize(policy.quantization_mode, config=config)
+
+    @property
+    def _own_dtype_policy(self):
+        """The dtype policy that applies to this layer.
+
+        A layer that holds a `DTypePolicyMap` reads the map's entry for its
+        `path`; `dtype_policy` returns the map itself. A map answers
+        `quantization_mode` and `name` for its default policy, so every
+        reader of the layer's own policy reads this property.
+        """
+        policy = self._dtype_policy
+        if isinstance(policy, DTypePolicyMap) and self.path:
+            policy = policy[self.path]
+        return policy
 
     @property
     def dtype(self):
@@ -823,29 +867,38 @@ class Layer(BackendLayer, Operation):
     @property
     def compute_dtype(self):
         """The dtype of the computations performed by the layer."""
-        if isinstance(self._dtype_policy, DTypePolicyMap) and self.path:
-            policy = self._dtype_policy[self.path]
-        else:
-            policy = self._dtype_policy
-        return policy.compute_dtype
+        return self._own_dtype_policy.compute_dtype
 
     @property
     def variable_dtype(self):
         """The dtype of the state (weights) of the layer."""
-        if isinstance(self._dtype_policy, DTypePolicyMap) and self.path:
-            policy = self._dtype_policy[self.path]
-        else:
-            policy = self._dtype_policy
-        return policy.variable_dtype
+        return self._own_dtype_policy.variable_dtype
 
     @property
     def quantization_mode(self):
         """The quantization mode of this layer, `None` if not quantized."""
-        if isinstance(self._dtype_policy, DTypePolicyMap) and self.path:
-            policy = self._dtype_policy[self.path]
-        else:
-            policy = self._dtype_policy
-        return policy.quantization_mode
+        return self._own_dtype_policy.quantization_mode
+
+    @property
+    def variable_serialization_spec(self):
+        """Maps each supported quantization mode to its variable names.
+
+        A quantizable layer returns a dict from mode name (`None` for the
+        float layer) to the ordered names its `save_own_variables` and
+        `load_own_variables` serialize in that mode. The base implementation
+        returns `None`: the layer has no quantization support.
+
+        Returns:
+            `None`, or a dict such as
+
+            ```python
+            {
+                None: ["kernel", "bias"],
+                "int8": ["kernel", "bias", "kernel_scale"],
+            }
+            ```
+        """
+        return None
 
     @property
     def input_dtype(self):
@@ -872,7 +925,8 @@ class Layer(BackendLayer, Operation):
     @traceback_utils.filter_traceback
     def __call__(self, *args, **kwargs):
         self._check_super_called()
-        self._called = True
+        if not self._called:
+            self._called = True
 
         original_args = args
         original_kwargs = kwargs
@@ -881,23 +935,32 @@ class Layer(BackendLayer, Operation):
         # 1. Convert any array arguments to tensors of correct dtype.
         def maybe_convert(x):
             # Prevent _keras_mask from disappearing
-            mask = backend.get_keras_mask(x)
+            mask = get_keras_mask(x)
             y = self.dtype_policy.convert_input(
                 x, self.autocast, self.input_dtype
             )
             if mask is not None:
-                backend.set_keras_mask(y, mask)
+                set_keras_mask(y, mask)
             return y
+
+        # `kwargs` is usually a dict with just the `training` argument, which
+        # doesn't need conversion.
+        kwargs_may_need_convert = bool(kwargs) and not (
+            len(kwargs) == 1 and "training" in kwargs
+        )
 
         # Used to avoid expensive `tree` operations in the most common case.
         if (
-            kwargs
+            kwargs_may_need_convert
             or len(args) != 1
             or not is_backend_tensor_or_symbolic(args[0], allow_none=False)
-            or backend.standardize_dtype(args[0].dtype) != self.input_dtype
+            or standardize_dtype(args[0].dtype) != self.input_dtype
         ) and self._convert_input_args:
             args = tree.map_structure(maybe_convert, args)
             kwargs = tree.map_structure(maybe_convert, kwargs)
+        else:
+            # `kwargs` get mutated later, so create a copy.
+            kwargs = dict(kwargs)
 
         ##########################################################
         # 2. Enforce that only tensors can be passed positionally.
@@ -923,8 +986,7 @@ class Layer(BackendLayer, Operation):
 
         ################
         # 4. Call build
-        with self._open_name_scope():
-            self._maybe_build(call_spec)
+        self._maybe_build(call_spec)
 
         ##########################
         # 5. Infer training value
@@ -953,7 +1015,7 @@ class Layer(BackendLayer, Operation):
                 arg_name = list(call_spec.tensor_arguments_dict.keys())[0]
                 only_tensor_arg = call_spec.tensor_arguments_dict[arg_name]
                 mask = tree.map_structure(
-                    backend.get_keras_mask,
+                    get_keras_mask,
                     only_tensor_arg,
                 )
                 kwargs["mask"] = mask
@@ -962,7 +1024,7 @@ class Layer(BackendLayer, Operation):
                 expected_mask_arg_name = f"{k}_mask"
                 if expected_mask_arg_name in call_spec.argument_names:
                     if call_spec.arguments_dict[expected_mask_arg_name] is None:
-                        mask = tree.map_structure(backend.get_keras_mask, v)
+                        mask = tree.map_structure(get_keras_mask, v)
                         kwargs[expected_mask_arg_name] = mask
 
         # We need to cache the `previous_mask` before `__call__` because the
@@ -973,28 +1035,28 @@ class Layer(BackendLayer, Operation):
         else:
             # Case 2: Fallback to the mask attached to the first input tensor.
             previous_mask = tree.map_structure(
-                backend.get_keras_mask, call_spec.first_arg
+                get_keras_mask, call_spec.first_arg
             )
 
         ####################
         # 7. Call the layer.
         try:
             with self._open_name_scope():
-                current_scope = backend.get_autocast_scope()
+                current_scope = get_autocast_scope()
                 new_scope = None
                 if current_scope is not None:
                     # Clear or update the current scope if necessary.
                     if not self.autocast:
-                        new_scope = backend.AutocastScope(None)
-                    elif not backend.is_float_dtype(self.compute_dtype):
+                        new_scope = AutocastScope(None)
+                    elif not is_float_dtype(self.compute_dtype):
                         # Some preprocessing layers might have a non-float
                         # dtype, we should not autocast in this case.
-                        new_scope = backend.AutocastScope(None)
+                        new_scope = AutocastScope(None)
                     elif current_scope.dtype != self.compute_dtype:
-                        new_scope = backend.AutocastScope(self.compute_dtype)
+                        new_scope = AutocastScope(self.compute_dtype)
                 elif self.compute_dtype != self.variable_dtype:
                     # Enter a new scope if our dtypes are "mixed".
-                    new_scope = backend.AutocastScope(self.compute_dtype)
+                    new_scope = AutocastScope(self.compute_dtype)
                 if new_scope is not None:
                     with new_scope:
                         outputs = super().__call__(*args, **kwargs)
@@ -1013,11 +1075,12 @@ class Layer(BackendLayer, Operation):
                             outputs, layout
                         )
 
-                self.built = True
+                if not self.built:
+                    self.built = True
                 # Record activity regularizer loss.
                 if self.activity_regularizer is not None:
                     for output in tree.flatten(outputs):
-                        if backend.is_tensor(output):
+                        if backend.ops.is_tensor(output):
                             loss = self.activity_regularizer(output)
                             if output.ndim > 0:
                                 # Normalize by batch size to ensure consistent
@@ -1068,17 +1131,19 @@ class Layer(BackendLayer, Operation):
         # 1) user explicitly passed it?
         if arg_name in call_spec.user_arguments_dict:
             value = call_spec.user_arguments_dict[arg_name]
+            call_context.set_value(arg_name, value)
         # 2) else: inherited from outer layer call?
         elif call_context.get_value(arg_name) is not None:
             value = call_context.get_value(arg_name)
-        # 3) else: default from the call() signature
+        # 3) else: default from the call() signature. This stays local: the
+        # call context is shared across the whole call tree, so propagating
+        # it would let a non-None default (e.g. a preprocessing layer's
+        # `training=True`) leak to sibling and downstream layers. The bound
+        # `call()` still applies its own default, so there is nothing
+        # further to do here.
         else:
-            value = call_spec.arguments_dict.get(arg_name, None)
+            return
 
-        # stash it for downstream layers
-        call_context.set_value(arg_name, value)
-
-        # only inject it if this layer actually accepts it and it's not None
         if (
             self._call_has_context_arg.get(arg_name, False)
             and value is not None
@@ -1168,26 +1233,31 @@ class Layer(BackendLayer, Operation):
         )
         mapping = list(trainable_mapping) + list(non_trainable_mapping)
 
-        # Call in stateless scope
-        losses = None
-        with backend.StatelessScope(
-            state_mapping=mapping, collect_losses=return_losses
-        ) as scope:
-            if self.dtype_policy.quantization_mode is not None:
-                if self._remat_mode is not None:
-                    outputs = self.rematerialized_call(
-                        self.quantized_call, *args, **kwargs
-                    )(*args, **kwargs)
-                else:
-                    outputs = self.quantized_call(*args, **kwargs)
-            elif self._remat_mode is not None:
-                outputs = self.rematerialized_call(self.call, *args, **kwargs)(
-                    *args, **kwargs
-                )
-            else:
-                outputs = self.call(*args, **kwargs)
-            if return_losses:
-                losses = self.losses
+        # Caches info about `call()` signature, args, kwargs.
+        call_spec = CallSpec(
+            self._call_signature, self._call_context_args, args, kwargs
+        )
+
+        # Maintains info about the `Layer.call` stack across nested calls.
+        call_context = self._get_call_context()
+
+        for context_arg in self._call_context_args:
+            self._resolve_and_populate_arg(
+                context_arg, call_spec, call_context, kwargs
+            )
+
+        try:
+            # Call in stateless scope
+            losses = None
+            with StatelessScope(
+                state_mapping=mapping, collect_losses=return_losses
+            ) as scope:
+                outputs = self._dispatch_call(*args, **kwargs)
+                if return_losses:
+                    losses = self.losses
+        finally:
+            # Destroy call context if we created it
+            self._maybe_reset_call_context()
 
         # Gather updated non-trainable variables
         non_trainable_variables = []
@@ -1268,13 +1338,13 @@ class Layer(BackendLayer, Operation):
         # Eager only.
         losses = tree.flatten(loss)
         for x in losses:
-            if not backend.is_tensor(x):
+            if not backend.ops.is_tensor(x):
                 raise ValueError(
                     "`add_loss()` can only be called from inside `build()` or "
                     f"`call()`, on a tensor input. Received invalid value: {x}"
                 )
-        if backend.in_stateless_scope():
-            scope = backend.get_stateless_scope()
+        if in_stateless_scope():
+            scope = get_stateless_scope()
             if scope.collect_losses:
                 for x in losses:
                     scope.add_loss(x)
@@ -1283,9 +1353,9 @@ class Layer(BackendLayer, Operation):
             self._losses.extend(losses)
 
     def _get_own_losses(self):
-        if backend.in_stateless_scope():
+        if in_stateless_scope():
             losses = []
-            scope = backend.get_stateless_scope()
+            scope = get_stateless_scope()
             for loss in scope.losses:
                 if id(loss) in self._loss_ids:
                     losses.append(loss)
@@ -1298,11 +1368,11 @@ class Layer(BackendLayer, Operation):
         for variable in self.trainable_weights:
             if variable.regularizer is None:
                 continue
-            if backend.in_stateless_scope() and not in_symbolic_scope():
+            if in_stateless_scope() and not in_symbolic_scope():
                 # If in symbolic scope, we might get `None` from
                 # `get_current_value` in `backend.compute_output_spec`. So we
                 # assign `variable` instead.
-                v = backend.get_stateless_scope().get_current_value(variable)
+                v = get_stateless_scope().get_current_value(variable)
             else:
                 v = variable
             weight_regularization_losses.append(variable.regularizer(v))
@@ -1321,8 +1391,8 @@ class Layer(BackendLayer, Operation):
         return losses
 
     def _clear_losses(self):
-        if backend.in_stateless_scope():
-            scope = backend.get_stateless_scope()
+        if in_stateless_scope():
+            scope = get_stateless_scope()
             if scope.collect_losses:
                 # Filter by identity (id) rather than using list.remove(),
                 # which compares by value. Value comparison on JAX tracers
@@ -1330,18 +1400,341 @@ class Layer(BackendLayer, Operation):
                 scope.losses[:] = [
                     x for x in scope.losses if id(x) not in self._loss_ids
                 ]
-        self._losses.clear()
+        # Use slice assignment, not `list.clear()`. With `clear()`,
+        # `torch.compile` guards on the loss tensors of the previous call
+        # and recompiles on each call.
+        self._losses[:] = []
         self._loss_ids.clear()
         for layer in self._layers:
             layer._clear_losses()
 
-    # Quantization-related (int8 and float8) methods
+    # Quantization-related methods.
+    #
+    # Mode-specific behavior (variables, forward pass, quantized values,
+    # policy naming) is owned by the strategies in
+    # `keras.src.quantizers.strategy_registry`; the methods below look the
+    # strategy up and delegate. A layer participates by exposing its
+    # quantizable structure through `_quantization_geometry()` and by
+    # listing the modes it supports in its `variable_serialization_spec`.
 
-    def quantized_build(self, input_shape, mode):
-        raise self._not_implemented_error(self.quantized_build)
+    def _supports_quantization_mode(self, strategy):
+        """Whether this layer declares support for `strategy`'s mode.
+
+        A layer declares support by listing the mode name in its
+        `variable_serialization_spec`.
+
+        Args:
+            strategy: The `QuantizationStrategy` registered for the mode.
+
+        Returns:
+            A boolean.
+        """
+        spec = self.variable_serialization_spec
+        return spec is not None and strategy.name in spec
+
+    def _strategy_owns_weight_storage(self):
+        """Whether the quantization strategy creates the weight storage.
+
+        A strategy that owns its weight storage (int8, int4) creates the
+        quantized variables in `quantized_build`, so `build` must not add
+        the floating-point weight. Float8 and the unquantized layer keep
+        the floating-point weight.
+
+        Returns:
+            A boolean.
+        """
+        strategy = strategy_registry.get_strategy(self.quantization_mode)
+        return strategy is not None and strategy.owns_weight_storage
+
+    def _check_lora_supported(self, mode):
+        """Raises if the quantization `mode` does not support LoRA."""
+        strategy = strategy_registry.get_strategy(mode)
+        if strategy is not None and not strategy.supports_lora:
+            raise NotImplementedError(
+                f"lora is not currently supported with {mode.upper()} "
+                "quantization."
+            )
+
+    def _check_quantized_build_attributes(self, geometry):
+        """Raises if `build()` did not set an attribute `geometry` reads."""
+        missing = [a for a in geometry.build_attributes if not hasattr(self, a)]
+        if missing:
+            raise ValueError(
+                f"Layer '{self.name}' (of type '{type(self).__name__}') "
+                f"cannot be quantized: its `build()` did not set "
+                f"{', '.join(missing)}. "
+                "A subclass that overrides `build()` must call "
+                "`super().build()`."
+            )
+
+    def quantized_build(self, input_shape, mode, config=None):
+        strategy = strategy_registry.get_strategy(mode)
+        if strategy is None or not self._supports_quantization_mode(strategy):
+            if self.variable_serialization_spec is None:
+                # The layer has no quantization support at all.
+                raise self._not_implemented_error(self.quantized_build)
+            raise self._quantization_mode_error(mode)
+        if config is not None:
+            # The config the variables are built from is the one the layer
+            # reports afterwards, whichever path called this.
+            self.quantization_config = config
+        strategy.build(self, input_shape, config)
+        self._is_quantized = True
+
+    def _check_config_matches_policy(self, config):
+        """Raises if `config` contradicts the layer's quantized dtype policy.
+
+        The policy name fixes a quantized layer's variables: a layer built
+        from the name alone, as a `DTypePolicyMap` reload builds it, must
+        hold the variables that a build from `config` creates. `config`
+        must have the policy's mode and every block size, bit width and
+        group size that the name states. A legacy bare `"int4"` name states
+        no block size, so `config` gives it.
+        """
+        if config is None:
+            return
+        policy = self._own_dtype_policy
+        if policy.quantization_mode is None:
+            return
+        if config.mode != policy.quantization_mode:
+            raise ValueError(
+                f"Contradictory arguments: dtype_policy='{policy.name}' but "
+                f"quantization_config.mode='{config.mode}'"
+            )
+        for name in ("block_size", "weight_bits", "group_size"):
+            if not (hasattr(policy, name) and hasattr(config, name)):
+                continue
+            # `None` and -1 both select per-channel quantization.
+            stated, given = (
+                -1 if value is None else value
+                for value in (getattr(policy, name), getattr(config, name))
+            )
+            if stated != given:
+                raise ValueError(
+                    f"Contradictory arguments: dtype_policy='{policy.name}' "
+                    f"but quantization_config.{name}={getattr(config, name)}"
+                )
 
     def quantize(self, mode=None, type_check=True, config=None):
-        raise self._not_implemented_error(self.quantize)
+        """Quantizes this layer in place.
+
+        Resolves `mode`/`config` into a `QuantizationConfig`, validates that
+        the layer supports the mode *before* mutating any state, then lets
+        the mode's strategy compute and swap the variables and updates the
+        dtype policy.
+
+        A layer supports quantization by defining
+        `_quantization_geometry()`; only instances of the exact class that
+        defines it can be quantized (pass `type_check=False` to quantize an
+        instance of a subclass that inherits the geometry).
+
+        The calibration modes (`"gptq"`, `"awq"`) compute a layer's values
+        from calibration data, so they raise here; `Model.quantize` runs
+        them.
+
+        Args:
+            mode: The quantization mode, e.g. `"int8"`. Optional if `config`
+                is provided.
+            type_check: Whether to reject subclasses of the class that owns
+                the quantization support. Defaults to `True`.
+            config: Optional `QuantizationConfig` carrying the mode and its
+                parameters.
+        """
+        config = validate_and_resolve_config(mode, config)
+        strategy = self._check_quantizable(config, type_check)
+        self._swap_quantized(strategy, config, strategy.quantize)
+
+    def _check_quantizable(self, config, type_check=True):
+        """Raises unless `config`'s mode can quantize this layer as it is.
+
+        Nothing on the layer changes. Returns the mode's strategy.
+        """
+        mode = config.mode
+        self._check_quantize_args(mode, self.compute_dtype)
+        geometry = self._quantization_geometry()
+        if geometry is None or (
+            type_check and type(self) is not self._quantization_type_owner()
+        ):
+            raise self._not_implemented_error(self.quantize)
+        strategy = strategy_registry.get_strategy(mode)
+        if strategy is None or not self._supports_quantization_mode(strategy):
+            raise self._quantization_mode_error(mode)
+        self._check_quantized_build_attributes(geometry)
+        strategy.check_quantizable(self)
+        if self.lora_enabled:
+            self._check_lora_supported(mode)
+        return strategy
+
+    def _swap_quantized(self, strategy, config, swap):
+        """Runs `swap(self, config)` and names the policy after the mode.
+
+        `swap` replaces the float weight with the mode's variables:
+        `strategy.quantize`, or the write-back of a calibration. A swap
+        that raises before the layer is quantized leaves its config as it
+        was.
+        """
+        previous_config = self.quantization_config
+        self._tracker.unlock()
+        try:
+            # Record the config only after the mode is validated, so a
+            # rejected mode leaves the layer untouched.
+            self.quantization_config = config
+            swap(self, config)
+            self._finalize_quantization_policy(strategy, config)
+        except Exception:
+            if not self._is_quantized:
+                self.quantization_config = previous_config
+            raise
+        finally:
+            self._tracker.lock()
+
+    def _quantization_geometry(self):
+        """Returns this layer's quantization geometry, or `None`.
+
+        The geometry (`keras.src.quantizers.geometry`) describes the layer's
+        quantizable structure; the strategies consume it to build
+        variables, compute quantized values, and run quantized forward
+        passes. The base implementation returns `None`, meaning the layer
+        has no generic quantization support. Defining this method on a
+        subclass also marks that subclass as the owner of its quantization
+        support for `quantize()`'s type check.
+
+        Returns:
+            A `keras.src.quantizers.geometry.QuantizationGeometry` (for
+            example a `ProjectionGeometry` for a 2D kernel), or `None`.
+        """
+        return None
+
+    def _quantized_weight(self):
+        """Returns the `QuantizedWeight` view of the layer's weight.
+
+        `None` when the layer is not quantized, or when its mode holds no
+        integer codes for it (see `QuantizationStrategy.quantized_weight`).
+        """
+        if not self.built:
+            return None
+        strategy = strategy_registry.get_strategy(self.quantization_mode)
+        if strategy is None:
+            return None
+        return strategy.quantized_weight(self)
+
+    def _get_weight_with_merged_lora(self, name):
+        """Returns `(value, scale, zero_point)` to save for weight `name`.
+
+        Without a `QuantizedWeight` view this is the float property `name`
+        (which merges any LoRA update itself) with no scale or zero point.
+        Otherwise it is the stored codes, scale and zero point, or, with
+        LoRA enabled, the mode's `encode` of the dequantized weight plus
+        the LoRA update `lora_{name}_a @ lora_{name}_b`.
+        """
+        quantized_weight = self._quantized_weight()
+        if quantized_weight is None:
+            return getattr(self, name), None, None
+        if not self.lora_enabled:
+            return (
+                quantized_weight.codes,
+                quantized_weight.scale,
+                quantized_weight.zero_point,
+            )
+        lora_delta = (self.lora_alpha / self.lora_rank) * ops.matmul(
+            getattr(self, f"lora_{name}_a"), getattr(self, f"lora_{name}_b")
+        )
+        merged = ops.add(
+            quantized_weight.dequantize(self.variable_dtype), lora_delta
+        )
+        strategy = strategy_registry.get_strategy(self.quantization_mode)
+        return strategy.encode(self, merged, self.quantization_config)
+
+    def _serialized_attribute(self, entry, attribute):
+        """Returns the attribute that holds an entry of the spec."""
+        try:
+            return getattr(self, attribute)
+        except AttributeError as e:
+            raise AttributeError(
+                f"Layer '{self.name}' lists '{entry}' in its "
+                "`variable_serialization_spec` for the quantization mode "
+                f"{self.quantization_mode!r}, but reading `self.{attribute}` "
+                f"failed: {e}. Every name in the spec must be an attribute "
+                "of the layer. Set it to `None` when the configuration omits "
+                "the variable, or leave the name out of the spec for a layer "
+                "that does not hold it."
+            ) from e
+
+    def _save_serialized_variables(self, store, name):
+        """Saves the variables `variable_serialization_spec` lists.
+
+        `name` is the spec entry of the layer's weight (`"kernel"` or
+        `"embeddings"`), held at `_<name>`. The weight and its scale and
+        zero point come from `_get_weight_with_merged_lora`. Each variable
+        is stored under its position in the spec ("0", "1", ...). Every
+        entry of the spec is an attribute of the layer, and an entry whose
+        variable is `None` for this configuration is skipped.
+        """
+        if not self.built:
+            return
+        mode = self.quantization_mode
+        if mode not in self.variable_serialization_spec:
+            raise self._quantization_mode_error(mode)
+        value, scale, zero_point = self._get_weight_with_merged_lora(name)
+        merged = {name: value}
+        if scale is not None:
+            merged[f"{name}_scale"] = scale
+        if zero_point is not None:
+            merged[f"{name}_zero"] = zero_point
+        idx = 0
+        for entry in self.variable_serialization_spec[mode]:
+            if entry in merged:
+                value = merged[entry]
+            else:
+                value = self._serialized_attribute(entry, entry)
+            if value is None:
+                continue
+            store[str(idx)] = value
+            idx += 1
+
+    def _load_serialized_variables(self, store, name):
+        """Loads the variables `_save_serialized_variables` saved."""
+        if not self.lora_enabled:
+            self._check_load_own_variables(store)
+        if not self.built:
+            return
+        mode = self.quantization_mode
+        if mode not in self.variable_serialization_spec:
+            raise self._quantization_mode_error(mode)
+        idx = 0
+        for entry in self.variable_serialization_spec[mode]:
+            target = self._serialized_attribute(
+                entry, f"_{name}" if entry == name else entry
+            )
+            if target is None:
+                continue
+            value = store[str(idx)]
+            if entry == "g_idx":
+                # `g_idx` is stored as `float32` (see build). Cast to the
+                # variable dtype on assign so both legacy `float32`
+                # checkpoints and any `int32`-saved ones load correctly.
+                value = ops.cast(value, target.dtype)
+            target.assign(value)
+            idx += 1
+        if self.lora_enabled:
+            for factor in ("a", "b"):
+                lora = getattr(self, f"lora_{name}_{factor}")
+                lora.assign(ops.zeros(lora.shape))
+
+    def _quantization_type_owner(self):
+        """The class whose `_quantization_geometry` definition applies."""
+        for cls in type(self).__mro__:
+            if "_quantization_geometry" in cls.__dict__:
+                return cls
+
+    def _finalize_quantization_policy(self, strategy, config):
+        # Set new dtype policy only for modes that don't already have one.
+        policy = self._own_dtype_policy
+        if policy.quantization_mode is None:
+            policy_name = strategy.policy_suffix(self, config)
+            self.dtype_policy = dtype_policies.get(
+                f"{policy_name}_from_{policy.name}"
+            )
 
     def _check_quantize_args(self, mode, compute_dtype):
         if not self.built:
@@ -1350,16 +1743,10 @@ class Layer(BackendLayer, Operation):
                 f"Layer '{self.name}' (of type '{self.__class__.__name__}') "
                 "is not built yet."
             )
-        if getattr(self, "_is_quantized", False):
+        if self._is_quantized:
             raise ValueError(
                 f"Layer '{self.name}' is already quantized with "
-                f"dtype_policy='{self.dtype_policy.name}'. "
-                f"Received: mode={mode}"
-            )
-        if mode not in dtype_policies.QUANTIZATION_MODES:
-            raise ValueError(
-                "Invalid quantization mode. "
-                f"Expected one of {dtype_policies.QUANTIZATION_MODES}. "
+                f"dtype_policy='{self._own_dtype_policy.name}'. "
                 f"Received: mode={mode}"
             )
         if mode == "int8" and compute_dtype == "float16":
@@ -1384,33 +1771,11 @@ class Layer(BackendLayer, Operation):
                 f"Restoring the correct rematerialization mode "
                 f"{self._remat_mode} for this layer."
             )
-        if self.quantization_mode == "int8":
-            return self._int8_call(*args, **kwargs)
-        elif self.quantization_mode == "float8":
-            return self._float8_call(*args, **kwargs)
-        elif self.quantization_mode == "int4":
-            return self._int4_call(*args, **kwargs)
-        elif self.quantization_mode == "gptq":
-            return self._gptq_call(*args, **kwargs)
-        elif self.quantization_mode == "awq":
-            return self._awq_call(*args, **kwargs)
-        else:
-            raise self._quantization_mode_error(self.quantization_mode)
-
-    def _int4_call(self, *args, **kwargs):
-        raise self._not_implemented_error(self._int4_call)
-
-    def _int8_call(self, *args, **kwargs):
-        raise self._not_implemented_error(self._int8_call)
-
-    def _float8_call(self, *args, **kwargs):
-        raise self._not_implemented_error(self._float8_call)
-
-    def _gptq_call(self, *args, **kwargs):
-        raise self._not_implemented_error(self._gptq_call)
-
-    def _awq_call(self, *args, **kwargs):
-        raise self._not_implemented_error(self._awq_call)
+        mode = self.quantization_mode
+        strategy = strategy_registry.get_strategy(mode)
+        if strategy is None:
+            raise self._quantization_mode_error(mode)
+        return strategy.call(self, *args, **kwargs)
 
     def _not_implemented_error(self, attr, msg=None):
         if callable(attr):
@@ -1428,7 +1793,7 @@ class Layer(BackendLayer, Operation):
     def _quantization_mode_error(self, mode):
         return NotImplementedError(
             "Invalid quantization mode. Expected one of "
-            f"{dtype_policies.QUANTIZATION_MODES}. "
+            f"{strategy_registry.registered_modes()}. "
             f"Received: quantization_mode={mode}"
         )
 
@@ -1540,6 +1905,10 @@ class Layer(BackendLayer, Operation):
         if self.built:
             return
 
+        with self._open_name_scope():
+            self._build_from_call_spec(call_spec)
+
+    def _build_from_call_spec(self, call_spec):
         shapes_dict = get_shapes_dict(call_spec)
         first_shape = next(iter(shapes_dict.values()), None)
 
@@ -1587,30 +1956,50 @@ class Layer(BackendLayer, Operation):
     def _build_by_run_for_single_pos_arg(self, input_shape):
         # Case: all inputs are in the first arg (possibly nested).
         input_tensors = tree.map_shape_structure(
-            lambda s: backend.KerasTensor(s), input_shape
+            lambda s: KerasTensor(s), input_shape
         )
         try:
-            backend.compute_output_spec(self.call, input_tensors)
+            # Because `build` is not defined, we trace `call` via
+            # `compute_output_spec` to build the nested layers. This is
+            # reached from `build_from_config`, not from `build` or
+            # `__call__`, so the name scope is not open yet; open it here so
+            # nested layers capture the same `path` as a from-code build.
+            with self._open_name_scope():
+                backend.compute_output_spec(self.call, input_tensors)
+            # Mark this layer as built and capture the `path` of this layer.
+            # We do this after so that it doesn't happen in case of failure of
+            # `compute_output_spec`.
+            self.build(input_shape)
             return True
         except:
             return False
 
     def _build_by_run_for_kwargs(self, shapes_dict):
         # Case: inputs were recorded as multiple keyword arguments.
-        if all(is_shape_tuple(s) for s in shapes_dict.values()):
-            # Case: all input keyword arguments were plain tensors.
-            input_tensors = {
-                # We strip the `_shape` suffix to recover kwarg names.
-                utils.removesuffix(k, "_shape"): backend.KerasTensor(shape)
-                for k, shape in shapes_dict.items()
-            }
-            try:
-                backend.compute_output_spec(self.call, **input_tensors)
-                return True
-            except:
-                return False
-        else:
+        if not all(is_shape_tuple(s) for s in shapes_dict.values()):
             # Not supported: nested input keyword arguments.
+            return False
+
+        # Case: all input keyword arguments were plain tensors.
+        input_tensors = {
+            # We strip the `_shape` suffix to recover kwarg names.
+            utils.removesuffix(k, "_shape"): KerasTensor(shape)
+            for k, shape in shapes_dict.items()
+        }
+        try:
+            # Because `build` is not defined, we trace `call` via
+            # `compute_output_spec` to build the nested layers. This is
+            # reached from `build_from_config`, not from `build` or
+            # `__call__`, so the name scope is not open yet; open it here so
+            # nested layers capture the same `path` as a from-code build.
+            with self._open_name_scope():
+                backend.compute_output_spec(self.call, **input_tensors)
+            # Mark this layer as built and capture the `path` of this layer.
+            # We do this after so that it doesn't happen in case of failure of
+            # `compute_output_spec`.
+            self.build(shapes_dict)
+            return True
+        except:
             return False
 
     def __repr__(self):
@@ -1635,7 +2024,7 @@ class Layer(BackendLayer, Operation):
         # `_compiled_trainable_state` is a dict keyed by layer objects,
         # which flax's attribute scanning cannot process.
         if (
-            backend.backend() == "jax"
+            config.backend() == "jax"
             and is_nnx_enabled()
             and name
             in (
@@ -1679,7 +2068,7 @@ class Layer(BackendLayer, Operation):
                     self.input_spec, arg_0, layer_name=self.name
                 )
             except SystemError:
-                if backend.backend() == "torch":
+                if config.backend() == "torch":
                     # TODO: The torch backend failed the ONNX CI with the error:
                     # SystemError: <method '__int__' of 'torch._C.TensorBase'
                     # objects> returned a result with an exception set
@@ -1726,7 +2115,7 @@ class Layer(BackendLayer, Operation):
         flat_outputs = tree.flatten(outputs)
 
         mask_already_computed = all(
-            backend.get_keras_mask(x) is not None for x in flat_outputs
+            get_keras_mask(x) is not None for x in flat_outputs
         )
         if mask_already_computed:
             return
@@ -1737,8 +2126,8 @@ class Layer(BackendLayer, Operation):
 
         flat_masks = tree.flatten(output_masks)
         for tensor, mask in zip(flat_outputs, flat_masks):
-            if backend.get_keras_mask(tensor) is None and mask is not None:
-                backend.set_keras_mask(tensor, mask)
+            if get_keras_mask(tensor) is None and mask is not None:
+                set_keras_mask(tensor, mask)
 
     @python_utils.default
     def get_config(self):
@@ -1755,6 +2144,14 @@ class Layer(BackendLayer, Operation):
         return {**base_config, **config}
 
     def _open_name_scope(self):
+        """Open a name scope for this layer and capture `_parent_path`.
+
+        This opens a name scope with the name of the layer deduped with `self`.
+        It also captures the current path in `_parent_path`, which is then
+        used by `name_scope`.
+
+        This should be used to wrap `__call__` and `build`, and nothing else.
+        """
         from keras.src.utils import jax_utils  # avoid circular imports
 
         if self._parent_path is None:
@@ -1778,6 +2175,17 @@ class Layer(BackendLayer, Operation):
         """
         if not self._remat_mode:
             return layer_call
+        if isinstance(kwargs.get("training"), bool):
+            # Keep the training mode static when rematerialization traces the
+            # call arguments. Layers such as Dropout use Python control flow.
+            training = kwargs["training"]
+            original_call = layer_call
+
+            @functools.wraps(original_call)
+            def layer_call(*args, **kwargs):
+                kwargs = {**kwargs, "training": training}
+                return original_call(*args, **kwargs)
+
         if self._remat_mode.mode == "activations":
             has_activation = (
                 hasattr(self, "activation") and self.activation is not None
@@ -1866,7 +2274,7 @@ class Layer(BackendLayer, Operation):
 def is_backend_tensor_or_symbolic(x, allow_none=False):
     if allow_none and x is None:
         return True
-    return backend.is_tensor(x) or isinstance(x, backend.KerasTensor)
+    return backend.ops.is_tensor(x) or isinstance(x, KerasTensor)
 
 
 class CallSpec:
@@ -1923,7 +2331,8 @@ class CallSpec:
         self.nested_tensor_argument_names = nested_tensor_arg_names
         self.first_arg = arg_dict[arg_names[0]]
         if all(
-            backend.is_tensor(x) for x in self.tensor_arguments_dict.values()
+            backend.ops.is_tensor(x)
+            for x in self.tensor_arguments_dict.values()
         ):
             self.eager = True
         else:
@@ -1952,7 +2361,7 @@ def get_shapes_dict(call_spec):
     """
 
     def standardize_shape_or_none(x):
-        return None if x is None else backend.standardize_shape(x.shape)
+        return None if x is None else standardize_shape(x.shape)
 
     shapes_dict = {}
     for k, v in call_spec.tensor_arguments_dict.items():

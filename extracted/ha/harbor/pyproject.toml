@@ -1,6 +1,6 @@
 [project]
 name = "harbor"
-version = "0.27.0"
+version = "0.28.0"
 description = "A framework for evaluating and optimizing agents and models using sandboxed environments."
 readme = "README.md"
 license = "Apache-2.0"
@@ -51,12 +51,12 @@ langsmith = [
     "langsmith[sandbox]>=0.14.14",
 ]
 fabric = [
-    "nemo-fabric-runtime>=0.6.0,<0.7",
-    "nemo-fabric-adapter-catalog>=0.6.0,<0.7",
-    "nemo-fabric-evidence>=0.6.0,<0.7",
+    "nemo-fabric-runtime>=0.7.0,<0.8",
+    "nemo-fabric-adapter-catalog>=0.7.0,<0.8",
+    "nemo-fabric-evidence>=0.7.0,<0.8",
 ]
 e2b = [
-    "e2b>=2.52.0",
+    "e2b>=2.55.0",
     "dockerfile-parse>=2.0.1",
 ]
 daytona = ["daytona>=0.210.0,<1"]

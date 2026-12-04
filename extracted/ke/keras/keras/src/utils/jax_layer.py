@@ -8,7 +8,8 @@ import numpy as np
 from keras.src import backend
 from keras.src import tree
 from keras.src.api_export import keras_export
-from keras.src.backend.common.variables import is_float_dtype
+from keras.src.backend import config
+from keras.src.backend.common import is_float_dtype
 from keras.src.backend.common.variables import standardize_dtype
 from keras.src.layers.layer import Layer
 from keras.src.random.seed_generator import draw_seed
@@ -18,7 +19,7 @@ from keras.src.utils import tracking
 from keras.src.utils.module_utils import jax
 from keras.src.utils.module_utils import tensorflow as tf
 
-if backend.backend() == "tensorflow":
+if config.backend() == "tensorflow":
     tf_no_automatic_dependency_tracking = (
         tf.__internal__.tracking.no_automatic_dependency_tracking
     )
@@ -29,7 +30,7 @@ else:
 
 
 def _convert_to_jax_key(tensor):
-    if backend.backend() == "tensorflow":
+    if config.backend() == "tensorflow":
         return tf.bitcast(tensor, tf.uint32)[0]
     return tensor
 
@@ -244,10 +245,10 @@ class JaxLayer(Layer):
         native_serialization_platforms=None,
         **kwargs,
     ):
-        if backend.backend() not in ["jax", "tensorflow"]:
+        if config.backend() not in ["jax", "tensorflow"]:
             raise ValueError(
                 f"{self.__class__.__name__} is only supported with the JAX or"
-                f" Tensorflow backend. Current backend: {backend.backend()}"
+                f" Tensorflow backend. Current backend: {config.backend()}"
             )
 
         super().__init__(**kwargs)
@@ -409,6 +410,9 @@ class JaxLayer(Layer):
         structures like `TrackedList` interfere with `jax.tree_utils`.
         Note that leaf objects that are not JAX arrays and not tensor-like are
         left intact as they are assumed to be configuration used by the model.
+        Leaves that are already `keras.Variable` instances are used as-is
+        rather than copied, so that their initialization and identity are
+        preserved.
 
         Args:
             values: the structure of values to traverse.
@@ -418,8 +422,13 @@ class JaxLayer(Layer):
             flat list of variables initialized with `values` for tracking.
         """
 
+        def is_variable(x):
+            return isinstance(x, backend.Variable)
+
         def create_variable(value):
-            if backend.is_tensor(value) or isinstance(
+            if isinstance(value, backend.Variable):
+                return value
+            elif backend.ops.is_tensor(value) or isinstance(
                 value, (np.ndarray, np.generic, jax.Array)
             ):
                 dtype = value.dtype
@@ -427,7 +436,7 @@ class JaxLayer(Layer):
                     dtype = None  # Use the layer dtype policy
                 return self.add_weight(
                     value.shape,
-                    initializer=backend.convert_to_tensor(value),
+                    initializer=backend.ops.convert_to_tensor(value),
                     dtype=dtype,
                     trainable=trainable,
                 )
@@ -437,22 +446,27 @@ class JaxLayer(Layer):
                     dtype = None  # Use the layer dtype policy
                 return self.add_weight(
                     (),
-                    initializer=backend.convert_to_tensor(value),
+                    initializer=backend.ops.convert_to_tensor(value),
                     dtype=dtype,
                     trainable=trainable,
                 )
             else:
                 return value
 
-        # Use JAX's tree_map as it understands registered classes.
-        variables = jax.tree_util.tree_map(create_variable, values)
+        # Use JAX's tree_map as it understands registered classes, while
+        # keeping `keras.Variable` instances as leaves (e.g. under NNX).
+        variables = jax.tree_util.tree_map(
+            create_variable, values, is_leaf=is_variable
+        )
 
         if trainable:
             self.params = variables
         else:
             self.state = variables
 
-        flat_variables, _ = jax.tree_util.tree_flatten(variables)
+        flat_variables, _ = jax.tree_util.tree_flatten(
+            variables, is_leaf=is_variable
+        )
         return flat_variables
 
     def _get_init_seed(self):
@@ -520,7 +534,7 @@ class JaxLayer(Layer):
             return jax.numpy.ones(shape)
 
         init_inputs = tree.map_shape_structure(create_input, input_shape)
-        if backend.backend() == "jax" and jax_utils.is_in_jax_tracing_scope(
+        if config.backend() == "jax" and jax_utils.is_in_jax_tracing_scope(
             tree.flatten(init_inputs)[0]
         ):
             raise ValueError("'JaxLayer' cannot be built in a tracing scope")
@@ -558,7 +572,7 @@ class JaxLayer(Layer):
         ):
             self._initialize_weights(input_shape)
 
-        if backend.backend() == "tensorflow":
+        if config.backend() == "tensorflow":
             polymorphic_shapes = []
             for argument in self.call_fn_arguments:
                 if argument == "inputs":
@@ -594,6 +608,9 @@ class JaxLayer(Layer):
             super().build(input_shape)
 
     def call(self, inputs, training=False):
+        def is_variable_or_none(x):
+            return x is None or isinstance(x, backend.Variable)
+
         def unwrap_variable(variable):
             return None if variable is None else variable.value
 
@@ -601,11 +618,19 @@ class JaxLayer(Layer):
         for argument_name in self.call_fn_arguments:
             if argument_name == "params":
                 call_args.append(
-                    jax.tree_util.tree_map(unwrap_variable, self.params)
+                    jax.tree_util.tree_map(
+                        unwrap_variable,
+                        self.params,
+                        is_leaf=is_variable_or_none,
+                    )
                 )
             elif argument_name == "state":
                 call_args.append(
-                    jax.tree_util.tree_map(unwrap_variable, self.state)
+                    jax.tree_util.tree_map(
+                        unwrap_variable,
+                        self.state,
+                        is_leaf=is_variable_or_none,
+                    )
                 )
             elif argument_name == "rng":
                 call_args.append(
@@ -616,7 +641,7 @@ class JaxLayer(Layer):
             elif argument_name == "inputs":
                 call_args.append(inputs)
             elif argument_name == "training":
-                if backend.backend() == "jax":
+                if config.backend() == "jax":
                     call_args.append(training)
 
         def assign_state_to_variable(value, variable):
@@ -639,9 +664,9 @@ class JaxLayer(Layer):
             else:
                 return fn(*call_args)
 
-        if backend.backend() == "jax":
+        if config.backend() == "jax":
             return call_with_fn(self.call_fn)
-        elif backend.backend() == "tensorflow":
+        elif config.backend() == "tensorflow":
             if training and self.jax2tf_training_true_fn is not None:
                 return call_with_fn(self.jax2tf_training_true_fn)
             else:

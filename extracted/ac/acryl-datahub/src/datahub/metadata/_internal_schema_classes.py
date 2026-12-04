@@ -517,6 +517,104 @@ class AIAgentSourceTypeClass(object):
     
     
     
+class AIAgentToolRefClass(DictWrapper):
+    """A reference to a specific tool in the MCP tool registry.
+    
+    When an agent's tools list is null/absent, all available tools are enabled.
+    Use tool refs only to restrict an agent to a subset of tools.
+    
+    SHARED TYPE: this is reused by scoped MCP servers (McpServerConfig.tools) as
+    well as AI Agents (DataHubAgentSettings.tools). Both features deliberately share
+    one tool-selection model — changes here affect both."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.agent.AIAgentToolRef")
+    def __init__(self,
+        toolId: str,
+        refType: Optional[Union[str, "ToolRefTypeClass"]]=None,
+        enabled: Optional[bool]=None,
+    ):
+        super().__init__()
+        
+        if refType is None:
+            # default: 'TOOL'
+            self.refType = self.RECORD_SCHEMA.fields_dict["refType"].default
+        else:
+            self.refType = refType
+        self.toolId = toolId
+        if enabled is None:
+            # default: True
+            self.enabled = self.RECORD_SCHEMA.fields_dict["enabled"].default
+        else:
+            self.enabled = enabled
+    
+    def _restore_defaults(self) -> None:
+        self.refType = self.RECORD_SCHEMA.fields_dict["refType"].default
+        self.toolId = str()
+        self.enabled = self.RECORD_SCHEMA.fields_dict["enabled"].default
+    
+    
+    @property
+    def refType(self) -> Union[str, "ToolRefTypeClass"]:
+        """Whether this ref points to a single tool (default) or a capability group.
+    GROUP refs resolve to their member tools server-side at serve time, so newly
+    registered members are auto-included. Per-tool refs take precedence over
+    group membership when both apply."""
+        return self._inner_dict.get('refType')  # type: ignore
+    
+    @refType.setter
+    def refType(self, value: Union[str, "ToolRefTypeClass"]) -> None:
+        self._inner_dict['refType'] = value
+    
+    
+    @property
+    def toolId(self) -> str:
+        """Identifier of the referenced capability: a tool name in the MCP tool registry
+    when refType is TOOL, a group id when refType is GROUP, an agent URN when
+    refType is AGENT, or an AI plugin id when refType is PLUGIN."""
+        return self._inner_dict.get('toolId')  # type: ignore
+    
+    @toolId.setter
+    def toolId(self, value: str) -> None:
+        self._inner_dict['toolId'] = value
+    
+    
+    @property
+    def enabled(self) -> bool:
+        """Whether this ref is enabled. Defaults to true. A disabled GROUP ref excludes
+    all of that group's member tools."""
+        return self._inner_dict.get('enabled')  # type: ignore
+    
+    @enabled.setter
+    def enabled(self, value: bool) -> None:
+        self._inner_dict['enabled'] = value
+    
+    
+class ToolRefTypeClass(object):
+    """The kind of capability an AIAgentToolRef points to."""
+    
+    TOOL = "TOOL"
+    """A single MCP tool, referenced by its registered tool name."""
+    
+    GROUP = "GROUP"
+    """A capability group / bundle, referenced by group id. Resolved to its member
+    tools server-side at serve time, so tools newly registered into the group are
+    automatically included for every ref that selects it."""
+    
+    AGENT = "AGENT"
+    """An AI agent exposed as a single callable MCP tool, referenced by its agent
+    URN (urn:li:aiAgent:...). At serve time the agent is wrapped as a tool named
+    ask_agent__<slug> that runs the agent loop. Only meaningful for scoped MCP server
+    tool selection, not for an agent's own tool palette."""
+    
+    PLUGIN = "PLUGIN"
+    """An AI plugin (an external MCP server registered in GlobalSettings.aiPlugins),
+    referenced by its plugin id. At serve time the plugin's tools are proxied
+    through the scoped MCP server, named <plugin prefix>__<tool>, and called with
+    the plugin's configured credentials (shared, or the calling user's own). Only
+    meaningful for scoped MCP server tool selection, not for an agent's own palette."""
+    
+    
+    
 class AgentSkillInfoClass(_Aspect):
     """Properties of an AgentSkill — a high-level capability bundle (specialized
     prompts/instructions + the tools it relies on). Skills are
@@ -1362,7 +1460,7 @@ class AssertionInfoClass(_Aspect):
 
 
     ASPECT_NAME = 'assertionInfo'
-    ASPECT_INFO = {'schemaVersion': 7}
+    ASPECT_INFO = {'schemaVersion': 8}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.assertion.AssertionInfo")
 
     def __init__(self,
@@ -6060,6 +6158,16 @@ class EmbeddingModelDataClass(DictWrapper):
         sourceTextSha256: Union[None, str]=None,
         chunkingStrategy: Union[None, str]=None,
         totalTokens: Union[None, int]=None,
+        vectorState: Union[None, Union[str, "SemanticVectorStateClass"]]=None,
+        workState: Union[None, Union[str, "SemanticWorkStateClass"]]=None,
+        stateReason: Union[None, str]=None,
+        policyVersion: Union[None, str]=None,
+        current: Union[None, bool]=None,
+        refreshMarker: Union[None, "SemanticRefreshMarkerClass"]=None,
+        dirty: Union[None, bool]=None,
+        partial: Union[None, bool]=None,
+        contentHash: Union[None, str]=None,
+        vectorDimension: Union[None, int]=None,
     ):
         super().__init__()
         
@@ -6070,6 +6178,16 @@ class EmbeddingModelDataClass(DictWrapper):
         self.totalChunks = totalChunks
         self.totalTokens = totalTokens
         self.chunks = chunks
+        self.vectorState = vectorState
+        self.workState = workState
+        self.stateReason = stateReason
+        self.policyVersion = policyVersion
+        self.current = current
+        self.refreshMarker = refreshMarker
+        self.dirty = dirty
+        self.partial = partial
+        self.contentHash = contentHash
+        self.vectorDimension = vectorDimension
     
     def _restore_defaults(self) -> None:
         self.modelVersion = str()
@@ -6079,6 +6197,16 @@ class EmbeddingModelDataClass(DictWrapper):
         self.totalChunks = int()
         self.totalTokens = self.RECORD_SCHEMA.fields_dict["totalTokens"].default
         self.chunks = list()
+        self.vectorState = self.RECORD_SCHEMA.fields_dict["vectorState"].default
+        self.workState = self.RECORD_SCHEMA.fields_dict["workState"].default
+        self.stateReason = self.RECORD_SCHEMA.fields_dict["stateReason"].default
+        self.policyVersion = self.RECORD_SCHEMA.fields_dict["policyVersion"].default
+        self.current = self.RECORD_SCHEMA.fields_dict["current"].default
+        self.refreshMarker = self.RECORD_SCHEMA.fields_dict["refreshMarker"].default
+        self.dirty = self.RECORD_SCHEMA.fields_dict["dirty"].default
+        self.partial = self.RECORD_SCHEMA.fields_dict["partial"].default
+        self.contentHash = self.RECORD_SCHEMA.fields_dict["contentHash"].default
+        self.vectorDimension = self.RECORD_SCHEMA.fields_dict["vectorDimension"].default
     
     
     @property
@@ -6155,6 +6283,112 @@ class EmbeddingModelDataClass(DictWrapper):
     @chunks.setter
     def chunks(self, value: List["EmbeddingChunkClass"]) -> None:
         self._inner_dict['chunks'] = value
+    
+    
+    @property
+    def vectorState(self) -> Union[None, Union[str, "SemanticVectorStateClass"]]:
+        """What this profile stores. Absent when the field is missing and there are no chunks.
+    Legacy data with chunks and no value is read as READY."""
+        return self._inner_dict.get('vectorState')  # type: ignore
+    
+    @vectorState.setter
+    def vectorState(self, value: Union[None, Union[str, "SemanticVectorStateClass"]]) -> None:
+        self._inner_dict['vectorState'] = value
+    
+    
+    @property
+    def workState(self) -> Union[None, Union[str, "SemanticWorkStateClass"]]:
+        """Outstanding work for this profile. Independent of vectorState."""
+        return self._inner_dict.get('workState')  # type: ignore
+    
+    @workState.setter
+    def workState(self, value: Union[None, Union[str, "SemanticWorkStateClass"]]) -> None:
+        self._inner_dict['workState'] = value
+    
+    
+    @property
+    def stateReason(self) -> Union[None, str]:
+        """Why the profile is excluded, skipped, deferred, or quarantined."""
+        return self._inner_dict.get('stateReason')  # type: ignore
+    
+    @stateReason.setter
+    def stateReason(self, value: Union[None, str]) -> None:
+        self._inner_dict['stateReason'] = value
+    
+    
+    @property
+    def policyVersion(self) -> Union[None, str]:
+        """Policy version that produced the current vector or work state."""
+        return self._inner_dict.get('policyVersion')  # type: ignore
+    
+    @policyVersion.setter
+    def policyVersion(self, value: Union[None, str]) -> None:
+        self._inner_dict['policyVersion'] = value
+    
+    
+    @property
+    def current(self) -> Union[None, bool]:
+        """True when the stored vectors match the profile's bound content.
+    Unset on legacy data."""
+        return self._inner_dict.get('current')  # type: ignore
+    
+    @current.setter
+    def current(self, value: Union[None, bool]) -> None:
+        self._inner_dict['current'] = value
+    
+    
+    @property
+    def refreshMarker(self) -> Union[None, "SemanticRefreshMarkerClass"]:
+        """The entity refresh marker these vectors represent."""
+        return self._inner_dict.get('refreshMarker')  # type: ignore
+    
+    @refreshMarker.setter
+    def refreshMarker(self, value: Union[None, "SemanticRefreshMarkerClass"]) -> None:
+        self._inner_dict['refreshMarker'] = value
+    
+    
+    @property
+    def dirty(self) -> Union[None, bool]:
+        """Set when a content write could not name a version or timestamp.
+    A metadata-service write always has a timestamp, so this stays unset there."""
+        return self._inner_dict.get('dirty')  # type: ignore
+    
+    @dirty.setter
+    def dirty(self, value: Union[None, bool]) -> None:
+        self._inner_dict['dirty'] = value
+    
+    
+    @property
+    def partial(self) -> Union[None, bool]:
+        """True when the chunk cap cut this profile before hashing."""
+        return self._inner_dict.get('partial')  # type: ignore
+    
+    @partial.setter
+    def partial(self, value: Union[None, bool]) -> None:
+        self._inner_dict['partial'] = value
+    
+    
+    @property
+    def contentHash(self) -> Union[None, str]:
+        """Hash of the capped chunk payload that was embedded.
+    Distinct from sourceTextSha256, which covers the resolved source text.
+    Written by the client that sends the payload. The server compares it when present and does
+    not compute it for profiles it generates."""
+        return self._inner_dict.get('contentHash')  # type: ignore
+    
+    @contentHash.setter
+    def contentHash(self, value: Union[None, str]) -> None:
+        self._inner_dict['contentHash'] = value
+    
+    
+    @property
+    def vectorDimension(self) -> Union[None, int]:
+        """Dimension of the stored vectors."""
+        return self._inner_dict.get('vectorDimension')  # type: ignore
+    
+    @vectorDimension.setter
+    def vectorDimension(self, value: Union[None, int]) -> None:
+        self._inner_dict['vectorDimension'] = value
     
     
 class FabricTypeClass(object):
@@ -7875,36 +8109,51 @@ class SemanticContentClass(_Aspect):
 
 
     ASPECT_NAME = 'semanticContent'
-    ASPECT_INFO = {}
+    ASPECT_INFO = {'schemaVersion': 3}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.common.SemanticContent")
 
     def __init__(self,
         embeddings: Dict[str, "EmbeddingModelDataClass"],
+        refreshMarker: Union[None, "SemanticRefreshMarkerClass"]=None,
         skipReason: Union[None, str]=None,
         skippedAt: Union[None, int]=None,
     ):
         super().__init__()
         
         self.embeddings = embeddings
+        self.refreshMarker = refreshMarker
         self.skipReason = skipReason
         self.skippedAt = skippedAt
     
     def _restore_defaults(self) -> None:
         self.embeddings = dict()
+        self.refreshMarker = self.RECORD_SCHEMA.fields_dict["refreshMarker"].default
         self.skipReason = self.RECORD_SCHEMA.fields_dict["skipReason"].default
         self.skippedAt = self.RECORD_SCHEMA.fields_dict["skippedAt"].default
     
     
     @property
     def embeddings(self) -> Dict[str, "EmbeddingModelDataClass"]:
-        """Map of embedding model name to embedding data.
-    Key is the model identifier (e.g., cohere_embed_v3, openai_ada_002).
-    Allows storing embeddings from multiple models simultaneously."""
+        """Map of embedding profile key to embedding data.
+    The key is the model identifier (e.g., cohere_embed_v3, openai_ada_002).
+    One entity holds any number of profiles. A write of one key leaves the others in place."""
         return self._inner_dict.get('embeddings')  # type: ignore
     
     @embeddings.setter
     def embeddings(self, value: Dict[str, "EmbeddingModelDataClass"]) -> None:
         self._inner_dict['embeddings'] = value
+    
+    
+    @property
+    def refreshMarker(self) -> Union[None, "SemanticRefreshMarkerClass"]:
+        """Write time of each watched path, keyed by watch key (aspect name, or "aspect#path").
+    Moves forward only.
+    A profile stores its own copy of the marker its vectors represent."""
+        return self._inner_dict.get('refreshMarker')  # type: ignore
+    
+    @refreshMarker.setter
+    def refreshMarker(self, value: Union[None, "SemanticRefreshMarkerClass"]) -> None:
+        self._inner_dict['refreshMarker'] = value
     
     
     @property
@@ -7915,7 +8164,9 @@ class SemanticContentClass(_Aspect):
     BELOW_MIN_TEXT_LENGTH (resolved text shorter than the recipe's min_text_length),
     NO_INDEXABLE_CONTENT (text partitioned to no indexable elements), PARTITION_TIMEOUT
     (partitioning exceeded the recipe's partition_timeout_seconds). Overwritten with real
-    embeddings when the entity later becomes embeddable and is processed."""
+    embeddings when the entity later becomes embeddable and is processed.
+    Legacy entity-wide marker. A per-profile skip records its reason on that profile
+    and does not write this field. A reader that sees any profile key ignores it."""
         return self._inner_dict.get('skipReason')  # type: ignore
     
     @skipReason.setter
@@ -7931,6 +8182,81 @@ class SemanticContentClass(_Aspect):
     @skippedAt.setter
     def skippedAt(self, value: Union[None, int]) -> None:
         self._inner_dict['skippedAt'] = value
+    
+    
+class SemanticRefreshMarkerClass(DictWrapper):
+    """Forward-only record of each content source's last change.
+    The map key is a watch key: the aspect name when a profile watches the whole aspect, or
+    "aspect#path" when it watches one path of it, so profiles watching different paths of one
+    aspect keep separate clocks. The value names the source aspect version that changed that path.
+    A later change keeps the larger token."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.common.SemanticRefreshMarker")
+    def __init__(self,
+        sources: Optional[Dict[str, "SemanticSourceTokenClass"]]=None,
+    ):
+        super().__init__()
+        
+        if sources is None:
+            # default: {}
+            self.sources = dict()
+        else:
+            self.sources = sources
+    
+    def _restore_defaults(self) -> None:
+        self.sources = dict()
+    
+    
+    @property
+    def sources(self) -> Dict[str, "SemanticSourceTokenClass"]:
+        # No docs available.
+        return self._inner_dict.get('sources')  # type: ignore
+    
+    @sources.setter
+    def sources(self, value: Dict[str, "SemanticSourceTokenClass"]) -> None:
+        self._inner_dict['sources'] = value
+    
+    
+class SemanticSourceTokenClass(DictWrapper):
+    """One source aspect version that changed a watched path. Tokens are ordered by createdTime, then
+    version. createdTime is the source aspect's creation time, so a deleted and recreated aspect,
+    whose version numbers restart, still orders after every version of the deleted one."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.common.SemanticSourceToken")
+    def __init__(self,
+        createdTime: int,
+        version: int,
+    ):
+        super().__init__()
+        
+        self.createdTime = createdTime
+        self.version = version
+    
+    def _restore_defaults(self) -> None:
+        self.createdTime = int()
+        self.version = int()
+    
+    
+    @property
+    def createdTime(self) -> int:
+        """Creation time of the source aspect in milliseconds since epoch. Rows written before the
+    server recorded a creation time use the change's audit time instead."""
+        return self._inner_dict.get('createdTime')  # type: ignore
+    
+    @createdTime.setter
+    def createdTime(self, value: int) -> None:
+        self._inner_dict['createdTime'] = value
+    
+    
+    @property
+    def version(self) -> int:
+        """Version of the source aspect that made the change. A delete records the deleted version plus
+    one, so it orders after the last version it removed."""
+        return self._inner_dict.get('version')  # type: ignore
+    
+    @version.setter
+    def version(self, value: int) -> None:
+        self._inner_dict['version'] = value
     
     
 class SemanticTextClass(_Aspect):
@@ -7974,6 +8300,23 @@ class SemanticTextClass(_Aspect):
     @text.setter
     def text(self, value: str) -> None:
         self._inner_dict['text'] = value
+    
+    
+class SemanticVectorStateClass(object):
+    """What an embedding profile stores. A missing profile key means absent, so absent is not a value."""
+    
+    READY = "READY"
+    EXCLUDED = "EXCLUDED"
+    SKIPPED = "SKIPPED"
+    
+    
+class SemanticWorkStateClass(object):
+    """Outstanding work for an embedding profile, independent of whether vectors are stored."""
+    
+    NONE = "NONE"
+    PENDING = "PENDING"
+    BUDGET_DEFERRED = "BUDGET_DEFERRED"
+    QUARANTINED = "QUARANTINED"
     
     
 class SerializedValueClass(DictWrapper):
@@ -18095,6 +18438,267 @@ class DataHubIngestionSourceInfoClass(_Aspect):
         self._inner_dict['source'] = value
     
     
+class DataHubIngestionSourceRunEventClass(_Aspect):
+    """A change in the status of one of the ingestion source's runs, recorded each time an execution
+    request for the source is created or its result status changes. Each event holds facts about
+    that one run only; the source's latest run, last success and last failure are kept in
+    dataHubIngestionSourceRunSummary.
+    
+    A rollback changes an old run's status, so it adds events for that run to the history. Events
+    have no retention, as for assertionRunEvent; there are a few per run.
+    
+    timestampMillis is derived from the run, not from when the status changed: the result's start
+    time plus its duration, its start time when there is no duration, or the request time when
+    there is no result or the result has no start time. That lets the hook and the backfill write
+    the same document for the same event. The events of a rollback take whatever times their result
+    holds, so they can share the original run's timestamp or fall back to the request time; tell a
+    run's events apart by status, not by timestamp order."""
+
+
+    ASPECT_NAME = 'dataHubIngestionSourceRunEvent'
+    ASPECT_TYPE = 'timeseries'
+    ASPECT_INFO = {}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceRunEvent")
+
+    def __init__(self,
+        timestampMillis: int,
+        executionRequest: str,
+        requestedAtMillis: int,
+        status: str,
+        eventGranularity: Union[None, "TimeWindowSizeClass"]=None,
+        partitionSpec: Optional[Union["PartitionSpecClass", None]]=None,
+        messageId: Union[None, str]=None,
+        sourceType: Union[None, str]=None,
+        executorId: Union[None, str]=None,
+    ):
+        super().__init__()
+        
+        self.timestampMillis = timestampMillis
+        self.eventGranularity = eventGranularity
+        if partitionSpec is None:
+            # default: {'partition': 'FULL_TABLE_SNAPSHOT', 'type': 'FULL_TABLE', 'timePartition': None}
+            self.partitionSpec = _json_converter.from_json_object(self.RECORD_SCHEMA.fields_dict["partitionSpec"].default, writers_schema=self.RECORD_SCHEMA.fields_dict["partitionSpec"].type)
+        else:
+            self.partitionSpec = partitionSpec
+        self.messageId = messageId
+        self.executionRequest = executionRequest
+        self.requestedAtMillis = requestedAtMillis
+        self.status = status
+        self.sourceType = sourceType
+        self.executorId = executorId
+    
+    def _restore_defaults(self) -> None:
+        self.timestampMillis = int()
+        self.eventGranularity = self.RECORD_SCHEMA.fields_dict["eventGranularity"].default
+        self.partitionSpec = _json_converter.from_json_object(self.RECORD_SCHEMA.fields_dict["partitionSpec"].default, writers_schema=self.RECORD_SCHEMA.fields_dict["partitionSpec"].type)
+        self.messageId = self.RECORD_SCHEMA.fields_dict["messageId"].default
+        self.executionRequest = str()
+        self.requestedAtMillis = int()
+        self.status = str()
+        self.sourceType = self.RECORD_SCHEMA.fields_dict["sourceType"].default
+        self.executorId = self.RECORD_SCHEMA.fields_dict["executorId"].default
+    
+    
+    @property
+    def timestampMillis(self) -> int:
+        """The event timestamp field as epoch at UTC in milli seconds."""
+        return self._inner_dict.get('timestampMillis')  # type: ignore
+    
+    @timestampMillis.setter
+    def timestampMillis(self, value: int) -> None:
+        self._inner_dict['timestampMillis'] = value
+    
+    
+    @property
+    def eventGranularity(self) -> Union[None, "TimeWindowSizeClass"]:
+        """Granularity of the event if applicable"""
+        return self._inner_dict.get('eventGranularity')  # type: ignore
+    
+    @eventGranularity.setter
+    def eventGranularity(self, value: Union[None, "TimeWindowSizeClass"]) -> None:
+        self._inner_dict['eventGranularity'] = value
+    
+    
+    @property
+    def partitionSpec(self) -> Union["PartitionSpecClass", None]:
+        """The optional partition specification."""
+        return self._inner_dict.get('partitionSpec')  # type: ignore
+    
+    @partitionSpec.setter
+    def partitionSpec(self, value: Union["PartitionSpecClass", None]) -> None:
+        self._inner_dict['partitionSpec'] = value
+    
+    
+    @property
+    def messageId(self) -> Union[None, str]:
+        """The optional messageId, if provided serves as a custom user-defined unique identifier for an aspect value."""
+        return self._inner_dict.get('messageId')  # type: ignore
+    
+    @messageId.setter
+    def messageId(self, value: Union[None, str]) -> None:
+        self._inner_dict['messageId'] = value
+    
+    
+    @property
+    def executionRequest(self) -> str:
+        """The execution request (run) this event reports on. Requests are cleaned up after a retention
+    period, so the request may no longer exist."""
+        return self._inner_dict.get('executionRequest')  # type: ignore
+    
+    @executionRequest.setter
+    def executionRequest(self, value: str) -> None:
+        self._inner_dict['executionRequest'] = value
+    
+    
+    @property
+    def requestedAtMillis(self) -> int:
+        """Time at which the execution request was created, as epoch at UTC in milliseconds."""
+        return self._inner_dict.get('requestedAtMillis')  # type: ignore
+    
+    @requestedAtMillis.setter
+    def requestedAtMillis(self, value: int) -> None:
+        self._inner_dict['requestedAtMillis'] = value
+    
+    
+    @property
+    def status(self) -> str:
+        """Status of the run as reported by the executor, e.g. RUNNING, SUCCESS, FAILURE, TIMEOUT or
+    ROLLED_BACK, or PENDING before the executor reports a result."""
+        return self._inner_dict.get('status')  # type: ignore
+    
+    @status.setter
+    def status(self, value: str) -> None:
+        self._inner_dict['status'] = value
+    
+    
+    @property
+    def sourceType(self) -> Union[None, str]:
+        """The ingestion source's type when the event was recorded, e.g. mysql or bigquery, so the run
+    history can be filtered by platform."""
+        return self._inner_dict.get('sourceType')  # type: ignore
+    
+    @sourceType.setter
+    def sourceType(self, value: Union[None, str]) -> None:
+        self._inner_dict['sourceType'] = value
+    
+    
+    @property
+    def executorId(self) -> Union[None, str]:
+        """The executor the run was requested on."""
+        return self._inner_dict.get('executorId')  # type: ignore
+    
+    @executorId.setter
+    def executorId(self, value: Union[None, str]) -> None:
+        self._inner_dict['executorId'] = value
+    
+    
+class DataHubIngestionSourceRunSummaryClass(_Aspect):
+    """Derived.
+    The ingestion source's latest run, and the request times of its latest successful and failed
+    runs, so sources can be sorted and filtered by them. Kept up to date from the source's
+    execution requests; each run's history is in dataHubIngestionSourceRunEvent.
+    
+    Writes are merged with the stored summary when they are committed: the latest run only moves to
+    a newer request (or a new status of the same request), and the last success and failure times
+    only move forward, except that a rolled-back run stops being the last success once the previous
+    successful run is visible in the execution request index."""
+
+
+    ASPECT_NAME = 'dataHubIngestionSourceRunSummary'
+    ASPECT_INFO = {}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceRunSummary")
+
+    def __init__(self,
+        lastExecutionRequest: str,
+        lastRunRequestedAtMillis: int,
+        lastRunStatus: str,
+        lastSuccessfulExecutionRequest: Union[None, str]=None,
+        lastSuccessfulRunRequestedAtMillis: Union[None, int]=None,
+        lastFailedRunRequestedAtMillis: Union[None, int]=None,
+    ):
+        super().__init__()
+        
+        self.lastExecutionRequest = lastExecutionRequest
+        self.lastRunRequestedAtMillis = lastRunRequestedAtMillis
+        self.lastRunStatus = lastRunStatus
+        self.lastSuccessfulExecutionRequest = lastSuccessfulExecutionRequest
+        self.lastSuccessfulRunRequestedAtMillis = lastSuccessfulRunRequestedAtMillis
+        self.lastFailedRunRequestedAtMillis = lastFailedRunRequestedAtMillis
+    
+    def _restore_defaults(self) -> None:
+        self.lastExecutionRequest = str()
+        self.lastRunRequestedAtMillis = int()
+        self.lastRunStatus = str()
+        self.lastSuccessfulExecutionRequest = self.RECORD_SCHEMA.fields_dict["lastSuccessfulExecutionRequest"].default
+        self.lastSuccessfulRunRequestedAtMillis = self.RECORD_SCHEMA.fields_dict["lastSuccessfulRunRequestedAtMillis"].default
+        self.lastFailedRunRequestedAtMillis = self.RECORD_SCHEMA.fields_dict["lastFailedRunRequestedAtMillis"].default
+    
+    
+    @property
+    def lastExecutionRequest(self) -> str:
+        """The source's most recent execution request."""
+        return self._inner_dict.get('lastExecutionRequest')  # type: ignore
+    
+    @lastExecutionRequest.setter
+    def lastExecutionRequest(self, value: str) -> None:
+        self._inner_dict['lastExecutionRequest'] = value
+    
+    
+    @property
+    def lastRunRequestedAtMillis(self) -> int:
+        """Time at which the most recent execution request was created, as epoch at UTC in milliseconds."""
+        return self._inner_dict.get('lastRunRequestedAtMillis')  # type: ignore
+    
+    @lastRunRequestedAtMillis.setter
+    def lastRunRequestedAtMillis(self, value: int) -> None:
+        self._inner_dict['lastRunRequestedAtMillis'] = value
+    
+    
+    @property
+    def lastRunStatus(self) -> str:
+        """Status of the most recent execution request, copied as-is from its result, or PENDING before
+    the executor reports one. A newer DUPLICATE request becomes the latest run. A success with
+    warnings is SUCCESS; warnings are not stored on the result status."""
+        return self._inner_dict.get('lastRunStatus')  # type: ignore
+    
+    @lastRunStatus.setter
+    def lastRunStatus(self, value: str) -> None:
+        self._inner_dict['lastRunStatus'] = value
+    
+    
+    @property
+    def lastSuccessfulExecutionRequest(self) -> Union[None, str]:
+        """The most recent run whose status is SUCCESS."""
+        return self._inner_dict.get('lastSuccessfulExecutionRequest')  # type: ignore
+    
+    @lastSuccessfulExecutionRequest.setter
+    def lastSuccessfulExecutionRequest(self, value: Union[None, str]) -> None:
+        self._inner_dict['lastSuccessfulExecutionRequest'] = value
+    
+    
+    @property
+    def lastSuccessfulRunRequestedAtMillis(self) -> Union[None, int]:
+        """Request time of the most recent run whose status is SUCCESS. A run that is later rolled back
+    is replaced by the previous successful run, once that run is visible in the execution request
+    index."""
+        return self._inner_dict.get('lastSuccessfulRunRequestedAtMillis')  # type: ignore
+    
+    @lastSuccessfulRunRequestedAtMillis.setter
+    def lastSuccessfulRunRequestedAtMillis(self, value: Union[None, int]) -> None:
+        self._inner_dict['lastSuccessfulRunRequestedAtMillis'] = value
+    
+    
+    @property
+    def lastFailedRunRequestedAtMillis(self) -> Union[None, int]:
+        """Request time of the most recent failed run: one whose status is FAILURE, TIMEOUT, ABORTED or
+    ROLLBACK_FAILED. CANCELLED is not a failure, since a user chose to stop the run."""
+        return self._inner_dict.get('lastFailedRunRequestedAtMillis')  # type: ignore
+    
+    @lastFailedRunRequestedAtMillis.setter
+    def lastFailedRunRequestedAtMillis(self, value: Union[None, int]) -> None:
+        self._inner_dict['lastFailedRunRequestedAtMillis'] = value
+    
+    
 class DataHubIngestionSourceScheduleClass(DictWrapper):
     """The schedule associated with an ingestion source."""
     
@@ -19451,7 +20055,7 @@ class DataHubIngestionSourceKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'dataHubIngestionSourceKey'
-    ASPECT_INFO = {'keyForEntity': 'dataHubIngestionSource', 'entityCategory': 'internal', 'entityAspects': ['dataHubIngestionSourceInfo', 'ownership']}
+    ASPECT_INFO = {'keyForEntity': 'dataHubIngestionSource', 'entityCategory': 'internal', 'entityAspects': ['dataHubIngestionSourceInfo', 'dataHubIngestionSourceRunEvent', 'dataHubIngestionSourceRunSummary', 'ownership']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.DataHubIngestionSourceKey")
 
     def __init__(self,
@@ -24776,6 +25380,9 @@ class DataHubPageModuleTypeClass(object):
     
     RELATED_METRICS = "RELATED_METRICS"
     """Module displaying related metrics"""
+    
+    MCP = "MCP"
+    """Module showing how to connect AI tools such as Claude and Cursor to DataHub via MCP"""
     
     UNKNOWN = "UNKNOWN"
     """Unknown module type - this can occur with corrupted data or rolling back to versions without new modules"""
@@ -33966,7 +34573,7 @@ class GlobalSettingsInfoClass(_Aspect):
 
 
     ASPECT_NAME = 'globalSettingsInfo'
-    ASPECT_INFO = {}
+    ASPECT_INFO = {'schemaVersion': 2}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.settings.global.GlobalSettingsInfo")
 
     def __init__(self,
@@ -33976,6 +34583,7 @@ class GlobalSettingsInfoClass(_Aspect):
         docPropagation: Optional[Union["DocPropagationFeatureSettingsClass", None]]=None,
         homePage: Union[None, "GlobalHomePageSettingsClass"]=None,
         applications: Union[None, "ApplicationsSettingsClass"]=None,
+        mcpSettings: Union[None, "McpSettingsClass"]=None,
     ):
         super().__init__()
         
@@ -33989,6 +34597,7 @@ class GlobalSettingsInfoClass(_Aspect):
             self.docPropagation = docPropagation
         self.homePage = homePage
         self.applications = applications
+        self.mcpSettings = mcpSettings
     
     def _restore_defaults(self) -> None:
         self.sso = self.RECORD_SCHEMA.fields_dict["sso"].default
@@ -33997,6 +34606,7 @@ class GlobalSettingsInfoClass(_Aspect):
         self.docPropagation = _json_converter.from_json_object(self.RECORD_SCHEMA.fields_dict["docPropagation"].default, writers_schema=self.RECORD_SCHEMA.fields_dict["docPropagation"].type)
         self.homePage = self.RECORD_SCHEMA.fields_dict["homePage"].default
         self.applications = self.RECORD_SCHEMA.fields_dict["applications"].default
+        self.mcpSettings = self.RECORD_SCHEMA.fields_dict["mcpSettings"].default
     
     
     @property
@@ -34059,6 +34669,16 @@ class GlobalSettingsInfoClass(_Aspect):
         self._inner_dict['applications'] = value
     
     
+    @property
+    def mcpSettings(self) -> Union[None, "McpSettingsClass"]:
+        """Settings related to MCP (Model Context Protocol) server behaviour."""
+        return self._inner_dict.get('mcpSettings')  # type: ignore
+    
+    @mcpSettings.setter
+    def mcpSettings(self, value: Union[None, "McpSettingsClass"]) -> None:
+        self._inner_dict['mcpSettings'] = value
+    
+    
 class GlobalViewsSettingsClass(DictWrapper):
     """Settings for DataHub Views feature."""
     
@@ -34082,6 +34702,333 @@ class GlobalViewsSettingsClass(DictWrapper):
     @defaultView.setter
     def defaultView(self, value: Union[None, str]) -> None:
         self._inner_dict['defaultView'] = value
+    
+    
+class McpInstructionSizeClass(object):
+    """Selects the base instruction prompt a DataHub-hosted MCP server serves.
+    customInstructions (if any) are appended to this base; NONE serves only the
+    customInstructions (or nothing)."""
+    
+    NONE = "NONE"
+    """No base prompt: the server serves only its customInstructions (or nothing if
+    unset)."""
+    
+    SMALL = "SMALL"
+    """The routing instructions: what DataHub is and when to use it."""
+    
+    LARGE = "LARGE"
+    """The SMALL instructions plus examples of which tool fits which job."""
+    
+    
+    
+class McpServerConfigClass(DictWrapper):
+    """Configuration for a DataHub-hosted MCP server.
+    Each scoped server is exposed at /mcp/:slug; the default server at /mcp uses this
+    type for overrides (slug absent)."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.settings.global.McpServerConfig")
+    def __init__(self,
+        name: str,
+        created: "AuditStampClass",
+        lastModified: "AuditStampClass",
+        slug: Union[None, str]=None,
+        description: Union[None, str]=None,
+        enabled: Optional[bool]=None,
+        customInstructions: Union[None, str]=None,
+        overrideDefaultInstructions: Optional[bool]=None,
+        instructionSize: Optional[Union[str, "McpInstructionSizeClass"]]=None,
+        tools: Union[None, List["AIAgentToolRefClass"]]=None,
+        viewUrn: Union[None, str]=None,
+        domainUrn: Union[None, str]=None,
+        skills: Union[None, List[str]]=None,
+    ):
+        super().__init__()
+        
+        self.slug = slug
+        self.name = name
+        self.description = description
+        if enabled is None:
+            # default: True
+            self.enabled = self.RECORD_SCHEMA.fields_dict["enabled"].default
+        else:
+            self.enabled = enabled
+        self.customInstructions = customInstructions
+        if overrideDefaultInstructions is None:
+            # default: False
+            self.overrideDefaultInstructions = self.RECORD_SCHEMA.fields_dict["overrideDefaultInstructions"].default
+        else:
+            self.overrideDefaultInstructions = overrideDefaultInstructions
+        if instructionSize is None:
+            # default: 'LARGE'
+            self.instructionSize = self.RECORD_SCHEMA.fields_dict["instructionSize"].default
+        else:
+            self.instructionSize = instructionSize
+        self.tools = tools
+        self.viewUrn = viewUrn
+        self.domainUrn = domainUrn
+        self.skills = skills
+        self.created = created
+        self.lastModified = lastModified
+    
+    def _restore_defaults(self) -> None:
+        self.slug = self.RECORD_SCHEMA.fields_dict["slug"].default
+        self.name = str()
+        self.description = self.RECORD_SCHEMA.fields_dict["description"].default
+        self.enabled = self.RECORD_SCHEMA.fields_dict["enabled"].default
+        self.customInstructions = self.RECORD_SCHEMA.fields_dict["customInstructions"].default
+        self.overrideDefaultInstructions = self.RECORD_SCHEMA.fields_dict["overrideDefaultInstructions"].default
+        self.instructionSize = self.RECORD_SCHEMA.fields_dict["instructionSize"].default
+        self.tools = self.RECORD_SCHEMA.fields_dict["tools"].default
+        self.viewUrn = self.RECORD_SCHEMA.fields_dict["viewUrn"].default
+        self.domainUrn = self.RECORD_SCHEMA.fields_dict["domainUrn"].default
+        self.skills = self.RECORD_SCHEMA.fields_dict["skills"].default
+        self.created = AuditStampClass._construct_with_defaults()
+        self.lastModified = AuditStampClass._construct_with_defaults()
+    
+    
+    @property
+    def slug(self) -> Union[None, str]:
+        """URL-safe unique identifier used as the path segment in /mcp/:slug.
+    Absent only for defaultMcpServerOverrides on the default server."""
+        return self._inner_dict.get('slug')  # type: ignore
+    
+    @slug.setter
+    def slug(self, value: Union[None, str]) -> None:
+        self._inner_dict['slug'] = value
+    
+    
+    @property
+    def name(self) -> str:
+        """Human-readable display name for this server."""
+        return self._inner_dict.get('name')  # type: ignore
+    
+    @name.setter
+    def name(self, value: str) -> None:
+        self._inner_dict['name'] = value
+    
+    
+    @property
+    def description(self) -> Union[None, str]:
+        """Short description of the MCP server."""
+        return self._inner_dict.get('description')  # type: ignore
+    
+    @description.setter
+    def description(self, value: Union[None, str]) -> None:
+        self._inner_dict['description'] = value
+    
+    
+    @property
+    def enabled(self) -> bool:
+        """Whether this server is active and should be mounted by the dispatcher.
+    Defaults to true."""
+        return self._inner_dict.get('enabled')  # type: ignore
+    
+    @enabled.setter
+    def enabled(self, value: bool) -> None:
+        self._inner_dict['enabled'] = value
+    
+    
+    @property
+    def customInstructions(self) -> Union[None, str]:
+        """Optional custom system prompt / instructions for this server's scope."""
+        return self._inner_dict.get('customInstructions')  # type: ignore
+    
+    @customInstructions.setter
+    def customInstructions(self, value: Union[None, str]) -> None:
+        self._inner_dict['customInstructions'] = value
+    
+    
+    @property
+    def overrideDefaultInstructions(self) -> bool:
+        """Deprecated: superseded by instructionSize=NONE (serve only customInstructions).
+    Retained for schema back-compatibility; no longer read at serve time."""
+        return self._inner_dict.get('overrideDefaultInstructions')  # type: ignore
+    
+    @overrideDefaultInstructions.setter
+    def overrideDefaultInstructions(self, value: bool) -> None:
+        self._inner_dict['overrideDefaultInstructions'] = value
+    
+    
+    @property
+    def instructionSize(self) -> Union[str, "McpInstructionSizeClass"]:
+        """Selects the base instruction prompt this server serves: NONE (customInstructions
+    only), SMALL (concise base), or LARGE (the SMALL base plus a one-line description
+    of every tool the server exposes).
+    customInstructions are appended on top of the SMALL/LARGE base. Defaults to LARGE."""
+        return self._inner_dict.get('instructionSize')  # type: ignore
+    
+    @instructionSize.setter
+    def instructionSize(self, value: Union[str, "McpInstructionSizeClass"]) -> None:
+        self._inner_dict['instructionSize'] = value
+    
+    
+    @property
+    def tools(self) -> Union[None, List["AIAgentToolRefClass"]]:
+        """Tools exposed by this scoped server, mirroring the AI Agents tool-selection
+    model (see AIAgentToolRef). When null/absent, all available tools are enabled;
+    use tool refs only to restrict the server to a subset."""
+        return self._inner_dict.get('tools')  # type: ignore
+    
+    @tools.setter
+    def tools(self, value: Union[None, List["AIAgentToolRefClass"]]) -> None:
+        self._inner_dict['tools'] = value
+    
+    
+    @property
+    def viewUrn(self) -> Union[None, str]:
+        """Optional DataHub View that scopes this server's search/lookup results. When
+    set, the server's tools operate as if this View's filters were applied.
+    Mirrors DataHubAgentSettings.view."""
+        return self._inner_dict.get('viewUrn')  # type: ignore
+    
+    @viewUrn.setter
+    def viewUrn(self, value: Union[None, str]) -> None:
+        self._inner_dict['viewUrn'] = value
+    
+    
+    @property
+    def domainUrn(self) -> Union[None, str]:
+        """Optional domain this server is scoped to. When set, viewUrn points at a
+    system-managed View filtered to this domain (and its sub-domains), which
+    DataHub creates, retargets, and deletes along with this field.
+    Mirrors AIAgentInfo.domain."""
+        return self._inner_dict.get('domainUrn')  # type: ignore
+    
+    @domainUrn.setter
+    def domainUrn(self, value: Union[None, str]) -> None:
+        self._inner_dict['domainUrn'] = value
+    
+    
+    @property
+    def skills(self) -> Union[None, List[str]]:
+        """The agentSkill entities this server serves as skills, next to the bundled ones:
+    named in its instructions and readable as skill:// resources. Absent or empty
+    serves none. Each user only gets the skills they can view."""
+        return self._inner_dict.get('skills')  # type: ignore
+    
+    @skills.setter
+    def skills(self, value: Union[None, List[str]]) -> None:
+        self._inner_dict['skills'] = value
+    
+    
+    @property
+    def created(self) -> "AuditStampClass":
+        """Audit stamp for when this server was created."""
+        return self._inner_dict.get('created')  # type: ignore
+    
+    @created.setter
+    def created(self, value: "AuditStampClass") -> None:
+        self._inner_dict['created'] = value
+    
+    
+    @property
+    def lastModified(self) -> "AuditStampClass":
+        """Audit stamp for when this server was last modified."""
+        return self._inner_dict.get('lastModified')  # type: ignore
+    
+    @lastModified.setter
+    def lastModified(self, value: "AuditStampClass") -> None:
+        self._inner_dict['lastModified'] = value
+    
+    
+class McpSettingsClass(DictWrapper):
+    """Settings related to MCP (Model Context Protocol) server behaviour."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.settings.global.McpSettings")
+    def __init__(self,
+        enabled: Optional[bool]=None,
+        observationTelemetryEnabled: Optional[bool]=None,
+        observationToolEnabled: Optional[bool]=None,
+        servers: Optional[List["McpServerConfigClass"]]=None,
+        defaultMcpServerOverrides: Union[None, "McpServerConfigClass"]=None,
+    ):
+        super().__init__()
+        
+        if enabled is None:
+            # default: True
+            self.enabled = self.RECORD_SCHEMA.fields_dict["enabled"].default
+        else:
+            self.enabled = enabled
+        if observationTelemetryEnabled is None:
+            # default: True
+            self.observationTelemetryEnabled = self.RECORD_SCHEMA.fields_dict["observationTelemetryEnabled"].default
+        else:
+            self.observationTelemetryEnabled = observationTelemetryEnabled
+        if observationToolEnabled is None:
+            # default: True
+            self.observationToolEnabled = self.RECORD_SCHEMA.fields_dict["observationToolEnabled"].default
+        else:
+            self.observationToolEnabled = observationToolEnabled
+        if servers is None:
+            # default: []
+            self.servers = list()
+        else:
+            self.servers = servers
+        self.defaultMcpServerOverrides = defaultMcpServerOverrides
+    
+    def _restore_defaults(self) -> None:
+        self.enabled = self.RECORD_SCHEMA.fields_dict["enabled"].default
+        self.observationTelemetryEnabled = self.RECORD_SCHEMA.fields_dict["observationTelemetryEnabled"].default
+        self.observationToolEnabled = self.RECORD_SCHEMA.fields_dict["observationToolEnabled"].default
+        self.servers = list()
+        self.defaultMcpServerOverrides = self.RECORD_SCHEMA.fields_dict["defaultMcpServerOverrides"].default
+    
+    
+    @property
+    def enabled(self) -> bool:
+        """Master on/off switch for all DataHub-hosted MCP servers. When false the
+    default server and every scoped server are turned off (the dispatcher
+    rejects requests), regardless of each server's individual enabled flag."""
+        return self._inner_dict.get('enabled')  # type: ignore
+    
+    @enabled.setter
+    def enabled(self, value: bool) -> None:
+        self._inner_dict['enabled'] = value
+    
+    
+    @property
+    def observationTelemetryEnabled(self) -> bool:
+        """Whether telemetry emitted by MCP tools (e.g. note_metadata_observation) is enabled.
+    When false the integrations service skips all Mixpanel / tracking calls for MCP-originated events."""
+        return self._inner_dict.get('observationTelemetryEnabled')  # type: ignore
+    
+    @observationTelemetryEnabled.setter
+    def observationTelemetryEnabled(self, value: bool) -> None:
+        self._inner_dict['observationTelemetryEnabled'] = value
+    
+    
+    @property
+    def observationToolEnabled(self) -> bool:
+        """Whether the note_metadata_observation MCP tool is enabled. When false the tool is
+    hidden from MCP tool listings, calls to it record nothing, and chat agents drop the
+    gap-reporting prompt instructions. The NOTE_METADATA_OBSERVATION_TOOL env var on the
+    integrations service remains a deploy-level kill switch ANDed with this setting."""
+        return self._inner_dict.get('observationToolEnabled')  # type: ignore
+    
+    @observationToolEnabled.setter
+    def observationToolEnabled(self, value: bool) -> None:
+        self._inner_dict['observationToolEnabled'] = value
+    
+    
+    @property
+    def servers(self) -> List["McpServerConfigClass"]:
+        """List of configured scoped MCP servers exposed at /mcp/:slug."""
+        return self._inner_dict.get('servers')  # type: ignore
+    
+    @servers.setter
+    def servers(self, value: List["McpServerConfigClass"]) -> None:
+        self._inner_dict['servers'] = value
+    
+    
+    @property
+    def defaultMcpServerOverrides(self) -> Union[None, "McpServerConfigClass"]:
+        """Optional overrides applied to the default MCP server (exposed at /mcp with no slug).
+    When absent, the default server exposes all tools with no custom instructions."""
+        return self._inner_dict.get('defaultMcpServerOverrides')  # type: ignore
+    
+    @defaultMcpServerOverrides.setter
+    def defaultMcpServerOverrides(self, value: Union[None, "McpServerConfigClass"]) -> None:
+        self._inner_dict['defaultMcpServerOverrides'] = value
     
     
 class OAuthProviderClass(DictWrapper):
@@ -36543,6 +37490,8 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.agent.AIAgentInfo': AIAgentInfoClass,
     'com.linkedin.pegasus2avro.agent.AIAgentSource': AIAgentSourceClass,
     'com.linkedin.pegasus2avro.agent.AIAgentSourceType': AIAgentSourceTypeClass,
+    'com.linkedin.pegasus2avro.agent.AIAgentToolRef': AIAgentToolRefClass,
+    'com.linkedin.pegasus2avro.agent.ToolRefType': ToolRefTypeClass,
     'com.linkedin.pegasus2avro.agentskill.AgentSkillInfo': AgentSkillInfoClass,
     'com.linkedin.pegasus2avro.agentskill.SkillSourceRepository': SkillSourceRepositoryClass,
     'com.linkedin.pegasus2avro.api.ApiProperties': ApiPropertiesClass,
@@ -36682,7 +37631,11 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.common.OwnershipType': OwnershipTypeClass,
     'com.linkedin.pegasus2avro.common.RoleAssociation': RoleAssociationClass,
     'com.linkedin.pegasus2avro.common.SemanticContent': SemanticContentClass,
+    'com.linkedin.pegasus2avro.common.SemanticRefreshMarker': SemanticRefreshMarkerClass,
+    'com.linkedin.pegasus2avro.common.SemanticSourceToken': SemanticSourceTokenClass,
     'com.linkedin.pegasus2avro.common.SemanticText': SemanticTextClass,
+    'com.linkedin.pegasus2avro.common.SemanticVectorState': SemanticVectorStateClass,
+    'com.linkedin.pegasus2avro.common.SemanticWorkState': SemanticWorkStateClass,
     'com.linkedin.pegasus2avro.common.SerializedValue': SerializedValueClass,
     'com.linkedin.pegasus2avro.common.SerializedValueContentType': SerializedValueContentTypeClass,
     'com.linkedin.pegasus2avro.common.SerializedValueSchemaType': SerializedValueSchemaTypeClass,
@@ -36840,6 +37793,8 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.incident.IncidentType': IncidentTypeClass,
     'com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceConfig': DataHubIngestionSourceConfigClass,
     'com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceInfo': DataHubIngestionSourceInfoClass,
+    'com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceRunEvent': DataHubIngestionSourceRunEventClass,
+    'com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceRunSummary': DataHubIngestionSourceRunSummaryClass,
     'com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceSchedule': DataHubIngestionSourceScheduleClass,
     'com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceSource': DataHubIngestionSourceSourceClass,
     'com.linkedin.pegasus2avro.ingestion.DataHubIngestionSourceSourceType': DataHubIngestionSourceSourceTypeClass,
@@ -37150,6 +38105,9 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.settings.global.GlobalHomePageSettings': GlobalHomePageSettingsClass,
     'com.linkedin.pegasus2avro.settings.global.GlobalSettingsInfo': GlobalSettingsInfoClass,
     'com.linkedin.pegasus2avro.settings.global.GlobalViewsSettings': GlobalViewsSettingsClass,
+    'com.linkedin.pegasus2avro.settings.global.McpInstructionSize': McpInstructionSizeClass,
+    'com.linkedin.pegasus2avro.settings.global.McpServerConfig': McpServerConfigClass,
+    'com.linkedin.pegasus2avro.settings.global.McpSettings': McpSettingsClass,
     'com.linkedin.pegasus2avro.settings.global.OAuthProvider': OAuthProviderClass,
     'com.linkedin.pegasus2avro.settings.global.OAuthSettings': OAuthSettingsClass,
     'com.linkedin.pegasus2avro.settings.global.OidcSettings': OidcSettingsClass,
@@ -37203,6 +38161,8 @@ __SCHEMA_TYPES = {
     'AIAgentInfo': AIAgentInfoClass,
     'AIAgentSource': AIAgentSourceClass,
     'AIAgentSourceType': AIAgentSourceTypeClass,
+    'AIAgentToolRef': AIAgentToolRefClass,
+    'ToolRefType': ToolRefTypeClass,
     'AgentSkillInfo': AgentSkillInfoClass,
     'SkillSourceRepository': SkillSourceRepositoryClass,
     'ApiProperties': ApiPropertiesClass,
@@ -37342,7 +38302,11 @@ __SCHEMA_TYPES = {
     'OwnershipType': OwnershipTypeClass,
     'RoleAssociation': RoleAssociationClass,
     'SemanticContent': SemanticContentClass,
+    'SemanticRefreshMarker': SemanticRefreshMarkerClass,
+    'SemanticSourceToken': SemanticSourceTokenClass,
     'SemanticText': SemanticTextClass,
+    'SemanticVectorState': SemanticVectorStateClass,
+    'SemanticWorkState': SemanticWorkStateClass,
     'SerializedValue': SerializedValueClass,
     'SerializedValueContentType': SerializedValueContentTypeClass,
     'SerializedValueSchemaType': SerializedValueSchemaTypeClass,
@@ -37500,6 +38464,8 @@ __SCHEMA_TYPES = {
     'IncidentType': IncidentTypeClass,
     'DataHubIngestionSourceConfig': DataHubIngestionSourceConfigClass,
     'DataHubIngestionSourceInfo': DataHubIngestionSourceInfoClass,
+    'DataHubIngestionSourceRunEvent': DataHubIngestionSourceRunEventClass,
+    'DataHubIngestionSourceRunSummary': DataHubIngestionSourceRunSummaryClass,
     'DataHubIngestionSourceSchedule': DataHubIngestionSourceScheduleClass,
     'DataHubIngestionSourceSource': DataHubIngestionSourceSourceClass,
     'DataHubIngestionSourceSourceType': DataHubIngestionSourceSourceTypeClass,
@@ -37810,6 +38776,9 @@ __SCHEMA_TYPES = {
     'GlobalHomePageSettings': GlobalHomePageSettingsClass,
     'GlobalSettingsInfo': GlobalSettingsInfoClass,
     'GlobalViewsSettings': GlobalViewsSettingsClass,
+    'McpInstructionSize': McpInstructionSizeClass,
+    'McpServerConfig': McpServerConfigClass,
+    'McpSettings': McpSettingsClass,
     'OAuthProvider': OAuthProviderClass,
     'OAuthSettings': OAuthSettingsClass,
     'OidcSettings': OidcSettingsClass,
@@ -37871,6 +38840,8 @@ ASPECT_CLASSES: List[Type[_Aspect]] = [
     GlossaryRelatedTermsClass,
     OkfPropertiesClass,
     DataHubIngestionSourceInfoClass,
+    DataHubIngestionSourceRunSummaryClass,
+    DataHubIngestionSourceRunEventClass,
     ApplicationKeyClass,
     ApplicationPropertiesClass,
     ApplicationsClass,
@@ -38155,6 +39126,8 @@ class AspectBag(TypedDict, total=False):
     glossaryRelatedTerms: GlossaryRelatedTermsClass
     okfProperties: OkfPropertiesClass
     dataHubIngestionSourceInfo: DataHubIngestionSourceInfoClass
+    dataHubIngestionSourceRunSummary: DataHubIngestionSourceRunSummaryClass
+    dataHubIngestionSourceRunEvent: DataHubIngestionSourceRunEventClass
     applicationKey: ApplicationKeyClass
     applicationProperties: ApplicationPropertiesClass
     applications: ApplicationsClass
@@ -38590,7 +39563,7 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'role': ['roleProperties', 'actors', 'status'],
     'dataHubExecutionRequest': ['dataHubExecutionRequestInput', 'dataHubExecutionRequestSignal', 'dataHubExecutionRequestResult'],
     'dataHubPersona': ['dataHubPersonaInfo'],
-    'dataHubIngestionSource': ['dataHubIngestionSourceInfo', 'ownership'],
+    'dataHubIngestionSource': ['dataHubIngestionSourceInfo', 'dataHubIngestionSourceRunEvent', 'dataHubIngestionSourceRunSummary', 'ownership'],
     'dataset': ['viewProperties', 'semanticModelProperties', 'subTypes', 'datasetProfile', 'datasetUsageStatistics', 'usageFeatures', 'storageFeatures', 'operation', 'domains', 'dataProducts', 'applications', 'schemaMetadata', 'status', 'container', 'deprecation', 'testResults', 'siblings', 'embed', 'incidentsSummary', 'datasetProperties', 'editableDatasetProperties', 'datasetDeprecation', 'datasetUpstreamLineage', 'upstreamLineage', 'upstreamMetrics', 'institutionalMemory', 'ownership', 'editableSchemaMetadata', 'editablePrimaryKeys', 'globalTags', 'glossaryTerms', 'browsePaths', 'dataPlatformInstance', 'browsePathsV2', 'access', 'structuredProperties', 'forms', 'partitionsSummary', 'versionProperties', 'icebergCatalogInfo', 'logicalParent', 'assetSettings', 'documentation', 'aliases'],
     'domain': ['domainProperties', 'institutionalMemory', 'ownership', 'deprecation', 'structuredProperties', 'forms', 'testResults', 'displayProperties', 'assetSettings'],
     'dataPlatformInstance': ['dataPlatformInstanceProperties', 'ownership', 'globalTags', 'institutionalMemory', 'deprecation', 'status', 'icebergWarehouseInfo'],

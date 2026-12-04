@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: boto3-stubs
-Version: 1.44.16
-Summary: Type annotations for boto3 1.44.16 generated with mypy-boto3-builder 8.12.0
+Version: 1.44.18
+Summary: Type annotations for boto3 1.44.18 generated with mypy-boto3-builder 8.12.0
 Author-email: Vlad Emelianov <vlad.emelianov.nz@gmail.com>
 License-Expression: MIT
 Project-URL: Homepage, https://github.com/youtype/mypy_boto3_builder
@@ -34,7 +34,7 @@ Requires-Dist: typing-extensions>=4.1.0; python_version < "3.12"
 Provides-Extra: full
 Requires-Dist: boto3-stubs-full<1.45.0,>=1.44.0; extra == "full"
 Provides-Extra: boto3
-Requires-Dist: boto3==1.44.16; extra == "boto3"
+Requires-Dist: boto3==1.44.18; extra == "boto3"
 Provides-Extra: all
 Requires-Dist: mypy-boto3-abuse-signal<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-accessanalyzer<1.45.0,>=1.44.0; extra == "all"
@@ -74,6 +74,7 @@ Requires-Dist: mypy-boto3-appsync<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-arc-region-switch<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-arc-zonal-shift<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-artifact<1.45.0,>=1.44.0; extra == "all"
+Requires-Dist: mypy-boto3-assurance<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-athena<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-auditmanager<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-autoscaling<1.45.0,>=1.44.0; extra == "all"
@@ -153,6 +154,7 @@ Requires-Dist: mypy-boto3-connectcases<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-connecthealth<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-connectparticipant<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-connectscheduling<1.45.0,>=1.44.0; extra == "all"
+Requires-Dist: mypy-boto3-context<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-continuum<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-controlcatalog<1.45.0,>=1.44.0; extra == "all"
 Requires-Dist: mypy-boto3-controltower<1.45.0,>=1.44.0; extra == "all"
@@ -572,6 +574,8 @@ Provides-Extra: arc-zonal-shift
 Requires-Dist: mypy-boto3-arc-zonal-shift<1.45.0,>=1.44.0; extra == "arc-zonal-shift"
 Provides-Extra: artifact
 Requires-Dist: mypy-boto3-artifact<1.45.0,>=1.44.0; extra == "artifact"
+Provides-Extra: assurance
+Requires-Dist: mypy-boto3-assurance<1.45.0,>=1.44.0; extra == "assurance"
 Provides-Extra: athena
 Requires-Dist: mypy-boto3-athena<1.45.0,>=1.44.0; extra == "athena"
 Provides-Extra: auditmanager
@@ -730,6 +734,8 @@ Provides-Extra: connectparticipant
 Requires-Dist: mypy-boto3-connectparticipant<1.45.0,>=1.44.0; extra == "connectparticipant"
 Provides-Extra: connectscheduling
 Requires-Dist: mypy-boto3-connectscheduling<1.45.0,>=1.44.0; extra == "connectscheduling"
+Provides-Extra: context
+Requires-Dist: mypy-boto3-context<1.45.0,>=1.44.0; extra == "context"
 Provides-Extra: continuum
 Requires-Dist: mypy-boto3-continuum<1.45.0,>=1.44.0; extra == "continuum"
 Provides-Extra: controlcatalog
@@ -1413,7 +1419,7 @@ Dynamic: license-file
 
 ![boto3.typed](https://github.com/youtype/mypy_boto3_builder/raw/main/logo.png)
 
-Type annotations for [boto3 1.44.16](https://pypi.org/project/boto3/)
+Type annotations for [boto3 1.44.18](https://pypi.org/project/boto3/)
 compatible with [VSCode](https://code.visualstudio.com/),
 [PyCharm](https://www.jetbrains.com/pycharm/),
 [Emacs](https://www.gnu.org/software/emacs/),
@@ -1472,7 +1478,7 @@ You can generate type annotations for `boto3` package locally with
 isolation.
 
 1. Run mypy-boto3-builder in your package root directory:
-   `uvx --with 'boto3==1.44.16' mypy-boto3-builder`
+   `uvx --with 'boto3==1.44.18' mypy-boto3-builder`
 2. Select `boto3-stubs` AWS SDK.
 3. Select services you use in the current project.
 4. Use provided commands to install generated packages.
@@ -1824,9 +1830,9 @@ repository.
 
 ## Submodules
 
-- `boto3-stubs[full]` - Type annotations for all 452 services in one package
+- `boto3-stubs[full]` - Type annotations for all 454 services in one package
   (recommended).
-- `boto3-stubs[all]` - Type annotations for all 452 services in separate
+- `boto3-stubs[all]` - Type annotations for all 454 services in separate
   packages.
 - `boto3-stubs[essential]` - Type annotations for
   [CloudFormation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/),
@@ -1949,6 +1955,9 @@ repository.
   service.
 - `boto3-stubs[artifact]` - Type annotations for
   [Artifact](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_artifact/)
+  service.
+- `boto3-stubs[assurance]` - Type annotations for
+  [Assurance](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_assurance/)
   service.
 - `boto3-stubs[athena]` - Type annotations for
   [Athena](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_athena/)
@@ -2185,6 +2194,9 @@ repository.
   service.
 - `boto3-stubs[connectscheduling]` - Type annotations for
   [ConnectScheduling](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_connectscheduling/)
+  service.
+- `boto3-stubs[context]` - Type annotations for
+  [Context](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_context/)
   service.
 - `boto3-stubs[continuum]` - Type annotations for
   [Continuum](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_continuum/)

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: daytona
-Version: 2.6.0
+Version: 2.8.0
 Summary: Daytona Python SDK.
 Project-URL: Homepage, https://github.com/daytona/clients
 Project-URL: Repository, https://github.com/daytona/clients
@@ -26,7 +26,7 @@ Requires-Dist: pydantic<3,>=2.7
 Requires-Dist: pydantic>=2.12; python_version >= '3.14'
 Requires-Dist: pydantic>=2.8; python_version >= '3.13'
 Requires-Dist: typing-extensions<5,>=4.6.1
-Requires-Dist: websockets<18,>=13
+Requires-Dist: websockets<18,>=14.1
 Provides-Extra: dev
 Requires-Dist: h2>=4; extra == 'dev'
 Requires-Dist: mypy>=2.4.1; extra == 'dev'
@@ -41,12 +41,12 @@ Requires-Dist: opentelemetry-api<2,>=1.27; extra == 'otel'
 Provides-Extra: v0-sdk
 Requires-Dist: aiofiles<25.2.0,>=24.1.0; extra == 'v0-sdk'
 Requires-Dist: aiohttp<4.0.0,>=3.14.1; extra == 'v0-sdk'
-Requires-Dist: daytona-analytics-api-client-async==0.234.1; extra == 'v0-sdk'
-Requires-Dist: daytona-analytics-api-client==0.234.1; extra == 'v0-sdk'
-Requires-Dist: daytona-api-client-async==0.234.1; extra == 'v0-sdk'
-Requires-Dist: daytona-api-client==0.234.1; extra == 'v0-sdk'
-Requires-Dist: daytona-toolbox-api-client-async==0.234.1; extra == 'v0-sdk'
-Requires-Dist: daytona-toolbox-api-client==0.234.1; extra == 'v0-sdk'
+Requires-Dist: daytona-analytics-api-client-async==0.234.3; extra == 'v0-sdk'
+Requires-Dist: daytona-analytics-api-client==0.234.3; extra == 'v0-sdk'
+Requires-Dist: daytona-api-client-async==0.234.3; extra == 'v0-sdk'
+Requires-Dist: daytona-api-client==0.234.3; extra == 'v0-sdk'
+Requires-Dist: daytona-toolbox-api-client-async==0.234.3; extra == 'v0-sdk'
+Requires-Dist: daytona-toolbox-api-client==0.234.3; extra == 'v0-sdk'
 Requires-Dist: deprecated<2.0.0,>=1.2.18; extra == 'v0-sdk'
 Requires-Dist: httpx-ws<1.0.0,>=0.7.0; extra == 'v0-sdk'
 Requires-Dist: httpx<0.29.0,>=0.28.0; extra == 'v0-sdk'
@@ -55,7 +55,7 @@ Requires-Dist: opentelemetry-api<2.0.0,>=1.27.0; extra == 'v0-sdk'
 Requires-Dist: opentelemetry-exporter-otlp-proto-http<2.0.0,>=1.27.0; extra == 'v0-sdk'
 Requires-Dist: opentelemetry-instrumentation-aiohttp-client>=0.59b0; extra == 'v0-sdk'
 Requires-Dist: opentelemetry-sdk<2.0.0,>=1.27.0; extra == 'v0-sdk'
-Requires-Dist: pydantic<3.0.0,>=2.4.2; extra == 'v0-sdk'
+Requires-Dist: pydantic<3.0.0,>=2.8.0; extra == 'v0-sdk'
 Requires-Dist: python-dotenv<2.0.0,>=1.0.0; extra == 'v0-sdk'
 Requires-Dist: python-multipart<0.1.0,>=0.0.31; extra == 'v0-sdk'
 Requires-Dist: python-socketio[asyncio-client,client]<6.0.0,>=5.0.0; extra == 'v0-sdk'
@@ -576,15 +576,38 @@ keyboard interrupt is surfaced as `BuildLogInterruptedError` with
   `allow_domains` — `allow_domains=[]` resolves no tenant name (a domain list,
   even an empty one, also denies TCP 80/443 to `allow_cidrs` unless the name is
   listed); `block_all=True` with no allow list refuses every lookup except
-  platform-managed names.
+  platform-managed names. `outbound_proxy={"url": ..., "credentials_secret": ...}`
+  (`OutboundProxyInput`) sends the sandbox's web egress through an HTTP or
+  HTTPS forward proxy on create and on `update_network_policy`;
+  `credentials_secret` names a project secret holding `username:password`
+  (sent to the proxy, never into the sandbox) and needs an `https` URL, which
+  the SDK checks before sending; an empty one means no credentials. The
+  secret's `allowed_domains` must include the proxy host (`["*"]` for an IP
+  address host), or the API refuses it. An update replaces the whole policy:
+  one with only `outbound_proxy` drops `block_all` and the allow lists, opening
+  egress through the proxy, and one without `outbound_proxy` (or with `None`)
+  removes the proxy. The policy reads it back as
+  `outbound_proxy` (`OutboundProxy`, with the normalized URL; `None` when
+  egress is not proxied). Linux only: macOS sandboxes refuse it on create and
+  update (`BadRequestError`), and
+  where the feature is not available the API answers `ServiceUnavailableError`
+  (503).
 - **Runtime-managed sandbox secrets** (supported Linux sandbox configurations)
   — `sandbox.get_secrets()` and `sandbox.replace_secrets(secrets=[...], if_match=...)`
   over `GET|PUT /sandboxes/{id}/secrets`.
   Responses expose desired secret names, desired/applied revisions, the quoted
   ETag, the apply `status` (`pending`/`applied`/`failed`) with its `error`, and
-  capture metadata. Writes are full replacement only,
+  capture metadata. `SandboxSecretsInfo.bindings` lists each attached secret
+  with the environment variable it is injected under, as a tuple of
+  `SandboxSecretBinding` (a frozen model exported from `daytona.v2`, with `name`
+  and `env`), in the order of `secrets`; it is empty when none is reported,
+  which is also what an API that does not report bindings gives. Writes are full replacement only,
   use caller-supplied `If-Match` (the same ETag rules and errors as the network
-  policy), and never send or return secret values.
+  policy), and never send or return secret values. Replacement takes names
+  or `{"name": ..., "env": ...}` attachments, and so does the `secrets` option of
+  image and build creates, which macOS creates accept too (a snapshot restore
+  takes none; only the runtime reads and replacement above are Linux-only). An `env` alias other than the
+  secret's name needs server support for aliases.
 - **Platform namespaces** — `d.v2.images`, `d.v2.snapshots`, `d.v2.volumes`,
   `d.v2.secrets`, `d.v2.registries`, `d.v2.reservations`, `d.v2.mac_models`.
 
@@ -1235,6 +1258,41 @@ starts an interactive terminal (80×24 when `terminal` is omitted; `cols` and
 `rows` are 1 to 65535; a Windows sandbox refuses more than 32767) with `TERM=xterm-256color` unless `env` sets `TERM`; it also
 takes `cwd`, `env`, `name`, `tag`, `user`, `shell`, `login`, `stdin` (default
 `"open"`), `execution_timeout` and `keep_logs` (default `"until_cleanup"`).
+`pty.attach()` takes the same arguments and also connects to the terminal,
+returning a `PtyConnection` (`AsyncPtyConnection` on `AsyncDaytona`, whose
+methods are awaited; `connection.handle` is the started process) that
+delivers the terminal's output from its start (what it wrote before the
+connection opened included; with `keep_logs="none"` the sandbox drops the log
+when the process ends, so the output of one that ends before the connection
+opens is not delivered). `handle.attach()` connects to a running PTY with live
+output only; `handle.attach(cursor=...)` first replays the output after a log
+cursor (from `logs()` or `stream_logs()`). `connection.read()` returns the next
+output bytes and `b""` once the terminal closes (`for chunk in connection`
+iterates them), `write()` sends text or bytes, `resize(cols, rows)` resizes
+the terminal, and `close()` (or leaving `with` / `async with`) disconnects without stopping
+the process. A read raises `ConnectionError` when the connection is lost or
+the cursor is refused; a `write()` after the connection has ended (the
+terminal closed, the connection was lost or `close()` was called) raises
+`ConnectionError` without sending, and once the client is closed
+`ClientClosedError`. A refused connection raises the process's own error
+where there is one (`ProcessNotFoundError` for a process that does not exist).
+
+```python
+with sandbox.pty.attach() as terminal:
+    terminal.write("echo hello; exit\n")
+    for chunk in terminal:
+        print(chunk.decode(errors="replace"), end="")
+```
+
+On `AsyncDaytona`:
+
+```python
+async with await sandbox.pty.attach() as terminal:
+    await terminal.write("echo hello; exit\n")
+    async for chunk in terminal:
+        print(chunk.decode(errors="replace"), end="")
+```
+
 `pty.list()` is the PTY-only view of `process.list(kind="pty")`, and
 `pty.delete(id)` kills then cleans up that PTY record.
 
@@ -1348,7 +1406,12 @@ as the sandbox user and return a `FileSearchResult`, a `ListResult` whose
 walks, directories and the root included, with `*` and `?` only (no
 character classes or braces); `list(path, depth=...)` accepts a depth of 1 to
 32. `read_text()`
-decodes strictly as UTF-8 and keeps a leading byte-order mark.
+decodes strictly as UTF-8 and keeps a leading byte-order mark; content that is
+not valid UTF-8 raises `TextDecodeError` naming the path, so read such a file
+with `read_bytes()`. `TextDecodeError` is a `BadRequestError` and also a
+`UnicodeDecodeError` (so `except UnicodeDecodeError` and `except ValueError`
+catch it) with the decoder's `encoding`, `object`, `start`, `end` and `reason`;
+the decoder's own error is its `__cause__`.
 
 `move(source, destination, timeout=None)` moves or renames a file or
 directory. `timeout=` **(seconds; `0`, or a value above 2,147,483.647 (about
@@ -1413,7 +1476,13 @@ the transfer waits on the network (on CPython 3.10 to 3.15; elsewhere, and for
 `asyncio.Event` included, is checked every 50 ms while the transfer waits. `download_file()`
 streams to a unique temp file in the destination directory, renames it on
 success, reports progress with `Content-Length` when the server sends it, and
-removes that temp file on error or cancellation. `write_bytes()`,
+removes that temp file on error or cancellation; a `local_path` that is a
+directory, or a symbolic link to one, raises `BadRequestError` before the
+transfer starts (a download that is already cancelled raises
+`TransferCancelledError` first); any other symbolic link is replaced by the
+downloaded file, which takes the permissions of the link's target when that
+resolves to a regular file (a link that does not resolve gives the mode of a new
+file). `write_bytes()`,
 `write_text()`, and `write_many()` also accept `atomic=True`. Only with
 `atomic=True`, on a filesystem that cannot rename atomically, do
 `write_bytes()` / `write_text()` / `upload_file()` raise
@@ -1435,12 +1504,20 @@ A context's `run(code, *, cwd=None, timeout=None)` takes no `env`: set it when
 the context is created. If an explicit named
 context vanished, `interpreter.run(..., context=...)` / `context.run()` surface
 the typed `SessionNotFoundError`; recreate the context yourself and decide what
-to rerun. `timeout=` is enforced client-side **(seconds)**: on expiry the SDK
-interrupts the kernel (like ^C) and waits up to about 10 more seconds for the
-run to stop before returning the interrupted result, so a run can take up to
-about 10 seconds longer than `timeout` (up to about 20 when the sandbox cannot
-take the interrupt at once and the SDK keeps retrying it). Cancelling the task
-that awaits a run (`AsyncDaytona`) closes the request in flight without
+to rerun. `timeout=` is enforced client-side **(seconds)** and covers the
+whole run. Time queued behind another run in the same context counts: a run
+whose budget runs out while queued returns a result with
+`process.reason == "timed_out"` without starting. The setup requests (creating
+an `isolated=True` run's throwaway context, then submitting the code) are
+bounded by the budget left: one that outlives it raises `ClientTimeoutError`,
+and an isolated run whose context creation used up the budget raises
+`RequestTimeoutError` without running the code (both 408, `REQUEST_TIMEOUT`;
+the throwaway context is deleted, best effort, either way). When the budget
+runs out during the run, the SDK interrupts the kernel (like ^C) and waits up
+to about 10 more seconds for the run to stop before returning the interrupted
+result, so a run can take up to about 10 seconds longer than `timeout` (up to
+about 20 when the sandbox cannot take the interrupt at once and the SDK keeps
+retrying it). Cancelling the task that awaits a run (`AsyncDaytona`) closes the request in flight without
 interrupting the kernel, so code that started keeps running there; a run
 waiting behind another in the same context leaves the queue without starting.
 Results are split into `results[]`, `logs{stdout,stderr}`,
@@ -1506,10 +1583,13 @@ source=None)`, and `get_config(key, *, path=None, scope="global")` /
 the whole log, newest first, in one page; there is no paging.
 
 `pull()` is fast-forward only: when the histories have diverged it fails
-instead of merging. Without `branch=` it pulls the branch's configured
-upstream; with `branch=` (which must name the checked-out branch, else
-`BadRequestError`) and for `push()` the remote defaults to `origin`. `remote=` names a remote configured in the repository (see
-`list_remotes()` / `add_remote()`), not a URL. The SDK sends `username=`
+instead of merging. With neither `branch=` nor `remote=` it pulls the
+checked-out branch's configured upstream; otherwise it pulls the checked-out
+branch from `remote=` (default `origin`), and `branch=` must name the
+checked-out branch, else `BadRequestError`. `push()` pushes `branch=` (default:
+the checked-out branch) to `remote=` (default `origin`). `remote=` names a
+remote configured in the repository (see `list_remotes()` / `add_remote()`),
+not a URL. The SDK sends `username=`
 and `password=` as given, but the sandbox uses credentials only as a pair: with
 just one of them the git operation runs without credentials.
 
@@ -1669,7 +1749,10 @@ lifecycle state. `until` also accepts a list of states. The default is
 `destroyed`, `error`) reached first raises `SandboxTerminalStateError`, with
 the observed public state as `error.state` and the wire status as
 `error.raw_state`. When the server explains that state, the explanation is
-`error.reason` and ends the error message.
+`error.reason` and ends the error message. `error.operation` names the call
+whose wait ended (`"start"`, `"stop"`, `"pause"`, `"resume"`, `"restart"`,
+`"delete"` or `"wait"`), and the message reads
+`pause did not complete: sandbox <id> is started`.
 
 Every wait that reads the server (sandbox waits, `docker.wait_until_ready()`,
 `images.get()` / `snapshots.get()` with `wait="ready"` and a positive
@@ -1799,7 +1882,9 @@ names as in the TypeScript SDK: `BadRequestError`, `AuthenticationError`
 client's own request timeout), `ConnectionError`, … They expose
 `status_code`, `code`, `source` and `trace_id`, and have code-specific
 subclasses (`ProcessNotFoundError`, `SandboxTerminalStateError`, …) so you can
-catch as narrowly as you need. A call into a sandbox that is not running (a
+catch as narrowly as you need. One subclass is Python's own:
+`TextDecodeError`, the `BadRequestError` of `fs.read_text()` on invalid UTF-8,
+which is also a `UnicodeDecodeError`. A call into a sandbox that is not running (a
 stopped one), through `sandbox.process`, `sandbox.fs`, `sandbox.git` or the
 other in-sandbox namespaces, raises `SandboxNotRunningError` (409,
 `SANDBOX_NOT_RUNNING`), a `ConflictError`, not `NotFoundError`; its preview
@@ -1818,7 +1903,7 @@ The standard errors' constructors take the message plus keyword-only fields
 (`status_code`, `code`, `source`, `trace_id`, …), so tests can build the
 errors your code handles. A few specialised errors build their own message
 from positional identity arguments instead:
-`SandboxTerminalStateError(sandbox_id, state, *, raw_state=None, reason=None)`,
+`SandboxTerminalStateError(sandbox_id, state, *, raw_state=None, reason=None, operation=None)`,
 `SandboxCreateRequestTimeoutError(idempotency_key)`,
 `SandboxCreateConnectionError(idempotency_key, detail)`,
 `DockerWaitTimeoutError(status)` (`status` may be `None`) and

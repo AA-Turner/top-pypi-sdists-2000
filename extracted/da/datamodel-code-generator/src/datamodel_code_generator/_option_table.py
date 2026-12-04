@@ -827,6 +827,17 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "str and other values is left as it is, with its warning. Without it such a union is written as the schema "
         "gives it, with a warning, as in 0.99.0",
     ),
+    toggle(
+        Section.MODEL,
+        "--order-bool-before-float-union-members",
+        help="Write the bool members of a union before its first float member, keeping the order of the others "
+        "(float | str | bool becomes bool | float | str). The union serializer of Pydantic before 2.9 takes the first "
+        "member that accepts a value, and float accepts a bool, so a float-first union dumps True and False as 1.0 and "
+        "0.0. A strict or constrained float, a type alias of a float or a bool, and an x-python-type of float or bool "
+        "count; a root model, a Literal and an alias of a union do not. Under --union-mode left_to_right the members "
+        "keep the written order, as validation tries them in that order. Without the option a union keeps the order "
+        "the schema gives.",
+    ),
     flag(
         Section.MODEL,
         "--use-msgspec-nullable-enum-alias",
@@ -2882,3 +2893,5 @@ OPTIONS: Final[tuple[Option, ...]] = (
 )
 COMMAND_DESTS: Final = frozenset(option.dest for option in OPTIONS if not option.config)
 """The names argparse stores the options of a command under, which no config carries."""
+REPEATED_DESTS: Final = frozenset(option.dest for option in OPTIONS if option.arguments.get("action") == "append")
+"""The names argparse stores the options under that a command line repeats, once per item of the value."""
