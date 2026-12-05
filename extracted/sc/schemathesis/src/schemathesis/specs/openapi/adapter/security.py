@@ -10,6 +10,7 @@ from schemathesis.core.errors import InvalidSchema, SchemathesisError
 from schemathesis.core.jsonschema.resolver import Resolver
 from schemathesis.core.parameters import ParameterLocation
 from schemathesis.generation.meta import negated_parameters
+from schemathesis.specs.openapi._auth_retry import parse_cookie_header
 from schemathesis.specs.openapi.adapter.references import maybe_resolve_with_resolver
 from schemathesis.specs.openapi.adapter.validators import ensure_object
 from schemathesis.specs.openapi.auths import (
@@ -17,6 +18,7 @@ from schemathesis.specs.openapi.auths import (
     DynamicTokenAuthProvider,
     HttpBasicAuthProvider,
     HttpBearerAuthProvider,
+    SignUpRequest,
 )
 
 if TYPE_CHECKING:
@@ -122,6 +124,17 @@ class OpenApiSecurity:
             self._auth_provider_cache[scheme] = build_auth_provider(config, definition)
         return self._auth_provider_cache[scheme]
 
+    def use_signed_up_account(
+        self, scheme: str, config: DynamicTokenAuthConfig, sign_up: SignUpRequest, token: str
+    ) -> None:
+        """Log in to `scheme` through `config`, starting from the `token` the sign-up already obtained."""
+        from schemathesis.auths import CacheEntry, CachingAuthProvider
+
+        provider = build_auth_provider(config, self.security_definitions[scheme], sign_up=sign_up)
+        assert isinstance(provider, CachingAuthProvider)
+        provider.cache_entry = CacheEntry(data=token, expires=provider.timer() + provider.refresh_interval)
+        self._auth_provider_cache[scheme] = provider
+
     def is_security_param_negated(self, case: Case) -> bool:
         """Whether the case negates one of the schema's security parameters."""
         return any(
@@ -175,6 +188,52 @@ class OpenApiSecurity:
                 return True
 
         return False
+
+    def unused_credentials(
+        self,
+        operation: APIOperation,
+        headers: Mapping[str, Any],
+        cookies: Mapping[str, Any],
+        candidates: list[tuple[ParameterLocation, str]],
+    ) -> list[tuple[ParameterLocation, str]]:
+        """The `candidates` outside the first security requirement that `headers` and `cookies` fully provide."""
+        sent = {_credential_key(ParameterLocation.HEADER, name) for name in headers}
+        sent.update(_credential_key(ParameterLocation.COOKIE, name) for name in cookies)
+        for name, value in headers.items():
+            if name.lower() == "cookie" and isinstance(value, str):
+                sent.update(
+                    _credential_key(ParameterLocation.COOKIE, cookie) for cookie in parse_cookie_header(value) or ()
+                )
+        definitions = self.security_definitions
+        for requirement in effective_security_requirements(operation, self.raw_schema):
+            if not isinstance(requirement, dict):
+                continue
+            credentials = {_credential_of(definitions.get(scheme, {})) for scheme in requirement}
+            if credentials <= sent:
+                return [candidate for candidate in candidates if _credential_key(*candidate) not in credentials]
+        return []
+
+
+def _credential_of(definition: Mapping[str, Any]) -> tuple[ParameterLocation, str] | None:
+    """Where a security scheme sends its credential, as compared with sent ones."""
+    scheme_type = definition.get("type")
+    if scheme_type in ("http", "basic", "oauth2", "openIdConnect"):
+        return _credential_key(ParameterLocation.HEADER, "Authorization")
+    location = definition.get("in")
+    name = definition.get("name")
+    if (
+        scheme_type == "apiKey"
+        and isinstance(name, str)
+        and isinstance(location, str)
+        and location in _IN_TO_CREDENTIAL_LOCATION
+    ):
+        return _credential_key(_IN_TO_CREDENTIAL_LOCATION[location], name)
+    return None
+
+
+def _credential_key(location: ParameterLocation, name: str) -> tuple[ParameterLocation, str]:
+    # Header names are case-insensitive, query and cookie names are not.
+    return location, name.lower() if location == ParameterLocation.HEADER else name
 
 
 @dataclass(slots=True)
@@ -353,6 +412,8 @@ def extract_security_definitions_v3(schema: Mapping[str, Any], resolver: Resolve
 def build_auth_provider(
     config: ApiKeyAuthConfig | HttpBasicAuthConfig | HttpBearerAuthConfig | DynamicTokenAuthConfig,
     scheme: Mapping[str, Any],
+    *,
+    sign_up: SignUpRequest | None = None,
 ) -> AuthProvider:
     if isinstance(config, ApiKeyAuthConfig):
         return ApiKeyAuthProvider(value=config.api_key, name=scheme["name"], location=scheme["in"])
@@ -392,6 +453,7 @@ def build_auth_provider(
                 extract_from=config.extract_from,
                 extract_selector=config.extract_selector,
                 _applier=applier,
+                sign_up=sign_up,
             ),
             retry_on=list(config.retry_on),
         )

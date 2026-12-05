@@ -92,8 +92,8 @@ def test_pytest_parametrize(testdir, source, node_prefix):
         source,
         paths={
             "/users": {
-                "get": {"responses": {"200": {"description": "OK"}}},
-                "post": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
+                "post": {},
             }
         },
         generation_modes=[GenerationMode.POSITIVE],
@@ -133,7 +133,7 @@ def test_(request, case):
 def test_direct_schema(testdir):
     testdir.make_test(
         """
-@schema.include(method="POST").parametrize()
+@schema.parametrize()
 @settings(max_examples=1)
 def test_(request, case):
     request.config.HYPOTHESIS_CASES += 1
@@ -148,12 +148,11 @@ def test_(request, case):
                     "parameters": [
                         {
                             "schema": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-                            "in": "body",
                             "name": "object",
+                            "in": "body",
                             "required": True,
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -169,7 +168,7 @@ def test_specified_example_body(testdir):
         """
 from hypothesis import Phase
 
-@schema.include(method="POST").parametrize()
+@schema.parametrize()
 @settings(max_examples=1, phases=[Phase.explicit])
 def test(request, case):
     request.config.HYPOTHESIS_CASES += 1
@@ -181,12 +180,11 @@ def test(request, case):
                     "parameters": [
                         {
                             "schema": {"$ref": "#/definitions/ObjectRef"},
-                            "in": "body",
                             "name": "object",
+                            "in": "body",
                             "required": True,
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -339,7 +337,7 @@ def test(request, case):
                                 }
                             }
                         },
-                        "parameters": [{"in": "query", "name": "age", "schema": {"type": "integer"}, "example": 35}],
+                        "parameters": [{"name": "age", "in": "query", "schema": {"type": "integer"}, "example": 35}],
                         "responses": {"200": {"description": "OK"}},
                     }
                 }
@@ -360,7 +358,7 @@ def test_multiple_examples_same_location(testdir):
         """
 from hypothesis import Phase
 
-@schema.include(method="POST").parametrize()
+@schema.parametrize()
 @settings(max_examples=1, phases=[Phase.explicit])
 def test(request, case):
     request.config.HYPOTHESIS_CASES += 1
@@ -374,20 +372,19 @@ def test(request, case):
                     "parameters": [
                         {
                             "schema": {"type": "integer", "example": 42},
-                            "in": "path",
                             "name": "a",
+                            "in": "path",
                             "required": True,
                             "example": 1,
                         },
                         {
                             "schema": {"type": "integer", "example": 43},
-                            "in": "path",
                             "name": "b",
+                            "in": "path",
                             "required": True,
                             "example": 2,
                         },
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -411,19 +408,31 @@ def test_a(request, case):
 def test_b(request, case):
     request.config.HYPOTHESIS_CASES += 1
     """,
-        paths={"/pets": {"post": {"responses": {"200": {"description": "OK"}}}}},
+        paths={
+            "/pets": {"post": {}},
+            "/users": {"get": {}},
+        },
     )
     result = testdir.runpytest("-v", "-s", "-k", "pets")
     result.assert_outcomes(passed=2)
     # The first test function's "/users" case is deselected.
-    result.stdout.re_match_lines([".* 1 deselected / 2 selected", r".*\[POST /pets\]", r"Hypothesis calls: 20"])
+    result.stdout.re_match_lines([".* 1 deselected / 2 selected", r".*\[POST /pets\]", r"Hypothesis calls: 24"])
 
 
 @pytest.mark.parametrize(
     ("schema_name", "paths"),
     [
-        ("simple_swagger.yaml", {"/users": {"x-handler": "foo"}}),
-        ("simple_openapi.yaml", {"/users": {"x-handler": "foo", "description": "Text"}}),
+        ("simple_swagger.yaml", {"/users": {"x-handler": "foo", "get": {"responses": {"200": {"description": "OK"}}}}}),
+        (
+            "simple_openapi.yaml",
+            {
+                "/users": {
+                    "x-handler": "foo",
+                    "description": "Text",
+                    "get": {"responses": {"200": {"description": "OK"}}},
+                }
+            },
+        ),
     ],
 )
 def test_custom_properties(testdir, schema_name, paths):
@@ -439,7 +448,7 @@ def test_(request, case):
     )
     result = testdir.runpytest("-s")
     result.assert_outcomes(passed=1)
-    result.stdout.re_match_lines([r"Hypothesis calls: 10"])
+    result.stdout.re_match_lines([r"Hypothesis calls: 12"])
 
 
 def test_invalid_schema(testdir):
@@ -459,7 +468,7 @@ def test_(request, case):
     result.stdout.re_match_lines([r".*Error during collection$"])
 
 
-def test_invalid_schema_with_parametrize(testdir):
+def test_invalid_schema_with_parametrize(ctx, testdir):
     testdir.make_test(
         """
 @schema.parametrize()
@@ -471,20 +480,16 @@ def test_(request, case):
         paths={
             "/users": {
                 "get": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "object", "properties": {"id": {"type": "integer"}}}
-                            }
-                        }
-                    }
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "object", "properties": {"id": {"type": "integer"}}}, required=None
+                    )
                 }
             }
         },
     )
     result = testdir.runpytest()
     result.assert_outcomes(passed=1)
-    result.stdout.re_match_lines([r"Hypothesis calls: 24$"])
+    result.stdout.re_match_lines([r"Hypothesis calls: 26$"])
 
 
 def test_exception_during_test(testdir):
@@ -501,8 +506,8 @@ def test_(request, case):
                     "parameters": [
                         {
                             "type": "string",
-                            "in": "query",
                             "name": "key5",
+                            "in": "query",
                             "minLength": 10,
                             "maxLength": 6,
                             "required": True,
@@ -530,7 +535,7 @@ def test_(request, case):
         },
     )
     result = testdir.runpytest("-v", "-rf")
-    result.assert_outcomes(failed=1, passed=2)
+    result.assert_outcomes(failed=1, passed=1)
     result.stdout.re_match_lines([r".*test_invalid_operation.py::test_\[GET /invalid\] FAILED"])
 
 
@@ -553,13 +558,12 @@ def test_(case):
                             "application/json": {"schema": {"type": "object"}},
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
     )
     result = testdir.runpytest("-v", "-rf")
-    result.assert_outcomes(passed=2, failed=1)
+    result.assert_outcomes(passed=1, failed=1)
     result.stdout.re_match_lines(
         [
             r".*::test_\[POST /payload\] PASSED",
@@ -615,9 +619,7 @@ def test_app_with_parametrize(testdir):
 
 
 def test_empty_content(ctx):
-    operation = ctx.openapi.load_operation(
-        "POST /body", {"requestBody": {"content": {}}, "responses": {"200": {"description": "OK"}}}
-    )
+    operation = ctx.openapi.load_operation("POST /body", {"requestBody": {"content": {}}})
     assert operation.body == PayloadAlternatives([])
 
 
@@ -626,11 +628,9 @@ def test_loose_multipart_definition(ctx):
     operation = ctx.openapi.load_operation(
         "POST /body",
         {
-            "requestBody": {
-                "content": {"multipart/form-data": {"schema": {"properties": {"foo": {"type": "string"}}}}},
-                "required": True,
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {"properties": {"foo": {"type": "string"}}}, media_type="multipart/form-data"
+            ),
         },
     )
 
@@ -647,14 +647,12 @@ def test_multipart_behind_a_reference(ctx):
             "requestBody": {
                 "$ref": "#/components/requestBodies/MultipartBody",
             },
-            "responses": {"200": {"description": "OK"}},
         },
         components={
             "requestBodies": {
-                "MultipartBody": {
-                    "content": {"multipart/form-data": {"schema": {"properties": {"foo": {"type": "string"}}}}},
-                    "required": True,
-                }
+                "MultipartBody": ctx.openapi.request_body(
+                    {"properties": {"foo": {"type": "string"}}}, media_type="multipart/form-data"
+                )
             }
         },
     )
@@ -683,19 +681,13 @@ def test_ref_field(ctx):
     operation = ctx.openapi.load_operation(
         "POST /body",
         {
-            "requestBody": {
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "properties": {"$ref": {"type": "string"}},
-                            "required": ["$ref"],
-                            "type": "object",
-                        }
-                    }
-                },
-                "required": True,
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "properties": {"$ref": {"type": "string"}},
+                    "required": ["$ref"],
+                    "type": "object",
+                }
+            ),
         },
     )
 

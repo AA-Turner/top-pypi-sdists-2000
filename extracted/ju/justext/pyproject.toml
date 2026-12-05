@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "jusText"
-version = "4.0.1"
+version = "5.0.0"
 description = "Heuristic based boilerplate removal tool"
 readme = "README.md"
 license = "BSD-2-Clause"
@@ -65,19 +65,41 @@ addopts = "--quiet --tb=short --color=yes --cov=justext --cov-report=term-missin
 
 [tool.ruff]
 line-length = 120
+extend-include = ["web_demo/index.cgi"]
 
 [tool.ruff.lint]
-select = [
+extend-select = [
     "E4",
     "E7",
     "E9",
     "F",
+    "I",
+    "UP",
+    "S",
+    "BLE",
+    "TRY",
+    "DTZ",
+    "LOG",
+    "G",
+    "PT024",
+    "TID255",
+    "PLE0241",
+    "RUF060",
 ]
+ignore = ["TRY003"]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
-"_compat.py" = ["F401"]
 "__main__.py" = [
     "F403",
     "F405",
 ]
+"**/test_*.py" = [
+    "S101",
+    "S603",
+]
+"tools/stopwords/build_stoplists.py" = [
+    "S310",
+    "S603",
+]
+"web_demo/index.cgi" = ["TRY301"]

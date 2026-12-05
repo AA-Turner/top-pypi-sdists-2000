@@ -43,7 +43,7 @@ def _run_cli(cli, app_runner, app, *flags, config, **kwargs):
 
 
 def _protected_app(ctx, scheme_name, scheme):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
@@ -133,7 +133,7 @@ def test_get_raises_on_error(auth_operation, path, extract_from, extract_selecto
 
 @pytest.mark.parametrize("name", ["user[id]", "a@b"], ids=["brackets-in-name", "at-sign-in-name"])
 def test_get_extracts_cookie_over_wsgi(ctx, name):
-    app, _ = ctx.openapi.make_flask_app({"/data": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/data": {"get": {}}})
 
     @app.route("/api/auth", methods=["POST"])
     def auth():
@@ -204,7 +204,7 @@ def test_fetch_http_forwards_tls_config(ctx, app_runner):
     def auth():
         return jsonify({"access_token": "test-token"})
 
-    schema = ctx.openapi.load_schema({"/data": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/data": {"get": {}}})
     schema.config.update(base_url=f"https://127.0.0.1:{app_runner.run_https_flask_app(app)}")
     schema.config.tls_verify = False
     operation = schema["/data"]["GET"]
@@ -219,9 +219,9 @@ def test_fetch_http_forwards_tls_config(ctx, app_runner):
     assert provider.get(operation.Case(), AuthContext(operation=operation, app=None)) == "test-token"
 
 
-def test_get_raises_on_connection_error(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app({"/data": {"get": {"responses": {"200": {"description": "OK"}}}}})
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+def test_get_raises_on_connection_error(ctx, cli):
+    app = ctx.openapi.make_flask_app({"/data": {"get": {}}})
+    schema = ctx.openapi.load_app_schema(app)
     operation = schema["/data"]["GET"]
 
     auth_ctx = AuthContext(operation=operation, app=None)
@@ -239,9 +239,9 @@ def test_get_raises_on_connection_error(ctx, cli, app_runner):
             provider.get(operation.Case(), auth_ctx)
 
 
-def test_get_raises_on_missing_request_cert_file(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app({"/data": {"get": {"responses": {"200": {"description": "OK"}}}}})
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+def test_get_raises_on_missing_request_cert_file(ctx):
+    app = ctx.openapi.make_flask_app({"/data": {"get": {}}})
+    schema = ctx.openapi.load_app_schema(app)
     operation = schema["/data"]["GET"]
     schema.config.request_cert = "/nonexistent/cert.pem"
 
@@ -275,7 +275,7 @@ def test_fetch_http_goes_through_configured_proxy(ctx, app_runner):
     def auth():
         return jsonify({"access_token": "test-token"})
 
-    schema = ctx.openapi.load_schema({"/data": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/data": {"get": {}}})
     schema.config.proxy = app_runner.openapi_url(proxy, path="")
     operation = schema["/data"]["GET"]
     with refusing_url() as url:
@@ -284,7 +284,7 @@ def test_fetch_http_goes_through_configured_proxy(ctx, app_runner):
 
 
 def test_fetch_http_times_out_without_configured_timeout(ctx, silent_url):
-    schema = ctx.openapi.load_schema({"/data": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/data": {"get": {}}})
     operation = schema["/data"]["GET"]
     schema.config.update(base_url=silent_url)
     with pytest.raises(AuthenticationError, match="Read timed out"):
@@ -345,9 +345,7 @@ def test_config_rejects_invalid_fields(scheme, message):
 
 @pytest.fixture
 def form_auth_app(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/data": {"get": {"operationId": "getData", "responses": {"200": {"description": "OK"}}}}}
-    )
+    app = ctx.openapi.make_flask_app({"/data": {"get": {"operationId": "getData"}}})
     received: dict = {}
 
     @app.route("/api/form-auth", methods=["POST"])
@@ -513,7 +511,7 @@ def test_build_auth_provider_carries_configured_retry_on():
 
 def test_reauth_state_not_shared_across_calls(ctx):
     # Each `call_and_validate` gets a fresh breaker, so one tripped call leaves reactive refresh on for later calls.
-    schema = ctx.openapi.load_schema({"/a": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/a": {"get": {}}})
     tripped = schema.reauth_state
     for _ in range(REAUTH_BREAKER_THRESHOLD):
         tripped.note_refresh_failure()
@@ -523,13 +521,12 @@ def test_reauth_state_not_shared_across_calls(ctx):
 
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_unused_dynamic_auth_warning(ctx, cli, app_runner, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/data": {
                 "get": {
                     "operationId": "getData",
                     "security": [{"BearerAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -929,7 +926,7 @@ def test_dynamic_auth_transport_error(testdir, toml, app_source, message):
 
 def test_per_test_auth_skipped_for_negated_security_header(ctx, testdir):
     raw_schema = ctx.openapi.build_schema(
-        {"/protected": {"get": {"security": [{"ApiKeyAuth": []}], "responses": {"200": {"description": "OK"}}}}},
+        {"/protected": {"get": {"security": [{"ApiKeyAuth": []}]}}},
         components={"securitySchemes": {"ApiKeyAuth": {"type": "apiKey", "name": "X-API-Key", "in": "header"}}},
     )
     testdir.make_test(
@@ -1012,13 +1009,12 @@ def test_replay_transport_error_keeps_initial_response(auth_operation, response_
 
 # A WSGI-loaded schema must refetch its token through the in-process app, not real outbound HTTP.
 def test_refresh_auth_wsgi_propagates_app(ctx):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
                     "operationId": "getProtected",
                     "security": [{"BearerAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -1049,12 +1045,11 @@ def test_refresh_auth_wsgi_propagates_app(ctx):
 
 
 def test_refresh_auth_keeps_static_scheme(ctx):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
                     "security": [{"ApiKeyAuth": [], "BearerAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -1088,13 +1083,13 @@ def test_refresh_auth_keeps_static_scheme(ctx):
 
 # A single-use token 401s after first use; the hook re-authenticates and replays, recording the recovered 2xx.
 def test_reauth_recovers_expired_token(ctx, cli, app_runner, tmp_path, snapshot_cli, snapshot_html):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
                     "operationId": "getProtected",
                     "security": [{"OAuth2": []}],
-                    "parameters": [{"name": "key", "in": "query", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
             }
@@ -1135,13 +1130,13 @@ def test_reauth_recovers_expired_token(ctx, cli, app_runner, tmp_path, snapshot_
     ids=["stateful", "fuzz"],
 )
 def test_reauth_recovers_expired_token_in_multi_step_runs(ctx, cli, app_runner, args):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
                     "operationId": "getProtected",
                     "security": [{"OAuth2": []}],
-                    "parameters": [{"name": "key", "in": "query", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "string"})],
                     "responses": {
                         "200": {
                             "description": "OK",
@@ -1248,12 +1243,12 @@ def test_negative_auth_case_does_not_reauth(ctx, cli, app_runner):
 
 # A no-auth operation's incidental 401 must not trigger a re-authentication that invalidates the shared token cache.
 def test_oauth2_case_without_explicit_auth_does_not_reauth(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/public": {
                 "get": {
                     "operationId": "getPublic",
-                    "parameters": [{"name": "q", "in": "query", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
             },
@@ -1261,7 +1256,7 @@ def test_oauth2_case_without_explicit_auth_does_not_reauth(ctx, cli, app_runner)
                 "get": {
                     "operationId": "getProtected",
                     "security": [{"OAuth2": []}],
-                    "parameters": [{"name": "key", "in": "query", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
             },
@@ -1309,7 +1304,7 @@ def test_oauth2_case_without_explicit_auth_does_not_reauth(ctx, cli, app_runner)
 
 # Login works until it starts rejecting the credentials: the run warns and stops hitting the login endpoint.
 def test_breaker_bounds_login_attempts(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             f"/r{i}": {
                 "get": {
@@ -1359,13 +1354,13 @@ def test_breaker_bounds_login_attempts(ctx, cli, app_runner):
 
 # A test changed the login password: re-login after an unrelated 401 fails, while the issued token still works.
 def test_failed_reactive_refresh_keeps_last_token(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
                     "operationId": "getProtected",
                     "security": [{"OAuth2": []}],
-                    "parameters": [{"name": "key", "in": "query", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
             }
@@ -1405,13 +1400,13 @@ def test_failed_reactive_refresh_keeps_last_token(ctx, cli, app_runner):
 
 # An API that answers 401 for unknown ids keeps answering 401 after a successful re-login: credentials are fine.
 def test_401_after_successful_relogin_is_not_invalidated_credentials(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/tools/{id}": {
                 "get": {
                     "operationId": "getTool",
                     "security": [{"OAuth2": []}],
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
             }
@@ -1448,13 +1443,13 @@ def test_401_after_successful_relogin_is_not_invalidated_credentials(ctx, cli, a
 
 # A dead login endpoint is hit a bounded number of times across the whole run, not once per generated case.
 def test_dead_login_endpoint_does_not_storm(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
                     "operationId": "getProtected",
                     "security": [{"OAuth2": []}],
-                    "parameters": [{"name": "key", "in": "query", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
             }
@@ -1492,12 +1487,12 @@ def test_dead_login_endpoint_does_not_storm(ctx, cli, app_runner):
 # A programmatic @schemathesis.auth provider with retry_on re-authenticates like a config-dynamic scheme in a full run.
 # The server checks the API key first, so a generated one would fail every replay after re-login.
 def test_custom_provider_reauth_recovers_with_alternative_security_scheme(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
                     "security": [{"ApiKey": []}, {"Bearer": []}],
-                    "parameters": [{"name": "key", "in": "query", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
             }
@@ -1541,8 +1536,7 @@ class TokenAuth:
         case.headers["Authorization"] = f"Bearer {{data}}"
 """
     )
-    result = cli.main(
-        "run",
+    result = cli.run(
         f"{base_url}/openapi.json",
         "--include-path=/protected",
         "--phases=fuzzing",

@@ -95,8 +95,8 @@ def _get_hypothesis_settings_kwargs_override(settings: hypothesis.settings) -> d
     """Settings to override so they match the API state machine defaults."""
     kwargs: dict[str, Any] = {}
     hypothesis_default = hypothesis.settings.get_profile("default")
-    if settings.phases == hypothesis_default.phases:
-        kwargs["phases"] = DEFAULT_STATE_MACHINE_SETTINGS.phases
+    # Replaying saved scenarios re-sends requests whose answers have since changed
+    kwargs["phases"] = [phase for phase in settings.phases if phase is not hypothesis.Phase.reuse]
     if settings.deadline == hypothesis_default.deadline:
         kwargs["deadline"] = DEFAULT_STATE_MACHINE_SETTINGS.deadline
     # Suppressing a subset must not re-enable the rest, hence the union rather than a swap
@@ -142,7 +142,9 @@ def _classify_failure_group(
     return Status.FAILURE, True, network_events
 
 
-def _classify_flaky(*, ctx: StatefulContext, engine: EngineContext, state: TestingState) -> SuiteOutcome:
+def _classify_flaky(
+    *, ctx: StatefulContext, engine: EngineContext, state: TestingState, settings: hypothesis.settings
+) -> SuiteOutcome:
     # A replay that cannot reproduce the failure does not unreport it: the suite already showed it.
     found = Status.FAILURE if ctx.has_new_failures_in_suite else Status.SUCCESS
     if engine.has_reached_the_failure_limit:
@@ -151,7 +153,8 @@ def _classify_flaky(*, ctx: StatefulContext, engine: EngineContext, state: Testi
     network_outcome = _network_error_outcome(state)
     if network_outcome is not None:
         return network_outcome
-    retry = bool(ctx.seen_in_suite - ctx.seen_in_run)
+    # Replaying a scenario after the server state changed ends the suite early; a fresh one spends the rest of the budget.
+    retry = bool(ctx.seen_in_suite - ctx.seen_in_run) or ctx.completed_scenarios < settings.max_examples
     # A re-run must not rediscover this suite's failures
     ctx.seen_in_run.update(ctx.seen_in_suite)
     return found, retry, []
@@ -189,7 +192,7 @@ def _classify_suite_error(
         if auth_errors is not None:
             return Status.ERROR, False, [_stateful_error(error) for error in _distinct_errors(auth_errors)]
     if isinstance(exc, Flaky) or is_inconsistent_replay(exc):
-        return _classify_flaky(ctx=ctx, engine=engine, state=state)
+        return _classify_flaky(ctx=ctx, engine=engine, state=state, settings=settings)
     if isinstance(exc, InvalidDefinition) and ctx.unbuildable_operations:
         # No rule can run once operations without generatable data are left out; each one is reported on its own
         return Status.ERROR, False, []
@@ -322,7 +325,7 @@ def _send_step(
             engine.extra_data_source.record_origin(operation=case.operation, response=response, case=case)
         machine.validate_response(response, case)
 
-    kwargs = machine.get_call_kwargs(case)
+    kwargs = engine.get_transport_kwargs(operation=case.operation)
     rate_limited, response = send_tracked(
         engine,
         case,
@@ -366,16 +369,17 @@ def _record_network_error(
     ctx: StatefulContext,
     state: TestingState,
     event_queue: queue.Queue,
-) -> None:
+) -> UnrecoverableNetworkError | None:
     """Keep a connection-level failure for the suite report; a timeout the health monitor absorbs skips the step."""
     # A timeout is per-request: a slow operation shouldn't abort the phase. Connection-level failures
     # (reset, chunked-encoding break) usually mean the server crashed; surface those on the first occurrence.
     if not is_unrecoverable_transport_error(exc):
-        return
+        return None
     network_error = _unrecoverable_network_error(exc, case=case, engine=engine)
     if network_error is None:
         _absorb_transport_failure(exc, case=case, engine=engine, ctx=ctx, event_queue=event_queue)
     state.store_unrecoverable_network_error(network_error)
+    return network_error
 
 
 def _parse_step_observations(engine: EngineContext, case: Case, response: Response) -> tuple[Observation, ...]:
@@ -435,11 +439,12 @@ def _validate_step_response(
     ctx: StatefulContext,
     check_context_cache: CheckContextCache,
 ) -> None:
-    """Feed the response to link calibration, the supervisor and error feedback, then run the checks."""
+    """Feed the response to link calibration, the supervisor, behavior counts and error feedback, then run the checks."""
     ctx.metric_collector.store(case, response)
     observations = _parse_step_observations(engine, case, response)
     _calibrate_link(engine, response, observations=observations, step_input=step_input, recorder=recorder)
     engine.supervisor.observe(case, response, cache_writer=engine.cache.writer)
+    engine.record_behavior(case, response)
     _feed_error_feedback(engine, case, response, observations=observations, recorder=recorder)
     check_ctx = check_context_cache.get_or_create(
         operation=case.operation, ctx=engine, phase="stateful"
@@ -555,9 +560,12 @@ def _run_step(
         outage = detect_outage(exc, case, engine, machine.recorder)
         if isinstance(exc, TRANSPORT_ERRORS):
             machine.recorder.record_network_error(case_id=case.id, error=exc)
-        _record_network_error(exc, case=case, engine=engine, ctx=ctx, state=state, event_queue=event_queue)
+        network_error = _record_network_error(
+            exc, case=case, engine=engine, ctx=ctx, state=state, event_queue=event_queue
+        )
         ctx.current_step_status = Status.ERROR
-        if outage:
+        # Replaying the scenario against an API that stopped answering would only wait out more timeouts.
+        if outage or (network_error is not None and network_error.reason is not None):
             raise ServerWentAway from None
         raise
     except KeyboardInterrupt as exc:
@@ -610,9 +618,6 @@ def instrument(
             self._started_at = Instant()
             self._scenario_id = scenario_started.id
             event_queue.put(scenario_started)
-
-        def get_call_kwargs(self, case: Case) -> dict[str, Any]:
-            return engine.get_transport_kwargs(operation=case.operation)
 
         def _repr_step(self, rule: Rule, data: dict, result: StepOutput) -> str:
             return ""
@@ -707,7 +712,10 @@ def execute_state_machine_loop(
     hypothesis_settings = hypothesis.settings(configured_hypothesis_settings, **kwargs)
     generation = engine.config.generation_for(phase="stateful")
 
-    ctx = StatefulContext(metric_collector=MetricCollector(metrics=generation.maximize))
+    # Suites converge through failures new to the run, not ones earlier stateful turns reported.
+    ctx = StatefulContext(
+        metric_collector=MetricCollector(metrics=generation.maximize), seen_in_run=engine.stateful_failures
+    )
     state = TestingState()
 
     # Recorders of the current suite; the pool stays frozen for shrinking and takes their writes before the next suite.

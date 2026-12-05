@@ -11,11 +11,17 @@ import re
 import warnings
 from typing import Any, Dict, List, Optional
 
+from requests import HTTPError
+
+from .attachments import AttachmentOperations
+from .blogposts import BlogPostOperations
 from .classification_levels import ClassificationLevelOperations
 from .content_properties import ContentPropertyOperations
 from .databases import DatabaseOperations
 from .folders import FolderOperations
 from .graphql import GraphQLOperations
+from .page_extras import PageExtrasOperations
+from .smart_links import SmartLinkOperations
 from .tasks import TaskOperations
 from .whiteboards import WhiteboardOperations
 from .admin_management import AdminManagementOperations
@@ -25,8 +31,12 @@ log = logging.getLogger(__name__)
 
 class ConfluenceCloud(
     ClassificationLevelOperations,
+    AttachmentOperations,
+    BlogPostOperations,
     ContentPropertyOperations,
     GraphQLOperations,
+    PageExtrasOperations,
+    SmartLinkOperations,
     WhiteboardOperations,
     TaskOperations,
     FolderOperations,
@@ -61,11 +71,8 @@ class ConfluenceCloud(
         # self._compatibility_method_mapping = {
         #    "old_method_name": "new_method_name"
         # }
-
-        # Warn about V1 method usage
-        warnings.warn(
-            "V1 methods are deprecated in ConfluenceCloud. Use V2 methods instead.", DeprecationWarning, stacklevel=2
-        )
+        # V1 method names emit their own DeprecationWarning when they are
+        # called, so creating the client itself does not warn.
 
     def __getattr__(self, name):
         """
@@ -154,7 +161,9 @@ class ConfluenceCloud(
             params["body-format"] = body_format
 
         if not get_body:
-            params["body-format"] = "none"
+            # "none" is not a valid body-format and Confluence answers 400.
+            # Leaving body-format out returns the page without a body.
+            params.pop("body-format", None)
 
         if expand:
             params["expand"] = ",".join(expand)
@@ -188,7 +197,8 @@ class ConfluenceCloud(
                    Valid values: 'current', 'archived', 'draft', 'trashed', 'deleted', 'any'
             body_format: (optional) The format of the page body to be returned.
                          Valid values are 'storage', 'atlas_doc_format', or 'view'
-            get_body: (optional) Whether to retrieve the page body. Default: False
+            get_body: (optional) Whether to retrieve the page body. If True and
+                      `body_format` is not provided, defaults to `'storage'`. Default: False
             expand: (optional) A list of properties to expand in the response
             limit: (optional) Maximum number of pages to return per request. Default: 25
             sort: (optional) Sorting of the results. Format: [field] or [-field] for descending order
@@ -219,8 +229,8 @@ class ConfluenceCloud(
             if body_format not in ("storage", "atlas_doc_format", "view"):
                 raise ValueError("body_format must be one of 'storage', 'atlas_doc_format', or 'view'")
             params["body-format"] = body_format
-        elif not get_body:
-            params["body-format"] = "none"
+        elif get_body:
+            params["body-format"] = "storage"
 
         if expand:
             params["expand"] = ",".join(expand)
@@ -258,9 +268,10 @@ class ConfluenceCloud(
         """
         try:
             space = self.get_space_by_key(space_key)
-        except Exception as e:
-            log.error(f"Failed to retrieve space with key '{space_key}': {e}")
-            return {"results": []}
+        except HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                return {"results": []}
+            raise
 
         if not space or "id" not in space:
             return {"results": []}
@@ -275,13 +286,34 @@ class ConfluenceCloud(
         )
         return {"results": pages if isinstance(pages, list) else []}
 
+    def _get_blogposts_by_title(self, space_key: str, title: str) -> List[Dict[str, Any]]:
+        """
+        Find current blog posts with the given title in a space using the V2 blogposts endpoint.
+        Returns an empty list if the space does not exist.
+        """
+        try:
+            space = self.get_space_by_key(space_key)
+        except HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                return []
+            raise
+
+        if not space or "id" not in space:
+            return []
+
+        params = {"space-id": space["id"], "title": title, "status": "current", "limit": 1}
+        return list(self._get_paged(self.get_endpoint("blogpost"), params=params))
+
     def get_page_id(self, space: str, title: str, type: str = "page") -> Optional[str]:
         """
         Get page ID by space key and title using the V2 API.
+        Pass type="blogpost" to look up a blog post instead of a page.
         Returns the ID from the first result or None if not found.
         """
-        res = self.get_page_by_title(space, title)
-        results = res.get("results", [])
+        if type == "blogpost":
+            results = self._get_blogposts_by_title(space, title)
+        else:
+            results = self.get_page_by_title(space, title).get("results", [])
         if results:
             return str(results[0]["id"])
         return None
@@ -466,12 +498,8 @@ class ConfluenceCloud(
             "spaceId": space_id,
             "status": status,
             "title": title,
-            "body": {body_format: {"value": body, "representation": representation}},
+            "body": {body_format: {"value": body, "representation": representation or body_format}},
         }
-
-        # Remove representation field if None
-        if representation is None:
-            del data["body"][body_format]["representation"]
 
         # Add parent ID if provided
         if parent_id:
@@ -488,28 +516,36 @@ class ConfluenceCloud(
         status: Optional[str] = None,
         version: Optional[int] = None,
         representation: Optional[str] = None,
+        parent_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Updates an existing page.
 
         API Version: 2 (Cloud only)
 
-        Compatibility: This method is equivalent to update_page in v1, but requires
-        the version number and uses a simplified body format. The v2 update requires
-        at least one field (title, body, or status) to be provided.
+        Compatibility: This method is equivalent to update_page in v1, but uses a
+        simplified body format. The v2 endpoint requires ``id``, ``status``, ``title``,
+        ``body`` and ``version`` in every request; any of ``status``, ``title``, ``body``
+        or ``version`` that is not passed is taken from the current page, which is
+        fetched once. No extra request is made when all four are passed.
 
         Args:
             page_id: The ID of the page to update
-            title: (optional) The new title of the page
-            body: (optional) The new content of the page
+            title: (optional) The new title of the page. Defaults to the current title.
+            body: (optional) The new content of the page. Defaults to the current body,
+                  fetched in ``body_format`` ('storage' when ``body_format`` is 'wiki').
             body_format: (optional) The format of the body. Default is 'storage'.
                          Valid values: 'storage', 'atlas_doc_format', 'wiki'
             status: (optional) The new status of the page.
-                    Valid values: 'current', 'draft', 'archived'
-            version: (optional) The version number for concurrency control
-                     If not provided, the current version will be incremented
+                    Valid values: 'current', 'draft', 'archived'.
+                    Defaults to the current status of the page ('current' if unknown).
+            version: (optional) The page's current version number. The request sends
+                     ``version + 1`` as the new version. If not provided, the current
+                     version number is read from the page.
             representation: (optional) The content representation - used only for wiki format.
                            Valid value: 'wiki'
+            parent_id: (optional) The ID of the new parent page. Moves the page under
+                       that parent within the same space.
 
         Returns:
             The updated page object in v2 API format
@@ -530,28 +566,38 @@ class ConfluenceCloud(
         if body_format == "wiki" and representation != "wiki":
             raise ValueError("representation must be 'wiki' when body_format is 'wiki'")
 
-        # First, get the current page to get its version
-        if version is None:
-            current_page = self.get_page_by_id(page_id, get_body=False)
-            version = current_page.get("version", {}).get("number", 1)
+        body_data = None
+        if body:
+            body_data = {body_format: {"value": body, "representation": representation or body_format}}
 
-        # Prepare update data
+        # The v2 PUT requires id, status, title, body and version: fill the
+        # missing ones from the current page with a single request.
+        if version is None or not status or not title or body_data is None:
+            # Wiki markup cannot be read back, so keep the current body as storage.
+            current_format = body_format if body_format in ("storage", "atlas_doc_format") else "storage"
+            if body_data is None:
+                current_page = self.get_page_by_id(page_id, body_format=current_format)
+                current_body = (current_page.get("body") or {}).get(current_format) or {}
+                if "value" in current_body:
+                    body_data = {current_format: {"value": current_body["value"], "representation": current_format}}
+            else:
+                current_page = self.get_page_by_id(page_id, get_body=False)
+            if version is None:
+                version = current_page.get("version", {}).get("number", 1)
+            status = status or current_page.get("status") or "current"
+            title = title or current_page.get("title")
+
         data = {
             "id": page_id,
-            "version": {"number": version + 1, "message": "Updated via Python API"},  # Increment the version
+            "status": status,
+            "title": title,
+            "version": {"number": version + 1, "message": "Updated via Python API"},
         }
+        if body_data is not None:
+            data["body"] = body_data
 
-        # Add optional fields
-        if title:
-            data["title"] = title
-
-        if status:
-            data["status"] = status
-
-        if body:
-            data["body"] = {body_format: {"value": body}}
-            if representation:
-                data["body"][body_format]["representation"] = representation
+        if parent_id:
+            data["parentId"] = parent_id
 
         return self.put(endpoint, data=data)
 
@@ -589,8 +635,11 @@ class ConfluenceCloud(
         """
         Search for content in Confluence.
 
+        Confluence Cloud offers CQL search only on the v1 API, so this call is made
+        against the v1 search endpoint.
+
         Args:
-            query: Text to search for
+            query: Text to search for. It is sent as a ``text ~`` CQL clause
             cql: (optional) Confluence Query Language (CQL) expression to filter by
             cursor: (optional) Cursor to start searching from for pagination
             limit: (optional) Maximum number of results to return per request. Default: 25
@@ -606,34 +655,119 @@ class ConfluenceCloud(
             ValueError: If invalid parameters are provided
         """
         endpoint = self.get_endpoint("search")
-        params = {"limit": limit}
-
-        # We need at least a text query or CQL
-        if not query and not cql:
-            raise ValueError("Either 'query' or 'cql' must be provided")
-
-        if query:
-            params["query"] = query
-
-        if cql:
-            params["cql"] = cql
-
+        params = self._search_params(query=query, cql=cql, limit=limit, excerpt=excerpt, body_format=body_format)
         if cursor:
             params["cursor"] = cursor
-
-        if not excerpt:
-            params["excerpt"] = "false"
-
-        if body_format:
-            if body_format not in ("view", "storage", "atlas_doc_format"):
-                raise ValueError("body_format must be one of 'view', 'storage', or 'atlas_doc_format'")
-            params["body-format"] = body_format
 
         try:
             return self.get(endpoint, params=params)
         except Exception as e:
             log.error(f"Failed to perform search: {e}")
             raise
+
+    def cql(
+        self,
+        cql: str,
+        limit: int = 25,
+        expand: Optional[str] = None,
+        cursor: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Return one page of CQL search results.
+
+        Confluence Cloud offers CQL search only on the v1 API, so this call is made
+        against the v1 search endpoint. Use :meth:`iter_cql` to follow the cursor
+        through every page.
+
+        Args:
+            cql: Confluence Query Language (CQL) expression
+            limit: (optional) Maximum number of results to return per request. Default: 25
+            expand: (optional) Properties to expand on each result, e.g. 'content.body.storage'
+            cursor: (optional) Cursor from the ``_links.next`` of a previous response
+
+        Returns:
+            Dictionary with search results
+
+        Raises:
+            HTTPError: If the API call fails
+        """
+        params: Dict[str, Any] = {"cql": cql, "limit": limit}
+        if expand:
+            params["expand"] = expand
+        if cursor:
+            params["cursor"] = cursor
+        return self.get(self.get_endpoint("search"), params=params)
+
+    def iter_cql(
+        self,
+        cql: Optional[str] = None,
+        query: str = "",
+        limit: int = 25,
+        excerpt: bool = True,
+        body_format: Optional[str] = None,
+    ):
+        """Yield every Cloud V2 search result, following cursor pagination.
+
+        Args:
+            cql: (optional) Confluence Query Language (CQL) expression to filter by
+            query: (optional) Text to search for; either *cql* or *query* is required
+            limit: Maximum number of results per request. Default: 25
+            excerpt: Whether to include excerpts in the response. Default: True
+            body_format: (optional) The format for the excerpt if excerpts are included.
+                One of 'view', 'storage', or 'atlas_doc_format'
+
+        Yields:
+            Each search result element
+        """
+        params = self._search_params(query=query, cql=cql, limit=limit, excerpt=excerpt, body_format=body_format)
+        return self._get_paged(self.get_endpoint("search"), params=params)
+
+    def cql_all(self, *args, **kwargs) -> List[Dict[str, Any]]:
+        """Return all paginated Cloud V2 search results as a list.
+
+        Prefer :meth:`iter_cql` for large result sets.
+        """
+        return list(self.iter_cql(*args, **kwargs))
+
+    @staticmethod
+    def _add_text_clause(cql: str, query: str) -> str:
+        """Add a ``text ~`` clause for *query* to *cql*, keeping ORDER BY last."""
+        text_clause = 'text ~ "{}"'.format(query.replace('"', '\\"'))
+        order_by = re.search(r"\border\s+by\b", cql, re.IGNORECASE)
+        if order_by:
+            return f"{cql[: order_by.start()].rstrip()} AND {text_clause} {cql[order_by.start() :]}"
+        return f"{cql} AND {text_clause}"
+
+    def _search_params(
+        self,
+        query: str = "",
+        cql: Optional[str] = None,
+        limit: int = 25,
+        excerpt: bool = True,
+        body_format: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Build query parameters for the v1 CQL search endpoint.
+
+        The endpoint takes a CQL expression only, so a free text *query* becomes a
+        ``text ~`` clause and *body_format* becomes the matching ``expand`` value.
+        A ValueError is raised when neither *query* nor *cql* is given, or when
+        *body_format* is not 'view', 'storage' or 'atlas_doc_format'.
+        """
+        if not query and not cql:
+            raise ValueError("Either 'query' or 'cql' must be provided")
+        if cql and query:
+            cql = self._add_text_clause(cql, query)
+        elif query:
+            cql = 'text ~ "{}"'.format(query.replace('"', '\\"'))
+        params: Dict[str, Any] = {"limit": limit, "cql": cql}
+        if not excerpt:
+            params["excerpt"] = "none"
+        if body_format:
+            if body_format not in ("view", "storage", "atlas_doc_format"):
+                raise ValueError("body_format must be one of 'view', 'storage', or 'atlas_doc_format'")
+            params["expand"] = f"content.body.{body_format}"
+        return params
 
     def search_content(
         self,
@@ -645,14 +779,15 @@ class ConfluenceCloud(
     ) -> List[Dict[str, Any]]:
         """
         Search for content with specific filters. This is a convenience method
-        that builds a CQL query and calls the search method.
+        that builds a CQL query and follows cursor pagination.
 
         Args:
             query: Text to search for
             _type: (optional) Content type to filter by. Valid values: 'page', 'blogpost', 'comment'
             space_id: (optional) Space ID to restrict search to
             status: (optional) Content status. Valid values: 'current', 'archived', 'draft', 'any'
-            limit: (optional) Maximum number of results to return per request. Default: 25
+            limit: (optional) Maximum number of results to fetch per request. All pages are
+                   fetched, so the result may be larger. Default: 25
 
         Returns:
             List of content items matching the search criteria
@@ -688,11 +823,8 @@ class ConfluenceCloud(
         # Combine all CQL parts
         cql = " AND ".join(cql_parts)
 
-        # Call the main search method
-        result = self.search(query="", cql=cql, limit=limit)
-
-        # Return just the results array
-        return result.get("results", [])
+        # Follow pagination so large result sets are not silently truncated
+        return list(self.iter_cql(cql=cql, limit=limit))
 
     def get_spaces(
         self,
@@ -819,15 +951,16 @@ class ConfluenceCloud(
         self, space_id: str, depth: Optional[str] = None, sort: Optional[str] = None, limit: int = 25
     ) -> List[Dict[str, Any]]:
         """
-        Returns the content of a space using the search method.
-        This is a convenience method that builds a CQL query.
+        Returns the content of a space using the search method, following
+        cursor pagination so large spaces are not truncated.
 
         Args:
             space_id: The ID of the space
             depth: (optional) Depth of the search. Valid values: 'root', 'all'
             sort: (optional) Sort order. Format: [field] or [-field] for descending
                   Valid fields: 'created', 'modified'
-            limit: (optional) Maximum number of items to return. Default: 25
+            limit: (optional) Maximum number of items to fetch per request. All pages
+                   are fetched, so the result may be larger. Default: 25
 
         Returns:
             List of content items in the space
@@ -845,8 +978,6 @@ class ConfluenceCloud(
         cql = " AND ".join(cql_parts)
 
         # Define sort for the search
-        search_params = {"cql": cql, "limit": limit}
-
         if sort:
             # Map sort fields to CQL sort fields
             sort_mappings = {
@@ -857,16 +988,13 @@ class ConfluenceCloud(
             }
 
             if sort in sort_mappings:
-                search_params["cql"] += f" order by {sort_mappings[sort]}"
+                cql += f" order by {sort_mappings[sort]}"
             else:
                 valid_sorts = list(sort_mappings.keys())
                 raise ValueError(f"Sort must be one of: {', '.join(valid_sorts)}")
 
-        # Call search method
-        result = self.search(query="", **search_params)
-
-        # Return just the results array
-        return result.get("results", [])
+        # Follow pagination so large spaces are not silently truncated
+        return list(self.iter_cql(cql=cql, limit=limit))
 
     def archive_space(self, space_key: str) -> Dict[str, Any]:
         """
@@ -1116,12 +1244,16 @@ class ConfluenceCloud(
         """
         Adds a label to a page.
 
+        The Confluence Cloud v2 API only exposes labels for reading, so this call is
+        made against the v1 endpoint.
+
         Args:
             page_id: The ID of the page
             label: The label to add
 
         Returns:
-            The created label object
+            The response of the v1 label endpoint, holding the created labels in
+            its ``results`` list
 
         Raises:
             HTTPError: If the API call fails
@@ -1130,9 +1262,9 @@ class ConfluenceCloud(
         if not label:
             raise ValueError("Label cannot be empty")
 
-        endpoint = self.get_endpoint("page_labels", id=page_id)
+        endpoint = self.get_endpoint("page_labels_write", id=page_id)
 
-        data = {"name": label}
+        data = [{"prefix": "global", "name": label}]
 
         try:
             return self.post(endpoint, data=data)
@@ -1144,12 +1276,16 @@ class ConfluenceCloud(
         """
         Adds multiple labels to a page.
 
+        The Confluence Cloud v2 API only exposes labels for reading, so this call is
+        made against the v1 endpoint.
+
         Args:
             page_id: The ID of the page
             labels: List of labels to add
 
         Returns:
-            List of created label objects
+            The response of the v1 label endpoint, holding the created labels in
+            its ``results`` list
 
         Raises:
             HTTPError: If the API call fails
@@ -1158,9 +1294,9 @@ class ConfluenceCloud(
         if not labels:
             raise ValueError("Labels list cannot be empty")
 
-        endpoint = self.get_endpoint("page_labels", id=page_id)
+        endpoint = self.get_endpoint("page_labels_write", id=page_id)
 
-        data = [{"name": label} for label in labels]
+        data = [{"prefix": "global", "name": label} for label in labels]
 
         try:
             return self.post(endpoint, data=data)
@@ -1171,6 +1307,9 @@ class ConfluenceCloud(
     def delete_page_label(self, page_id: str, label: str) -> bool:
         """
         Deletes a label from a page.
+
+        The Confluence Cloud v2 API only exposes labels for reading, so this call is
+        made against the v1 endpoint.
 
         Args:
             page_id: The ID of the page
@@ -1185,7 +1324,7 @@ class ConfluenceCloud(
         if not label:
             raise ValueError("Label cannot be empty")
 
-        endpoint = self.get_endpoint("page_labels", id=page_id)
+        endpoint = self.get_endpoint("page_labels_write", id=page_id)
         params = {"name": label}
 
         try:
@@ -1653,7 +1792,11 @@ class ConfluenceCloud(
             raise
 
     def get_comment_by_id(
-        self, comment_id: str, body_format: Optional[str] = None, version: Optional[int] = None
+        self,
+        comment_id: str,
+        body_format: Optional[str] = None,
+        version: Optional[int] = None,
+        comment_type: str = "footer-comments",
     ) -> Dict[str, Any]:
         """
         Get a comment by ID.
@@ -1663,6 +1806,7 @@ class ConfluenceCloud(
             body_format: (optional) Format of the body to be returned.
                         Valid values: 'storage', 'atlas_doc_format', 'view'
             version: (optional) Version number to retrieve
+            comment_type: (optional) 'footer-comments' or 'inline-comments'
 
         Returns:
             Comment details
@@ -1670,7 +1814,11 @@ class ConfluenceCloud(
         Raises:
             HTTPError: If the API call fails
         """
-        endpoint = self.get_endpoint("comment_by_id", id=comment_id)
+        if comment_type not in ("footer-comments", "inline-comments"):
+            raise ValueError("comment_type must be 'footer-comments' or 'inline-comments'")
+        endpoint = self.get_endpoint(
+            "footer_comment" if comment_type == "footer-comments" else "inline_comment", id=comment_id
+        )
         params = {}
 
         if body_format:
@@ -1740,7 +1888,7 @@ class ConfluenceCloud(
         Raises:
             HTTPError: If the API call fails
         """
-        endpoint = self.get_endpoint("comment")
+        endpoint = self.get_endpoint("inline_comments")
 
         if body_format not in ("storage", "atlas_doc_format", "wiki"):
             raise ValueError("body_format must be one of 'storage', 'atlas_doc_format', 'wiki'")
@@ -1889,7 +2037,13 @@ class ConfluenceCloud(
             raise
 
     def update_comment(
-        self, comment_id: str, body: str, version: int, body_format: str = "storage", resolved: Optional[bool] = None
+        self,
+        comment_id: str,
+        body: str,
+        version: int,
+        body_format: str = "storage",
+        resolved: Optional[bool] = None,
+        comment_type: str = "footer-comments",
     ) -> Dict[str, Any]:
         """
         Update an existing comment.
@@ -1901,6 +2055,7 @@ class ConfluenceCloud(
             body_format: (optional) Format of the comment body.
                         Valid values: 'storage', 'atlas_doc_format', 'wiki'
             resolved: (optional) For inline comments - whether to mark as resolved
+            comment_type: (optional) 'footer-comments' or 'inline-comments'
 
         Returns:
             The updated comment
@@ -1908,7 +2063,11 @@ class ConfluenceCloud(
         Raises:
             HTTPError: If the API call fails
         """
-        endpoint = self.get_endpoint("comment_by_id", id=comment_id)
+        if comment_type not in ("footer-comments", "inline-comments"):
+            raise ValueError("comment_type must be 'footer-comments' or 'inline-comments'")
+        endpoint = self.get_endpoint(
+            "footer_comment" if comment_type == "footer-comments" else "inline_comment", id=comment_id
+        )
 
         if body_format not in ("storage", "atlas_doc_format", "wiki"):
             raise ValueError("body_format must be one of 'storage', 'atlas_doc_format', 'wiki'")
@@ -1927,12 +2086,13 @@ class ConfluenceCloud(
             log.error(f"Failed to update comment {comment_id}: {e}")
             raise
 
-    def delete_comment(self, comment_id: str) -> bool:
+    def delete_comment(self, comment_id: str, comment_type: str = "footer-comments") -> bool:
         """
         Delete a comment.
 
         Args:
             comment_id: ID of the comment to delete
+            comment_type: (optional) 'footer-comments' or 'inline-comments'
 
         Returns:
             True if successful
@@ -1940,7 +2100,11 @@ class ConfluenceCloud(
         Raises:
             HTTPError: If the API call fails
         """
-        endpoint = self.get_endpoint("comment_by_id", id=comment_id)
+        if comment_type not in ("footer-comments", "inline-comments"):
+            raise ValueError("comment_type must be 'footer-comments' or 'inline-comments'")
+        endpoint = self.get_endpoint(
+            "footer_comment" if comment_type == "footer-comments" else "inline_comment", id=comment_id
+        )
 
         try:
             self.delete(endpoint)

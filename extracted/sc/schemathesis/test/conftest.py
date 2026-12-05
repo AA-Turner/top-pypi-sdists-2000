@@ -105,12 +105,9 @@ def open_api_3_schema_with_recoverable_errors(ctx):
         {
             "/foo": {"$ref": "#/components/UnknownMethods"},
             "/bar": {
-                "get": {
-                    "responses": {"200": {"description": "OK"}},
-                },
+                "get": {},
                 "post": {
                     "parameters": [{"$ref": "#/components/UnknownParameter"}],
-                    "responses": {"200": {"description": "OK"}},
                 },
             },
         }
@@ -123,13 +120,7 @@ def openapi_3_schema_with_invalid_security(ctx):
         {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {"schema": {"type": "integer"}},
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body({"type": "integer"}),
                 },
             },
         },
@@ -503,17 +494,11 @@ def response_factory():
 @pytest.fixture
 def case_factory(swagger_20):
     def factory(**kwargs):
-        operation = kwargs.pop("operation", None) or swagger_20["/users"]["get"]
-        kwargs.setdefault("method", "GET")
+        operation = kwargs.pop("operation", None)
+        if operation is None:
+            operation = swagger_20["/users"]["get"]
+            kwargs.setdefault("method", "GET")
         kwargs.setdefault("media_type", "application/json")
         return operation.Case(**kwargs)
-
-    return factory
-
-
-@pytest.fixture
-def make_operation(ctx):
-    def factory(method: str = "post", path: str = "/api/users"):
-        return ctx.openapi.load_operation(f"{method.upper()} {path}", {"responses": {"200": {"description": "OK"}}})
 
     return factory

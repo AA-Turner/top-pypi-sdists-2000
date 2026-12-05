@@ -14,22 +14,16 @@ UUID_PATTERN = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 
 def test_format_password_false_positive(ctx, cli, snapshot_cli):
     # GH-3480: OpenAPI 3.0 `format: password` imposes no constraint, so any string is valid.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "password",
-                                }
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "string",
+                            "format": "password",
+                        }
+                    ),
                 }
             }
         }
@@ -58,15 +52,11 @@ def test_format_password_false_positive(ctx, cli, snapshot_cli):
 
 
 def test_text_plain_negative_becomes_valid_after_serialization(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/some-string-endpoint": {
                 "put": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"text/plain": {"schema": {"type": "string"}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body({"type": "string"}, media_type="text/plain"),
                 }
             }
         }
@@ -91,18 +81,12 @@ def test_text_plain_negative_becomes_valid_after_serialization(ctx, cli, snapsho
 
 @pytest.mark.snapshot(replace_invalid_component=True)
 def test_text_plain_with_query_negative_still_fails(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/endpoint": {
                 "put": {
-                    "parameters": [
-                        {"in": "query", "name": "age", "required": True, "schema": {"type": "integer", "minimum": 0}}
-                    ],
-                    "requestBody": {
-                        "required": True,
-                        "content": {"text/plain": {"schema": {"type": "string"}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "age", {"type": "integer", "minimum": 0})],
+                    "requestBody": ctx.openapi.request_body({"type": "string"}, media_type="text/plain"),
                 }
             }
         }
@@ -156,29 +140,14 @@ def test_removed_auth_parameter_not_reapplied(ctx, credentials, max_examples):
 
 def test_hook_modified_path_parameter_no_false_positive(ctx, cli):
     # GH-4277: a before_call hook clamps an out-of-range path parameter; the clamped value must not be reported.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/{z}/{x}/{y}.png": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "z",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 2, "maximum": 6},
-                        },
-                        {
-                            "name": "x",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 0, "maximum": 63},
-                        },
-                        {
-                            "name": "y",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 0, "maximum": 63},
-                        },
+                        ctx.openapi.parameter("path", "z", {"type": "integer", "minimum": 2, "maximum": 6}),
+                        ctx.openapi.parameter("path", "x", {"type": "integer", "minimum": 0, "maximum": 63}),
+                        ctx.openapi.parameter("path", "y", {"type": "integer", "minimum": 0, "maximum": 63}),
                     ],
                     "responses": {"200": {"description": "OK"}, "422": {"description": "OK"}},
                 }
@@ -222,56 +191,42 @@ def before_call(context, case, **kwargs):
 
 def test_hook_editing_headers_keeps_captured_body_positive(ctx, cli):
     # GH-5105: a negative-mode draw that reuses a captured id is a valid body; a header edit must not flip it.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/branches": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["name"],
-                                    "additionalProperties": False,
-                                    "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 10}},
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["name"],
+                            "additionalProperties": False,
+                            "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 10}},
+                        }
+                    ),
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "required": ["id"],
-                                        "additionalProperties": False,
-                                        "properties": {"id": {"type": "string", "format": "uuid"}},
-                                    }
-                                }
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "required": ["id"],
+                                "additionalProperties": False,
+                                "properties": {"id": {"type": "string", "format": "uuid"}},
                             },
-                        },
+                            description="Created",
+                        ),
                         "422": {"description": "Invalid"},
                     },
                 }
             },
             "/sessions": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["branchId"],
-                                    "additionalProperties": False,
-                                    "properties": {"branchId": {"type": "string", "format": "uuid"}},
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["branchId"],
+                            "additionalProperties": False,
+                            "properties": {"branchId": {"type": "string", "format": "uuid"}},
+                        }
+                    ),
                     "responses": {"201": {"description": "Created"}, "422": {"description": "Invalid"}},
                 }
             },
@@ -322,32 +277,27 @@ def before_call(context, case, kwargs):
 )
 def test_hook_writing_path_identifier_as_string(ctx, cli, replacement, accepted_invalid):
     # The pool feeds `4` from the list response; the hook redirects it, as text, to another user.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "required": ["id"],
-                                            "properties": {"id": {"type": "integer"}},
-                                        },
-                                    }
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["id"],
+                                    "properties": {"id": {"type": "integer"}},
+                                },
+                            }
+                        )
                     }
                 }
             },
             "/users/{id}/lock": {
                 "delete": {
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },

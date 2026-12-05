@@ -430,20 +430,14 @@ def test_value_channel_keeps_earlier_bodies_intact(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "required": ["a"],
-                            "properties": {"a": {"type": "string", "minLength": 2}},
-                            "enum": [{"a": "xx"}],
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["a"],
+                    "properties": {"a": {"type": "string", "minLength": 2}},
+                    "enum": [{"a": "xx"}],
+                }
+            ),
         },
     )
     # The value channel fires on a minority of draws, so a smaller budget can miss it.
@@ -459,10 +453,7 @@ def test_value_channel_breaks_one_parameter_value(ctx, location):
     operation = ctx.openapi.load_operation(
         "GET /items/{code}" if location == "path" else "GET /items",
         {
-            "parameters": [
-                {"name": "code", "in": location, "required": True, "schema": {"type": "string", "enum": ["alpha"]}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter(location, "code", {"type": "string", "enum": ["alpha"]})],
         },
     )
     case = find_first(

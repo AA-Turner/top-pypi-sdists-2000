@@ -1,6 +1,7 @@
 import json
 
 import pytest
+import requests
 from flask import jsonify, request
 
 import schemathesis
@@ -60,7 +61,7 @@ def test_ref_resolving_nested():
 )
 def test_security_scheme_ref_chain(ctx, tmp_path, components, files):
     raw_schema = ctx.openapi.build_schema(
-        {"/items": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        {"/items": {"get": {}}},
         components=components,
         security=[{"ApiKey": []}],
     )
@@ -126,7 +127,7 @@ def test_name_clash(ctx, kwargs, expected):
 @pytest.mark.parametrize("with_security_parameters", [True, False])
 def test_without_security_parameters(ctx, with_security_parameters):
     schema = ctx.openapi.load_schema(
-        {"/test": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        {"/test": {"get": {}}},
         version="3.0.0",
         servers=[{"url": "http://localhost/api"}],
         components={
@@ -146,18 +147,7 @@ def test_without_security_parameters(ctx, with_security_parameters):
 
 @pytest.mark.parametrize("version", ["2.0", "3.0.2"])
 def test_undefined_security_scheme_is_ignored(ctx, version):
-    schema = ctx.openapi.load_schema(
-        {
-            "/users": {
-                "get": {
-                    "security": [{"undefined_scheme": []}],
-                    "responses": {"200": {"description": "OK"}},
-                }
-            }
-        },
-        version=version,
-    )
-    operation = schema["/users"]["get"]
+    operation = ctx.openapi.load_operation("GET /users", {"security": [{"undefined_scheme": []}]}, version=version)
     assert not list(operation.security.iter_parameters())
 
 
@@ -172,7 +162,6 @@ def test_invalid_security_requirement_types_are_ignored(ctx):
                 None,
                 {"ApiKeyAuth": []},
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         components={
             "securitySchemes": {
@@ -214,7 +203,7 @@ CREDENTIAL_HEADERS = {"Authorization", "X-API-Key"}
 
 def _schema_with_security(ctx, version, security):
     return ctx.openapi.load_schema(
-        {"/test": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        {"/test": {"get": {}}},
         version=version,
         security=security,
         **SECURITY_DEFINITIONS[version],
@@ -269,11 +258,7 @@ def test_configured_auth_skipped_when_negated_alongside_body(ctx, auth):
         "POST /test",
         {
             "security": [{"basicAuth": []}],
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": "object", "required": ["name"]}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "object", "required": ["name"]}),
         },
         components={"securitySchemes": {"basicAuth": {"type": "http", "scheme": "basic"}}},
     )
@@ -336,7 +321,6 @@ API_KEY_SCHEMES = {
 def test_api_key_credentials_are_sanitized(ctx, version, definitions, sanitization):
     operation = ctx.openapi.load_operation(
         "GET /items",
-        {"responses": {"200": {"description": "OK"}}},
         version=version,
         config=schemathesis.Config.from_dict({"output": {"sanitization": sanitization}}),
         **definitions,
@@ -355,62 +339,54 @@ AUTH_CONFIGS = {
 
 
 def create_auth_test_app(ctx):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api-key-header": {
                 "get": {
                     "operationId": "api_key_header",
                     "security": [{"ApiKeyHeader": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/api-key-query": {
                 "get": {
                     "operationId": "api_key_query",
                     "security": [{"ApiKeyQuery": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/api-key-cookie": {
                 "get": {
                     "operationId": "api_key_cookie",
                     "security": [{"ApiKeyCookie": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/basic-auth": {
                 "get": {
                     "operationId": "basic_auth",
                     "security": [{"BasicAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/bearer-auth": {
                 "get": {
                     "operationId": "bearer_auth",
                     "security": [{"BearerAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/multiple-auth-and": {
                 "get": {
                     "operationId": "multiple_auth_and",
                     "security": [{"ApiKeyHeader": [], "BearerAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/multiple-auth-or": {
                 "get": {
                     "operationId": "multiple_auth_or",
                     "security": [{"ApiKeyHeader": []}, {"BearerAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/optional-auth": {
                 "get": {
                     "operationId": "optional_auth",
                     "security": [{"ApiKeyHeader": []}, {}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         },
@@ -568,20 +544,18 @@ def test_unused_openapi_auth_warnings(cli, auth_schema_url, snapshot_cli, invali
 
 
 def test_openapi_v2_swagger(ctx, cli, app_runner, snapshot_cli):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api-key": {
                 "get": {
                     "operationId": "api_key",
                     "security": [{"ApiKeyAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/basic": {
                 "get": {
                     "operationId": "basic",
                     "security": [{"BasicAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         },
@@ -595,7 +569,7 @@ def test_openapi_v2_swagger(ctx, cli, app_runner, snapshot_cli):
 
     @app.route("/swagger.json")
     def swagger_spec():
-        return jsonify(spec)
+        return jsonify(app.config["spec"])
 
     @app.route("/api-key")
     def api_key():
@@ -697,8 +671,8 @@ def test_cli_auth_precedence_over_openapi(cli, auth_schema_url, snapshot_cli):
 def test_operation_security_uses_configured_scheme(
     ctx, cli, snapshot_cli, operation_security, schemes, extra, accepted, auth
 ):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/items": {"get": {"security": operation_security, "responses": {"200": {"description": "OK"}}}}},
+    app = ctx.openapi.make_flask_app(
+        {"/items": {"get": {"security": operation_security}}},
         components={"securitySchemes": schemes},
         **extra,
     )
@@ -786,12 +760,11 @@ def test_no_security_requirements(ctx, cli, snapshot_cli):
 
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_auth_with_invalid_scheme_in_schema(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/protected": {
                 "get": {
                     "operationId": "protected",
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         },
@@ -830,12 +803,11 @@ def test_auth_with_invalid_scheme_in_schema(ctx, cli, snapshot_cli):
 
 
 def test_auth_hook_header_keeps_positive_cases_positive(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "authorization", "in": "header", "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("header", "authorization", {"type": "string"}, required=None)],
                 }
             }
         }
@@ -870,12 +842,12 @@ class TokenAuth:
     )
 
 
-def _api_key_or_bearer_app(ctx):
-    app, _ = ctx.openapi.make_flask_app(
+def _api_key_or_bearer_app(ctx, security=({"ApiKey": []}, {"Bearer": []})):
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "security": [{"ApiKey": []}, {"Bearer": []}],
+                    "security": list(security),
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
             }
@@ -884,8 +856,10 @@ def _api_key_or_bearer_app(ctx):
             "securitySchemes": {
                 "ApiKey": {"type": "apiKey", "name": "X-Api-Key", "in": "header"},
                 "Bearer": {"type": "http", "scheme": "bearer"},
+                "MutualTls": {"type": "mutualTLS"},
             }
         },
+        version="3.1.0",
     )
     api_keys = []
 
@@ -897,6 +871,35 @@ def _api_key_or_bearer_app(ctx):
         return jsonify([])
 
     return app, api_keys
+
+
+def _cookie_or_bearer_app(ctx):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items": {
+                "get": {
+                    "security": [{"Bearer": []}, {"Session": []}],
+                    "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
+                }
+            }
+        },
+        components={
+            "securitySchemes": {
+                "Bearer": {"type": "http", "scheme": "bearer"},
+                "Session": {"type": "apiKey", "name": "session", "in": "cookie"},
+            }
+        },
+    )
+    authorization_headers = []
+
+    @app.route("/items")
+    def items():
+        authorization_headers.append(request.headers.get("Authorization"))
+        if "Authorization" in request.headers or request.cookies.get("session") != "valid":
+            return jsonify({"error": "unauthorized"}), 401
+        return jsonify([])
+
+    return app, authorization_headers
 
 
 def test_no_alternative_credentials_with_auth_hook(ctx, cli):
@@ -937,6 +940,93 @@ def test_no_alternative_credentials_with_openapi_auth_config(ctx, cli):
     )
     assert api_keys
     assert set(api_keys) == {None}
+
+
+@pytest.mark.parametrize(
+    ("make_app", "args", "config"),
+    [
+        (_api_key_or_bearer_app, ["-H", "Authorization: Bearer valid-token"], None),
+        (_api_key_or_bearer_app, [], {"headers": {"Authorization": "Bearer valid-token"}}),
+        (_cookie_or_bearer_app, ["-H", "Cookie: session=valid"], None),
+        (_cookie_or_bearer_app, [], {"headers": {"Cookie": "session=valid"}}),
+    ],
+    ids=["cli-header", "config-headers", "cli-cookie-header", "config-cookie-header"],
+)
+def test_no_alternative_credentials_with_configured_headers(ctx, cli, make_app, args, config):
+    app, alternative_credentials = make_app(ctx)
+    cli.run_openapi_app(
+        app,
+        "--phases=coverage,fuzzing",
+        "--mode=positive",
+        "--max-examples=10",
+        "--exclude-checks=ignored_auth",
+        *args,
+        config=config,
+    )
+    assert alternative_credentials
+    assert set(alternative_credentials) == {None}
+
+
+@pytest.mark.parametrize("source", ["call", "session", "config"])
+def test_no_alternative_credentials_with_call_headers(ctx, app_runner, source):
+    app, api_keys = _api_key_or_bearer_app(ctx)
+    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    headers = {"Authorization": "Bearer valid-token"}
+    session = requests.Session()
+    session.headers.update(headers)
+    if source == "config":
+        schema.config.update(headers=headers)
+
+    @run_given(case=schema["/items"]["GET"].as_strategy(generation_mode=GenerationMode.POSITIVE), max_examples=10)
+    def test(case):
+        if source == "call":
+            case.call(headers=headers)
+        elif source == "session":
+            case.call(session=session)
+        else:
+            case.call()
+
+    assert api_keys
+    assert set(api_keys) == {None}
+
+
+@pytest.mark.parametrize(
+    ("security", "headers", "expected"),
+    [
+        ([{"ApiKey": []}, {"Bearer": []}], {"X-Request-Id": "1"}, True),
+        ([1, {"ApiKey": []}, {"Bearer": []}], {"Authorization": "Bearer valid-token"}, False),
+        ([{"MutualTls": []}, {"ApiKey": []}, {"Bearer": []}], {"Authorization": "Bearer valid-token"}, False),
+    ],
+    ids=["unrelated-header", "malformed-requirement", "mutual-tls-alternative"],
+)
+def test_alternative_credentials_kept_unless_call_headers_meet_a_requirement(
+    ctx, app_runner, security, headers, expected
+):
+    app, api_keys = _api_key_or_bearer_app(ctx, security)
+    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+
+    @run_given(
+        case=schema["/items"]["GET"].as_strategy(generation_mode=GenerationMode.POSITIVE),
+        max_examples=10,
+        derandomize=True,
+    )
+    def test(case):
+        case.call(headers=headers)
+
+    assert api_keys
+    assert (set(api_keys) != {None}) is expected
+
+
+def test_no_alternative_credentials_with_call_cookies(ctx, app_runner):
+    app, authorization_headers = _cookie_or_bearer_app(ctx)
+    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+
+    @run_given(case=schema["/items"]["GET"].as_strategy(generation_mode=GenerationMode.POSITIVE), max_examples=10)
+    def test(case):
+        case.call(cookies={"session": "valid"})
+
+    assert authorization_headers
+    assert set(authorization_headers) == {None}
 
 
 def test_alternative_credentials_generated_without_auth(ctx, cli):

@@ -4,9 +4,13 @@ build-backend = "maturin"
 
 [project]
 name = "uv"
-version = "0.13.12"
+version = "0.13.13"
 description = "An extremely fast Python package and project manager, written in Rust."
-authors = [{ name = "Astral Software Inc.", email = "hey@astral.sh" }]
+authors = [
+  { name = "Astral Software Inc." },
+  { name = "OpenAI" },
+  { email = "hey@astral.sh" },
+]
 requires-python = ">=3.8"
 keywords = [
   "uv", "requirements", "packaging"
@@ -75,7 +79,6 @@ version_files = [
   "docs/getting-started/installation.md",
   "docs/guides/integration/docker.md",
   "docs/guides/integration/pre-commit.md",
-  "docs/guides/integration/github.md",
   "docs/guides/integration/gitlab.md",
   "docs/guides/integration/aws-lambda.md",
   "docs/guides/projects.md",
@@ -125,6 +128,7 @@ jaq = [
 check = [
     { include-group = "jaq" },
     "astral-dev-toolchain-cargo-shear>=1.13.4",
+    "astral-dev-toolchain-rumdl>=0.3.2",
     "ruff>=0.16.2",
     "ty>=0.0.106",
     "validate-pyproject[all,store]>=0.25",

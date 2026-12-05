@@ -34,7 +34,7 @@ def test_validate_normalizes_version(value: str, expected: str) -> None:
     [pytest.param("pip", id="pip"), pytest.param("setuptools", id="setuptools")],
 )
 def test_embed_wheel_below_oldest_supported_is_missing(distribution: str) -> None:
-    assert get_embed_wheel(distribution, "3.8") is None
+    assert get_embed_wheel(distribution, "3.9") is None
 
 
 def test_embed_wheel_oldest_supported_is_present() -> None:
@@ -100,6 +100,21 @@ def test_discover_wheels_skips_unsupported(tmp_path: Path, pip_wheel: Callable[[
     pip_wheel("", "1.0")
 
     assert [wheel.version for wheel in discover_wheels(tmp_path, "pip", None, "3.12")] == ["1.0"]
+
+
+def test_discover_wheels_skips_unparsable_version(tmp_path: Path, pip_wheel: Callable[[str, str], Wheel]) -> None:
+    pip_wheel("", "unparsable")
+    pip_wheel("", "1.0")
+
+    assert [wheel.version for wheel in discover_wheels(tmp_path, "pip", None, "3.12")] == ["1.0"]
+
+
+def test_from_path_rejects_unparsable_version(tmp_path: Path) -> None:
+    assert Wheel.from_path(tmp_path / "pip-unparsable-py3-none-any.whl") is None
+
+
+def test_has_version_rejects_unparsable_wheel_version(pip_wheel: Callable[[str, str], Wheel]) -> None:
+    assert pip_wheel("", "unparsable").has_version("1.0") is False
 
 
 @pytest.mark.parametrize(

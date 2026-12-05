@@ -60,14 +60,8 @@ def test_resolving_multiple_files(ctx):
             "/teapot": {
                 "post": {
                     "parameters": [
-                        {
-                            "schema": {"$ref": "test/data/petstore_v2.yaml#/definitions/User"},
-                            "in": "body",
-                            "name": "user",
-                            "required": True,
-                        }
+                        ctx.openapi.parameter("body", "user", {"$ref": "test/data/petstore_v2.yaml#/definitions/User"})
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -80,8 +74,8 @@ def test_resolving_multiple_files(ctx):
     body = schema["/teapot"]["post"].body[0]
     assert body.media_type == "application/json"
     assert body.definition == {
-        "in": "body",
         "name": "user",
+        "in": "body",
         "required": True,
         "schema": {
             "type": "object",
@@ -176,17 +170,9 @@ def test_missing_paths_schema_error(ctx, simple_schema):
 
 
 def test_invalid_parameter_schema_type(ctx):
-    schema = ctx.openapi.load_schema(
-        {
-            "/users": {
-                "get": {
-                    "parameters": [{"in": "query", "name": "filter", "schema": ["invalid", "list"]}],
-                    "responses": {"200": {"description": "OK"}},
-                }
-            }
-        },
+    operation = ctx.openapi.load_operation(
+        "GET /users", {"parameters": [{"name": "filter", "in": "query", "schema": ["invalid", "list"]}]}
     )
-    operation = schema["/users"]["get"]
     with pytest.raises(InvalidSchema, match="Can not generate data for query parameter"):
         _ = operation.query[0].optimized_schema
 
@@ -209,13 +195,9 @@ def test_operation_lookup_without_paths_on_openapi_3_1(ctx):
         webhooks={
             "UserCreated": {
                 "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "object", "properties": {"id": {"type": "integer"}}}
-                            }
-                        }
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "object", "properties": {"id": {"type": "integer"}}}, required=None
+                    ),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -239,13 +221,7 @@ def test_no_paths_on_openapi_3_2(ctx):
 
 def test_openapi_3_2_smoke(ctx):
     schema = ctx.openapi.load_schema(
-        {
-            "/users": {
-                "get": {
-                    "responses": {"200": {"description": "OK"}},
-                }
-            }
-        },
+        {"/users": {"get": {}}},
         version="3.2.0",
     )
     operations = list(schema.get_all_operations())
@@ -274,7 +250,6 @@ def test_openapi_3_2_querystring_parameter_is_collected(ctx):
                     },
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -293,7 +268,6 @@ def test_openapi_3_2_media_type_reference_in_request_body(ctx):
         "POST /items",
         {
             "requestBody": {"required": True, "content": REFERENCED_CONTENT},
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
         components=MEDIA_TYPE_COMPONENTS,
@@ -310,7 +284,6 @@ def test_openapi_3_2_media_type_reference_in_parameter(ctx):
         "GET /items",
         {
             "parameters": [{"name": "q", "in": "query", "required": True, "content": REFERENCED_CONTENT}],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
         components=MEDIA_TYPE_COMPONENTS,
@@ -332,7 +305,6 @@ def test_openapi_3_2_unresolvable_media_type_reference_in_request_body(ctx, requ
                 "required": required,
                 "content": {"application/json": {"$ref": "#/components/mediaTypes/Missing"}},
             },
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
         components=MEDIA_TYPE_COMPONENTS,
@@ -447,7 +419,6 @@ def test_openapi_3_2_querystring_parameter_constraints(ctx, parameters):
             "/search": {
                 "get": {
                     "parameters": parameters,
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -695,7 +666,7 @@ def test_find_operation_by_reference_outside_paths(ctx):
 
 def test_find_operation_by_id_in_referenced_path_shared_parameters(ctx):
     # The referenced path item carries parameters that must merge into the operation.
-    parameter = {"name": "foo", "in": "query", "schema": {"type": "string"}}
+    parameter = ctx.openapi.parameter("query", "foo", {"type": "string"}, required=None)
     schema = ctx.openapi.load_schema(
         {"/foo": {"$ref": "#/components/x-paths/Path"}},
         components={
@@ -718,7 +689,6 @@ def test_find_operation_by_id_no_paths_on_openapi_3_1(ctx):
         schema.find_operation_by_id("getFoo")
 
 
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_ssl_error(ctx):
     api = ctx.openapi.apps.success()
     with pytest.raises(LoaderError) as exc:
@@ -737,7 +707,7 @@ def test_ssl_error(ctx):
 @pytest.mark.parametrize("charset", ["bogus-xyz", "undefined"])
 def test_from_url_survives_bad_charset(ctx, app_runner, charset):
     # A server lying about its charset over a valid UTF-8 JSON body must still load.
-    schema_dict = ctx.openapi.build_schema({"/foo": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema_dict = ctx.openapi.build_schema({"/foo": {"get": {}}})
     app = Flask(__name__)
 
     @app.route("/openapi.json")
@@ -803,7 +773,7 @@ def test_openapi_wsgi_loader(ctx):
 
 
 def test_openapi_wsgi_loader_plain_application(ctx):
-    spec = json.dumps(ctx.openapi.build_schema({"/users": {"get": {"responses": {"200": {"description": "OK"}}}}}))
+    spec = json.dumps(ctx.openapi.build_schema({"/users": {"get": {}}}))
 
     def app(environ, start_response):
         start_response("200 OK", [("Content-Type", "application/json")])
@@ -842,15 +812,7 @@ def test_number_deserializing(ctx, testdir):
             "/teapot": {
                 "get": {
                     "summary": "Test",
-                    "parameters": [
-                        {
-                            "name": "key",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "number", "multipleOf": 0.00001},
-                        }
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "number", "multipleOf": 0.00001})],
                 }
             }
         },
@@ -862,7 +824,7 @@ def test_number_deserializing(ctx, testdir):
     assert isinstance(value, float)
 
 
-def test_from_dict_yaml_aliases_with_non_string_keys():
+def test_from_dict_yaml_aliases_with_non_string_keys(ctx):
     raw_schema = yaml.safe_load("""
 openapi: 3.0.2
 info: {title: t, version: "1"}
@@ -883,7 +845,7 @@ paths:
 
     assert [schema[p]["GET"].definition.raw for p in ("/a", "/b")] == [
         {
-            "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}],
+            "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"}, required=None)],
             "responses": {"200": {"description": "OK"}},
         }
     ] * 2
@@ -910,7 +872,7 @@ paths:
     }
 
 
-def test_split_file_schema_with_uri_reserved_path_chars(tmp_path):
+def test_split_file_schema_with_uri_reserved_path_chars(ctx, tmp_path):
     # Split-file OpenAPI layouts mirror path templates; refs like './paths/{id}/op.yaml' must resolve.
     target_dir = tmp_path / "paths" / "{id}"
     target_dir.mkdir(parents=True)
@@ -919,7 +881,7 @@ def test_split_file_schema_with_uri_reserved_path_chars(tmp_path):
             {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
                     "responses": {"200": {"description": "ok"}},
                 }
             }
@@ -996,7 +958,7 @@ def test_unknown_content_type_retry_yaml(app_runner):
 
 
 def test_malformed_content_type_falls_back_to_parsing(ctx, app_runner):
-    raw_schema = ctx.openapi.build_schema({"/x": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    raw_schema = ctx.openapi.build_schema({"/x": {"get": {}}})
     app = Flask("test_app")
 
     @app.route("/openapi.json")

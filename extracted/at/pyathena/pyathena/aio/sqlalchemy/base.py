@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
-from collections.abc import MutableMapping
 from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import pool
@@ -22,8 +21,9 @@ from sqlalchemy.util.concurrency import await_only
 import pyathena
 from pyathena.aio.connection import AioConnection
 from pyathena.aio.cursor import AioCursor
-from pyathena.aio.util import close_in_thread
+from pyathena.aio.util import close_in_thread, run_in_thread
 from pyathena.cursor import Cursor
+from pyathena.engine import EngineProfile
 from pyathena.error import (
     DatabaseError,
     DataError,
@@ -266,6 +266,11 @@ class AthenaAioAdaptedConnection(AdaptedConnection):
         return self._connection.schema_name  # type: ignore[no-any-return]
 
     @property
+    def s3_staging_dir(self) -> str | None:
+        """The S3 staging directory of the wrapped connection."""
+        return self._connection.s3_staging_dir  # type: ignore[no-any-return]
+
+    @property
     def cursor_kwargs(self) -> dict[str, Any]:
         """The default cursor keyword arguments of the wrapped connection."""
         return self._connection.cursor_kwargs  # type: ignore[no-any-return]
@@ -274,6 +279,52 @@ class AthenaAioAdaptedConnection(AdaptedConnection):
     def retry_config(self) -> RetryConfig:
         """The retry configuration of the wrapped connection."""
         return self._connection.retry_config  # type: ignore[no-any-return]
+
+    @property
+    def work_group(self) -> str | None:
+        """The workgroup of the wrapped connection."""
+        return self._connection.work_group  # type: ignore[no-any-return]
+
+    def _lookup_engine_profile(self, work_group: str | None = None) -> tuple[EngineProfile, bool]:
+        """Look up the engine with the wrapped connection's ``_lookup_engine_profile()``.
+
+        The lookup may send a ``GetWorkGroup`` request, so it runs in a thread,
+        and a cancellation stops the retries of that request.
+
+        Args:
+            work_group: The workgroup of the query; the connection's if None.
+
+        Returns:
+            The engine profile, and whether it is final.
+        """
+        return cast(
+            tuple[EngineProfile, bool],
+            await_only(run_in_thread(self._connection._lookup_engine_profile, work_group)),
+        )
+
+    def _get_view_text(
+        self, catalog_name: str | None, schema_name: str | None, view_name: str
+    ) -> str | None:
+        """Get a view's SQL with the wrapped connection's ``_get_view_text()``.
+
+        The request runs in a thread.
+
+        Args:
+            catalog_name: An Athena catalog name that Glue holds.
+            schema_name: The database name.
+            view_name: The view name.
+
+        Returns:
+            The view's original text, or None if the table is not a view.
+        """
+        return cast(
+            str | None,
+            await_only(
+                asyncio.to_thread(
+                    self._connection._get_view_text, catalog_name, schema_name, view_name
+                )
+            ),
+        )
 
     def cursor(self, cursor: Any = None, **kwargs: Any) -> AthenaAioAdaptedCursor:
         """Create an async cursor on the wrapped connection and adapt it.
@@ -330,6 +381,7 @@ class AthenaAioAdaptedDBAPI:
     through ``AioConnection``.
     """
 
+    # The dialect sets its own paramstyle and passes it to each execution.
     paramstyle = "pyformat"
     Binary = pyathena.Binary
     BINARY = pyathena.BINARY
@@ -392,15 +444,6 @@ class AthenaAioDialect(AthenaDialect):
     @override
     def dbapi(cls) -> ModuleType:  # type: ignore[override]
         return AthenaAioAdaptedDBAPI()  # type: ignore[return-value]
-
-    @override
-    def create_connect_args(self, url: URL) -> tuple[tuple[str], MutableMapping[str, Any]]:
-        opts = self._create_connect_args(url)
-        # The options of the engine's first connection, once it has connected,
-        # are kept (see AthenaDialect.initialize()).
-        if not self._connected:
-            self._connect_options = opts
-        return cast(tuple[str], ()), opts
 
     @override
     def get_driver_connection(self, connection: Any) -> Any:

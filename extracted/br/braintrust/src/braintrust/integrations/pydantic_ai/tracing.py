@@ -1,5 +1,6 @@
 import asyncio
 import contextvars
+import dataclasses
 import inspect
 import logging
 import sys
@@ -12,12 +13,15 @@ from typing import Any
 from braintrust.integrations.utils import _materialize_attachment, _metered_duration_metrics, _timing_metrics
 from braintrust.logger import _internal_get_global_state, current_span
 from braintrust.logger import start_span as _bt_start_span
+from braintrust.util import ToolLoggingMode
 
 
 _INSTRUMENTATION = "pydantic-ai-auto"
 _AGENT_WRAPPER_MODULES = (__name__, "braintrust.integrations.base", "wrapt.wrappers", "contextlib")
 _delegated_iter = contextvars.ContextVar("braintrust_pydantic_ai_delegated_iter", default=False)
 _BACKGROUND_TOOLS_CAPABILITY_MODULE = "pydantic_ai_harness.background_tools._capability"
+_MAX_TOOL_OUTPUT_DEPTH = 128
+_tool_logging: ToolLoggingMode = "full"
 
 
 def start_span(*args, **kwargs):
@@ -141,6 +145,10 @@ def _log_agent_result(span: Any, input_data: dict[str, Any], result: Any, output
         ]
         if system_prompts:
             resolved_input["system_prompt"] = "\n\n".join(system_prompts)
+
+        if compactions := getattr(result, "compactions", None):
+            metadata["compaction_count"] = len(compactions)
+            metadata["compaction_reasons"] = [record.reason for record in compactions]
 
     span.log(input=resolved_input, output=output, metrics=metrics, metadata=metadata)
 
@@ -524,11 +532,12 @@ def wrap_model_request_stream_sync(original_func: Any) -> Any:
     return wrapper
 
 
-def _shape_model_tool_definition(tool: Any) -> dict[str, Any] | None:
-    name = _field_value(tool, "name")
-    if not isinstance(name, str):
-        return None
+def _set_tool_logging(mode: ToolLoggingMode) -> None:
+    global _tool_logging
+    _tool_logging = mode
 
+
+def _shape_model_tool_definition(tool: Any, name: str) -> dict[str, Any]:
     description = _field_value(tool, "description")
 
     parameters = _field_value(tool, "parameters_json_schema")
@@ -547,7 +556,7 @@ def _shape_model_tool_definition(tool: Any) -> dict[str, Any] | None:
     return {"type": "function", "function": function}
 
 
-def _extract_model_request_tools(model_request_parameters: Any) -> list[Any]:
+def _extract_model_request_tools(model_request_parameters: Any, tool_logging: ToolLoggingMode) -> list[Any]:
     if model_request_parameters is None:
         return []
 
@@ -557,9 +566,9 @@ def _extract_model_request_tools(model_request_parameters: Any) -> list[Any]:
         if definitions is _MISSING or not definitions:
             continue
         for definition in definitions:
-            shaped_definition = _shape_model_tool_definition(definition)
-            if shaped_definition is not None:
-                tools.append(shaped_definition)
+            name = _field_value(definition, "name")
+            if isinstance(name, str):
+                tools.append(name if tool_logging == "names" else _shape_model_tool_definition(definition, name))
 
     return tools
 
@@ -586,13 +595,17 @@ def _build_model_class_input_and_metadata(instance: Any, args: Any, kwargs: Any)
 
 def _model_prepare_request_wrapper(wrapped: Any, instance: Any, args: Any, kwargs: Any):
     prepared = wrapped(*args, **kwargs)
+    tool_logging = _tool_logging
+    if tool_logging == "none":
+        return prepared
+
     span = current_span()
     if getattr(span, "_instrumentation", None) != _INSTRUMENTATION or not span.name.startswith("chat "):
         return prepared
 
     try:
         model_request_parameters = prepared[1] if isinstance(prepared, tuple) and len(prepared) > 1 else None
-        tools = _extract_model_request_tools(model_request_parameters)
+        tools = _extract_model_request_tools(model_request_parameters, tool_logging)
     except Exception as e:
         logger.debug(f"Failed to extract prepared model request parameters for tracing: {e}")
         return prepared
@@ -605,25 +618,89 @@ def _model_prepare_request_wrapper(wrapped: Any, instance: Any, args: Any, kwarg
     return prepared
 
 
+def _start_model_request_span(model: Any, name: str, input_data: Any, metadata: Any, span_type: SpanTypeAttribute):
+    if model is None:
+        return start_span(name=name, type=span_type, input=input_data, metadata=metadata)
+
+    from pydantic_ai.models.wrapper import WrapperModel  # pylint: disable=import-outside-toplevel
+
+    parent = current_span()
+    wrapper = getattr(parent, "_pydantic_ai_model_wrapper", None)
+    if wrapper is not None and not getattr(parent, "_pydantic_ai_model_delegated", False):
+        candidate = wrapper
+        while candidate is not model and isinstance(candidate, WrapperModel):
+            candidate = candidate.wrapped
+        if candidate is model:
+            # Keep the wrapper's timing and errors while the nested model owns usage.
+            parent._pydantic_ai_model_delegated = True
+            parent.set_attributes(name=f"model_request [{type(wrapper).__name__}]", type=SpanTypeAttribute.TASK)
+
+    is_wrapper = isinstance(model, WrapperModel)
+    if is_wrapper and metadata is not None and "provider" not in metadata:
+        provider = getattr(model, "system", None)
+        if provider:
+            metadata["provider"] = provider
+
+    span = start_span(name=name, type=span_type, input=input_data, metadata=metadata)
+    if is_wrapper and getattr(span, "_instrumentation", None) == _INSTRUMENTATION:
+        span._pydantic_ai_model_wrapper = model
+    return span
+
+
+async def _model_compact_messages_wrapper(wrapped: Any, instance: Any, args: Any, kwargs: Any):
+    try:
+        request_context = args[0] if args else kwargs["request_context"]
+        model_name = instance.model_name
+        metadata = _build_model_metadata(model_name, instance.system)
+        input_data = {"messages": _shape_messages(request_context.messages)}
+        if (model_settings := request_context.model_settings) is not None:
+            input_data["model_settings"] = model_settings
+        if (instructions := kwargs.get("instructions")) is not None:
+            input_data["instructions"] = instructions
+    except Exception:
+        logger.debug("Failed to extract Pydantic AI compaction request for tracing", exc_info=True)
+        return await wrapped(*args, **kwargs)
+
+    with start_span(
+        name=f"compact {model_name}",
+        type=SpanTypeAttribute.LLM,
+        input=input_data,
+        metadata=metadata,
+    ) as span:
+        start_time = time.time()
+        result = await wrapped(*args, **kwargs)
+        end_time = time.time()
+
+        try:
+            output = _shape_model_response(result)
+            metrics = _extract_response_metrics(result, start_time, end_time)
+            response_metadata = _build_model_metadata(result.model_name, result.provider_name)
+            response_metadata.update(_extract_response_metadata(result) or {})
+        except Exception:
+            logger.debug("Failed to extract Pydantic AI compaction response for tracing", exc_info=True)
+        else:
+            span.log(output=output, metadata=response_metadata, metrics=metrics)
+        return result
+
+
 def _wrap_concrete_model_class(model_class: Any):
     async def model_request_wrapper(wrapped: Any, instance: Any, args: Any, kwargs: Any):
         model_name, display_name, input_data, metadata = _build_model_class_input_and_metadata(instance, args, kwargs)
 
-        with start_span(
-            name=f"chat {display_name}",
-            type=SpanTypeAttribute.LLM,
-            input=input_data,
-            metadata=metadata,
+        with _start_model_request_span(
+            instance, f"chat {display_name}", input_data, metadata, SpanTypeAttribute.LLM
         ) as span:
             start_time = time.time()
             result = await wrapped(*args, **kwargs)
             end_time = time.time()
 
-            output = _shape_model_response(result)
-            metrics = _extract_response_metrics(result, start_time, end_time)
-            response_metadata = _extract_response_metadata(result)
-
-            span.log(output=output, metadata=response_metadata, metrics=metrics)
+            if getattr(span, "_pydantic_ai_model_delegated", False):
+                span.log(metrics=_wrapper_span_metrics(start_time, end_time))
+            else:
+                output = _shape_model_response(result)
+                metrics = _extract_response_metrics(result, start_time, end_time)
+                response_metadata = _extract_response_metadata(result)
+                span.log(output=output, metadata=response_metadata, metrics=metrics)
             return result
 
     def model_request_stream_wrapper(wrapped: Any, instance: Any, args: Any, kwargs: Any):
@@ -634,6 +711,7 @@ def _wrap_concrete_model_class(model_class: Any):
             f"chat {display_name}",
             input_data,
             metadata,
+            model=instance,
         )
 
     wrap_function_wrapper(model_class, "request", model_request_wrapper)
@@ -893,13 +971,15 @@ class _DirectStreamWrapper(AbstractAsyncContextManager):
         span_name: str,
         input_data: Any,
         metadata: Any,
-        span_type: str = SpanTypeAttribute.LLM,
+        span_type: SpanTypeAttribute = SpanTypeAttribute.LLM,
+        model: Any = None,
     ):
         self.stream_cm = stream_cm
         self.span_name = span_name
         self.input_data = input_data
         self.metadata = metadata
         self.span_type = span_type
+        self.model = model
         self.span_cm = None
         self.start_time = None
         self.stream = None
@@ -909,11 +989,8 @@ class _DirectStreamWrapper(AbstractAsyncContextManager):
     async def __aenter__(self):
         self._enter_task = asyncio.current_task()
 
-        self.span_cm = start_span(
-            name=self.span_name,
-            type=self.span_type,
-            input=self.input_data if self.input_data else None,
-            metadata=self.metadata,
+        self.span_cm = _start_model_request_span(
+            self.model, self.span_name, self.input_data or None, self.metadata, self.span_type
         )
         self.span_cm.__enter__()
 
@@ -934,9 +1011,9 @@ class _DirectStreamWrapper(AbstractAsyncContextManager):
                 end_time = time.time()
 
                 try:
-                    final_response = _extract_stream_response(self.stream)
-                    output = _shape_model_response(final_response)
-                    if self.span_type == SpanTypeAttribute.LLM:
+                    delegated = getattr(self.span_cm, "_pydantic_ai_model_delegated", False)
+                    final_response = None if delegated else _extract_stream_response(self.stream)
+                    if self.span_type == SpanTypeAttribute.LLM and not delegated:
                         metrics = _extract_response_metrics(
                             final_response, self.start_time, end_time, self._first_token_time
                         )
@@ -944,7 +1021,9 @@ class _DirectStreamWrapper(AbstractAsyncContextManager):
                     else:
                         metrics = _wrapper_span_metrics(self.start_time, end_time, self._first_token_time)
                         response_metadata = None
-                    self.span_cm.log(output=output, metadata=response_metadata, metrics=metrics)
+                    self.span_cm.log(
+                        output=_shape_model_response(final_response), metadata=response_metadata, metrics=metrics
+                    )
                 except Exception as e:
                     logger.debug(f"Failed to extract stream output/metrics: {e}")
 
@@ -1213,7 +1292,7 @@ async def _trace_tool_execution(
         end_time = time.time()
         metrics = _timing_metrics(start_time, end_time)
         if deferral is None:
-            tool_span.log(output=result, metrics=metrics)
+            tool_span.log(output=_shape_tool_output(result), metrics=metrics)
         else:
             if isinstance(deferral, ApprovalRequired):
                 kind = "unapproved"
@@ -1345,7 +1424,7 @@ def _create_tool_spans_from_messages_impl(result: Any) -> None:
                 if call_ts is not None and msg_ts is not None:
                     metrics["duration"] = max(0, msg_ts - call_ts)
                 if outcome == "success":
-                    tool_span.log(output=part.content)
+                    tool_span.log(output=_shape_tool_output(part.content))
                 if metrics:
                     tool_span.log(metrics=metrics)
                 tool_span.end(end_time=msg_ts)
@@ -1405,6 +1484,7 @@ _AGENT_INPUT_ALLOWLIST = (
     "capabilities",
     "spec",
     "conversation_id",
+    "compact",
     "prog_name",
 )
 
@@ -1501,6 +1581,52 @@ def _shape_binary_content(part: Any) -> dict[str, Any] | None:
         "attachment": resolved_attachment.attachment,
         "media_type": resolved_attachment.mime_type,
     }
+
+
+def _shape_tool_output(output: Any) -> Any:
+    """Materialize binary content in the logged copy of a tool result."""
+    from pydantic_ai.messages import BinaryContent, ToolReturn
+
+    ancestors: set[int] = set()
+
+    def shape_content(value: Any) -> Any:
+        if isinstance(value, BinaryContent):
+            return _shape_binary_content(value) or value
+        if not isinstance(value, (list, tuple)):
+            return value
+
+        identity = id(value)
+        if identity in ancestors or len(ancestors) >= _MAX_TOOL_OUTPUT_DEPTH:
+            return value
+
+        ancestors.add(identity)
+        try:
+            shaped = None
+            for index, item in enumerate(value):
+                shaped_item = shape_content(item)
+                if shaped_item is not item:
+                    if shaped is None:
+                        shaped = list(value)
+                    shaped[index] = shaped_item
+            return value if shaped is None else shaped
+        finally:
+            ancestors.remove(identity)
+
+    try:
+        if not isinstance(output, ToolReturn):
+            return shape_content(output)
+
+        return_value = shape_content(output.return_value)
+        content = shape_content(output.content)
+        if return_value is output.return_value and content is output.content:
+            return output
+
+        shaped_output = {item.name: getattr(output, item.name) for item in dataclasses.fields(output)}
+        shaped_output.update(return_value=return_value, content=content)
+        return shaped_output
+    except Exception:
+        logger.debug("Failed to shape binary tool output", exc_info=True)
+        return output
 
 
 def _shape_object(value: Any, *, fields: tuple[str, ...], overrides: dict[str, Any]) -> dict[str, Any]:

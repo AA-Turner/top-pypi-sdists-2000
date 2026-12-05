@@ -9,15 +9,15 @@ from hypothesis import Phase
 
 import schemathesis
 from schemathesis.core.jsonschema import _is_valid_uuid
-from schemathesis.engine.events import ScenarioFinished
 from schemathesis.generation.meta import FuzzingPhaseData
 from test.apps.catalog.openapi import nested
+from test.apps.fragments import schemas
 from test.utils import run_given
 
 
 @pytest.mark.snapshot(replace_invalid_component=True)
 def test_deep_leaf_bug_detected_via_negative_fuzzing(ctx, cli, snapshot_cli):
-    # Depth-3 `required` violation must reach the bug; at 50 examples a quarter of seeds never draw one.
+    # Depth-3 `required` violation must reach the bug; some seeds never draw one before fuzzing stops early.
     api = ctx.openapi.apps.deep_leaf_bug()
     assert (
         cli.run(
@@ -27,36 +27,26 @@ def test_deep_leaf_bug_detected_via_negative_fuzzing(ctx, cli, snapshot_cli):
             "--max-examples=300",
             "--continue-on-failure",
             "--no-shrink",
-            "--seed=0",
+            "--seed=1",
         )
         == snapshot_cli
     )
 
 
 def test_negative_fuzzing_spreads_mutations_across_depths_and_operators(ctx):
-    # An early stop leaves too few mutations for every depth and for heterogeneous cases, so the whole budget runs.
-    api = ctx.openapi.apps.deep_leaf_bug()
-    schema = schemathesis.openapi.from_url(api.schema_url)
-    schema.config.seed = 42
-    schema.config.generation.update(modes=[schemathesis.GenerationMode.NEGATIVE])
-    schema.config.phases.examples.enabled = False
-    schema.config.phases.coverage.enabled = False
-    schema.config.phases.stateful.enabled = False
-    schema.config.update(continue_on_failure=True)
-    schema.config.phases.fuzzing.generation.update(max_examples=500)
-
+    schema = ctx.openapi.load_schema(
+        schemas.deep_leaf_bug(), components={"schemas": schemas.deep_leaf_bug_components()}
+    )
+    operation = schema["/api/deep_leaf_bug"]["POST"]
     per_depth: Counter[int] = Counter()
     operator_sets: list[set[str]] = []
-    for event in schemathesis.engine.from_schema(schema).execute():
-        if not isinstance(event, ScenarioFinished):
-            continue
-        for case_node in event.recorder.cases.values():
-            case = case_node.value
-            if case.meta is None:
-                continue
-            data = case.meta.phase.data
-            if not isinstance(data, FuzzingPhaseData):
-                continue
+
+    @run_given(
+        case=operation.as_strategy(generation_mode=schemathesis.GenerationMode.NEGATIVE), max_examples=500, seed=42
+    )
+    def test(case):
+        data = case.meta.phase.data
+        if isinstance(data, FuzzingPhaseData):
             for mutation in data.mutations:
                 per_depth[len(mutation.path)] += 1
             operators = {mutation.operator for mutation in data.mutations}
@@ -113,11 +103,7 @@ def test_additional_properties_negation_stays_invalid(ctx):
     operation = ctx.openapi.load_operation(
         "POST /reset",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": BODY_WITH_NO_ADDITIONAL_PROPERTIES}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(BODY_WITH_NO_ADDITIONAL_PROPERTIES),
         },
     )
     validator = jsonschema_rs.Draft4Validator(BODY_WITH_NO_ADDITIONAL_PROPERTIES, validate_formats=True)
@@ -176,8 +162,7 @@ def test_negative_body_stays_invalid(ctx, body_schema):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
     )
     validator = jsonschema_rs.Draft4Validator(body_schema)

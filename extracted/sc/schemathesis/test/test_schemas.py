@@ -59,15 +59,10 @@ def test_reference_in_path(ctx):
         "GET /{key}",
         {
             "parameters": [{"$ref": "#/components/parameters/PathParameter"}],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.0.0",
         servers=[{"url": "http://localhost/api"}],
-        components={
-            "parameters": {
-                "PathParameter": {"in": "path", "name": "key", "required": True, "schema": {"type": "string"}}
-            }
-        },
+        components={"parameters": {"PathParameter": ctx.openapi.parameter("path", "key", {"type": "string"})}},
     )
     strategy = operation.as_strategy()
     assert isinstance(strategy.example().path_parameters["key"], str)

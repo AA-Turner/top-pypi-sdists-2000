@@ -6,7 +6,7 @@ import functools
 import logging
 import operator
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from pyathena.aio.common import WithAsyncFetch
 from pyathena.aio.util import create_in_thread
@@ -19,6 +19,7 @@ from pyathena.common import CursorIterator
 from pyathena.error import OperationalError, ProgrammingError
 from pyathena.model import AthenaQueryExecution
 from pyathena.options import ExecuteOptions
+from pyathena.result_fetcher import ResultFetcher
 from pyathena.util import override
 
 if TYPE_CHECKING:
@@ -42,6 +43,8 @@ class AioArrowCursor(WithAsyncFetch):
         ...     table = await cursor.as_arrow()
     """
 
+    _result_fetchers: ClassVar[frozenset[ResultFetcher]] = AthenaArrowResultSet._result_fetchers
+
     def __init__(
         self,
         *,
@@ -58,6 +61,7 @@ class AioArrowCursor(WithAsyncFetch):
         result_reuse_minutes: int = CursorIterator.DEFAULT_RESULT_REUSE_MINUTES,
         connect_timeout: float | None = None,
         request_timeout: float | None = None,
+        s3_filesystem_kwargs: dict[str, Any] | None = None,
         **kwargs,
     ) -> None:
         """Initialize an AioArrowCursor.
@@ -78,7 +82,13 @@ class AioArrowCursor(WithAsyncFetch):
             connect_timeout: Connection timeout in seconds of the pyarrow S3 filesystem
                 that reads the results. If None, the pyarrow default is used.
             request_timeout: Request timeout in seconds of the pyarrow S3 filesystem
-                that reads the results. If None, the pyarrow default is used.
+                that reads the results, which PyArrow applies on Windows and macOS
+                only. If None, the pyarrow default is used.
+            s3_filesystem_kwargs: Keyword arguments for the pyarrow ``S3FileSystem``
+                that reads the results, such as ``endpoint_override``, ``scheme``,
+                ``proxy_options`` or ``tls_ca_file_path``. They take precedence over
+                ``connect_timeout`` and ``request_timeout``; the region, access key,
+                secret key, and session token come from the connection.
             **kwargs: Other cursor arguments, such as ``connection`` and ``arraysize``,
                 passed to the parent ``__init__``.
         """
@@ -98,6 +108,9 @@ class AioArrowCursor(WithAsyncFetch):
         self._unload = unload
         self._connect_timeout = connect_timeout
         self._request_timeout = request_timeout
+        self._s3_filesystem_kwargs = (
+            {**s3_filesystem_kwargs} if s3_filesystem_kwargs is not None else None
+        )
         self._result_set: AthenaArrowResultSet | None = None
 
     @staticmethod
@@ -124,6 +137,7 @@ class AioArrowCursor(WithAsyncFetch):
         paramstyle: str | None = None,
         on_start_query_execution: Callable[[str], None] | None = None,
         result_set_type_hints: dict[str | int, str] | None = None,
+        result_fetcher: ResultFetcher | None = None,
         options: ExecuteOptions | None = None,
         **kwargs,
     ) -> AioArrowCursor:
@@ -144,22 +158,32 @@ class AioArrowCursor(WithAsyncFetch):
                 reusable query ID is found through ``cache_size``.
             result_set_type_hints: Athena type signatures for complex-type columns,
                 keyed by column name (case-insensitive) or zero-based column index.
+            result_fetcher: Where to read the rows from: ``"auto"``,
+                ``"GetQueryResults"``, ``"GetQueryResultStream"``, or ``"S3"`` (see
+                :mod:`pyathena.result_fetcher`); the cursor's setting if None.
             options: Shared execution options as an
                 :class:`~pyathena.options.ExecuteOptions` instance. Individual
                 keyword arguments take precedence over ``options`` fields.
             **kwargs: Result-set overrides: ``block_size``, ``connect_timeout``,
-                and ``request_timeout``. Unknown names raise TypeError.
+                ``request_timeout``, and ``s3_filesystem_kwargs``. Unknown names raise
+                TypeError.
                 ``block_size`` sets the read block size for this query, and
-                ``connect_timeout`` and ``request_timeout`` override the cursor's values.
+                ``connect_timeout``, ``request_timeout``, and ``s3_filesystem_kwargs``
+                override the cursor's values.
 
         Returns:
             Self reference for method chaining.
 
         Raises:
-            ProgrammingError: If the cursor is closed.
+            ProgrammingError: If the cursor is closed, if the unload option is
+                used without ``s3_staging_dir``, or if a query is converted to
+                UNLOAD and its destination contains a single quote, as it does
+                when ``s3_staging_dir`` contains one.
         """
         self._ensure_open()
-        self._validate_execute_kwargs(kwargs, ("block_size", "connect_timeout", "request_timeout"))
+        self._validate_execute_kwargs(
+            kwargs, ("block_size", "connect_timeout", "request_timeout", "s3_filesystem_kwargs")
+        )
         await self._async_reset_state()
         options = ExecuteOptions.resolve(
             options,
@@ -172,12 +196,14 @@ class AioArrowCursor(WithAsyncFetch):
             paramstyle=paramstyle,
             on_start_query_execution=on_start_query_execution,
             result_set_type_hints=result_set_type_hints,
+            result_fetcher=result_fetcher,
         )
-        operation, unload_location = self._prepare_unload(operation, options.s3_staging_dir)
-        self.query_id = await self._execute(
-            operation,
-            parameters=parameters,
-            options=options,
+        engine = await self._resolve_query_engine(operation, options)
+        query, execution_parameters, unload_location = self._prepare_unload(
+            operation, parameters, options, engine
+        )
+        self.query_id = await self._execute_query(
+            query, execution_parameters, options=options, engine=engine
         )
 
         # Call user callbacks immediately after start_query_execution
@@ -197,7 +223,11 @@ class AioArrowCursor(WithAsyncFetch):
                     unload_location=unload_location,
                     connect_timeout=kwargs.pop("connect_timeout", self._connect_timeout),
                     request_timeout=kwargs.pop("request_timeout", self._request_timeout),
+                    s3_filesystem_kwargs=kwargs.pop(
+                        "s3_filesystem_kwargs", self._s3_filesystem_kwargs
+                    ),
                     result_set_type_hints=options.result_set_type_hints,
+                    **self._result_fetcher_arguments(options, AthenaArrowResultSet),
                     **kwargs,
                 )
             )

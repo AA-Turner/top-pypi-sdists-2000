@@ -865,18 +865,13 @@ def test_openapi_31_legacy_exclusive_bounds_in_response_schema(ctx):
         "GET /data",
         {
             "responses": {
-                "200": {
-                    "description": "OK",
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "integer",
-                                "minimum": 1,
-                                "exclusiveMinimum": True,
-                            }
-                        }
-                    },
-                }
+                "200": ctx.openapi.response(
+                    {
+                        "type": "integer",
+                        "minimum": 1,
+                        "exclusiveMinimum": True,
+                    }
+                )
             },
         },
         version="3.1.0",
@@ -892,11 +887,7 @@ def test_openapi_31_legacy_exclusive_bounds_in_negative_generation(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": "number", "minimum": 0, "exclusiveMinimum": True}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "number", "minimum": 0, "exclusiveMinimum": True}),
         },
         version="3.1.0",
     )
@@ -912,10 +903,10 @@ def test_openapi_31_prefix_items_query_param_negative_generation(ctx):
         {
             "/box": {
                 "parameters": [
-                    {
-                        "name": "box",
-                        "in": "query",
-                        "schema": {
+                    ctx.openapi.parameter(
+                        "query",
+                        "box",
+                        {
                             "type": "array",
                             "minItems": 4,
                             "maxItems": 4,
@@ -927,9 +918,10 @@ def test_openapi_31_prefix_items_query_param_negative_generation(ctx):
                             ],
                             "items": {"type": "number", "minimum": -180.0, "maximum": 180.0},
                         },
-                    }
+                        required=None,
+                    )
                 ],
-                "get": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
             },
         },
         version="3.1.0",
@@ -946,23 +938,19 @@ def test_openapi_31_prefix_items_body_negative_generation(ctx):
     operation = ctx.openapi.load_operation(
         "POST /box",
         {
-            "requestBody": {
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "box": {
-                                    "type": "array",
-                                    "prefixItems": [{"type": "integer"}],
-                                    "items": False,
-                                }
-                            },
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "box": {
+                            "type": "array",
+                            "prefixItems": [{"type": "integer"}],
+                            "items": False,
                         }
-                    }
-                }
-            },
-            "responses": {"200": {"description": "OK"}},
+                    },
+                },
+                required=None,
+            ),
         },
         version="3.1.0",
     )
@@ -977,7 +965,6 @@ def test_negative_json_sequence_body_reads_as_an_invalid_stream(ctx):
         "POST /items",
         {
             "requestBody": {"required": True, "content": {"application/jsonl": {"itemSchema": {"type": "integer"}}}},
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -1005,7 +992,6 @@ def test_json_sequence_body_is_negatable_only_with_violations_on_the_wire(ctx, v
         "POST /items",
         {
             "requestBody": {"required": True, "content": {"application/jsonl": media_type_object}},
-            "responses": {"200": {"description": "OK"}},
         },
         version=version,
     )
@@ -1014,20 +1000,16 @@ def test_json_sequence_body_is_negatable_only_with_violations_on_the_wire(ctx, v
 
 @pytest.mark.hypothesis_nested
 def test_optional_query_param_negation(ctx):
-    schema = ctx.openapi.load_schema(
+    operation = ctx.openapi.load_operation(
+        "GET /bug",
         {
-            "/bug": {
-                "get": {
-                    "parameters": [
-                        {"name": "key1", "in": "query", "required": False, "schema": {"type": "string"}},
-                    ],
-                    "responses": {"200": {"description": "OK"}},
-                }
-            }
-        }
+            "parameters": [
+                ctx.openapi.parameter("query", "key1", {"type": "string"}, required=False),
+            ]
+        },
     )
 
-    @run_given(case=schema["/bug"]["get"].as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=10)
+    @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=10)
     def test(case):
         request = requests.PreparedRequest()
         request.prepare(**case.as_transport_kwargs(base_url="http://127.0.0.1"))
@@ -1053,7 +1035,6 @@ def test_allow_empty_value_is_not_generated_as_negative(ctx, parameter_schema):
                             "schema": parameter_schema,
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -1116,13 +1097,11 @@ def _wire_readings(value):
 )
 def test_negative_parameter_value_is_invalid_as_sent(ctx, version, location, parameter_schema, allow_empty_value):
     # A string that spells a value a sibling branch accepts is that value once it reaches the server.
-    parameter = {"name": "value", "in": location.value, "required": True, "schema": parameter_schema}
+    parameter = ctx.openapi.parameter(location.value, "value", parameter_schema)
     if allow_empty_value:
         parameter["allowEmptyValue"] = True
     path = "/items/{value}" if location == ParameterLocation.PATH else "/items"
-    operation = ctx.openapi.load_operation(
-        f"GET {path}", {"parameters": [parameter], "responses": {"200": {"description": "OK"}}}, version=version
-    )
+    operation = ctx.openapi.load_operation(f"GET {path}", {"parameters": [parameter]}, version=version)
     validator = make_validator(
         operation.get_parameter_set(location).items[0].validation_schema,
         operation.schema.adapter.jsonschema_validator_cls,
@@ -1158,8 +1137,7 @@ def test_negative_parameter_behind_reference_is_invalid_as_sent(ctx, location, p
     operation = ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [{"name": "value", "in": location, "required": True, "schema": parameter_schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter(location, "value", parameter_schema)],
         },
         # `pattern` applies once a mutation turns the integer into a string, so most such strings spell an integer.
         components={
@@ -1193,11 +1171,10 @@ def test_negative_query_does_not_negate_annotation_keywords(ctx):
         "GET /items",
         {
             "parameters": [
-                {
-                    "name": "value",
-                    "in": "query",
-                    "required": True,
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "value",
+                    {
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 10,
@@ -1209,9 +1186,8 @@ def test_negative_query_does_not_negate_annotation_keywords(ctx):
                         "readOnly": False,
                         "writeOnly": True,
                     },
-                }
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -1231,19 +1207,13 @@ def test_negative_body_property_is_invalid_against_one_of_siblings(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {"value": property_schema},
-                            "required": ["value"],
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {"value": property_schema},
+                    "required": ["value"],
+                }
+            ),
         },
     )
     validator = make_validator(property_schema, operation.schema.adapter.jsonschema_validator_cls)
@@ -1285,11 +1255,7 @@ def test_boolean_not_in_negative_body_schema(ctx, body_schema, negated):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": body_schema}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
         version="3.1.0",
     )
@@ -1303,22 +1269,17 @@ def test_boolean_not_in_negative_body_schema(ctx, body_schema, negated):
 
 @pytest.mark.hypothesis_nested
 def test_negating_multiple_query_params(ctx):
-    schema = ctx.openapi.load_schema(
+    operation = ctx.openapi.load_operation(
+        "GET /bug",
         {
-            "/bug": {
-                "get": {
-                    "parameters": [
-                        {"name": "key1", "in": "query", "required": False, "schema": {"type": "integer"}},
-                        {"name": "key2", "in": "query", "required": False, "schema": {"type": "integer"}},
-                    ],
-                    "responses": {"200": {"description": "OK"}},
-                }
-            }
-        }
+            "parameters": [
+                ctx.openapi.parameter("query", "key1", {"type": "integer"}, required=False),
+                ctx.openapi.parameter("query", "key2", {"type": "integer"}, required=False),
+            ]
+        },
     )
 
-    @given(case=schema["/bug"]["get"].as_strategy(generation_mode=GenerationMode.NEGATIVE))
-    @settings(deadline=None, suppress_health_check=SUPPRESSED_HEALTH_CHECKS)
+    @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=100)
     def test(case):
         request = requests.PreparedRequest()
         request.prepare(**case.as_transport_kwargs(base_url="http://127.0.0.1"))
@@ -1327,8 +1288,6 @@ def test_negating_multiple_query_params(ctx):
             assert "key1" in query, case.query
         if "key2" in case.query:
             assert "key2" in query, case.query
-
-    test()
 
 
 @given(data=st.data())
@@ -1363,20 +1322,14 @@ def test_negative_body_respects_allow_extra_parameter_toggle(ctx):
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string", "minLength": 3}},
-                                    "required": ["name"],
-                                    "additionalProperties": False,
-                                }
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string", "minLength": 3}},
+                            "required": ["name"],
+                            "additionalProperties": False,
+                        }
+                    ),
                 }
             }
         }
@@ -1484,7 +1437,6 @@ def test_non_default_styles(ctx, location, schema, style, explode):
                             "schema": schema,
                         },
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -1497,15 +1449,13 @@ def test_non_default_styles(ctx, location, schema, style, explode):
 
 @pytest.mark.snapshot
 def test_bundled_references(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/groups/migrations": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"multipart/form-data": {"schema": {"$ref": "#/components/schemas/Object"}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"$ref": "#/components/schemas/Object"}, media_type="multipart/form-data"
+                    ),
                 }
             }
         },
@@ -1555,18 +1505,13 @@ def test_negative_body_never_validates_against_its_own_schema(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": body_schema}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
     )
     validator = jsonschema_rs.validator_for(body_schema)
     stacked = 0
 
-    @given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE))
-    @settings(deadline=None, suppress_health_check=SUPPRESSED_HEALTH_CHECKS)
+    @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=100)
     def test(case):
         nonlocal stacked
         if len(case.meta.phase.data.mutations) > 1:
@@ -1576,7 +1521,6 @@ def test_negative_body_never_validates_against_its_own_schema(ctx):
             return
         assert not validator.is_valid(case.body), f"Negative body still valid: {case.body!r}"
 
-    test()
     assert stacked, "Expected some cases to stack several mutations"
 
 
@@ -1585,10 +1529,7 @@ def test_negative_format_generates_invalid_values(ctx):
     operation = ctx.openapi.load_operation(
         "GET /items/{id}",
         {
-            "parameters": [
-                {"name": "id", "in": "path", "required": True, "schema": {"type": "string", "format": "uuid"}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "id", {"type": "string", "format": "uuid"})],
         },
     )
     invalid_uuid_found = False
@@ -1617,10 +1558,7 @@ def test_negative_custom_format_generates_invalid_values(ctx):
     operation = ctx.openapi.load_operation(
         "GET /items/{id}",
         {
-            "parameters": [
-                {"name": "id", "in": "path", "required": True, "schema": {"type": "string", "format": "uuid4"}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "id", {"type": "string", "format": "uuid4"})],
         },
     )
     invalid_uuid4_found = False
@@ -1646,11 +1584,7 @@ def test_negative_format_values_violate_the_format(ctx, format, version):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": "string", "format": format}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "string", "format": format}),
         },
         version=version,
     )
@@ -1708,20 +1642,14 @@ def test_ecma_regex_patterns(ctx, pattern):
     operation = ctx.openapi.load_operation(
         "POST /test",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "value": {"type": "string", "pattern": pattern},
-                            },
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "value": {"type": "string", "pattern": pattern},
+                    },
+                }
+            ),
         },
     )
 
@@ -1738,11 +1666,10 @@ def test_path_parameters_never_contain_slash(ctx):
         "GET /api/groups/{id}",
         {
             "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": True,
-                    "schema": {
+                ctx.openapi.parameter(
+                    "path",
+                    "id",
+                    {
                         "anyOf": [
                             {
                                 "type": "string",
@@ -1752,9 +1679,8 @@ def test_path_parameters_never_contain_slash(ctx):
                             {"enum": ["valid-id-1", "valid-id-2"]},
                         ]
                     },
-                }
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.0.0",
     )
@@ -1773,10 +1699,9 @@ def test_path_boolean_param_is_not_coerced_to_int_alongside_integer_param(ctx):
         "GET /items/{id}/{flag}",
         {
             "parameters": [
-                {"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}},
-                {"name": "flag", "in": "path", "required": True, "schema": {"type": "boolean"}},
+                ctx.openapi.parameter("path", "id", {"type": "integer"}),
+                ctx.openapi.parameter("path", "flag", {"type": "boolean"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -1795,9 +1720,8 @@ def test_negative_boolean_query_not_mutated_to_object(ctx):
             "/users": {
                 "get": {
                     "parameters": [
-                        {"name": "active", "in": "query", "required": False, "schema": {"type": "boolean"}},
+                        ctx.openapi.parameter("query", "active", {"type": "boolean"}, required=False),
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -1826,30 +1750,27 @@ def _is_fractional(value):
 def test_negative_integer_produces_fractional_numbers(ctx, location):
     if location == "body":
         operation_schema = {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]}
-                    }
-                },
-            }
+            "requestBody": ctx.openapi.request_body(
+                {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]}
+            )
         }
     else:
-        operation_schema = {
-            "parameters": [{"name": "n", "in": "query", "required": True, "schema": {"type": "integer"}}]
-        }
-    operation = ctx.openapi.load_operation(
-        "POST /items", {**operation_schema, "responses": {"200": {"description": "OK"}}}
-    )
+        operation_schema = {"parameters": [ctx.openapi.parameter("query", "n", {"type": "integer"})]}
+    operation = ctx.openapi.load_operation("POST /items", operation_schema)
+    strategy = operation.as_strategy(generation_mode=GenerationMode.NEGATIVE)
     values = []
 
-    # High count: a fraction needs a type change to `number` among many other mutation kinds.
-    @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=300, seed=1)
-    def test(case):
-        container = case.body if location == "body" else case.query
-        if isinstance(container, dict) and "n" in container:
-            values.append(container["n"])
+    # Many runs never change the type to `number`, and which ones depends on the platform; try several seeds.
+    for seed in range(20):
+
+        @run_given(case=strategy, max_examples=100, seed=seed)
+        def test(case):
+            container = case.body if location == "body" else case.query
+            if isinstance(container, dict) and "n" in container:
+                values.append(container["n"])
+
+        if any(_is_fractional(value) for value in values):
+            break
 
     assert any(_is_fractional(value) for value in values)
 
@@ -1860,11 +1781,10 @@ def test_negative_path_parameters_reject_encoded_slash_for_explicit_slash_exampl
         "GET /api/groups/{id}",
         {
             "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": True,
-                    "schema": {
+                ctx.openapi.parameter(
+                    "path",
+                    "id",
+                    {
                         # Explicit slash intent for positive generation
                         "example": "foo/bar",
                         "anyOf": [
@@ -1876,9 +1796,8 @@ def test_negative_path_parameters_reject_encoded_slash_for_explicit_slash_exampl
                             {"enum": ["valid-id-1", "valid-id-2"]},
                         ],
                     },
-                }
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.0.0",
     )
@@ -1891,21 +1810,20 @@ def test_negative_path_parameters_reject_encoded_slash_for_explicit_slash_exampl
 
 
 def test_integer_path_parameter_no_false_positive(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/device/audio/sources/{idx}": {
                 "delete": {
                     "parameters": [
-                        {
-                            "name": "idx",
-                            "in": "path",
-                            "required": True,
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "path",
+                            "idx",
+                            {
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9,
                             },
-                        }
+                        )
                     ],
                     "responses": {
                         "200": {"description": "Source was deleted correctly"},
@@ -1940,23 +1858,13 @@ def test_integer_path_parameter_no_false_positive(ctx, cli, snapshot_cli):
 
 
 def test_negative_data_rejection_enum_path_params_no_false_positive(ctx, cli, app_runner):
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{kind}/{id}": {
                 "post": {
                     "parameters": [
-                        {
-                            "name": "kind",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"$ref": "#/components/schemas/ItemKind"},
-                        },
-                        {
-                            "name": "id",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"$ref": "#/components/schemas/ItemId"},
-                        },
+                        ctx.openapi.parameter("path", "kind", {"$ref": "#/components/schemas/ItemKind"}),
+                        ctx.openapi.parameter("path", "id", {"$ref": "#/components/schemas/ItemId"}),
                     ],
                     "responses": {
                         "200": {"description": "OK"},
@@ -2000,25 +1908,14 @@ def test_negative_data_rejection_enum_path_params_no_false_positive(ctx, cli, ap
 @pytest.mark.snapshot(replace_invalid_component=True)
 def test_negative_data_rejection_enum_path_params_non_validating_server(ctx, cli, snapshot_cli):
     # Mutations must fire for enum and integer path parameters, and the check must report them.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{kind}/{id}": {
                 "post": {
                     "parameters": [
-                        {
-                            "name": "kind",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"$ref": "#/components/schemas/ItemKind"},
-                        },
-                        {
-                            "name": "id",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"$ref": "#/components/schemas/ItemId"},
-                        },
+                        ctx.openapi.parameter("path", "kind", {"$ref": "#/components/schemas/ItemKind"}),
+                        ctx.openapi.parameter("path", "id", {"$ref": "#/components/schemas/ItemId"}),
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -2051,19 +1948,13 @@ def test_negative_data_rejection_enum_path_params_non_validating_server(ctx, cli
 def test_query_param_invalid_ecma262_pattern_no_runtime_error(ctx, cli, app_runner):
     # The validator cannot compile `{,3}`, so generation drops the pattern and the rest of the schema still applies.
     # The app accepting a request without the required parameter is a real finding, not a crash.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
                     "parameters": [
-                        {
-                            "in": "query",
-                            "name": "filter",
-                            "required": True,
-                            "schema": {"type": "string", "pattern": "[A-Z]{,3}"},
-                        }
+                        ctx.openapi.parameter("query", "filter", {"type": "string", "pattern": "[A-Z]{,3}"})
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -2086,21 +1977,20 @@ def test_query_param_invalid_ecma262_pattern_no_runtime_error(ctx, cli, app_runn
 
 def test_negative_data_rejection_array_path_param_no_false_positive(ctx, cli, app_runner):
     # A plain string violates `type: array` but reaches the server as a valid one-item array.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/get/{projects}": {
                 "parameters": [
-                    {
-                        "name": "projects",
-                        "in": "path",
-                        "required": True,
-                        "schema": {
+                    ctx.openapi.parameter(
+                        "path",
+                        "projects",
+                        {
                             "type": "array",
                             "items": {"type": "string"},
                             "minItems": 1,
                             "uniqueItems": True,
                         },
-                    }
+                    )
                 ],
                 "get": {
                     "responses": {
@@ -2130,22 +2020,21 @@ def test_negative_data_rejection_array_path_param_no_false_positive(ctx, cli, ap
 
 def test_negative_data_rejection_array_path_param_hook_rewrite_no_false_positive(ctx, cli, app_runner):
     # A `before_call` hook rewriting an array path param to a valid wire value must not trip the check.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/get/{projects}": {
                 "parameters": [
-                    {
-                        "name": "projects",
-                        "in": "path",
-                        "required": True,
-                        "schema": {
+                    ctx.openapi.parameter(
+                        "path",
+                        "projects",
+                        {
                             "type": "array",
                             "examples": ["hello", "world", "hello,world"],
                             "items": {"type": "string", "enum": ["hello", "world"]},
                             "minItems": 1,
                             "uniqueItems": True,
                         },
-                    }
+                    )
                 ],
                 "get": {
                     "responses": {
@@ -2278,9 +2167,7 @@ def test_has_negatable_target(location, allow_extra_parameters, schema, expected
 
 
 def _operation_with_parameters(ctx, parameters, *, version="3.0.2"):
-    operation = ctx.openapi.load_operation(
-        "GET /items/{itemId}", {"parameters": parameters, "responses": {"200": {"description": "OK"}}}, version=version
-    )
+    operation = ctx.openapi.load_operation("GET /items/{itemId}", {"parameters": parameters}, version=version)
     return operation
 
 
@@ -2315,15 +2202,9 @@ def test_boolean_header_schema(ctx, subschema):
         "GET /items",
         {
             "parameters": [
-                {"name": "X-Key", "in": "header", "schema": subschema},
-                {
-                    "name": "X-Token",
-                    "in": "header",
-                    "required": True,
-                    "schema": {"type": "string", "pattern": r"^[a-z]+$"},
-                },
+                ctx.openapi.parameter("header", "X-Key", subschema, required=None),
+                ctx.openapi.parameter("header", "X-Token", {"type": "string", "pattern": r"^[a-z]+$"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -2348,7 +2229,6 @@ def test_negative_multipart_boolean_property_with_content_type(ctx):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -2403,13 +2283,11 @@ def test_path_schema_leaves_nothing_to_negate(ctx, path_schema, version):
     operation = _operation_with_parameters(ctx, [{**PLAIN_STRING_PARAMETER, "schema": path_schema}], version=version)
     operation.schema.config.generation.update(modes=[GenerationMode.NEGATIVE])
 
-    @given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE))
-    @settings(max_examples=1, database=None)
-    def test(case):
-        pass
-
     with pytest.raises(SkipTest, match="Impossible to generate negative test cases"):
-        test()
+
+        @run_given(case=operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=1)
+        def test(case):
+            pass
 
 
 def test_path_combinator_without_string_branch_is_negated(ctx):
@@ -2433,14 +2311,10 @@ def test_omitting_required_header_next_to_explicit_one_is_negative(ctx):
         "POST /items",
         {
             "parameters": [
-                {"name": "X-Tenant", "in": "header", "required": True, "schema": {"type": "string"}},
-                {"name": "X-Token", "in": "header", "required": True, "schema": {"type": "string"}},
+                ctx.openapi.parameter("header", "X-Tenant", {"type": "string"}),
+                ctx.openapi.parameter("header", "X-Token", {"type": "string"}),
             ],
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": "object", "required": ["kind"]}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "object", "required": ["kind"]}),
         },
     )
     operation.schema.config.generation.update(modes=[GenerationMode.NEGATIVE])
@@ -2480,10 +2354,9 @@ def test_optional_plain_header_falls_back_to_positive(ctx, header_schema):
         "GET /items",
         {
             "parameters": [
-                {"name": "Authorization", "in": "header", "required": False, "schema": header_schema},
-                {"name": "limit", "in": "query", "required": True, "schema": {"type": "integer"}},
+                ctx.openapi.parameter("header", "Authorization", header_schema, required=False),
+                ctx.openapi.parameter("query", "limit", {"type": "integer"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -2501,7 +2374,7 @@ def test_optional_plain_header_falls_back_to_positive(ctx, header_schema):
     ids=["plain", "annotated"],
 )
 def test_required_string_header_is_negated_by_omission(ctx, header_schema):
-    header = {"name": "Authorization", "in": "header", "required": True, "schema": header_schema}
+    header = ctx.openapi.parameter("header", "Authorization", header_schema)
     operation = _operation_with_parameters(ctx, [PLAIN_STRING_PARAMETER, header])
     cases = [
         (case.meta.components[ParameterLocation.HEADER].mode, "Authorization" in (case.headers or {}))
@@ -2516,25 +2389,19 @@ def test_negative_body_stays_invalid_when_a_sibling_carries_a_format(ctx):
         {
             "/x": {
                 "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["txnId", "payload"],
-                                    "properties": {
-                                        "txnId": {"type": "string", "format": "uuid"},
-                                        "payload": {
-                                            "properties": {"inner": {"type": "string", "minLength": 5}},
-                                            "required": ["inner"],
-                                        },
-                                    },
-                                }
-                            }
-                        },
-                        "required": True,
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["txnId", "payload"],
+                            "properties": {
+                                "txnId": {"type": "string", "format": "uuid"},
+                                "payload": {
+                                    "properties": {"inner": {"type": "string", "minLength": 5}},
+                                    "required": ["inner"],
+                                },
+                            },
+                        }
+                    ),
                 }
             }
         }
@@ -2559,12 +2426,7 @@ def test_negative_declines_unbuildable_negated_body(ctx):
         "POST /items",
         {
             "operationId": "createItem",
-            "requestBody": {
-                "content": {
-                    "application/json": {"schema": {"$ref": "#/components/schemas/ExportCreateRequestRequest"}}
-                },
-                "required": True,
-            },
+            "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/ExportCreateRequestRequest"}),
             "responses": {"201": {"description": "OK"}},
         },
         version="3.1.0",

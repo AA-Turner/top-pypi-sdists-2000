@@ -41,17 +41,18 @@ import warnings
 from typing import Any
 
 import urllib3
-from typing_extensions import deprecated
 from urllib3 import Retry
 
 import github
 from github import Consts
 from github.Auth import AppAuth
+from github.compat import deprecated
 from github.GithubApp import GithubApp
 from github.GithubException import GithubException
 from github.Installation import Installation
 from github.InstallationAuthorization import InstallationAuthorization
 from github.PaginatedList import PaginatedList
+from github.RateLimitOverview import RateLimitOverview
 from github.Requester import Requester
 
 
@@ -164,9 +165,9 @@ class GithubIntegration:
                     jwt_issued_at=jwt_issued_at,
                 )
 
-        assert isinstance(
-            auth, AppAuth
-        ), f"GithubIntegration requires github.Auth.AppAuth authentication, not {type(auth)}"
+        assert isinstance(auth, AppAuth), (
+            f"GithubIntegration requires github.Auth.AppAuth authentication, not {type(auth)}"
+        )
 
         self.auth = auth
 
@@ -196,10 +197,13 @@ class GithubIntegration:
         """
         kwargs = self.__requester.kwargs
         kwargs.update(lazy=lazy)
-        return GithubIntegration(**kwargs)
+        integration = GithubIntegration(**kwargs)
+        integration.requester.useCurrentRateLimits(self.__requester)
+        return integration
 
     def close(self) -> None:
-        """Close connections to the server. Alternatively, use the
+        """
+        Close connections to the server. Alternatively, use the
         GithubIntegration object as a context manager:
 
         .. code-block:: python
@@ -221,6 +225,18 @@ class GithubIntegration:
         # The installation has to authenticate as an installation, not an app
         auth = self.auth.get_installation_auth(installation_id, token_permissions, self.__requester)
         return github.Github(**self.__requester.withAuth(auth).kwargs)
+
+    @property
+    def current_rate_limits(self) -> RateLimitOverview:
+        """
+        Latest rate limits known to the requester of this instance, per resource. This does not send any request.
+
+        Values come from the response headers of requests made through the requester of this instance.
+        Attributes of ``resources`` are ``None`` until values for that resource are known or if the resource is unknown
+        to :class:`github.RateLimit.RateLimit`. Use :meth:`github.RateLimitOverview.RateLimitOverview.update` to fetch latest values.
+
+        """
+        return self.__requester.current_rate_limits
 
     @property
     def requester(self) -> Requester:
@@ -346,6 +362,5 @@ class GithubIntegration:
         """
         :calls: `GET /app <https://docs.github.com/en/rest/reference/apps#get-the-authenticated-app>`_
         """
-
         headers, data = self.__requester.requestJsonAndCheck("GET", "/app", headers=self._get_headers())
         return GithubApp(requester=self.__requester, headers=headers, attributes=data, completed=True)

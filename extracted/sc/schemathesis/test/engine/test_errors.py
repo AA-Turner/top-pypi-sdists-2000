@@ -61,8 +61,7 @@ def _schema_with_query(ctx, query_schema):
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "q", "in": "query", "required": True, "schema": query_schema}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "q", query_schema)],
                 }
             }
         }
@@ -149,7 +148,7 @@ def test_assertion_error_in_hook_reports_schema_error_for_invalid_schema(ctx):
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "q", "in": "query", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"})],
                     "responses": {"200": {"description": 5}},
                 }
             }
@@ -170,14 +169,13 @@ def test_assertion_error_in_hook_reports_schema_error_for_invalid_schema(ctx):
     assert statuses == [Status.ERROR]
 
 
-def test_generation_changing_between_replays_is_not_reported_as_error(ctx, app_runner):
+def test_generation_changing_between_replays_is_not_reported_as_error(ctx):
     # Values learned from responses change what a replayed test case draws, like this filter does.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "n", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "n", {"type": "integer"})],
                 }
             }
         }
@@ -187,7 +185,7 @@ def test_generation_changing_between_replays_is_not_reported_as_error(ctx, app_r
     def items():
         return jsonify({}), 200 if request.args.get("n", type=int, default=0) % 2 == 0 else 400
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     calls = []
 
     def rejects_first_value(value):
@@ -303,18 +301,10 @@ def test_custom_format_beyond_size_limit_in_examples_reports_failed_health_check
         {
             "/items": {
                 "post": {
-                    "parameters": [
-                        {
-                            "name": "q",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "string", "format": "oversized"},
-                        }
-                    ],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string", "format": "oversized"})],
                     "requestBody": {
                         "content": {"application/json": {"schema": {"type": "object"}, "example": {"x": 1}}}
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -349,13 +339,12 @@ def test_tls_handshake_with_plain_http_server_reports_ssl_error(ctx):
     assert statuses == [Status.ERROR]
 
 
-def test_timeout_found_alongside_a_check_failure_is_reported(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+def test_timeout_found_alongside_a_check_failure_is_reported(ctx):
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "q", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "integer"})],
                 }
             }
         }
@@ -368,7 +357,7 @@ def test_timeout_found_alongside_a_check_failure_is_reported(ctx, app_runner):
         time.sleep(0.3)
         return jsonify({})
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     stream = EventStream(
         schema, phases=[PhaseName.FUZZING], max_examples=10, modes=[GenerationMode.POSITIVE], request_timeout=0.1
     ).execute()
@@ -384,20 +373,15 @@ def test_xml_prefix_without_namespace_reports_serialization_error(ctx):
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/xml": {
-                                "schema": {
-                                    "type": "object",
-                                    "xml": {"name": "item"},
-                                    "required": ["a"],
-                                    "properties": {"a": {"type": "string", "xml": {"prefix": "x"}}},
-                                },
-                            }
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "xml": {"name": "item"},
+                            "required": ["a"],
+                            "properties": {"a": {"type": "string", "xml": {"prefix": "x"}}},
                         },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                        media_type="application/xml",
+                    ),
                 }
             }
         }

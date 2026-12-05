@@ -10,7 +10,7 @@ def as_param(*parameters):
 def test_required_parameters(testdir):
     testdir.make_test(
         """
-@schema.include(method="POST").parametrize()
+@schema.parametrize()
 @settings(max_examples=20, suppress_health_check=[HealthCheck.data_too_large])
 def test_(request, case):
     request.config.HYPOTHESIS_CASES += 1
@@ -23,13 +23,12 @@ def test_(request, case):
                 "post": {
                     "parameters": [
                         {
-                            "in": "body",
                             "name": "object",
+                            "in": "body",
                             "required": True,
                             "schema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}},
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -50,7 +49,7 @@ def test_(request, case):
     assert case.path == "/users"
     assert case.method == "GET"
 """,
-        **as_param({"in": "query", "name": "key", "required": False, "type": "string"}),
+        **as_param({"name": "key", "in": "query", "required": False, "type": "string"}),
         generation_modes=[GenerationMode.POSITIVE],
     )
     result = testdir.runpytest("-v", "-s")
@@ -61,17 +60,15 @@ def test_(request, case):
 @pytest.mark.parametrize(
     ("version", "param"),
     [
-        ("2.0", {"in": "query", "name": "key", "type": "string"}),
-        ("2.0", {"in": "body", "name": "body", "schema": {"type": "string"}}),
-        ("3.0.2", {"in": "query", "name": "key", "schema": {"type": "string"}}),
+        ("2.0", {"name": "key", "in": "query", "type": "string"}),
+        ("2.0", {"name": "body", "in": "body", "schema": {"type": "string"}}),
+        ("3.0.2", {"name": "key", "in": "query", "schema": {"type": "string"}}),
         ("3.0.2", {"content": {"application/json": {"schema": {"type": "string"}}}}),
     ],
 )
 def test_without_required(ctx, testdir, version, param):
     if version == "2.0":
-        schema = ctx.openapi.build_schema(
-            {"/users": {"post": {"parameters": [param], "responses": {"200": {"description": "OK"}}}}}, version="2.0"
-        )
+        schema = ctx.openapi.build_schema({"/users": {"post": {"parameters": [param]}}}, version="2.0")
         location = param["in"]
     else:
         path = {"responses": {"200": {"description": "OK"}}}

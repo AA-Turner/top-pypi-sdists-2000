@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: posthog
-Version: 8.11.1
+Version: 8.13.0
 Summary: Integrate PostHog into any python application.
 Author: Posthog
 Author-email: PostHog <engineering@posthog.com>

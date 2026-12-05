@@ -103,6 +103,7 @@ fn lock_without_package_metadata(lock: &str) -> Result<toml_edit::DocumentMut> {
     let Some(packages) = lock["package"].as_array_of_tables_mut() else {
         anyhow::bail!("lockfile did not contain a package array");
     };
+    let mut omitted_metadata = false;
     for package in packages.iter_mut() {
         let extras = package
             .get("metadata")
@@ -126,7 +127,11 @@ fn lock_without_package_metadata(lock: &str) -> Result<toml_edit::DocumentMut> {
                     .or_insert(toml_edit::value(toml_edit::Array::new()));
             }
         }
-        package.remove("metadata");
+        omitted_metadata |= package.remove("metadata").is_some();
+    }
+    if omitted_metadata {
+        lock["requires-preview-features"] =
+            toml_edit::value(toml_edit::Array::from_iter(["lock-without-metadata"]));
     }
     Ok(lock)
 }
@@ -22318,6 +22323,108 @@ fn lock_check_allows_relaxed_exclude_newer_package() -> Result<()> {
     Ok(())
 }
 
+/// With only the global cutoff to fall back to, removing an absolute package override should
+/// allow offline lock reuse once the global cutoff covers the override.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_check_remove_redundant_exclude_newer_package() -> Result<()> {
+    let context = uv_test::test_context!("3.12").with_exclude_newer("2024-03-23T00:00:00Z");
+    let server = PackseServer::new("simple/single-package.toml");
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["a==1.0.0"]
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--default-index").arg(server.index_url())
+        .arg("--exclude-newer-package").arg("a=2024-03-25T00:00:00Z"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    ");
+
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--default-index").arg(server.index_url())
+        .arg("--check"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    Resolving despite existing lockfile: Exclude-newer override removed for package `a`
+    error: No solution found when resolving dependencies
+      cause: Because a==1.0.0 was published after the exclude newer time and your project depends on a==1.0.0, we can conclude that your project's requirements are unsatisfiable.
+    ");
+
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--default-index").arg(server.index_url())
+        .env(EnvVars::UV_EXCLUDE_NEWER, "2024-03-26T00:00:00Z")
+        .arg("--check").arg("--offline").arg("--no-cache"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    ");
+
+    Ok(())
+}
+
+/// Removing a package override can expose an index cutoff stricter than the global cutoff.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_check_remove_exclude_newer_package_with_stricter_index() -> Result<()> {
+    let context = uv_test::test_context!("3.12").with_exclude_newer("2024-03-26T00:00:00Z");
+    let server = PackseServer::new("simple/single-package.toml");
+    let empty = PackseServer::empty();
+    let releases = format!("releases={}", empty.index_url());
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(&formatdoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["a==1.0.0"]
+
+        [tool.uv]
+        preview-features = ["index-exclude-newer"]
+
+        [[tool.uv.index]]
+        name = "releases"
+        url = "{index}"
+        exclude-newer = "2024-03-23T00:00:00Z"
+
+        [[tool.uv.index]]
+        url = "{index}"
+        default = true
+    "#, index = server.index_url()})?;
+
+    // The CLI shadows `releases` by name. Looking up the default index by URL still
+    // selects the cutoff from the shadowed definition.
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--index").arg(&releases)
+        .arg("--exclude-newer-package").arg("a=2024-03-25T00:00:00Z"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    ");
+
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--index").arg(&releases)
+        .arg("--check"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    Resolving despite existing lockfile: Exclude-newer override removed for package `a`
+    error: No solution found when resolving dependencies
+      cause: Because a==1.0.0 was published after the exclude newer time and your project depends on a==1.0.0, we can conclude that your project's requirements are unsatisfiable.
+    ");
+
+    Ok(())
+}
+
 /// Checks that relaxing a package-specific cutoff does not prevent `--upgrade` from upgrading the
 /// package.
 #[cfg(feature = "test-universal")]
@@ -24190,6 +24297,7 @@ fn lock_writes_without_package_metadata() -> Result<()> {
     version = 1
     revision = 5
     requires-python = ">=3.12"
+    requires-preview-features = ["lock-without-metadata"]
 
     [options]
     exclude-newer = "2024-03-25T00:00:00Z"
@@ -24218,7 +24326,7 @@ fn lock_writes_without_package_metadata() -> Result<()> {
     ");
 
     // Re-lock without the preview feature, restoring the package metadata.
-    uv_snapshot!(context.filters(), context.lock().arg("--offline"), @"
+    uv_snapshot!(context.filters(), context.lock().args(["--refresh", "--no-index"]), @"
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 1 package in [TIME]
@@ -24664,7 +24772,7 @@ fn lock_metadata_free_frozen_empty_extra() -> Result<()> {
     ");
 
     uv_snapshot!(context.filters(), context.export()
-        .arg("--frozen")
+        .args(["--frozen", "--preview-features", "lock-without-metadata"])
         .arg("--package")
         .arg("provider")
         .arg("--extra")
@@ -25173,7 +25281,7 @@ fn lock_metadata_free_nested_group_conditional_registry_constraint() -> Result<(
 
     uv_snapshot!(context.filters(), context.sync()
         .arg("--preview-features")
-        .arg("package-conflicts")
+        .arg("package-conflicts,lock-without-metadata")
         .arg("--frozen")
         .arg("--only-group")
         .arg("nested")
@@ -25189,7 +25297,7 @@ fn lock_metadata_free_nested_group_conditional_registry_constraint() -> Result<(
 
     uv_snapshot!(context.filters(), context.sync()
         .arg("--preview-features")
-        .arg("package-conflicts")
+        .arg("package-conflicts,lock-without-metadata")
         .arg("--frozen")
         .arg("--only-group")
         .arg("nested")
@@ -25206,7 +25314,7 @@ fn lock_metadata_free_nested_group_conditional_registry_constraint() -> Result<(
 
     uv_snapshot!(context.filters(), context.sync()
         .arg("--preview-features")
-        .arg("package-conflicts")
+        .arg("package-conflicts,lock-without-metadata")
         .arg("--frozen")
         .arg("--only-group")
         .arg("other")
@@ -25259,7 +25367,7 @@ fn lock_metadata_free_nested_group_conditional_registry_constraint() -> Result<(
 
     uv_snapshot!(context.filters(), context.sync()
         .arg("--preview-features")
-        .arg("package-conflicts")
+        .arg("package-conflicts,lock-without-metadata")
         .arg("--frozen")
         .arg("--only-group")
         .arg("other")
@@ -25927,9 +26035,8 @@ fn lock_metadata_free_frozen_preserves_recorded_selections() -> Result<()> {
 
     // Locks without package metadata must likewise preserve the recorded empty selections.
     pyproject_toml.write_str(original_pyproject)?;
+    let context = context.with_env(EnvVars::UV_PREVIEW_FEATURES, "lock-without-metadata");
     uv_snapshot!(context.filters(), context.lock()
-        .arg("--preview-features")
-        .arg("lock-without-metadata")
         .arg("--upgrade")
         .arg("--offline"), @"
     exit_code: 0 (success)
@@ -40755,6 +40862,37 @@ fn lock_script() -> Result<()> {
 
 #[cfg(feature = "test-universal")]
 #[test]
+fn lock_script_index_config_file_hint() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    context.temp_dir.child("uv.toml").write_str(indoc! {r#"
+        [[index]]
+        name = "private"
+        url = "https://example.com/simple/"
+    "#})?;
+    context.temp_dir.child("script.py").write_str(indoc! {r#"
+        # /// script
+        # requires-python = ">=3.12"
+        # dependencies = ["iniconfig"]
+        #
+        # [tool.uv.sources]
+        # iniconfig = { index = "private" }
+        # ///
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.lock().arg("--script").arg("script.py"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: Failed to parse entry: `iniconfig`
+      cause: Package `iniconfig` references an undeclared index: `private`
+
+    hint: Index `private` was found in a project-level `uv.toml`. To use it in `tool.uv.sources`, add a `[[tool.uv.index]]` entry to the script's inline metadata
+    ");
+
+    Ok(())
+}
+
+#[cfg(feature = "test-universal")]
+#[test]
 fn lock_script_path() -> Result<()> {
     let context = uv_test::test_context!("3.12");
 
@@ -48859,6 +48997,7 @@ fn lock_resolution_inputs_recursive_extra_constraints() -> Result<()> {
         version = 1
         revision = 5
         requires-python = ">=3.12"
+        requires-preview-features = ["lock-without-metadata"]
 
         [options]
         exclude-newer = "2024-03-25T00:00:00Z"
@@ -48986,6 +49125,7 @@ fn lock_resolution_inputs_constraint_markers() -> Result<()> {
         version = 1
         revision = 5
         requires-python = ">=3.12"
+        requires-preview-features = ["lock-without-metadata"]
         resolution-markers = [
             "sys_platform == 'linux'",
             "sys_platform != 'linux'",
@@ -49071,6 +49211,7 @@ fn lock_resolution_inputs_constraint_markers() -> Result<()> {
         version = 1
         revision = 5
         requires-python = ">=3.12"
+        requires-preview-features = ["lock-without-metadata"]
         resolution-markers = [
             "sys_platform == 'linux'",
             "sys_platform != 'linux'",
@@ -49309,6 +49450,7 @@ fn lock_resolution_inputs_source_constraints() -> Result<()> {
         version = 1
         revision = 5
         requires-python = ">=3.12"
+        requires-preview-features = ["lock-without-metadata"]
 
         [options]
         exclude-newer = "2024-03-25T00:00:00Z"
@@ -49821,6 +49963,7 @@ fn lock_resolution_inputs_dynamic_constraints() -> Result<()> {
         version = 1
         revision = 5
         requires-python = ">=3.12"
+        requires-preview-features = ["lock-without-metadata"]
 
         [options]
         exclude-newer = "2024-03-25T00:00:00Z"

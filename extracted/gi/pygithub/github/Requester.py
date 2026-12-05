@@ -101,7 +101,7 @@ from collections import deque
 from collections.abc import Callable, ItemsView, Iterator
 from datetime import datetime, timezone
 from io import IOBase
-from typing import TYPE_CHECKING, Any, BinaryIO, Deque, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, BinaryIO, Generic, TypeVar
 
 import requests
 import requests.adapters
@@ -110,13 +110,15 @@ from urllib3 import Retry
 import github.Consts as Consts
 import github.GithubException
 import github.GithubException as GithubException
-from github.GithubObject import Opt, as_rest_api_attributes, is_undefined
+import github.RateLimitOverview
+from github.GithubObject import NotSet, Opt, as_rest_api_attributes, is_defined, is_undefined, rate_limit_from_headers
 
 if TYPE_CHECKING:
     from .AppAuthentication import AppAuthentication
     from .Auth import Auth
     from .GithubObject import GithubObject
     from .InstallationAuthorization import InstallationAuthorization
+    from .RateLimitOverview import RateLimitOverview
 
 T = TypeVar("T")
 T_gh = TypeVar("T_gh", bound="GithubObject")
@@ -434,14 +436,17 @@ class Requester:
             assert False, "Unknown URL scheme"
         self.__connection: HTTPRequestsConnectionClass | HTTPSRequestsConnectionClass | None = None
         self.__connection_lock = threading.Lock()
-        self.__custom_connections: Deque[HTTPRequestsConnectionClass | HTTPSRequestsConnectionClass] = deque()
+        self.__custom_connections: deque[HTTPRequestsConnectionClass | HTTPSRequestsConnectionClass] = deque()
         self.rate_limiting = (-1, -1)
         self.rate_limiting_resettime = 0
+        self.__rate_limit_resources: dict[str, dict[str, int]] = {}
         self.FIX_REPO_GET_GIT_REF = True
         assert isinstance(per_page, int) and per_page > 0, per_page
         self.per_page = per_page
 
-        self.oauth_scopes = None
+        # scopes are unknown (NotSet) until a response provides the header or they are fetched on access,
+        # see the oauth_scopes property
+        self._oauth_scopes: Opt[list[str] | None] = NotSet
 
         assert user_agent is not None, (
             "github now requires a user-agent. "
@@ -531,6 +536,60 @@ class Requester:
             self.__custom_connections.popleft().close()
 
     @property
+    def current_rate_limits(self) -> RateLimitOverview:
+        """
+        Latest rate limits known to this requester, per resource.
+
+        Values come from the response headers of requests made through this requester and any requester sharing them
+        (see :meth:`useCurrentRateLimits`), e.g. derived via :meth:`withLazy` and :meth:`withApiVersion`, and from
+        calls to :meth:`get_rate_limits`, which provide values for all resources. This does not send any request, use
+        :meth:`github.RateLimitOverview.RateLimitOverview.update` to fetch current values.
+
+        Attributes of ``resources`` are ``None`` until values for that resource are known or if the resource is unknown
+        to :class:`github.RateLimit.RateLimit`, ``rate`` holds the values of the ``core`` resource.
+
+        """
+        resources = {resource: dict(rate) for resource, rate in list(self.__rate_limit_resources.items())}
+        attributes: dict[str, Any] = {"resources": resources}
+        if "core" in resources:
+            attributes["rate"] = resources["core"]
+        return github.RateLimitOverview.RateLimitOverview(self, {}, attributes)
+
+    def get_rate_limits(self) -> RateLimitOverview:
+        """
+        Fetch all rate limits.
+
+        This updates the respective values provided by :attr:`current_rate_limits`.
+
+        """
+        headers, data = self.requestJsonAndCheck("GET", "/rate_limit")
+        for resource, rate in data.get("resources", {}).items():
+            self.__rate_limit_resources[resource] = dict(rate)
+        return github.RateLimitOverview.RateLimitOverview(self, headers, data)
+
+    @property
+    def oauth_scopes(self) -> list[str] | None:
+        """
+        OAuth scopes of the token this requester authenticates with.
+
+        The scopes are taken from the ``X-OAuth-Scopes`` response header. This invokes a ``GET /rate_limit`` request
+        if this requester has never sent a request, or if responses never provided that header. Such a request is not
+        counted against the rate limit.
+
+        If the token does not report scopes (for example a GitHub App installation token), the value is ``None``.
+
+        """
+        # returned early rather than inside `if is_undefined(...)`: type checkers cannot narrow the
+        # Opt[...] sentinel away from a value that is mutated in the if-branch
+        if is_defined(self._oauth_scopes):
+            return self._oauth_scopes
+        # remember that we asked, even if the request fails or provides no scopes
+        self._oauth_scopes = None
+        # a response header may update _oauth_scopes
+        self.get_rate_limits()
+        return self._oauth_scopes
+
+    @property
     def kwargs(self) -> dict[str, Any]:
         """
         Returns arguments required to recreate this Requester with Requester.__init__, as well as with
@@ -585,9 +644,7 @@ class Requester:
         :return: new Requester instance
 
         """
-        kwargs = self.kwargs
-        kwargs.update(auth=auth)
-        return Requester(**kwargs)
+        return self.__withArguments(auth=auth)
 
     @property
     def is_lazy(self) -> bool:
@@ -609,9 +666,7 @@ class Requester:
         if is_undefined(lazy) or self.is_lazy == lazy:
             return self
 
-        kwargs = self.kwargs
-        kwargs.update(lazy=lazy)
-        return Requester(**kwargs)
+        return self.__withArguments(lazy=lazy)
 
     @property
     def api_version(self) -> str | None:
@@ -630,9 +685,26 @@ class Requester:
         if api_version == self.api_version:
             return self
 
-        kwargs = self.kwargs
-        kwargs.update(api_version=api_version)
-        return Requester(**kwargs)
+        return self.__withArguments(api_version=api_version)
+
+    def __withArguments(self, **kwargs: Any) -> Requester:
+        requester = Requester(**{**self.kwargs, **kwargs})
+        # rate limits are bound to the authentication and the server, none of the other arguments affect them
+        if not kwargs.keys() & {"auth", "base_url"}:
+            requester.useCurrentRateLimits(self)
+        return requester
+
+    def useCurrentRateLimits(self, requester: Requester) -> None:
+        """
+        Make this requester share :attr:`current_rate_limits` with the given requester, dropping its own known values.
+
+        Rate limits are bound to the authentication and the server, so only use this with a requester of the same
+        authentication and base url.
+
+        :param requester: requester to share rate limits with
+
+        """
+        self.__rate_limit_resources = requester.__rate_limit_resources
 
     def requestJsonAndCheck(
         self,
@@ -918,7 +990,7 @@ class Requester:
         o = urllib.parse.urlparse(url)
         assert o.hostname is not None
         if o.hostname == self.__hostname:
-            prefixes = [self.__prefix, self.__graphql_prefix, "/api/", "/login/oauth"]
+            prefixes = [self.__prefix, self.__graphql_prefix, "/api/", "/login/oauth", "/storage/releases/"]
             assert o.path.startswith(tuple(prefixes)), o.path
             assert o.port == self.__port, o.port
         else:
@@ -1246,9 +1318,13 @@ class Requester:
         if Consts.headerRateReset in responseHeaders:
             # ints expected but sometimes floats returned: https://github.com/PyGithub/PyGithub/pull/2697
             self.rate_limiting_resettime = int(float(responseHeaders[Consts.headerRateReset]))
+        if Consts.headerRateResource in responseHeaders:
+            self.__rate_limit_resources[responseHeaders[Consts.headerRateResource]] = rate_limit_from_headers(
+                responseHeaders
+            )
 
         if Consts.headerOAuthScopes in responseHeaders:
-            self.oauth_scopes = responseHeaders[Consts.headerOAuthScopes].split(", ")
+            self._oauth_scopes = responseHeaders[Consts.headerOAuthScopes].split(", ")
 
         self.DEBUG_ON_RESPONSE(status, responseHeaders, output if isinstance(output, str) else "stream")
 
@@ -1301,24 +1377,32 @@ class Requester:
                         f"Github server redirected from host {self.__hostname} to {o.hostname}, "
                         f"please correct your Github server URL via base_url: Github(base_url=...)"
                     )
-                if o.path == url:
+                # follow the full location, including its query string (e.g. parameters of a paginated list)
+                path = self.__makeAbsoluteUrl(location)
+                if path == url:
                     port = ":" + str(self.__port) if self.__port is not None else ""
                     requested_location = f"{self.__scheme}://{self.__hostname}{port}{url}"
+                    if location == requested_location:
+                        # following this redirection would request the same location again, endlessly
+                        raise RuntimeError(
+                            f"Github server redirected {requested_location} to itself, "
+                            f"stopped following this recursive redirection"
+                        )
                     raise RuntimeError(
                         f"Requested {requested_location} but server redirected to {location}, "
                         f"you may need to correct your Github server URL "
                         f"via base_url: Github(base_url=...)"
                     )
                 if self._logger.isEnabledFor(logging.INFO):
-                    self._logger.info(f"Following Github server redirection from {url} to {o.path}")
-                return self.__requestRaw(original_cnx, verb, o.path, requestHeaders, input, stream=stream)
+                    self._logger.info(f"Following Github server redirection from {url} to {path}")
+                return self.__requestRaw(original_cnx, verb, path, requestHeaders, input, stream=stream)
             if status == 302 and follow_302_redirect and "location" in responseHeaders:
                 location = responseHeaders["location"]
                 o = urllib.parse.urlparse(location)
                 cnx = self.__customConnection(location)
                 path = self.__makeAbsoluteUrl(location)
                 if self._logger.isEnabledFor(logging.DEBUG):
-                    self._logger.debug(f"Following Github server redirection (302) from {url} to {o.path}")
+                    self._logger.debug(f"Following Github server redirection (302) from {url} to {path}")
                 # remove auth to not leak authentication to redirection location
                 if o.hostname != self.__hostname:
                     requestHeaders = {k: v for k, v in requestHeaders.items() if k != "Authorization"}
@@ -1336,7 +1420,7 @@ class Requester:
         # and self.__seconds_between_writes seconds have passed since last write request (if verb refers to a write).
         # Uses self.__last_requests.
         requests = self.__last_requests.values()
-        writes = [l for v, l in self.__last_requests.items() if v != "GET"]
+        writes = [last for method, last in self.__last_requests.items() if method != "GET"]
 
         last_request = max(requests) if requests else 0
         last_write = max(writes) if writes else 0

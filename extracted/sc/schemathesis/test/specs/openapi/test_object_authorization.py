@@ -509,14 +509,7 @@ def test_equivalence(owner, peer, value, schema, expected):
 def test_equivalence_with_recursive_all_of(ctx):
     operation = ctx.openapi.load_operation(
         "GET /nodes",
-        {
-            "responses": {
-                "200": {
-                    "description": "OK",
-                    "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Node"}}},
-                }
-            }
-        },
+        {"responses": {"200": ctx.openapi.response({"$ref": "#/components/schemas/Node"})}},
         components={
             "schemas": {
                 "Node": {
@@ -538,18 +531,15 @@ def test_equivalence_with_recursive_all_of(ctx):
 # A key the client picks for what it creates is not a reference, unlike an id that names another object.
 def test_body_values_a_create_references(ctx):
     book = {"type": "object", "properties": {"book_title": {"type": "string"}, "secret": {"type": "string"}}}
-    title = {"name": "book_title", "in": "path", "required": True, "schema": {"type": "string"}}
-    ok = {"description": "OK", "content": {"application/json": {"schema": book}}}
+    title = ctx.openapi.parameter("path", "book_title", {"type": "string"})
+    ok = ctx.openapi.response(book)
     listed = {"type": "object", "properties": {"Books": {"type": "array", "items": book}}}
     schema = ctx.openapi.load_schema(
         {
             "/books": {
-                "get": {
-                    "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": listed}}}}
-                },
+                "get": {"responses": {"200": ctx.openapi.response(listed)}},
                 "post": {
-                    "requestBody": {"content": {"application/json": {"schema": book}}},
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(book, required=None),
                 },
             },
             "/books/{book_title}": {"get": {"parameters": [title], "responses": {"200": ok}}},
@@ -564,14 +554,12 @@ def test_nested_collection_without_the_parent_value_is_not_listed(ctx):
         {
             "/users/{user}/orders": {
                 "get": {
-                    "parameters": [{"name": "user", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "user", {"type": "string"})],
                 }
             },
             "/orders/{order_id}": {
                 "get": {
-                    "parameters": [{"name": "order_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "order_id", {"type": "integer"})],
                 }
             },
         }
@@ -591,19 +579,9 @@ def test_dependency_candidates_skip_unrelated_slots_and_operations(ctx):
                         {**parameter, "name": "order_id"},
                         {**parameter, "name": "opaque"},
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
-            "/orders": {
-                "get": {
-                    "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {"application/json": {"schema": {"type": "array", "items": ORDER_SCHEMA}}},
-                        }
-                    }
-                }
-            },
+            "/orders": {"get": {"responses": {"200": ctx.openapi.response({"type": "array", "items": ORDER_SCHEMA})}}},
         }
     )
     case = schema["/parents/{parent_id}/orders/{order_id}/{opaque}"]["GET"].Case(

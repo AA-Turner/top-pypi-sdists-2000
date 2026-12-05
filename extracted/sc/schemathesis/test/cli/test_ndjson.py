@@ -1,5 +1,7 @@
 import base64
 import builtins
+import functools
+import itertools
 import json
 import platform
 import sys
@@ -33,7 +35,7 @@ SECRET = "secret-token"
 
 
 def test_ndjson_records_truncated_response_body(cli, ctx, ndjson_path):
-    app, _ = ctx.openapi.make_flask_app({"/api/large": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/api/large": {"get": {}}})
 
     @app.route("/api/large")
     def large():
@@ -61,14 +63,13 @@ def test_ndjson_records_truncated_response_body(cli, ctx, ndjson_path):
 
 
 def test_ndjson_includes_case_meta(cli, ctx, ndjson_path):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{itemId}": {
                 "get": {
                     "parameters": [
-                        {"name": "itemId", "in": "path", "required": True, "schema": {"type": "integer"}},
+                        ctx.openapi.parameter("path", "itemId", {"type": "integer"}),
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -255,19 +256,11 @@ def test_binary_body_base64(ctx, cli, ndjson_path):
 
 
 def test_serialization_without_sanitization(cli, ctx, ndjson_path):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "api_key",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "string", "example": SECRET},
-                        }
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "api_key", {"type": "string", "example": SECRET})],
                 }
             }
         }
@@ -319,23 +312,18 @@ def test_serialization_without_sanitization(cli, ctx, ndjson_path):
 
 
 def test_form_data_string_body(cli, ctx, ndjson_path):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/submit": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/x-www-form-urlencoded": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
                         },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                        media_type="application/x-www-form-urlencoded",
+                    ),
                 }
             }
         }
@@ -397,9 +385,7 @@ def test_form_data_string_body(cli, ctx, ndjson_path):
     ids=["header", "query", "cookie"],
 )
 def test_recorded_cases_sanitized(cli, ctx, ndjson_path, parameters, args, config, expected, raw_containers):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/foo": {"get": {"parameters": parameters, "responses": {"200": {"description": "OK"}}}}}
-    )
+    app = ctx.openapi.make_flask_app({"/foo": {"get": {"parameters": parameters}}})
 
     @app.route("/foo")
     def foo():
@@ -454,18 +440,13 @@ def test_credentials_sanitized_in_command(ctx, testdir, ndjson_path):
 
 def test_stateful_with_extraction_failure(cli, ctx, ndjson_path):
     # The link references a missing field to produce an extraction error.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "object", "properties": {"name": {"type": "string"}}}
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "object", "properties": {"name": {"type": "string"}}}
+                    ),
                     "responses": {
                         "201": {
                             "description": "Created",
@@ -487,8 +468,7 @@ def test_stateful_with_extraction_failure(cli, ctx, ndjson_path):
             "/users/{userId}": {
                 "get": {
                     "operationId": "getUser",
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
                 }
             },
         }
@@ -520,7 +500,7 @@ def test_stateful_with_extraction_failure(cli, ctx, ndjson_path):
 
 def test_unresolvable_extraction_serialized(cli, ctx, ndjson_path):
     # The link points at an index of an empty array, so extraction yields `$unresolvable`.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/tags": {
                 "get": {
@@ -549,8 +529,7 @@ def test_unresolvable_extraction_serialized(cli, ctx, ndjson_path):
             "/tags/{tagId}": {
                 "get": {
                     "operationId": "getTag",
-                    "parameters": [{"name": "tagId", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "tagId", {"type": "integer"})],
                 }
             },
         }
@@ -630,6 +609,292 @@ def test_report_writers_do_not_import(cli, ctx, ndjson_path, tmp_path, monkeypat
     assert "ScenarioFinished" in event_types
     assert yaml.safe_load(cassette_path.read_text())["http_interactions"]
     assert json.loads(har_path.read_text())["log"]["entries"]
+
+
+def keyed_operation(schema):
+    return {
+        "/api/items": {
+            "get": {
+                "parameters": [{"name": "key", "in": "query", "required": True, "schema": schema}],
+                "responses": {"200": {"description": "OK"}},
+            }
+        }
+    }
+
+
+def serve_numbered_responses(ctx, schema, make_response):
+    app = ctx.openapi.make_flask_app(keyed_operation(schema))
+    counter = itertools.count()
+
+    @app.route("/api/items")
+    def items():
+        return make_response(next(counter))
+
+    return app
+
+
+MALFORMED_REQUESTS = {"unspecified_http_method", "malformed_content_type", "malformed_accept"}
+SEEN_EVERY_TIME = {"distinct": 1, "singletons": 0, "doubletons": 0, "discovering": 0, "discoveries": [1]}
+
+
+def load_behaviors(ndjson_path):
+    events = load_ndjson(ndjson_path)
+    scenarios = [
+        recorder["cases"][case_id]["value"]["meta"]["phase"]["data"].get("scenario")
+        for recorder in (get_event_data(event)["recorder"] for event in events if "ScenarioFinished" in event)
+        for case_id in recorder.get("interactions", {})
+    ]
+    return get_event_data(events[-1])["payload"]["behaviors"], scenarios
+
+
+def test_behavior_counts_follow_what_responses_say(cli, ctx, ndjson_path):
+    app = serve_numbered_responses(
+        ctx, {"type": "integer"}, lambda index: jsonify({"state": "ready", "next": None} if index else {"state": "new"})
+    )
+    cli.run_openapi_app(
+        app,
+        f"--report-ndjson-path={ndjson_path}",
+        "--max-examples=10",
+        "--phases=fuzzing",
+        "--mode=positive",
+        "--seed=1",
+    )
+    behaviors, scenarios = load_behaviors(ndjson_path)
+    assert behaviors == {
+        "GET /api/items": {
+            "responses": len(scenarios),
+            "sources": {
+                "status": SEEN_EVERY_TIME,
+                # `state` arrives with the first response, `next` with the second.
+                "structure": {"distinct": 2, "singletons": 0, "doubletons": 0, "discovering": 0, "discoveries": [1, 2]},
+                "parameters": SEEN_EVERY_TIME,
+            },
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    ("make_response", "distinct"),
+    [
+        (lambda index: Response(b"", content_type="application/json"), 0),
+        (lambda index: jsonify({}), 0),
+        (lambda index: jsonify(index), 1),
+        (lambda index: Response(f"Record {index}", content_type="text/plain"), 1),
+        (lambda index: Response(b'{"id": 1}', content_type="application/json; charset=nonexistent"), 1),
+        (lambda index: jsonify({"id": f"id-{index}", "created": f"2020-01-{index % 28 + 1:02}"}), 2),
+        (lambda index: jsonify({"items": [{"name": f"item-{number}"} for number in range(index % 3 + 1)]}), 3),
+        (lambda index: jsonify(functools.reduce(lambda value, _: {"next": value}, range(10), index)), 8),
+    ],
+    ids=[
+        "empty-body",
+        "empty-object",
+        "number",
+        "text",
+        "unknown-charset",
+        "identifiers",
+        "list-of-records",
+        "deep-value",
+    ],
+)
+def test_behavior_structure_ignores_values(cli, ctx, ndjson_path, make_response, distinct):
+    app = serve_numbered_responses(ctx, {"type": "integer"}, make_response)
+    cli.run_openapi_app(app, f"--report-ndjson-path={ndjson_path}", "--max-examples=10", "--phases=fuzzing", "--seed=1")
+    behaviors, _ = load_behaviors(ndjson_path)
+    expected = {"distinct": distinct, "singletons": 0, "doubletons": 0, "discovering": 0, "discoveries": [1] * distinct}
+    assert behaviors["GET /api/items"]["sources"].get("structure") == (expected if distinct else None)
+
+
+@pytest.mark.parametrize(
+    ("make_message", "distinct"),
+    [
+        (lambda index: f"Lock 0x{index:x}f on 'table-{index}' timed out after {index} attempts", 1),
+        (lambda index: f"Unknown column {'abcdefgh'[index % 8]}{'vwxyz'[index // 8 % 5]}", 32),
+    ],
+    ids=["same-wording", "more-wordings-than-kept"],
+)
+def test_behavior_failure_messages(cli, ctx, ndjson_path, make_message, distinct):
+    # The coverage phase sends one request per enum value, enough to repeat every message.
+    app = serve_numbered_responses(
+        ctx, {"type": "integer", "enum": list(range(160))}, lambda index: Response(make_message(index), status=500)
+    )
+    cli.run_openapi_app(
+        app, f"--report-ndjson-path={ndjson_path}", "--phases=coverage", "--continue-on-failure", "--seed=1"
+    )
+    behaviors, scenarios = load_behaviors(ndjson_path)
+    assert set(scenarios) > MALFORMED_REQUESTS
+    assert behaviors == {
+        "GET /api/items": {
+            "responses": len([scenario for scenario in scenarios if scenario not in MALFORMED_REQUESTS]),
+            "sources": {
+                "status": SEEN_EVERY_TIME,
+                "structure": SEEN_EVERY_TIME,
+                "failure": {
+                    "distinct": distinct,
+                    "singletons": 0,
+                    "doubletons": 0,
+                    "discovering": 0,
+                    "discoveries": list(range(1, distinct + 1)),
+                },
+            },
+        }
+    }
+
+
+@pytest.mark.parametrize("optional", [2, 6], ids=["few", "more-than-kept"])
+def test_behavior_parameter_sets_of_accepted_requests(cli, ctx, ndjson_path, optional):
+    names = [f"filter{number}" for number in range(optional)]
+    app = ctx.openapi.make_flask_app(
+        {
+            "/api/items": {
+                "get": {
+                    "parameters": [
+                        ctx.openapi.parameter("query", name, {"type": "boolean"}, required=None)
+                        for name in [*names, "refused"]
+                    ],
+                    "responses": {"200": {"description": "OK"}, "400": {"description": "Refused"}},
+                }
+            }
+        }
+    )
+
+    @app.route("/api/items")
+    def items():
+        return (jsonify({}), 400) if "refused" in request.args else jsonify({})
+
+    # Enough requests to send more sets of parameters than are kept.
+    cli.run_openapi_app(
+        app,
+        f"--report-ndjson-path={ndjson_path}",
+        "--max-examples=100",
+        "--phases=fuzzing",
+        "--mode=positive",
+        "--continue-on-failure",
+        "--seed=1",
+    )
+    events = load_ndjson(ndjson_path)
+    accepted = {
+        frozenset(pair.partition("=")[0] for pair in interaction["request"]["uri"].partition("?")[2].split("&") if pair)
+        for recorder in (get_event_data(event)["recorder"] for event in events if "ScenarioFinished" in event)
+        for interaction in recorder.get("interactions", {}).values()
+        if interaction["response"]["status_code"] == 200
+    }
+    assert (len(accepted) > 16) == (optional == 6)
+    behaviors = get_event_data(events[-1])["payload"]["behaviors"]
+    assert behaviors["GET /api/items"]["sources"]["parameters"]["distinct"] == min(16, len(accepted))
+
+
+def test_behavior_counts_include_stateful_responses(cli, ctx, ndjson_path):
+    api = ctx.openapi.apps.users_crud()
+    cli.run(api.schema_url, f"--report-ndjson-path={ndjson_path}", "--max-examples=5", "--phases=stateful", "--seed=1")
+    events = load_ndjson(ndjson_path)
+    recorded = {}
+    for event in events:
+        if get_event_type(event) == "ScenarioFinished":
+            recorder = get_event_data(event)["recorder"]
+            for case_id in recorder.get("interactions", {}):
+                case = recorder["cases"][case_id]["value"]
+                label = f"{case['method']} {case['path']}"
+                recorded[label] = recorded.get(label, 0) + 1
+    behaviors = get_event_data(events[-1])["payload"]["behaviors"]
+    assert {label: counts["responses"] for label, counts in behaviors.items()} == recorded
+    assert set(recorded) == {"POST /users/", "GET /users/{user_id}", "PATCH /users/{user_id}"}
+
+
+BRANCH_SOURCE = """
+@schemathesis.extension("branches")
+class Branches:
+    def __init__(self, settings):
+        pass
+
+    def setup(self, context, schema):
+        context.add_behavior_source(
+            "branch",
+            limit=8,
+            features=lambda case, response: [(case.operation.label, *response.headers.get("x-branch", []))],
+        )
+"""
+FAILING_SOURCE = """
+@schemathesis.hook
+def setup(context, schema):
+    def features(case, response):
+        raise ValueError("Unreadable")
+
+    context.add_behavior_source("broken", limit=8, features=features)
+"""
+UNWRITABLE_SOURCE = """
+@schemathesis.hook
+def setup(context, schema):
+    context.add_behavior_source("objects", limit=8, features=lambda case, response: [object()])
+"""
+
+
+def serve_branches(ctx):
+    return serve_numbered_responses(
+        ctx, {"type": "integer"}, lambda index: Response("{}", headers={"X-Branch": "even" if index % 2 else "odd"})
+    )
+
+
+def test_behavior_counts_from_extension_source(cli, ctx, ndjson_path):
+    cli.run_openapi_app(
+        serve_branches(ctx),
+        f"--report-ndjson-path={ndjson_path}",
+        "--max-examples=10",
+        "--phases=fuzzing",
+        "--mode=positive",
+        "--seed=1",
+        hooks=ctx.write_pymodule(BRANCH_SOURCE),
+    )
+    behaviors, _ = load_behaviors(ndjson_path)
+    assert behaviors["GET /api/items"]["sources"]["branches:branch"] == {
+        "distinct": 2,
+        "singletons": 0,
+        "doubletons": 0,
+        "discovering": 0,
+        "discoveries": [1, 2],
+    }
+
+
+@pytest.mark.parametrize("source", [FAILING_SOURCE, UNWRITABLE_SOURCE], ids=["raises", "unwritable-features"])
+def test_behavior_source_failing_on_a_response_leaves_other_sources(cli, ctx, ndjson_path, source):
+    result = cli.run_openapi_app(
+        serve_branches(ctx),
+        f"--report-ndjson-path={ndjson_path}",
+        "--max-examples=10",
+        "--phases=fuzzing",
+        "--mode=positive",
+        "--seed=1",
+        hooks=ctx.write_pymodule(source),
+    )
+    assert result.exit_code == 0, result.stdout
+    behaviors, scenarios = load_behaviors(ndjson_path)
+    assert behaviors == {
+        "GET /api/items": {
+            "responses": len(scenarios),
+            "sources": {"status": SEEN_EVERY_TIME, "parameters": SEEN_EVERY_TIME},
+        }
+    }
+
+
+def test_behavior_source_from_a_hook_named_like_a_built_in(cli, ctx, ndjson_path):
+    hooks = ctx.write_pymodule(
+        """
+@schemathesis.hook
+def setup(context, schema):
+    context.add_behavior_source("status", limit=8, features=lambda case, response: ["seen"])
+"""
+    )
+    cli.run_openapi_app(
+        serve_branches(ctx),
+        f"--report-ndjson-path={ndjson_path}",
+        "--max-examples=10",
+        "--phases=fuzzing",
+        "--mode=positive",
+        "--seed=1",
+        hooks=hooks,
+    )
+    behaviors, _ = load_behaviors(ndjson_path)
+    sources = behaviors["GET /api/items"]["sources"]
+    assert sources["hooks:status"] == sources["status"] == SEEN_EVERY_TIME
 
 
 def test_writer_thread_error_is_reraised():

@@ -107,6 +107,7 @@ class PostgreSQLExecutor(TCPExecutor):
         password: str | None = None,
         options: str = "",
         postgres_options: str = "",
+        create_strategy: str | None = None,
     ):
         """Initialize PostgreSQLExecutor executor.
 
@@ -127,6 +128,7 @@ class PostgreSQLExecutor(TCPExecutor):
         :param dbname: database name (might not yet exist)
         :param options:
         :param postgres_options: extra arguments to `postgres start`
+        :param create_strategy: strategy used by client fixtures to clone databases
         """
         self._directory_initialised = False
         self.executable = executable
@@ -139,6 +141,7 @@ class PostgreSQLExecutor(TCPExecutor):
         self.logfile = logfile
         self.startparams = startparams
         self.postgres_options = postgres_options
+        self.create_strategy = create_strategy
         if platform.system() == "Windows":
             command = self.WINDOWS_PROC_START_COMMAND.format(
                 executable=self.executable,
@@ -192,11 +195,7 @@ class PostgreSQLExecutor(TCPExecutor):
     def start(self) -> Self:
         """Add check for postgresql version before starting process."""
         if self.version < self.MIN_SUPPORTED_VERSION:
-            raise PostgreSQLUnsupported(
-                f"Your version of PostgreSQL is not supported. "
-                f"Consider updating to PostgreSQL {self.MIN_SUPPORTED_VERSION} at least. "
-                f"The currently installed version of PostgreSQL: {self.version}."
-            )
+            raise PostgreSQLUnsupported.unsupported_version(self.version, self.MIN_SUPPORTED_VERSION)
         self.init_directory()
         if platform.system() == "Windows":
             # On Windows, pg_ctl start -w exits as soon as the server is
@@ -343,12 +342,7 @@ class PostgreSQLExecutor(TCPExecutor):
         try:
             version_string = subprocess.check_output([self.executable, "--version"]).decode("utf-8")
         except OSError as ex:
-            raise ExecutableMissingException(
-                f"Could not run {self.executable} to read the PostgreSQL version: {ex}. "
-                f"Is the PostgreSQL server installed at that location? "
-                f"Point the plugin at a working pg_ctl with the --postgresql-exec command line option, "
-                f"the postgresql_exec ini option, or the executable factory argument."
-            ) from ex
+            raise ExecutableMissingException.version_unreadable(self.executable, ex) from ex
         matches = self.VERSION_RE.search(version_string)
         assert matches is not None
         return parse(matches.groupdict()["version"])
@@ -423,7 +417,7 @@ class PostgreSQLExecutor(TCPExecutor):
                 e,
             )
 
-    def stop(self, sig: int | None = None, exp_sig: int | None = None) -> Self:
+    def stop(self, stop_signal: int | None = None, expected_returncode: int | None = None) -> Self:
         """Issue a stop request to executable."""
         try:
             subprocess.check_output(
@@ -434,19 +428,19 @@ class PostgreSQLExecutor(TCPExecutor):
             raise TimeoutExpired(self, self._timeout) from exc
         try:
             if platform.system() == "Windows":
-                self._windows_terminate_process(sig)
+                self._windows_terminate_process(stop_signal)
                 # Clean up mirakuru's internal process reference so that
                 # the stopped() context manager can call start() again
                 self._process = None
             else:
-                super().stop(sig, exp_sig)
+                super().stop(stop_signal, expected_returncode)
         except ProcessFinishedWithError:
             # Finished, leftovers ought to be cleaned afterwards anyway
             pass
         except AttributeError:
             # Fallback for edge cases where os.killpg doesn't exist (e.g., Windows)
             if not hasattr(os, "killpg"):
-                self._windows_terminate_process(sig)
+                self._windows_terminate_process(stop_signal)
                 self._process = None
             else:
                 raise

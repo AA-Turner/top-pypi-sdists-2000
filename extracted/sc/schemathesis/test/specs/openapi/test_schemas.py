@@ -22,8 +22,8 @@ def test_get_operation_via_remote_reference(ctx):
     assert len(resolved.query) == 1
     # Via common parameters for all methods
     assert resolved.query[0].definition == {
-        "in": "query",
         "name": "common",
+        "in": "query",
         "required": True,
         "schema": {"type": "integer"},
     }
@@ -41,12 +41,10 @@ def test_find_operation_by_path_match(ctx, method, path, expected_path, expected
     schema = ctx.openapi.load_schema(
         {
             "/users/{user_id}": {
-                "get": {"operationId": "get_user", "responses": {"200": {"description": "OK"}}},
-                "patch": {"operationId": "update_user", "responses": {"200": {"description": "OK"}}},
+                "get": {"operationId": "get_user"},
+                "patch": {"operationId": "update_user"},
             },
-            "/users/{user_id}/posts/{post_id}": {
-                "get": {"operationId": "get_post", "responses": {"200": {"description": "OK"}}}
-            },
+            "/users/{user_id}/posts/{post_id}": {"get": {"operationId": "get_post"}},
         },
         version="3.0.0",
     )
@@ -74,10 +72,10 @@ def test_find_operation_by_path_no_match(ctx, method, path):
     schema = ctx.openapi.load_schema(
         {
             "/users/{user_id}": {
-                "get": {"operationId": "get_user", "responses": {"200": {"description": "OK"}}},
-                "patch": {"operationId": "update_user", "responses": {"200": {"description": "OK"}}},
+                "get": {"operationId": "get_user"},
+                "patch": {"operationId": "update_user"},
             },
-            "/teams/{team_id}/": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/teams/{team_id}/": {"get": {}},
         },
         version="3.0.0",
     )
@@ -92,7 +90,7 @@ def test_find_operation_by_path_no_match(ctx, method, path):
         (
             {
                 "/users": {
-                    "parameters": [{"in": "query", "name": "common", "required": True}],
+                    "parameters": [{"name": "common", "in": "query", "required": True}],
                     "get": {"operationId": "get_users", "responses": {"200": {"description": "OK"}}},
                 },
                 "x-codegen-contextRoot": "/apis/registry/v2",
@@ -103,7 +101,7 @@ def test_find_operation_by_path_no_match(ctx, method, path):
         (
             {
                 "/users": {
-                    "parameters": [{"in": "query", "name": "common", "required": True}],
+                    "parameters": [{"name": "common", "in": "query", "required": True}],
                     "get": {"operationId": "get_users", "responses": {"200": {"description": "OK"}}},
                 },
                 "/alias": {"$ref": "#/paths/~1vendor"},
@@ -142,13 +140,7 @@ def test_operation_lookup_non_mapping_shared_params(ctx, paths):
 
 def test_query_method_operation_is_discovered(ctx):
     schema = ctx.openapi.load_schema(
-        {
-            "/search": {
-                "query": {
-                    "responses": {"200": {"description": "OK"}},
-                }
-            }
-        },
+        {"/search": {"query": {}}},
         version="3.2.0",
     )
     operations = list(schema.get_all_operations())
@@ -197,11 +189,7 @@ def test_external_file_ref_in_body_raises_invalid_schema(ctx):
         {
             "/probe": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"$ref": "external.json"}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body({"$ref": "external.json"}),
                 }
             }
         }
@@ -215,7 +203,6 @@ def test_non_string_parameter_location(ctx):
         "PUT /test",
         {
             "parameters": [{"$ref": "#/components/parameters/idOrUUID"}],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.0.0",
         components={"parameters": {"idOrUUID": {"in": {}}}},
@@ -230,9 +217,7 @@ SUFFIXED_SPEC_VERSIONS = ["3.1.0-custom", "3.1.0-rc1", "3.0.0-2024.1", "3.0.3-al
 
 @pytest.mark.parametrize("spec_version", SUFFIXED_SPEC_VERSIONS)
 def test_spec_version_with_suffix(ctx, spec_version):
-    schema = ctx.openapi.load_schema(
-        {"/users": {"get": {"responses": {"200": {"description": "OK"}}}}}, version=spec_version
-    )
+    schema = ctx.openapi.load_schema({"/users": {"get": {}}}, version=spec_version)
     schema.validate()
     assert schema.specification.version == spec_version
     assert schema["/users"]["GET"].label == "GET /users"
@@ -293,7 +278,7 @@ def test_paths_object_vendor_extension(ctx, version, extension):
     schema = ctx.openapi.load_schema(
         {
             "x-codegen-contextRoot": extension,
-            "/things": {"get": {"operationId": "get_things", "responses": {"200": {"description": "OK"}}}},
+            "/things": {"get": {"operationId": "get_things"}},
         },
         version=version,
     )
@@ -309,7 +294,7 @@ def test_non_object_path_item(ctx, path_item):
     schema = ctx.openapi.load_schema(
         {
             "/broken": path_item,
-            "/things": {"get": {"operationId": "get_things", "responses": {"200": {"description": "OK"}}}},
+            "/things": {"get": {"operationId": "get_things"}},
         }
     )
     assert (schema.statistic.operations.total, schema.statistic.operations.selected) == (1, 1)
@@ -327,49 +312,49 @@ SELF_DOCUMENTED_PATHS = {
 }
 
 
-def test_schema_endpoint_is_not_tested(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+def test_schema_endpoint_is_not_tested(ctx):
+    app = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
+    schema = ctx.openapi.load_app_schema(app)
     assert [result.ok().label for result in schema.get_all_operations()] == ["GET /users"]
     assert (schema.statistic.operations.total, schema.statistic.operations.selected) == (1, 1)
 
 
-def test_schema_endpoint_is_tested_when_selected(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app)).include(path="/openapi.json")
+def test_schema_endpoint_is_tested_when_selected(ctx):
+    app = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
+    schema = ctx.openapi.load_app_schema(app).include(path="/openapi.json")
     assert [result.ok().label for result in schema.get_all_operations()] == ["GET /openapi.json"]
     assert (schema.statistic.operations.total, schema.statistic.operations.selected) == (2, 1)
 
 
 def test_schema_endpoint_is_not_tested_for_a_relative_wsgi_path(ctx):
-    app, _ = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
+    app = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
     schema = schemathesis.openapi.from_wsgi("openapi.json", app)
     assert [result.ok().label for result in schema.get_all_operations()] == ["GET /users"]
 
 
 def test_schema_endpoint_is_not_found_by_path(ctx):
-    app, _ = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
+    app = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
     schema = schemathesis.openapi.from_wsgi("/openapi.json", app)
     assert schema.find_operation_by_path("GET", "/openapi.json") is None
     assert schema.find_operation_by_path("GET", "/users").label == "GET /users"
 
 
-def test_filter_excluding_the_schema_endpoint_is_not_reported_as_unmatched(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app)).exclude(path="/openapi.json")
+def test_filter_excluding_the_schema_endpoint_is_not_reported_as_unmatched(ctx):
+    app = ctx.openapi.make_flask_app(SELF_DOCUMENTED_PATHS)
+    schema = ctx.openapi.load_app_schema(app).exclude(path="/openapi.json")
     assert schema.statistic.unmatched_filters == []
 
 
-def test_non_get_operation_on_schema_path_is_tested(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+def test_non_get_operation_on_schema_path_is_tested(ctx):
+    app = ctx.openapi.make_flask_app(
         {
             "/openapi.json": {
-                "get": {"responses": {"200": {"description": "OK"}}},
-                "post": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
+                "post": {},
             }
         }
     )
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     assert [result.ok().label for result in schema.get_all_operations()] == ["POST /openapi.json"]
 
 
@@ -401,10 +386,10 @@ def test_schema_endpoint_under_base_path_is_not_tested(ctx, app_runner, fetch_pa
 
 
 def test_path_with_lone_surrogate_is_a_schema_error(ctx):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            "/a\ud800b": {"get": {"responses": {"200": {"description": "OK"}}}},
-            "/users": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/a\ud800b": {"get": {}},
+            "/users": {"get": {}},
         }
     )
     schema = schemathesis.openapi.from_wsgi("/openapi.json", app)
@@ -418,7 +403,7 @@ def test_path_with_lone_surrogate_is_a_schema_error(ctx):
 
 def test_schema_loaded_from_file_keeps_every_operation(ctx, tmp_path):
     location = tmp_path / "openapi.json"
-    spec = ctx.openapi.build_schema({str(location): {"get": {"responses": {"200": {"description": "OK"}}}}})
+    spec = ctx.openapi.build_schema({str(location): {"get": {}}})
     location.write_text(json.dumps(spec))
     schema = schemathesis.openapi.from_path(location)
     assert [result.ok().label for result in schema.get_all_operations()] == [f"GET {location}"]
@@ -428,7 +413,6 @@ def test_percent_encoded_base_path_reserved_char_survives_in_full_path(ctx):
     # Decoding a "%3F" the schema author wrote into a static `basePath` turns it into a query delimiter.
     operation = ctx.openapi.load_operation(
         "GET /movies.csv&imdb_id={IMDBid}",
-        {"responses": {"200": {"description": "OK"}}},
         version="2.0",
         basePath="/api-v2/%3Fsource=http:/example.com/api-v2",
     )
@@ -444,19 +428,14 @@ def load_users_schema(ctx):
             "/users/{userId}": {
                 "get": {
                     "operationId": "getUser",
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "string"})],
                     "responses": {"200": user_response},
                 }
             },
         },
         components={
             "schemas": {"User": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
-            "responses": {
-                "User": {
-                    "description": "User",
-                    "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
-                }
-            },
+            "responses": {"User": ctx.openapi.response({"$ref": "#/components/schemas/User"}, description="User")},
         },
     )
 

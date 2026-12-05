@@ -3,7 +3,6 @@ from queue import Queue
 
 from flask import jsonify
 
-import schemathesis
 from schemathesis.engine import events
 from schemathesis.engine.context import EngineContext
 from schemathesis.engine.run import Phase, PhaseName
@@ -28,8 +27,8 @@ def _path_param(name="id", param_type="integer"):
 def test_layered_scheduler_single_layer(ctx):
     loaded = ctx.openapi.load_schema(
         {
-            "/health": {"get": {"responses": {"200": {"description": "OK"}}}},
-            "/status": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/health": {"get": {}},
+            "/status": {"get": {}},
         }
     )
 
@@ -55,7 +54,6 @@ def test_layered_scheduler_multiple_layers(ctx):
             "/users/{id}": {
                 "get": {
                     "parameters": [_path_param()],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -88,7 +86,6 @@ def test_layered_scheduler_holds_consumers_until_producers_finish(ctx):
             "/users/{id}": {
                 "get": {
                     "parameters": [_path_param()],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -133,7 +130,6 @@ def test_layered_scheduler_multi_worker_coordination(ctx):
             "/users/{id}": {
                 "get": {
                     "parameters": [_path_param()],
-                    "responses": {"200": {"description": "OK"}},
                 },
                 "delete": {
                     "parameters": [_path_param()],
@@ -143,7 +139,6 @@ def test_layered_scheduler_multi_worker_coordination(ctx):
             "/products/{id}": {
                 "get": {
                     "parameters": [_path_param()],
-                    "responses": {"200": {"description": "OK"}},
                 },
                 "delete": {
                     "parameters": [_path_param()],
@@ -205,16 +200,12 @@ def test_create_scheduler_respects_layer_order_for_single_layer(ctx):
             "/products/{productName}": {
                 "get": {
                     "operationId": "getProduct",
-                    "parameters": [
-                        {"name": "productName", "in": "path", "required": True, "schema": {"type": "string"}}
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "productName", {"type": "string"})],
                     "responses": null_name_responses(),
                 },
                 "post": {
                     "operationId": "createProduct",
-                    "parameters": [
-                        {"name": "productName", "in": "path", "required": True, "schema": {"type": "string"}}
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "productName", {"type": "string"})],
                     "responses": {"201": {"description": "Created"}},
                 },
             }
@@ -242,37 +233,23 @@ def test_operation_with_unresolvable_ref_is_still_dispatched(ctx):
             "/users": {
                 "post": {
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"userId": {"type": "string"}},
-                                        "required": ["userId"],
-                                    }
-                                }
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"userId": {"type": "string"}},
+                                "required": ["userId"],
                             },
-                        }
+                            description="Created",
+                        )
                     },
                 }
             },
             "/users/{userId}": {
                 "get": {
                     "parameters": [_path_param(name="userId", param_type="string")],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
-            "/processes": {
-                "get": {
-                    "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {"application/json": {"schema": {"$ref": "./nonexistent.yaml#/Foo"}}},
-                        }
-                    }
-                }
-            },
+            "/processes": {"get": {"responses": {"200": ctx.openapi.response({"$ref": "./nonexistent.yaml#/Foo"})}}},
         }
     )
 
@@ -290,37 +267,31 @@ def test_operation_with_unresolvable_ref_is_still_dispatched(ctx):
 
 
 # A definition-level schema error must not abort a dependency-ordered run; it is reported after all layers finish.
-def test_layered_run_reports_operations_with_schema_errors(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+def test_layered_run_reports_operations_with_schema_errors(ctx):
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"userId": {"type": "string"}},
-                                        "required": ["userId"],
-                                    }
-                                }
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"userId": {"type": "string"}},
+                                "required": ["userId"],
                             },
-                        }
+                            description="Created",
+                        )
                     }
                 }
             },
             "/users/{userId}": {
                 "get": {
                     "parameters": [_path_param(name="userId", param_type="string")],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/broken": {
                 "get": {
                     "parameters": [{"$ref": "#/components/parameters/Missing"}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -334,7 +305,7 @@ def test_layered_run_reports_operations_with_schema_errors(ctx, app_runner):
     def get_user(user_id):
         return jsonify({})
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     stream = EventStream(schema, phases=[PhaseName.FUZZING], max_examples=1).execute()
     assert [(event.label, event.info.format()) for event in stream.find_all(events.NonFatalError)] == [
         (
@@ -352,16 +323,12 @@ def test_create_scheduler_filters_to_requested_operations(ctx):
             "/products/{productName}": {
                 "get": {
                     "operationId": "getProduct",
-                    "parameters": [
-                        {"name": "productName", "in": "path", "required": True, "schema": {"type": "string"}}
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "productName", {"type": "string"})],
                     "responses": null_name_responses(),
                 },
                 "post": {
                     "operationId": "createProduct",
-                    "parameters": [
-                        {"name": "productName", "in": "path", "required": True, "schema": {"type": "string"}}
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "productName", {"type": "string"})],
                     "responses": {"201": {"description": "Created"}},
                 },
             }

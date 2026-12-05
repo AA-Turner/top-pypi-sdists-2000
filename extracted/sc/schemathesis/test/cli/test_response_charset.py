@@ -9,7 +9,7 @@ from flask import Response
 def test_bad_charset_on_successful_response_does_not_crash(ctx, cli, snapshot_cli, charset):
     # A 2xx JSON response with a bad charset is recorded for reuse in later tests; it must not abort the run.
     item_schema = {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -28,8 +28,7 @@ def test_bad_charset_on_successful_response_does_not_crash(ctx, cli, snapshot_cl
             "/items/{id}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
                 }
             },
         }

@@ -30,10 +30,9 @@ use uv_client::{
 use uv_configuration::{BuildKind, BuildOutput, NoSources};
 use uv_distribution_filename::{SourceDistExtension, WheelFilename};
 use uv_distribution_types::{
-    ArchiveHashPolicy, BuildInfo, BuildVariables, BuildableSource, ConfigSettings,
-    DirectorySourceUrl, ExtraBuildRequirement, GitDirectorySourceUrl, GitPathSourceUrl, Hashed,
-    IndexUrl, PathSourceUrl, RemoteSource, RequirementSource, RequiresPython, SourceDist,
-    SourceUrl,
+    BuildInfo, BuildVariables, BuildableSource, ConfigSettings, DirectorySourceUrl, ExpectedHashes,
+    ExtraBuildRequirement, GitDirectorySourceUrl, GitPathSourceUrl, Hashed, IndexUrl,
+    PathSourceUrl, RemoteSource, RequirementSource, RequiresPython, SourceDist, SourceUrl,
 };
 use uv_fs::{Simplified, rename_with_retry, write_atomic};
 use uv_git::{Fetch, GIT_LFS, GitError, GitHttpSettings, GitResolver};
@@ -42,14 +41,14 @@ use uv_metadata::read_archive_metadata;
 use uv_normalize::PackageName;
 use uv_pep440::{Version, release_specifiers_to_ranges};
 use uv_platform_tags::Tags;
-use uv_pypi_types::{HashDigest, HashDigests, PyProjectToml, ResolutionMetadata};
+use uv_pypi_types::{HashAlgorithm, HashDigest, HashDigests, PyProjectToml, ResolutionMetadata};
 use uv_redacted::SafeUrl;
 use uv_types::{BuildContext, BuildKey, BuildStack, SourceBuildTrait};
 use uv_workspace::pyproject::ToolUvSources;
 
 use crate::distribution_database::{ManagedClient, RegistryArtifactRequest};
 use crate::error::Error;
-use crate::hash::{ArtifactHashPolicy, HTTP_DEFAULT_HASH_ALGORITHMS};
+use crate::hash::{ArtifactHashPolicy, HTTP_DEFAULT_HASH_ALGORITHMS, verify_hashes};
 use crate::metadata::{ArchiveMetadata, GitWorkspaceMember, Metadata};
 use crate::source::built_wheel_metadata::{BuiltWheelFile, BuiltWheelMetadata};
 use crate::source::revision::Revision;
@@ -212,6 +211,7 @@ pub(crate) struct SourceDistributionBuilder<'a, T: BuildContext> {
     build_context: &'a T,
     build_stack: Option<&'a BuildStack>,
     reporter: Option<Arc<dyn Reporter>>,
+    output_hash: Option<HashAlgorithm>,
     metadata_first_party_packages: Option<&'a FirstPartyPackages>,
 }
 
@@ -237,19 +237,22 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
             build_context,
             build_stack: None,
             reporter: None,
+            output_hash: None,
             metadata_first_party_packages: None,
         }
     }
 
-    /// Set the first-party policy for a metadata build.
+    /// Configure hash output and first-party packages for a metadata build.
     pub(crate) fn for_metadata<'metadata>(
         &'metadata self,
+        output_hash: Option<HashAlgorithm>,
         first_party_packages: Option<&'metadata FirstPartyPackages>,
     ) -> SourceDistributionBuilder<'metadata, T> {
         SourceDistributionBuilder {
             build_context: self.build_context,
             build_stack: self.build_stack,
             reporter: self.reporter.clone(),
+            output_hash,
             metadata_first_party_packages: first_party_packages,
         }
     }
@@ -285,7 +288,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         &self,
         source: &BuildableSource<'_>,
         tags: &Tags,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
         client: &ManagedClient<'_>,
     ) -> Result<BuiltWheelMetadata, Error> {
         let built_wheel_metadata = match &source {
@@ -458,7 +461,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
     pub(crate) async fn download_and_build_metadata(
         &self,
         source: &BuildableSource<'_>,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
         client: &ManagedClient<'_>,
     ) -> Result<ArchiveMetadata, Error> {
         let metadata = match &source {
@@ -680,7 +683,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
 
         // Fetch the revision for the source distribution.
         let revision = self
-            .url_revision(source, ext, url, index, cache_shard, hashes, client)
+            .url_revision(source, ext, url, index, cache_shard, hashes.clone(), client)
             .await?;
 
         // Scope all operations to the revision. Within the revision, there's no need to check for
@@ -804,7 +807,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
 
         // Fetch the revision for the source distribution.
         let revision = self
-            .url_revision(source, ext, url, index, cache_shard, hashes, client)
+            .url_revision(source, ext, url, index, cache_shard, hashes.clone(), client)
             .await?;
 
         // Scope all operations to the revision. Within the revision, there's no need to check for
@@ -1008,7 +1011,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
                 debug!("Downloading source distribution: {source}");
                 let entry = cache_shard.shard(revision.id()).entry(SOURCE);
                 let (computed_hashes, size) = self
-                    .download_archive(response, source, ext, entry.path(), hashes, &[])
+                    .download_archive(response, source, ext, entry.path(), hashes.clone(), &[])
                     .await?;
 
                 Ok(revision
@@ -1053,6 +1056,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
 
         // Refresh if the cached revision fails verification or lacks a required size.
         if hashes.can_reuse(&revision, source_index_hashes(source))
+            && revision.has_output_hash(self.output_hash)
             && (expected_size.is_none() || revision.size().is_some())
         {
             hashes.verify_required(source, revision.hashes())?;
@@ -1085,7 +1089,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         resource: &PathSourceUrl<'_>,
         cache_shard: &CacheShard,
         tags: &Tags,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
     ) -> Result<BuiltWheelMetadata, Error> {
         let _lock = cache_shard.lock().await.map_err(Error::CacheLock)?;
 
@@ -1094,17 +1098,11 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
             cache_info,
             revision,
         } = self
-            .archive_revision(source, resource, cache_shard, hashes)
+            .archive_revision(source, resource, cache_shard, hashes.clone())
             .await?;
 
         // Before running the build, check that the hashes match.
-        if !revision.satisfies(hashes) {
-            return Err(Error::hash_mismatch(
-                source.to_string(),
-                hashes.digests(),
-                revision.hashes(),
-            ));
-        }
+        verify_hashes(&hashes, source, revision.hashes())?;
 
         // Scope all operations to the revision. Within the revision, there's no need to check for
         // freshness, since entries have to be fresher than the revision itself.
@@ -1193,23 +1191,17 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         source: &BuildableSource<'_>,
         resource: &PathSourceUrl<'_>,
         cache_shard: &CacheShard,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
     ) -> Result<ArchiveMetadata, Error> {
         let _lock = cache_shard.lock().await.map_err(Error::CacheLock)?;
 
         // Fetch the revision for the source distribution.
         let LocalRevisionPointer { revision, .. } = self
-            .archive_revision(source, resource, cache_shard, hashes)
+            .archive_revision(source, resource, cache_shard, hashes.clone())
             .await?;
 
         // Before running the build, check that the hashes match.
-        if !revision.satisfies(hashes) {
-            return Err(Error::hash_mismatch(
-                source.to_string(),
-                hashes.digests(),
-                revision.hashes(),
-            ));
-        }
+        verify_hashes(&hashes, source, revision.hashes())?;
 
         // Scope all operations to the revision. Within the revision, there's no need to check for
         // freshness, since entries have to be fresher than the revision itself.
@@ -1348,7 +1340,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         source: &BuildableSource<'_>,
         resource: &PathSourceUrl<'_>,
         cache_shard: &CacheShard,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
     ) -> Result<LocalRevisionPointer, Error> {
         // Verify that the archive exists.
         if !resource.path.is_file() {
@@ -1365,8 +1357,9 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         // we use an exact timestamp.
         if let Some(pointer) = LocalRevisionPointer::read_from(&revision_entry)?
             && *pointer.cache_info() == cache_info
-            && ArtifactHashPolicy::required(hashes)
+            && ArtifactHashPolicy::required(hashes.clone())
                 .can_reuse(pointer.revision(), source_index_hashes(source))
+            && pointer.revision().has_output_hash(self.output_hash)
         {
             return Ok(pointer);
         }
@@ -1408,10 +1401,10 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         source: &BuildableSource<'_>,
         resource: &DirectorySourceUrl<'_>,
         tags: &Tags,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
     ) -> Result<BuiltWheelMetadata, Error> {
         // Before running the build, check that the hashes match.
-        if hashes.requires_validation() {
+        if !hashes.is_empty() {
             return Err(Error::HashesNotSupportedSourceTree(source.to_string()));
         }
 
@@ -1514,11 +1507,11 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         &self,
         source: &BuildableSource<'_>,
         resource: &DirectorySourceUrl<'_>,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
         credentials_cache: &CredentialsCache,
     ) -> Result<ArchiveMetadata, Error> {
         // Before running the build, check that the hashes match.
-        if hashes.requires_validation() {
+        if !hashes.is_empty() {
             return Err(Error::HashesNotSupportedSourceTree(source.to_string()));
         }
 
@@ -1826,7 +1819,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         resource: &GitPathSourceUrl<'_>,
         fetch: &Fetch,
         cache_shard: &CacheShard,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
     ) -> Result<RevisionHashes, Error> {
         // Validate that LFS artifacts were fully initialized.
         if resource.git.lfs().enabled() && !fetch.lfs_ready() {
@@ -1853,10 +1846,11 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
 
         // If the revision already exists, return it. There's no need to check for freshness, since
         // everything is scoped to a Git commit.
-        if let Some(revision) = RevisionHashes::read_from(&revision_entry)? {
-            if revision.has_digests(hashes) {
-                return Ok(revision);
-            }
+        if let Some(revision) = RevisionHashes::read_from(&revision_entry)?
+            && hashes.has_algorithms(revision.hashes())
+            && revision.has_output_hash(self.output_hash)
+        {
+            return Ok(revision);
         }
 
         // Otherwise, we need to unzip the archive, or at least compute the hashes.
@@ -1886,7 +1880,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         source: &BuildableSource<'_>,
         resource: &GitPathSourceUrl<'_>,
         tags: &Tags,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
         client: &ManagedClient<'_>,
     ) -> Result<BuiltWheelMetadata, Error> {
         // Fetch the Git repository.
@@ -1911,17 +1905,11 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
 
         // Fetch the revision for the source distribution.
         let revision = self
-            .git_archive_revision(source, resource, &fetch, &cache_shard, hashes)
+            .git_archive_revision(source, resource, &fetch, &cache_shard, hashes.clone())
             .await?;
 
         // Before running the build, check that the hashes match.
-        if !revision.satisfies(hashes) {
-            return Err(Error::hash_mismatch(
-                source.to_string(),
-                hashes.digests(),
-                revision.hashes(),
-            ));
-        }
+        verify_hashes(&hashes, source, revision.hashes())?;
 
         let source_entry = cache_shard.entry(SOURCE);
 
@@ -1996,7 +1984,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         &self,
         source: &BuildableSource<'_>,
         resource: &GitPathSourceUrl<'_>,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
         client: &ManagedClient<'_>,
     ) -> Result<ArchiveMetadata, Error> {
         // Fetch the Git repository.
@@ -2021,17 +2009,11 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
 
         // Fetch the revision for the source distribution.
         let revision = self
-            .git_archive_revision(source, resource, &fetch, &cache_shard, hashes)
+            .git_archive_revision(source, resource, &fetch, &cache_shard, hashes.clone())
             .await?;
 
         // Before running the build, check that the hashes match.
-        if !revision.satisfies(hashes) {
-            return Err(Error::hash_mismatch(
-                source.to_string(),
-                hashes.digests(),
-                revision.hashes(),
-            ));
-        }
+        verify_hashes(&hashes, source, revision.hashes())?;
 
         let source_entry = cache_shard.entry(SOURCE);
 
@@ -2159,11 +2141,11 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         source: &BuildableSource<'_>,
         resource: &GitDirectorySourceUrl<'_>,
         tags: &Tags,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
         client: &ManagedClient<'_>,
     ) -> Result<BuiltWheelMetadata, Error> {
         // Before running the build, check that the hashes match.
-        if hashes.requires_validation() {
+        if !hashes.is_empty() {
             return Err(Error::HashesNotSupportedGit(source.to_string()));
         }
 
@@ -2267,12 +2249,12 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         &self,
         source: &BuildableSource<'_>,
         resource: &GitDirectorySourceUrl<'_>,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
         client: &ManagedClient<'_>,
         credentials_cache: &CredentialsCache,
     ) -> Result<ArchiveMetadata, Error> {
         // Before running the build, check that the hashes match.
-        if hashes.requires_validation() {
+        if !hashes.is_empty() {
             return Err(Error::HashesNotSupportedGit(source.to_string()));
         }
 
@@ -2744,7 +2726,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         resource: &PathSourceUrl<'_>,
         entry: &CacheEntry,
         revision: Revision,
-        hashes: ArchiveHashPolicy<'_>,
+        hashes: ExpectedHashes<'_>,
     ) -> Result<Revision, Error> {
         warn!("Re-extracting missing source distribution: {source}");
 
@@ -2805,7 +2787,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
                         source,
                         ext,
                         entry.path(),
-                        hashes,
+                        hashes.clone(),
                         revision.hashes(),
                     )
                     .await?;
@@ -2884,7 +2866,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
         path: &Path,
         ext: SourceDistExtension,
         target: &Path,
-        hash_policy: ArchiveHashPolicy<'_>,
+        hash_policy: ExpectedHashes<'_>,
         existing_hashes: &[HashDigest],
     ) -> Result<Vec<HashDigest>, Error> {
         debug!("Unpacking for build: {}", path.display());
@@ -2898,7 +2880,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
             self.build_context.cache(),
             self.build_context.tar_backend(),
             ArchiveValidation {
-                extra_algorithms: &[],
+                extra_algorithms: self.output_hash.as_slice(),
                 hash_policy: ArtifactHashPolicy::required(hash_policy),
                 existing_hashes,
                 expected_size: None,

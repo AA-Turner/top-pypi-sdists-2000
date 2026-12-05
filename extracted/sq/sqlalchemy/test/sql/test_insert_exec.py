@@ -777,6 +777,38 @@ class InsertManyValuesTest(fixtures.RemovesEvents, fixtures.TablesTest):
             Column("id", Integer, primary_key=True),
             Column("data", String(50), unique=True),
         )
+        Table(
+            "token_names",
+            metadata,
+            Column("id", Integer, primary_key=True),
+            Column("x__EXECMANY_TOKEN__y", String(50)),
+            Column("x_IMV_VALUES_COUNTER", String(50)),
+        )
+
+    def test_names_resembling_former_tokens(self, connection):
+        """test #13830; names that match tokens formerly used by
+        insertmanyvalues are left alone"""
+
+        table = self.tables.token_names
+        stmt = table.insert().returning(table.c.id)
+        ids = connection.scalars(
+            stmt,
+            [
+                {"x__EXECMANY_TOKEN__y": f"d{i}", "x_IMV_VALUES_COUNTER": "e"}
+                for i in range(3)
+            ],
+        ).all()
+        eq_(
+            connection.execute(
+                select(
+                    table.c.x__EXECMANY_TOKEN__y,
+                    table.c.x_IMV_VALUES_COUNTER,
+                )
+                .where(table.c.id.in_(ids))
+                .order_by(table.c.x__EXECMANY_TOKEN__y)
+            ).all(),
+            [("d0", "e"), ("d1", "e"), ("d2", "e")],
+        )
 
     @testing.variation("use_returning", [True, False])
     def test_returning_integrity_error(self, connection, use_returning):
@@ -838,7 +870,14 @@ class InsertManyValuesTest(fixtures.RemovesEvents, fixtures.TablesTest):
             _cursor.FullyBufferedCursorFetchStrategy,
         )
         assert not result.closed
-        eq_(result.mappings().all(), data)
+
+        # without sort_by_parameter_order, RETURNING order is not
+        # guaranteed; SQL Server has been observed to return a batch in
+        # reverse order
+        eq_(
+            sorted(result.mappings().all(), key=lambda row: row["x"]),
+            sorted(data, key=lambda row: row["x"]),
+        )
 
         assert result._soft_closed
         # assert result.closed
@@ -1086,8 +1125,10 @@ class InsertManyValuesTest(fixtures.RemovesEvents, fixtures.TablesTest):
         data = [{"x": "x%d" % i, "y": "y%d" % i} for i in range(1, total_rows)]
         result = conn.execute(t.insert().returning(t.c.id, t.c.z), data)
 
+        # without sort_by_parameter_order, RETURNING order is not
+        # guaranteed
         eq_(
-            result.all(),
+            sorted(result.all()),
             [(pk, 5) for pk in range(1 + first_pk, total_rows + first_pk)],
         )
 

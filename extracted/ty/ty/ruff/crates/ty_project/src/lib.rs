@@ -29,6 +29,7 @@ use std::collections::{BTreeSet, hash_set};
 use std::iter::FusedIterator;
 use std::panic::{AssertUnwindSafe, UnwindSafe};
 use std::sync::Arc;
+use std::time::Duration;
 use ty_python_core::ProgramFile;
 use ty_python_core::program::{FallibleStrategy, Program, ProgramSettings, PythonEnvironmentError};
 pub use ty_python_semantic::Db as SemanticDb;
@@ -46,6 +47,7 @@ mod files;
 pub mod glob;
 pub mod metadata;
 pub mod parallel;
+mod prefetch;
 mod script;
 mod uv;
 mod walk;
@@ -536,9 +538,11 @@ impl Project {
         let reporter: &dyn ProgressReporter = reporter;
         let open_files = self.open_files(db);
         let check_start = ruff_db::Instant::now();
+        let initial_full_check =
+            matches!(files, ProjectFiles::Indexed(_)) && !db.has_completed_full_check();
 
         files
-            .parallel_checks(db)
+            .parallel_checks(db, initial_full_check)
             .for_each_with_project_db(db, |db, file| {
                 db.unwind_if_revision_cancelled();
 
@@ -556,7 +560,7 @@ impl Project {
                 let _entered = check_file_span.entered();
                 let program_file = db.program_file(file);
 
-                match check_file_impl(db, program_file) {
+                match check_program_file(db, program_file) {
                     Ok(diagnostics) => {
                         reporter.report_checked_file(db, file, diagnostics);
 
@@ -579,11 +583,16 @@ impl Project {
                             parsed.clear();
                         }
                     }
-                    Err(io_error) => {
-                        reporter.report_checked_file(db, file, std::slice::from_ref(io_error));
+                    Err(diagnostic) => {
+                        reporter.report_checked_file(db, file, &[diagnostic]);
                     }
                 }
             });
+
+        // A cancelled check unwinds before this point, so its retry can still start large files first.
+        if initial_full_check {
+            db.mark_full_check_completed();
+        }
 
         tracing::debug!(
             "Checking all files took {:.3}s",
@@ -899,9 +908,9 @@ fn check_file(db: &dyn Db, file: File) -> Vec<Diagnostic> {
         return Vec::new();
     }
 
-    check_file_impl(db, db.program_file(file))
+    check_program_file(db, db.program_file(file))
         .map(<[Diagnostic]>::to_vec)
-        .unwrap_or_else(|diagnostic| vec![diagnostic.clone()])
+        .unwrap_or_else(|diagnostic| vec![diagnostic])
 }
 
 /// Returns whether semantic checking and semantic diagnostics should run for `file`.
@@ -1030,6 +1039,28 @@ pub enum ProjectReloadResult {
     },
 }
 
+fn check_program_file<'db>(
+    db: &'db dyn Db,
+    file: ProgramFile<'db>,
+) -> Result<&'db [Diagnostic], Diagnostic> {
+    let start = ruff_db::Instant::now();
+
+    // Prefetching runs outside of the file-scoped Salsa query, allowing us to check
+    // scopes in parallel while retaining cached inference for the outer file.
+    let result = prefetch::prefetch_scopes(db, file)
+        .and_then(|()| check_file_impl(db, file).map_err(Clone::clone));
+
+    let elapsed = start.elapsed();
+    if elapsed >= Duration::from_millis(100) {
+        tracing::info!(
+            "Checking file `{path}` took more than 100ms ({elapsed:?})",
+            path = file.file(db).path(db)
+        );
+    }
+
+    result
+}
+
 #[salsa::tracked(returns(as_deref), heap_size=ruff_memory_usage::heap_size)]
 pub(crate) fn check_file_impl(
     db: &dyn Db,
@@ -1092,23 +1123,19 @@ impl<'a> ProjectFiles<'a> {
         }
     }
 
-    /// Only parallel, one-shot project checks can benefit from a size-ordered queue
-    /// without reading sources for open files or incremental checks.
-    fn use_size_ordered_queue(&self, db: &dyn Db) -> bool {
-        matches!(self, Self::Indexed(_))
-            && db.files().is_frozen()
-            && rayon::current_num_threads() > 1
-    }
-
-    /// Schedule one check per file, starting larger files first in parallel one-shot checks.
-    fn parallel_checks(&self, db: &dyn Db) -> impl ParallelIterator<Item = File> + use<> {
+    /// Start larger files first when checking the whole project for the first time.
+    fn parallel_checks(
+        &self,
+        db: &dyn Db,
+        initial_full_check: bool,
+    ) -> impl ParallelIterator<Item = File> + use<> {
         let mut files: Vec<_> = self.into_iter().collect();
-        if !self.use_size_ordered_queue(db) {
+        if !initial_full_check || rayon::current_num_threads() == 1 {
             return rayon::iter::Either::Left(files.into_par_iter());
         }
 
-        // A large file started late can leave most workers idle. Discovery has already
-        // read ordinary sources to scan for script tags. Don't load notebooks just to sort.
+        // A large file started late can leave most workers idle. Discovery scans ordinary
+        // sources for script tags, so their text is usually cached. Don't load notebooks just to sort.
         files.sort_by_cached_key(|&file| {
             db.unwind_if_revision_cancelled();
             let bytes = if ruff_db::source::is_notebook(db, file) {
@@ -1119,15 +1146,7 @@ impl<'a> ProjectFiles<'a> {
             std::cmp::Reverse(bytes)
         });
 
-        // Rayon splits the work into contiguous ranges. Keep its job granularity
-        // but give each worker the next file when it's ready. The counter only
-        // assigns unique indices into an immutable list.
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        rayon::iter::Either::Right(
-            (0..files.len())
-                .into_par_iter()
-                .map(move |_| files[next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)]),
-        )
+        rayon::iter::Either::Right(parallel::schedule_in_order(files))
     }
 
     fn diagnostics(&self) -> &[Diagnostic] {
@@ -1337,7 +1356,7 @@ mod tests {
             let index = semantic_index(db, db.program_file(file));
             assert!(
                 index
-                    .try_definition(condition.as_named_expr().unwrap())
+                    .try_definition(db, condition.as_named_expr().unwrap())
                     .is_some()
             );
             assert_eq!(index.is_boolean_test_root(condition), checked);

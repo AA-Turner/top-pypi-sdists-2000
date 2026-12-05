@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: atlassian-python-api
-Version: 5.0.5
+Version: 5.0.6
 Summary: Python Atlassian REST API Wrapper
 Home-page: https://github.com/atlassian-api/atlassian-python-api
 Download-URL: https://github.com/atlassian-api/atlassian-python-api
@@ -40,12 +40,12 @@ Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Classifier: Topic :: Software Development :: Libraries :: Application Frameworks
 Requires-Python: >=3.9
 License-File: LICENSE
-Requires-Dist: deprecated
-Requires-Dist: requests
-Requires-Dist: oauthlib
-Requires-Dist: requests_oauthlib
-Requires-Dist: jmespath
 Requires-Dist: beautifulsoup4
+Requires-Dist: deprecated
+Requires-Dist: jmespath
+Requires-Dist: oauthlib
+Requires-Dist: requests
+Requires-Dist: requests_oauthlib
 Requires-Dist: typing-extensions
 Provides-Extra: kerberos
 Requires-Dist: requests-kerberos; extra == "kerberos"

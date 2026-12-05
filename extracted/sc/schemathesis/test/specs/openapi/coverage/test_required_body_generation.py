@@ -1,5 +1,5 @@
 from schemathesis import GenerationMode
-from test.specs.openapi.coverage.helpers import assert_bodies, body_operation, iter_cases, load_schema
+from test.specs.openapi.coverage.helpers import assert_bodies, body_operation, build_operation, iter_cases
 
 # Malformed regex - bad character range `\\-.`
 MALFORMED_REGEX = "^[A-Za-z0-9 \\\\-.'À-ÿ]+$"
@@ -17,24 +17,9 @@ def test_malformed_regex_removed_allows_body_generation(ctx):
         method="put",
         version="3.0.2",
         parameters=[
-            {
-                "name": "orderId",
-                "in": "path",
-                "required": True,
-                "schema": {"type": "string", "pattern": "^[0-9A-Z]{26}$"},
-            },
-            {
-                "name": "Idempotency-Key",
-                "in": "header",
-                "required": True,
-                "schema": {"type": "string"},
-            },
-            {
-                "name": "X-Optional",
-                "in": "header",
-                "required": False,
-                "schema": {"type": "string"},
-            },
+            ctx.openapi.parameter("path", "orderId", {"type": "string", "pattern": "^[0-9A-Z]{26}$"}),
+            ctx.openapi.parameter("header", "Idempotency-Key", {"type": "string"}),
+            ctx.openapi.parameter("header", "X-Optional", {"type": "string"}, required=False),
         ],
     )
 
@@ -57,7 +42,7 @@ def test_numeric_pattern_value(ctx):
 
 def test_swagger2_array_query_param_with_top_level_enum(ctx):
     # A top-level `enum` beside `items` is a codegen artifact; coverage must still emit a valid required array.
-    operation = load_schema(
+    operation = build_operation(
         ctx,
         parameters=[
             {
@@ -77,7 +62,7 @@ def test_swagger2_array_query_param_with_top_level_enum(ctx):
         path="/collection/purpose",
         method="put",
         version="2.0",
-    )["/collection/purpose"]["put"]
+    )
 
     cases = iter_cases(operation, GenerationMode.POSITIVE)
 
@@ -89,7 +74,7 @@ def test_swagger2_array_query_param_with_top_level_enum(ctx):
 
 def test_swagger2_array_query_param_top_level_enum_constrains_items(ctx):
     # Swagger 2.0 idiom: parameter-level `enum` on a `type: array` parameter constrains items.
-    operation = load_schema(
+    operation = build_operation(
         ctx,
         parameters=[
             {
@@ -105,7 +90,7 @@ def test_swagger2_array_query_param_top_level_enum_constrains_items(ctx):
         path="/listings",
         method="get",
         version="2.0",
-    )["/listings"]["get"]
+    )
     cases = iter_cases(operation, GenerationMode.POSITIVE)
     items_seen: set[str] = set()
     for case in cases:

@@ -7,17 +7,16 @@ authors = [
     { name = "Gregory Szorc", email = "gregory.szorc@gmail.com" },
 ]
 license = "BSD-3-Clause"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Programming Language :: C",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Free Threading :: 1 - Unstable",
 ]
 keywords = ["zstandard", "zstd", "compression"]
@@ -25,8 +24,7 @@ dependencies = []
 
 [project.optional-dependencies]
 cffi = [
-    "cffi~=1.17; platform_python_implementation != 'PyPy' and python_version < '3.14'",
-    "cffi>=2.0.0b; platform_python_implementation != 'PyPy' and python_version >= '3.14'",
+    "cffi>=2.1.0; platform_python_implementation != 'PyPy'",
 ]
 
 [project.urls]
@@ -35,8 +33,7 @@ Documentation = "https://python-zstandard.readthedocs.io/en/latest/"
 
 [build-system]
 requires = [
-    "cffi~=1.17; platform_python_implementation != 'PyPy' and python_version < '3.14'",
-    "cffi>=2.0.0b; platform_python_implementation != 'PyPy' and python_version >= '3.14'",
+    "cffi>=2.1.0; platform_python_implementation != 'PyPy'",
     "packaging",
     "setuptools>=77.0.0",
 ]
@@ -44,8 +41,7 @@ build-backend = "setuptools.build_meta"
 
 [dependency-groups]
 dev = [
-    "cffi~=1.17; platform_python_implementation != 'PyPy' and python_version < '3.14'",
-    "cffi>=2.0.0b; platform_python_implementation != 'PyPy' and python_version >= '3.14'",
+    "cffi>=2.1.0; platform_python_implementation != 'PyPy'",
     "hypothesis==6.111.0",
     "mypy>=1.17.1",
     "pytest>=8.4.1",
@@ -62,7 +58,6 @@ line-length = 80
 select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.cibuildwheel]
-enable = ["cpython-freethreading", "cpython-prerelease"]
 build-frontend = "build[uv]"
 
 # Turn compiler warnings into errors.

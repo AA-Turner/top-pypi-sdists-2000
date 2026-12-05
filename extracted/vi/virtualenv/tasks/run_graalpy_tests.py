@@ -33,7 +33,9 @@ def _main() -> None:
     if not (group.isdecimal() and groups.isdecimal() and 1 <= int(group) <= int(groups)):
         parser.error("--group requires K/N with 1 <= K <= N")
     # GraalPy's id() repeats across processes, so shards importing a module for the first time pick the same temporary
-    # bytecode file and one can publish another's half-written cache; compile the trees all shards share in one run
+    # bytecode file and one can publish another's half-written cache; compile the site-packages all shards share in one
+    # run. The stdlib ships checked-hash bytecode that compileall would rewrite while its own interpreter still lazily
+    # reads functions from it, failing at shutdown with a header mismatch
     subprocess.run(
         [
             sys.executable,
@@ -41,7 +43,7 @@ def _main() -> None:
             "compileall",
             "-q",
             "-j0",
-            *dict.fromkeys(sysconfig.get_path(name) for name in ("stdlib", "purelib", "platlib")),
+            *dict.fromkeys(sysconfig.get_path(name) for name in ("purelib", "platlib")),
         ],
         check=True,
     )
@@ -50,7 +52,7 @@ def _main() -> None:
         _Shard(index, total, args.junit, args.pytest_args) for index in range(int(group), total + 1, int(groups))
     ]
     executed: Final[list[int | None]] = [shard.wait() for shard in shards]
-    if failed := [shard.label for shard, count in zip(shards, executed) if count is None]:
+    if failed := [shard.label for shard, count in zip(shards, executed, strict=False) if count is None]:
         msg = f"pytest shards failed: {', '.join(failed)}"
         raise SystemExit(msg)
     if not sum(filter(None, executed)):

@@ -13,7 +13,6 @@ from schemathesis.engine import Status, events
 from schemathesis.engine.run import PhaseName
 from schemathesis.specs.openapi.checks import negative_data_rejection
 from test.apps.catalog.openapi import basic
-from test.apps.runtime import OpenAPIApp
 from test.engine.helpers import (
     raise_invalid_argument,
     raise_keyboard_interrupt,
@@ -170,7 +169,7 @@ def test_coverage_phase_runs_when_error_feedback_disabled(ctx):
     assert [event.status for event in finished] == [Status.SUCCESS]
 
 
-def test_examples_and_coverage_phases_apply_parameter_and_header_overrides(ctx, app_runner):
+def test_examples_and_coverage_phases_apply_parameter_and_header_overrides(ctx):
     paths = {
         "/items/{key}": {
             "get": {
@@ -201,13 +200,13 @@ def test_examples_and_coverage_phases_apply_parameter_and_header_overrides(ctx, 
             }
         }
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/items/<key>", methods=["GET"])
     def items(key):
         return "", 200
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
 
     EventStream(
         schema,
@@ -224,7 +223,7 @@ def test_examples_and_coverage_phases_apply_parameter_and_header_overrides(ctx, 
     assert all("session=abc" in (request.headers.get("Cookie") or "") for request in calls)
 
 
-def test_coverage_phase_applies_override_when_container_is_absent(ctx, app_runner):
+def test_coverage_phase_applies_override_when_container_is_absent(ctx):
     @schemathesis.auth()
     class _ClearingAuth:
         def get(self, case, context):
@@ -238,18 +237,13 @@ def test_coverage_phase_applies_override_when_container_is_absent(ctx, app_runne
             "get": {
                 "security": [{"bearer": []}],
                 "parameters": [
-                    {
-                        "name": "tag",
-                        "in": "query",
-                        "required": False,
-                        "schema": {"type": "string"},
-                    },
+                    ctx.openapi.parameter("query", "tag", {"type": "string"}, required=False),
                 ],
                 "responses": {"200": {"description": "OK"}},
             }
         }
     }
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         paths,
         components={"securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}}},
     )
@@ -258,7 +252,7 @@ def test_coverage_phase_applies_override_when_container_is_absent(ctx, app_runne
     def items():
         return "", 200
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
 
     EventStream(schema, phases=[PhaseName.COVERAGE], parameters={"tag": "fixed"}).execute()
 
@@ -341,7 +335,7 @@ def test_unique_inputs_dedupes_repeated_explicit_examples(ctx, app_runner):
         }
     }
     captured: list[str] = []
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/items", methods=["GET"])
     def items():
@@ -419,26 +413,20 @@ def test_coverage_phase_handles_keyboard_interrupt_during_iteration(ctx):
     assert stream.find_all(events.Interrupted, phase=PhaseName.COVERAGE)
 
 
-def test_coverage_phase_negative_multiple_of_with_float_bounds(ctx, app_runner):
+def test_coverage_phase_negative_multiple_of_with_float_bounds(ctx):
     # Negating `multipleOf` next to float bounds must not duplicate the `type` list.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "number", "multipleOf": 0.1, "minimum": 0.1, "maximum": 1}
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "number", "multipleOf": 0.1, "minimum": 0.1, "maximum": 1}
+                    ),
                 }
             }
         }
     )
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
 
     stream = EventStream(schema, phases=[PhaseName.COVERAGE], modes=[schemathesis.GenerationMode.NEGATIVE]).execute()
 
@@ -446,8 +434,7 @@ def test_coverage_phase_negative_multiple_of_with_float_bounds(ctx, app_runner):
 
 
 def test_coverage_phase_negative_empty_array_path_parameter(ctx):
-    api = ctx.openapi.serve(basic.array_path_variable())
-    schema = schemathesis.openapi.from_url(api.schema_url)
+    schema = ctx.openapi.load_app_schema(basic.array_path_variable())
 
     stream = EventStream(
         schema,
@@ -461,22 +448,16 @@ def test_coverage_phase_negative_empty_array_path_parameter(ctx):
 
 def test_coverage_phase_sends_oversized_strings_after_every_other_case(ctx):
     # A very long string may break a server for good, so it must not cut off the operations tested after it.
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/notes": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "object", "properties": {"text": {"type": "string"}}}
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "object", "properties": {"text": {"type": "string"}}}
+                    ),
                 }
             },
-            "/tags": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/tags": {"get": {}},
         }
     )
 
@@ -488,7 +469,7 @@ def test_coverage_phase_sends_oversized_strings_after_every_other_case(ctx):
     def tags():
         return jsonify([])
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     _coverage_only(schemathesis.openapi.from_url(api.schema_url))
 
     sent = ["oversized" if len(item.body) > 65536 else f"{item.method} {item.path}" for item in api.requests]

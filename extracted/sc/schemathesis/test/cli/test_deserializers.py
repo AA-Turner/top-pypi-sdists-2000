@@ -103,28 +103,20 @@ def test_deserializer_with_wildcard_media_type(ctx, cli, snapshot_cli):
             "/data1": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/vnd.api+custom": {
-                                    "schema": {"type": "object", "properties": {"id": {"type": "string"}}}
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {"type": "object", "properties": {"id": {"type": "string"}}},
+                            media_type="application/vnd.api+custom",
+                        )
                     }
                 }
             },
             "/data2": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/vnd.other+custom": {
-                                    "schema": {"type": "object", "properties": {"id": {"type": "integer"}}}
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {"type": "object", "properties": {"id": {"type": "integer"}}},
+                            media_type="application/vnd.other+custom",
+                        )
                     }
                 }
             },
@@ -156,12 +148,7 @@ def test_wildcard_deserializer_matches_concrete_media_type(ctx, response_factory
         {
             "/data": {
                 "get": {
-                    "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {"application/msgpack": {"schema": {"type": "integer"}}},
-                        }
-                    }
+                    "responses": {"200": ctx.openapi.response({"type": "integer"}, media_type="application/msgpack")}
                 }
             }
         }
@@ -179,7 +166,7 @@ def test_wildcard_deserializer_matches_concrete_media_type(ctx, response_factory
 def test_deserializer_error_in_stateful_phase(ctx, cli, snapshot_cli):
     # Without `response_schema_conformance` the deserializer first runs between stateful suites.
     custom = {"application/vnd.custom": {"schema": {"type": "object"}}}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -196,11 +183,11 @@ def test_deserializer_error_in_stateful_phase(ctx, cli, snapshot_cli):
             "/items/{itemId}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "integer"})],
                     "responses": {"200": {"description": "OK", "content": custom}},
                 },
                 "delete": {
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "integer"})],
                     "responses": {"204": {"description": "Deleted"}},
                 },
             },

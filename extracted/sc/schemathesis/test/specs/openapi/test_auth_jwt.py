@@ -43,37 +43,30 @@ def test_auth_username_seeds_pool_for_username_path_param(cli, snapshot_cli, ctx
         "/users": {
             "post": {
                 "operationId": "createUser",
-                "requestBody": {
-                    "required": True,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {"username": {"type": "string"}, "name": {"type": "string"}},
-                                "required": ["username", "name"],
-                            }
-                        }
-                    },
-                },
-                "responses": {
-                    "201": {"description": "Created", "content": {"application/json": {"schema": user_schema}}}
-                },
+                "requestBody": ctx.openapi.request_body(
+                    {
+                        "type": "object",
+                        "properties": {"username": {"type": "string"}, "name": {"type": "string"}},
+                        "required": ["username", "name"],
+                    }
+                ),
+                "responses": {"201": ctx.openapi.response(user_schema, description="Created")},
             }
         },
         "/users/{username}": {
             "get": {
                 "operationId": "getUser",
                 "parameters": [
-                    {"name": "username", "in": "path", "required": True, "schema": {"type": "string"}},
+                    ctx.openapi.parameter("path", "username", {"type": "string"}),
                 ],
                 "responses": {
-                    "200": {"description": "OK", "content": {"application/json": {"schema": user_schema}}},
+                    "200": ctx.openapi.response(user_schema),
                     "404": {"description": "Not found"},
                 },
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/users", methods=["POST"])
     def create_user():

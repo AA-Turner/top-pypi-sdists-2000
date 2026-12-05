@@ -20,11 +20,9 @@ def test_(request, case):
                 "parameters": [integer(name="common_id", required=True)],
                 "get": {
                     "parameters": [integer(name="not_common_id", required=True)],
-                    "responses": {"200": {"description": "OK"}},
                 },
                 "post": {
                     "parameters": [integer(name="not_common_id", required=True)],
-                    "responses": {"200": {"description": "OK"}},
                 },
             }
         },
@@ -48,12 +46,12 @@ def impl(request, case):
         assert_int(case.query["not_common_id"])
         assert_int(case.query["key"])
 
-@schema.include(path_regex="/foo").parametrize()
+@schema.parametrize()
 @settings(max_examples=1)
 def test_a(request, case):
     impl(request, case)
 
-@schema.include(path_regex="/foo").parametrize()
+@schema.parametrize()
 @settings(max_examples=1)
 def test_b(request, case):
     impl(request, case)
@@ -62,20 +60,18 @@ def test_b(request, case):
             "/foo": {
                 "parameters": [
                     {"$ref": "#/parameters/Param"},
-                    {"schema": {"$ref": "#/definitions/SimpleIntRef"}, "in": "body", "name": "id", "required": True},
+                    {"schema": {"$ref": "#/definitions/SimpleIntRef"}, "name": "id", "in": "body", "required": True},
                 ],
                 "put": {
                     "parameters": [integer(name="not_common_id", required=True)],
-                    "responses": {"200": {"description": "OK"}},
                 },
                 "post": {
                     "parameters": [integer(name="not_common_id", required=True)],
-                    "responses": {"200": {"description": "OK"}},
                 },
             }
         },
         definitions={"SimpleIntRef": {"type": "integer"}},
-        parameters={"Param": {"in": "query", "name": "key", "required": True, "type": "integer"}},
+        parameters={"Param": {"name": "key", "in": "query", "required": True, "type": "integer"}},
         generation_modes=[GenerationMode.POSITIVE],
     )
     result = testdir.runpytest("-v", "-s")
@@ -90,7 +86,7 @@ def test_common_parameters_with_references_stateful(ctx):
             "/foo": {
                 "parameters": [
                     {"$ref": "#/parameters/Param"},
-                    {"schema": {"$ref": "#/definitions/SimpleIntRef"}, "in": "body", "name": "id", "required": True},
+                    ctx.openapi.parameter("body", "id", {"$ref": "#/definitions/SimpleIntRef"}),
                 ],
                 "put": {"parameters": [integer(name="not_common_id", required=True)], **responses},
                 "post": {
@@ -114,7 +110,7 @@ def test_common_parameters_with_references_stateful(ctx):
             },
         },
         definitions={"SimpleIntRef": {"type": "integer"}},
-        parameters={"Param": {"in": "query", "name": "key", "required": True, "type": "integer"}},
+        parameters={"Param": {"name": "key", "in": "query", "required": True, "type": "integer"}},
         basePath="/v1",
         version="2.0",
     )
@@ -149,7 +145,8 @@ def test_b(request, case):
         paths={
             "/users": {
                 "parameters": [integer(name="common_id", required=True)],
-                "post": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
+                "post": {},
             }
         },
         generation_modes=[GenerationMode.POSITIVE],

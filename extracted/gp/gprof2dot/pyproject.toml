@@ -1,3 +1,43 @@
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "gprof2dot"
+requires-python = ">=3.10"
+# The remaining metadata lives in setup.cfg
+dynamic = ["version", "description", "readme", "authors", "urls", "license", "classifiers", "scripts"]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-xdist",
+    "pytest-cov",
+    "jsonschema",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.coverage.run]
+branch = true
+include = [
+    "gprof2dot.py",
+]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+ignore = [
+    "UP031",  # printf-style formatting is fine; converting it is pure churn
+]
+
+[tool.ruff.format]
+# Keep the existing single quotes, to keep the reformat diff small.
+quote-style = "preserve"
+
+[tool.codespell]
+ignore-words-list = "ist"  # citeseer.ist.psu.edu

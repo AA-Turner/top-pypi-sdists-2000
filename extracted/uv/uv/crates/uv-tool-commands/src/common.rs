@@ -22,7 +22,7 @@ use uv_distribution::{
     DistributionDatabase, LoweredExtraBuildDependencies, StaticMetadataDatabase,
 };
 use uv_distribution_types::{
-    DependencyMetadata, HashCollection, IndexLocations, InstalledDist, Name,
+    DependencyMetadata, HashOutput, IndexLocations, InstalledDist, Name,
     NameRequirementSpecification, Requirement, RequiresPython, Resolution, UnresolvedRequirement,
 };
 use uv_errors::{ErrorWithHints, Hinted, Hints};
@@ -47,7 +47,7 @@ use uv_python_types::{
 };
 use uv_requirements::RequirementsSpecification;
 use uv_resolver::{FlatIndex, OptionsBuilder, Preference, ResolverOutput};
-use uv_settings::{Combine, PythonInstallMirrors, ResolverInstallerOptions, ToolOptions};
+use uv_settings::{PythonInstallMirrors, ToolOptions};
 use uv_shell::Shell;
 use uv_tool::{InstalledTools, Tool, ToolEntrypoint, entrypoint_paths};
 use uv_types::{BuildIsolation, HashStrategy, SourceTreeEditablePolicy};
@@ -55,35 +55,6 @@ use uv_warnings::warn_user_once;
 use uv_workspace::WorkspaceCache;
 
 use uv_resolve_operations::{Error as ResolveError, resolution_markers, resolution_tags};
-
-/// Merge saved tool options with current configuration.
-///
-/// When both name the same proxy route, use the current proxy settings in the receipt's position.
-pub(crate) fn combine_tool_options(
-    mut receipt: ResolverInstallerOptions,
-    mut filesystem: ResolverInstallerOptions,
-) -> ResolverInstallerOptions {
-    if let (Some(saved_proxies), Some(configured_proxies)) = (
-        &mut receipt.indexes.proxy_index,
-        &mut filesystem.indexes.proxy_index,
-    ) {
-        for saved in saved_proxies.iter_mut() {
-            if let Some(position) = configured_proxies.iter().position(|configured| {
-                saved.proxy_for == configured.proxy_for
-                    && saved.name == configured.name
-                    && saved.url.without_credentials() == configured.url.without_credentials()
-                    && saved.artifact_base_url.without_credentials()
-                        == configured.artifact_base_url.without_credentials()
-            }) {
-                // Use the configured proxy, which may have credentials omitted from the receipt.
-                // Keep its position among the saved proxies. Any additional live declaration
-                // remains in the list and fails duplicate validation.
-                *saved = configured_proxies.remove(position);
-            }
-        }
-    }
-    receipt.combine(filesystem)
-}
 
 /// An error raised when a tool package provides no executables.
 #[derive(Debug, Error)]
@@ -505,7 +476,7 @@ impl ToolLock {
             .index_strategy(*index_strategy)
             .build_options(build_options.clone())
             .build();
-        let hasher = HashStrategy::collect(HashCollection::Url);
+        let hasher = HashStrategy::collect(HashOutput::Direct);
         let build_hasher = HashStrategy::from_constraints(
             build_constraints,
             Some(&interpreter.to_resolver_marker_environment()),

@@ -17,6 +17,7 @@ from schemathesis.engine.run.stateful._executor import (
 )
 from schemathesis.engine.run.stateful.context import StatefulContext
 from schemathesis.generation.stateful.state_machine import DEFAULT_STATE_MACHINE_SETTINGS
+from test.utils import run_given
 
 
 # Naming a subset of health checks must not re-enable the ones stateful testing suppresses by default.
@@ -28,6 +29,26 @@ def test_narrow_suppress_health_check_keeps_stateful_suppression():
     assert set(
         hypothesis.settings(settings, **_get_hypothesis_settings_kwargs_override(settings)).suppress_health_check
     ) == set(DEFAULT_STATE_MACHINE_SETTINGS.suppress_health_check)
+
+
+# Replaying saved scenarios re-sends requests a live API already answered differently.
+@pytest.mark.parametrize(
+    ("generation", "expected"),
+    [
+        ({}, {hypothesis.Phase.explicit, hypothesis.Phase.generate, hypothesis.Phase.target, hypothesis.Phase.shrink}),
+        ({"no-shrink": True}, {hypothesis.Phase.explicit, hypothesis.Phase.generate, hypothesis.Phase.target}),
+        (
+            {"database": "none"},
+            {hypothesis.Phase.explicit, hypothesis.Phase.generate, hypothesis.Phase.target, hypothesis.Phase.shrink},
+        ),
+    ],
+    ids=["default", "no-shrink", "no-database"],
+)
+def test_stateful_skips_replaying_saved_scenarios(generation, expected):
+    config = SchemathesisConfig.from_dict({"generation": generation})
+    settings = config.projects.default.get_hypothesis_settings(phase="stateful")
+
+    assert set(hypothesis.settings(settings, **_get_hypothesis_settings_kwargs_override(settings)).phases) == expected
 
 
 def test_user_interrupt_after_the_deadline_is_not_a_clean_finish(ctx):
@@ -50,15 +71,16 @@ def _inconsistent_replay_error() -> AssertionError:
         calls.append(value)
         return len(calls) > 1
 
-    @hypothesis.given(st.tuples(st.booleans().filter(rejects_first_value), st.integers()))
-    @hypothesis.settings(
-        max_examples=10, derandomize=True, database=None, phases=[hypothesis.Phase.generate, hypothesis.Phase.shrink]
-    )
-    def always_fails(value):
-        raise ValueError(value)
-
     try:
-        always_fails()
+
+        @run_given(
+            st.tuples(st.booleans().filter(rejects_first_value), st.integers()),
+            max_examples=10,
+            derandomize=True,
+            phases=[hypothesis.Phase.generate, hypothesis.Phase.shrink],
+        )
+        def always_fails(value):
+            raise ValueError(value)
     except AssertionError as exc:
         return exc
     raise AssertionError("Hypothesis replayed the shrunk example without diverging")
@@ -77,4 +99,4 @@ def test_replay_drawing_differently_is_not_a_suite_error(ctx):
         engine=engine,
         state=TestingState(),
         settings=DEFAULT_STATE_MACHINE_SETTINGS,
-    ) == (Status.SUCCESS, False, [])
+    ) == (Status.SUCCESS, True, [])

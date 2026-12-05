@@ -103,6 +103,15 @@ class OpenAPIApps:
     def ignored_auth(self) -> OpenAPIServer:
         return _start(self.parent, openapi_basic.ignored_auth())
 
+    def bearer_auth_ignored(self, *, anonymous_status: int = 204) -> OpenAPIServer:
+        return _start(self.parent, openapi_basic.bearer_auth_ignored(anonymous_status=anonymous_status))
+
+    def linked_get_server_error(self) -> OpenAPIServer:
+        return _start(self.parent, openapi_basic.linked_get_server_error())
+
+    def failure_and_linked_get_server_error(self) -> OpenAPIServer:
+        return _start(self.parent, openapi_basic.failure_and_linked_get_server_error())
+
     def upload_file(self) -> OpenAPIServer:
         return _start(self.parent, openapi_basic.upload_file())
 
@@ -357,13 +366,18 @@ class OpenApiContext:
     def apps(self) -> OpenAPIApps:
         return OpenAPIApps(parent=self.parent)
 
-    def serve(self, app: OpenAPIApp) -> OpenAPIServer:
+    def serve(self, app: OpenAPIApp | Flask) -> OpenAPIServer:
+        if isinstance(app, Flask):
+            app = OpenAPIApp(spec=app.config["spec"], server=app)
         return _start(self.parent, app)
+
+    def load_app_schema(self, app: OpenAPIApp | Flask, *, config: SchemathesisConfig | None = None) -> OpenApiSchema:
+        return schemathesis.openapi.from_url(self.serve(app).schema_url, config=config)
 
     def build_schema(
         self, paths: dict[str, Any] | None, *, version: str = "3.0.2", **kwargs: dict[str, Any]
     ) -> dict[str, Any]:
-        return builders.build_schema(paths, version=version, **kwargs)
+        return builders.build_schema(builders.with_default_responses(paths), version=version, **kwargs)
 
     def load_schema(
         self,
@@ -379,20 +393,36 @@ class OpenApiContext:
     def load_operation(
         self,
         label: str,
-        definition: dict[str, Any],
+        definition: dict[str, Any] | None = None,
         *,
         version: str = "3.0.2",
         config: SchemathesisConfig | None = None,
         **kwargs: dict[str, Any],
     ) -> APIOperation:
         method, path = label.split(" ", 1)
-        schema = self.load_schema({path: {method.lower(): definition}}, version=version, config=config, **kwargs)
+        schema = self.load_schema({path: {method.lower(): definition or {}}}, version=version, config=config, **kwargs)
         return schema[path][method]
+
+    def request_body(
+        self, schema: dict[str, Any] | bool, *, media_type: str = "application/json", required: bool | None = True
+    ) -> dict[str, Any]:
+        content = {media_type: {"schema": schema}}
+        if required is None:
+            return {"content": content}
+        return {"required": required, "content": content}
+
+    def parameter(
+        self, location: str, name: str, schema: dict[str, Any] | bool, *, required: bool | None = True
+    ) -> dict[str, Any]:
+        if required is None:
+            return {"name": name, "in": location, "schema": schema}
+        return {"name": name, "in": location, "required": required, "schema": schema}
 
     def from_full_schema(self, raw_schema: dict[str, Any]) -> OpenApiSchema:
         version = raw_schema.get("openapi") or raw_schema["swagger"]
         kwargs = {key: value for key, value in raw_schema.items() if key not in ("openapi", "swagger", "paths")}
-        return self.load_schema(raw_schema["paths"], version=version, **kwargs)
+        # A complete schema is loaded as written, without default `responses`
+        return schemathesis.openapi.from_dict(builders.build_schema(raw_schema["paths"], version=version, **kwargs))
 
     def write_schema(
         self,
@@ -406,16 +436,17 @@ class OpenApiContext:
         schema = self.build_schema(paths, version=version, **kwargs)
         return self.parent.makefile(schema, format=format, filename=filename)
 
-    def make_flask_app(
-        self, paths: dict[str, Any], *, version: str = "3.0.2", **kwargs: dict[str, Any]
-    ) -> tuple[Flask, dict[str, Any]]:
-        return builders.make_flask_app(paths, version=version, **kwargs)
+    def make_flask_app(self, paths: dict[str, Any], *, version: str = "3.0.2", **kwargs: dict[str, Any]) -> Flask:
+        return builders.make_flask_app(builders.with_default_responses(paths), version=version, **kwargs)
 
     def make_flask_app_from_schema(self, schema: dict[str, Any]) -> Flask:
         return builders.make_flask_app_from_schema(schema)
 
     def make_permissive_flask_app(self, schema: dict[str, Any]) -> Flask:
         return builders.make_permissive_flask_app(schema)
+
+    def response(self, schema, *, description: str = "OK", media_type: str = "application/json") -> dict[str, Any]:
+        return {"description": description, "content": {media_type: {"schema": schema}}}
 
 
 @dataclass

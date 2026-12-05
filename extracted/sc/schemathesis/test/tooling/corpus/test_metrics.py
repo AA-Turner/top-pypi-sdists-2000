@@ -21,39 +21,29 @@ def test_collect_dependency_metrics_counts_resources_inputs_outputs(ctx):
         {
             "/users": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
-                        },
-                    },
-                    "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                            "id": {"type": "string"},
-                                            "name": {"type": "string"},
-                                        },
-                                        "required": ["id", "name"],
-                                    }
-                                }
-                            },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
                         }
+                    ),
+                    "responses": {
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "id": {"type": "string"},
+                                    "name": {"type": "string"},
+                                },
+                                "required": ["id", "name"],
+                            },
+                            description="Created",
+                        )
                     },
                 },
                 "get": {
-                    "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "string"})],
                 },
             }
         }

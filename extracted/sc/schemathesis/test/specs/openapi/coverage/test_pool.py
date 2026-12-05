@@ -3,14 +3,16 @@ import re
 import pytest
 from flask import jsonify, request
 
+from schemathesis.config import SchemathesisConfig
 from schemathesis.core.parameters import ParameterLocation
+from schemathesis.engine.run import PhaseName
 from schemathesis.generation import GenerationMode
 from schemathesis.resources import PoolDraw
 from schemathesis.specs.openapi.coverage._schema import OVERSIZED_STRING_LENGTH
 from test.apps.fragments.handlers import null_name_lookup
 from test.apps.fragments.schemas import null_name_responses
-from test.specs.openapi.coverage.helpers import iter_cases, make_request_body
-from test.utils import objects_at
+from test.specs.openapi.coverage.helpers import ALL_MODES, iter_cases
+from test.utils import EventStream, always_suggest, objects_at
 
 OVERSIZED = "a" * OVERSIZED_STRING_LENGTH
 
@@ -20,7 +22,12 @@ def _path_parameter(name, schema=None):
 
 
 def _id_body(name, schema):
-    return make_request_body({"type": "object", "required": [name], "properties": {name: schema}})
+    return {
+        "content": {
+            "application/json": {"schema": {"type": "object", "required": [name], "properties": {name: schema}}}
+        },
+        "required": True,
+    }
 
 
 def _producer_consumer_paths(resource, id_type):
@@ -76,7 +83,7 @@ def test_coverage_consumes_path_keyed_pool(cli, snapshot_cli, ctx):
             },
         }
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     widgets: set[str] = set()
 
@@ -116,15 +123,8 @@ def test_coverage_param_mutation_preserves_nested_overlay_siblings(cli, ctx, sna
         "/departments": {
             "post": {
                 "operationId": "createDepartment",
-                "parameters": [
-                    {
-                        "name": "X-Required-Header",
-                        "in": "header",
-                        "required": True,
-                        "schema": {"type": "string"},
-                    }
-                ],
-                "requestBody": make_request_body(
+                "parameters": [ctx.openapi.parameter("header", "X-Required-Header", {"type": "string"})],
+                "requestBody": ctx.openapi.request_body(
                     {
                         "type": "object",
                         "required": ["shipping"],
@@ -144,7 +144,7 @@ def test_coverage_param_mutation_preserves_nested_overlay_siblings(cli, ctx, sna
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/locations", methods=["POST"])
     def locations():
@@ -174,7 +174,7 @@ def test_coverage_consumes_body_field_keyed_pool(cli, snapshot_cli, ctx):
             "post": {
                 "operationId": "createEvent",
                 "parameters": [_path_parameter("sessionId", {"type": "string", "format": "uuid"})],
-                "requestBody": make_request_body(
+                "requestBody": ctx.openapi.request_body(
                     {
                         "type": "object",
                         "required": ["sessionId", "kind"],
@@ -188,7 +188,7 @@ def test_coverage_consumes_body_field_keyed_pool(cli, snapshot_cli, ctx):
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     sessions: set[str] = set()
 
@@ -213,10 +213,7 @@ def test_coverage_consumes_pool_for_ref_body_property(cli, snapshot_cli, ctx):
             "post": {
                 "operationId": "createSession",
                 "responses": {
-                    "201": {
-                        "description": "Created",
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}},
-                    }
+                    "201": ctx.openapi.response({"$ref": "#/components/schemas/Session"}, description="Created")
                 },
             }
         },
@@ -228,7 +225,7 @@ def test_coverage_consumes_pool_for_ref_body_property(cli, snapshot_cli, ctx):
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         paths,
         components={
             "schemas": {
@@ -281,7 +278,7 @@ def test_coverage_correlates_nested_resource_pool_picks(cli, snapshot_cli, ctx):
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     products: set[str] = set()
     reviews: set[tuple[str, str]] = set()
@@ -336,7 +333,7 @@ def test_coverage_negative_does_not_pollute_pool_with_invalid_values(cli, snapsh
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/payments", methods=["POST"])
     def payments():
@@ -380,7 +377,7 @@ def test_coverage_pool_overlay_respects_stricter_destination_constraints(cli, sn
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/clients", methods=["POST"])
     def create_client():
@@ -424,7 +421,7 @@ def test_coverage_pool_overlay_respects_destination_format(cli, snapshot_cli, ct
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/a-create", methods=["POST"])
     def create_session():
@@ -469,7 +466,12 @@ def _id_producer(path, resource, id_schema):
 
 def _body_consumer(body_schema):
     return {
-        "/foo": {"post": {"requestBody": make_request_body(body_schema), "responses": {"200": {"description": "OK"}}}}
+        "/foo": {
+            "post": {
+                "requestBody": {"content": {"application/json": {"schema": body_schema}}, "required": True},
+                "responses": {"200": {"description": "OK"}},
+            }
+        }
     }
 
 
@@ -780,7 +782,6 @@ def test_coverage_pool_draws_multi_slot_correlated(ctx):
                 "get": {
                     "operationId": "getPost",
                     "parameters": [_path_parameter("userId"), _path_parameter("postId")],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -831,16 +832,13 @@ def test_coverage_attaches_pool_draws_to_consumer_cases(ctx):
             "/albums": {
                 "post": {
                     "operationId": "createAlbum",
-                    "responses": {
-                        "201": {"description": "Created", "content": {"application/json": {"schema": user_schema}}}
-                    },
+                    "responses": {"201": ctx.openapi.response(user_schema, description="Created")},
                 }
             },
             "/albums/{albumId}": {
                 "get": {
                     "operationId": "getAlbum",
                     "parameters": [_path_parameter("albumId")],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -901,25 +899,21 @@ def test_coverage_pool_draws_survive_numeric_id_serialization(ctx):
     )
 
 
-def _album_schema(ctx, parameter_schema):
+def _album_schema(ctx, parameter_schema, config=None):
     return ctx.openapi.load_schema(
         {
             "/albums": {
                 "post": {
                     "operationId": "createAlbum",
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"id": {"type": "string"}},
-                                        "required": ["id"],
-                                    }
-                                }
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"id": {"type": "string"}},
+                                "required": ["id"],
                             },
-                        }
+                            description="Created",
+                        )
                     },
                 }
             },
@@ -927,10 +921,10 @@ def _album_schema(ctx, parameter_schema):
                 "get": {
                     "operationId": "getAlbum",
                     "parameters": [_path_parameter("albumId", parameter_schema)],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
-        }
+        },
+        config=None if config is None else SchemathesisConfig.from_dict(config),
     )
 
 
@@ -965,6 +959,204 @@ def test_coverage_uses_captured_value_only_when_schema_allows_it(ctx, captured, 
     assert [case.path_parameters["albumId"] for case in cases] == expected
 
 
+ALBUM_IDS = {"albums": {"values": ["not-listed", "b"]}}
+
+
+@pytest.mark.parametrize(
+    ("config", "captured", "expected"),
+    [
+        ({"dictionaries": ALBUM_IDS, "parameters": {"path.albumId": {"dictionary": "albums"}}}, None, ["b", "a", "c"]),
+        (
+            {"dictionaries": ALBUM_IDS, "parameters": {"path.albumId": {"dictionary": "albums", "probability": 0.3}}},
+            "c",
+            ["b", "a", "c"],
+        ),
+        (
+            {
+                "dictionaries": ALBUM_IDS,
+                "operations": [
+                    {"include-name": "GET /albums/{albumId}", "parameters": {"albumId": {"dictionary": "albums"}}}
+                ],
+            },
+            None,
+            ["b", "a", "c"],
+        ),
+        (
+            {
+                "dictionaries": ALBUM_IDS,
+                "generation": {"dictionaries": {"string": {"dictionary": "albums", "probability": 1.0}}},
+            },
+            None,
+            ["a", "b", "c"],
+        ),
+    ],
+    ids=["first-valid-entry", "wins-over-captured", "operation-binding", "type-wide"],
+)
+def test_coverage_leads_with_dictionary_value(ctx, config, captured, expected):
+    schema = _album_schema(ctx, {"type": "string", "enum": ["a", "b", "c"]}, config)
+    data_source = schema.create_extra_data_source()
+    if captured is not None:
+        data_source.repository.record_response(operation="POST /albums", status_code=201, payload={"id": captured})
+
+    cases = iter_cases(schema["/albums/{albumId}"]["GET"], GenerationMode.POSITIVE, extra_data_source=data_source)
+
+    assert [case.path_parameters["albumId"] for case in cases] == expected
+
+
+def test_coverage_ignores_suggested_values(ctx):
+    schema = _album_schema(ctx, {"type": "string", "enum": ["a", "b", "c"]}, {"dictionaries": ALBUM_IDS})
+    operation = schema["/albums/{albumId}"]["GET"]
+    always_suggest(operation, {"const": "b"}, parameter="path.albumId")
+
+    assert [case.path_parameters["albumId"] for case in iter_cases(operation, GenerationMode.POSITIVE)] == [
+        "a",
+        "b",
+        "c",
+    ]
+
+
+def _order_operation(ctx, config=None):
+    return ctx.openapi.load_operation(
+        "POST /users/{userId}/orders",
+        {
+            "parameters": [
+                _path_parameter("userId", {"type": "integer", "minimum": 1}),
+                {"name": "limit", "in": "query", "required": True, "schema": {"type": "integer", "minimum": 1}},
+            ],
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["owner"],
+                    "properties": {
+                        "owner": {
+                            "type": "object",
+                            "required": ["id"],
+                            "properties": {"id": {"type": "string", "minLength": 3}},
+                        }
+                    },
+                }
+            ),
+        },
+        config=None if config is None else SchemathesisConfig.from_dict(config),
+    )
+
+
+ORDER_BINDINGS = {
+    "dictionaries": {"user_ids": {"values": [0, 42]}, "owners": {"values": ["x", "owner-7"]}},
+    "parameters": {"path.userId": {"dictionary": "user_ids"}, "body.owner.id": {"dictionary": "owners"}},
+}
+
+
+def test_coverage_baseline_carries_dictionary_values(ctx):
+    cases = iter_cases(_order_operation(ctx, ORDER_BINDINGS), GenerationMode.POSITIVE)
+
+    assert (cases[0].path_parameters, cases[0].body) == ({"userId": "42"}, {"owner": {"id": "owner-7"}})
+
+
+def _tagged_item_operation(ctx, config=None):
+    return ctx.openapi.load_operation(
+        "POST /items",
+        {
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["name", "tags"],
+                    "properties": {
+                        "name": {"type": "string", "minLength": 3},
+                        "tags": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 3}},
+                    },
+                }
+            )
+        },
+        config=None if config is None else SchemathesisConfig.from_dict(config),
+    )
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"dictionaries": {"tags": {"values": ["tag-1"]}}, "parameters": {"body.tags[*]": {"dictionary": "tags"}}},
+        {"dictionaries": {"names": {"values": ["x"]}}, "parameters": {"body.name": {"dictionary": "names"}}},
+    ],
+    ids=["array-items", "no-valid-entry"],
+)
+def test_coverage_baseline_keeps_schema_values_for_unusable_body_bindings(ctx, config):
+    baseline = iter_cases(_tagged_item_operation(ctx), GenerationMode.POSITIVE)
+    cases = iter_cases(_tagged_item_operation(ctx, config), GenerationMode.POSITIVE)
+
+    assert cases[0].body == baseline[0].body
+
+
+def _negative_values(cases):
+    return [
+        case.path_parameters["userId"]
+        for case in cases
+        if case.meta.generation.mode == GenerationMode.NEGATIVE
+        and case.meta.phase.data.parameter_location == ParameterLocation.PATH
+    ]
+
+
+# Malformed IDs still come from the schema, while cases that break another parameter reach the handler.
+def test_coverage_negatives_keep_schema_values_with_dictionary_bindings(ctx):
+    baseline = iter_cases(_order_operation(ctx), *ALL_MODES)
+    cases = iter_cases(_order_operation(ctx, ORDER_BINDINGS), *ALL_MODES)
+
+    assert _negative_values(cases) == _negative_values(baseline) != []
+    limit_cases = [
+        case
+        for case in cases
+        if case.meta.generation.mode == GenerationMode.NEGATIVE and case.meta.phase.data.parameter == "limit"
+    ]
+    assert limit_cases
+    assert {case.path_parameters["userId"] for case in limit_cases} == {"42"}
+
+
+# The lowest parent has no children, so taking each binding's first entry would pair a child with the wrong parent.
+def test_coverage_pairs_parent_and_child_dictionary_values(ctx):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/parents": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/parents/{parentId}/children": {
+                "get": {"parameters": [_path_parameter("parentId")], "responses": {"200": {"description": "OK"}}}
+            },
+            "/parents/{parentId}/children/{childId}": {
+                "get": {
+                    "parameters": [_path_parameter("parentId"), _path_parameter("childId")],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            },
+        }
+    )
+    children = {"p1": [], "p2": ["c2"]}
+
+    @app.route("/parents", methods=["GET"])
+    def list_parents():
+        return jsonify({"data": [{"id": parent} for parent in children]})
+
+    @app.route("/parents/<parent_id>/children", methods=["GET"])
+    def list_children(parent_id):
+        return jsonify({"data": [{"id": child} for child in children[parent_id]]})
+
+    config = {
+        "dictionaries": {
+            "parents": {"from-operation": "GET /parents", "pointer": "/data/*/id"},
+            "children": {
+                "from-operation": "GET /parents/{parentId}/children",
+                "pointer": "/data/*/id",
+                "parameters": {"path.parentId": {"dictionary": "parents"}},
+            },
+        },
+        "parameters": {"path.parentId": {"dictionary": "parents"}, "path.childId": {"dictionary": "children"}},
+    }
+    schema = ctx.openapi.load_app_schema(app, config=SchemathesisConfig.from_dict(config))
+    # The schema has no examples, so only setup sends requests.
+    EventStream(schema, phases=[PhaseName.EXAMPLES]).execute()
+
+    cases = iter_cases(schema["/parents/{parentId}/children/{childId}"]["GET"], GenerationMode.POSITIVE)
+
+    assert cases[0].path_parameters == {"parentId": "p2", "childId": "c2"}
+
+
 def _album_with_response_example(ctx):
     return ctx.openapi.load_schema(
         {
@@ -992,7 +1184,6 @@ def _album_with_response_example(ctx):
                 "get": {
                     "operationId": "getAlbum",
                     "parameters": [_path_parameter("albumId")],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -1047,7 +1238,7 @@ def test_pool_pairs_child_with_its_parent_across_parameter_names(cli, ctx, phase
     # Commits are listed under `{id}` but fetched under `{project_id}`; both name the same project.
     project = {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}
     commit = {"type": "object", "required": ["sha"], "properties": {"sha": {"type": "string"}}}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/projects": {"get": {"operationId": "listProjects", "responses": _array_response(project)}},
             f"/projects/{{{producer_parameter}}}/commits": {
@@ -1183,15 +1374,13 @@ def test_coverage_pool_falls_back_when_pinning_breaks_unique_items(ctx):
 def test_coverage_pool_skips_oversized_values_echoed_in_responses(cli, ctx):
     # Servers reject a URL carrying the echoed oversized value before the handler sees it.
     product = {"type": "object", "required": ["productId"], "properties": {"productId": {"type": "string"}}}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/products": {
                 "post": {
                     "operationId": "createProduct",
                     "requestBody": _id_body("productId", {"type": "string"}),
-                    "responses": {
-                        "201": {"description": "Created", "content": {"application/json": {"schema": product}}}
-                    },
+                    "responses": {"201": ctx.openapi.response(product, description="Created")},
                 }
             },
             "/products/{productId}": {

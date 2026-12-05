@@ -34,7 +34,7 @@ EXPLANATIONS: dict[str, Explanation] = {
             "succeeds."
         ),
         notes="""
-            Schemathesis sends media types the operation doesn't declare, and multipart without a boundary.
+            Schemathesis sends media types the operation doesn't declare, multipart without a boundary and `;`.
             Reject them with `415` or `400` before the body parser runs.
         """,
     ),
@@ -143,12 +143,20 @@ EXPLANATIONS: dict[str, Explanation] = {
             others, the same failure is ST101.
         """,
     ),
+    "ST121": Explanation(
+        summary="5xx for a request with an unparsable `Accept` header, while the same request without it succeeds.",
+        notes="""
+            Schemathesis sends `Accept: ;`. Frameworks often parse `Accept` before any handler runs, so the error
+            can affect every operation. Ignore an unparsable `Accept` or reject it with `400` or `406`.
+        """,
+    ),
     "ST201": Explanation(
         summary="Schema-violating request accepted.",
         notes="""
-            `Invalid component:` in the failure names the broken constraint. For GraphQL, an invalid query must
-            get an `errors` entry, whatever the status. A rejection with a status outside the list, such as `410`
-            or `413`, can be allowed for the operation:
+            `Invalid component:` in the failure names the broken constraint. A `Hint:` line gives the config for a
+            server that ignores unknown properties or converts types, such as `"1"` to `1`. For GraphQL, an invalid
+            query must get an `errors` entry, whatever the status. A rejection with a status outside the list, such
+            as `410` or `413`, can be allowed for the operation:
         """,
         tuning=("negative_data_rejection", "410"),
     ),
@@ -172,19 +180,26 @@ EXPLANATIONS: dict[str, Explanation] = {
     "ST204": Explanation(
         summary="Undeclared method answered with a status other than 405, or with 405 and no `Allow` header.",
         notes="""
-            To stop probing methods the API answers differently on purpose, such as `501` for `QUERY`, narrow
-            the list of methods Schemathesis sends:
+            Servers and routers may answer before the app sees the request: Jetty sends `501` for `PATCH`,
+            Express sends `404`. To stop probing such methods on a path, narrow the list of methods
+            Schemathesis sends there, or set `phases.coverage.unexpected-methods` for the whole API:
         """,
         block="""
-            [phases.coverage]
-            unexpected-methods = ["get", "put", "post", "delete", "options", "patch"]
+            [[operations]]
+            include-path = "/items"
+            phases.coverage.unexpected-methods = ["put", "delete", "options"]
         """,
     ),
     "ST205": Explanation(
         summary="`Allow` in the `OPTIONS` response lists different methods than the schema declares for the path.",
         notes="""
-            CORS middleware or a gateway that sends one `Allow` for every path causes this: fix it there, or
-            remove `options` from `phases.coverage.unexpected-methods`.
+            CORS middleware or a gateway that sends one `Allow` for every path causes this, and so does a
+            router that adds methods of other routes: fix it there, or turn the check off for that path:
+        """,
+        block="""
+            [[operations]]
+            include-path = "/items"
+            checks.allow_header_conformance.enabled = false
         """,
     ),
     "ST206": Explanation(

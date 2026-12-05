@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: mirakuru
-Version: 3.1.0
+Version: 4.0.0
 Summary: Process executor (not only) for tests.
 Keywords: executor,orchestration,process,tests
 Author: Grzegorz Śliwiński
@@ -24,7 +24,7 @@ Requires-Dist: psutil>=4.0.0 ; sys_platform != 'cygwin'
 Requires-Python: >=3.11
 Project-URL: Source, https://github.com/dbfixtures/mirakuru
 Project-URL: Bug Tracker, https://github.com/dbfixtures/mirakuru/issues
-Project-URL: Changelog, https://github.com/dbfixtures/mirakuru/blob/v3.1.0/CHANGES.rst
+Project-URL: Changelog, https://github.com/dbfixtures/mirakuru/blob/v4.0.0/CHANGES.rst
 Description-Content-Type: text/x-rst
 
 .. image:: https://raw.githubusercontent.com/dbfixtures/mirakuru/master/logo.png
@@ -105,24 +105,32 @@ The library provides seven executors to fit different cases:
 
 .. list-table::
    :header-rows: 1
-   :widths: 25 75
+   :widths: 25 60 15
 
    * - Executor
      - Use When
+     - Windows
    * - **SimpleExecutor**
      - You just need to start/stop a process without waiting for readiness. Base class for all other executors.
+     - Yes
    * - **Executor**
      - Base class for executors that verify process startup.
+     - Yes
    * - **OutputExecutor**
      - Your process prints a specific message when ready (e.g., "Server started on port 8080")
+     - Planned
    * - **TCPExecutor**
      - Your process opens a TCP port when ready (e.g., Redis, PostgreSQL, Memcached)
+     - Planned
    * - **UnixSocketExecutor**
      - Your process opens a Unix socket when ready (e.g., Docker daemon, some databases)
+     - No
    * - **HTTPExecutor**
      - Your process serves HTTP requests when ready (e.g., web servers, REST APIs)
+     - Planned
    * - **PidExecutor**
      - Your process creates a .pid file when ready (e.g., traditional Unix daemons)
+     - Planned
 
 SimpleExecutor
 ++++++++++++++
@@ -178,6 +186,25 @@ reported as started and control returns to your code.
     from mirakuru import TCPExecutor
 
     process = TCPExecutor('my_special_process', host='localhost', port=1234)
+    process.start()
+
+    # Here you can do your stuff, e.g. communicate with the started process
+
+    process.stop()
+
+UnixSocketExecutor
+++++++++++++++++++
+
+UnixSocketExecutor should be used to start processes that communicate over Unix sockets.
+This executor tries to connect to the socket at the path given in ``socket_name`` to check
+if the process started accepting stream connections. Once it successfully connects, the
+process is reported as started and control returns to your code.
+
+.. code-block:: python
+
+    from mirakuru import UnixSocketExecutor
+
+    process = UnixSocketExecutor('my_special_process', socket_name='/tmp/process.sock')
     process.start()
 
     # Here you can do your stuff, e.g. communicate with the started process
@@ -350,15 +377,27 @@ Projects `PyPI page <https://pypi.python.org/pypi/mirakuru>`_.
 Windows support
 ---------------
 
-Frankly, there's none, Python's support differs a bit in required places
-and the team has no experience in developing for Windows.
-However we'd welcome contributions that will allow the windows support.
+The Windows column in the executors table under `Usage`_ shows which executors run on Windows.
 
-See:
+On Windows, stopping or killing a process with a signal such as the default ``SIGTERM`` ends
+it at once with ``TerminateProcess``, so it can't shut down gracefully. Its exit code is then
+the signal's number, not the negative number POSIX gives, and ``stop()`` expects that.
 
-* `#392 <https://github.com/dbfixtures/mirakuru/issues/392>`_
-* `#336 <https://github.com/dbfixtures/mirakuru/issues/336>`_
+To let the process shut down gracefully, stop it with ``signal.CTRL_BREAK_EVENT``:
 
-Also, with the introduction of `WSL <https://docs.microsoft.com/en-us/windows/wsl/install-win10>`_
-the need for raw Windows support might not be that urgent... If you've got any thoughts or are willing to contribute,
-please start with the issues listed above.
+.. code-block:: python
+
+    import signal
+
+    from mirakuru import SimpleExecutor
+
+    executor = SimpleExecutor(["python", "server.py"], stop_signal=signal.CTRL_BREAK_EVENT)
+
+The event goes to the process's group, which holds its descendants unless they started a group
+of their own, and a Python process handles it as ``signal.SIGBREAK``. A process that doesn't
+handle it exits with ``STATUS_CONTROL_C_EXIT`` (``0xC000013A``), which ``stop()`` expects, and
+a process that does may exit with ``0`` as well. A PyPy process exits on the event only through
+a ``signal.SIGBREAK`` handler. A Python handler runs only once the main thread is not blocked,
+for example in ``time.sleep()``. Leftover processes found after the stop are
+ended with ``TerminateProcess``. The executor's process must share the console of the Python
+process running mirakuru, as it does by default.

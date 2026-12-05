@@ -9,8 +9,10 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, TypeVar, c
 from typing_extensions import TypeIs
 
 from schemathesis.config import ChecksConfig, ConfigError
+from schemathesis.core import NOT_SET, NotSet
 from schemathesis.core.errors import IncorrectUsage
 from schemathesis.core.failures import (
+    AcceptServerError,
     ContentTypeServerError,
     CustomFailure,
     Failure,
@@ -20,7 +22,7 @@ from schemathesis.core.failures import (
 from schemathesis.core.registries import Registry
 from schemathesis.core.transport import CallOutcome, Response
 from schemathesis.engine import Status
-from schemathesis.generation.meta import CONTENT_TYPE_PROBES, CoverageScenario, coverage_scenario
+from schemathesis.generation.meta import MEDIA_TYPE_PROBES, CoverageScenario, coverage_scenario
 from schemathesis.generation.overrides import Override
 from schemathesis.hooks import HookContext, dispatch_after_validate, schema_hook_dispatchers, should_keep_failure
 
@@ -82,6 +84,8 @@ class CheckInternals:
     transport_kwargs: dict[str, Any] | None
     recorder: ScenarioRecorder | None
     checks: list[CheckFunction]
+    # Recorded requests the running check sent with `CheckContext.send`, oldest first.
+    sent_case_ids: list[str] = field(default_factory=list)
 
     def find_parent(self, *, case_id: str) -> Case | None:
         if self.recorder is not None:
@@ -178,6 +182,57 @@ class CheckContext:
         self.phase = phase
         self.auth_enforced_operations = auth_enforced_operations
 
+    def send(
+        self,
+        case: Case,
+        *,
+        base_url: str | None = None,
+        headers: dict[str, Any] | None = None,
+        query: dict[str, Any] | None = None,
+        cookies: dict[str, Any] | None = None,
+        path_parameters: dict[str, Any] | None = None,
+        body: Any = NOT_SET,
+    ) -> Response:
+        """Send a copy of `case` with the run's settings and credentials, and return its response.
+
+        The copy appears in reports next to `case`. A failure the check raises afterwards reports the copy, with
+        `case` as the request before it.
+
+        Args:
+            case: The request to copy, usually the checked one.
+            base_url: Send the copy to another server, e.g. a candidate version of the API.
+            headers: Replace the copy's headers; they also win over headers set for the whole run.
+            query: Replace the copy's query parameters.
+            cookies: Replace the copy's cookies.
+            path_parameters: Replace the copy's path parameters.
+            body: Replace the copy's body.
+
+        """
+        from requests.structures import CaseInsensitiveDict
+
+        copy = case.derive(
+            headers=CaseInsensitiveDict(headers) if headers is not None else None,
+            query=query,
+            cookies=cookies,
+            keep_auth=True,
+        )
+        if path_parameters is not None:
+            copy.path_parameters = path_parameters
+        if not isinstance(body, NotSet):
+            copy.body = body
+        kwargs = dict(self.internals.transport_kwargs or {})
+        sent_base_url = kwargs.pop("base_url", None)
+        run_headers = kwargs.get("headers")
+        if headers and run_headers:
+            replaced = {name.lower() for name in headers}
+            kwargs["headers"] = {name: value for name, value in run_headers.items() if name.lower() not in replaced}
+        self.internals.record_case(parent_id=case.id, case=copy)
+        response = copy.call(base_url=base_url if base_url is not None else sent_base_url, **kwargs)
+        self.internals.record_response(case_id=copy.id, response=response)
+        if self.internals.recorder is not None:
+            self.internals.sent_case_ids.append(copy.id)
+        return response
+
 
 CheckMethodName = Literal["after_response", "after_run"]
 
@@ -266,12 +321,12 @@ CHECKS = Registry[CheckFunction | CheckClass]()
 
 def _instantiate_check(cls: CheckClass, config_kwargs: dict[str, Any]) -> CheckInstance:
     if not config_kwargs:
-        return cast(CheckInstance, cls())
+        return cls()
     sig = inspect.signature(cls)
     params = sig.parameters
     has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
     if has_var_kw:
-        return cast(CheckInstance, cls(**config_kwargs))
+        return cls(**config_kwargs)
     known = set(params)
     unknown = set(config_kwargs) - known
     if unknown:
@@ -281,7 +336,7 @@ def _instantiate_check(cls: CheckClass, config_kwargs: dict[str, Any]) -> CheckI
         else:
             hint = f"{cls.__name__!r} defines no configurable __init__ parameters."
         raise ConfigError(f"Check {cls.__name__!r} does not accept config key(s): {', '.join(sorted(unknown))}. {hint}")
-    return cast(CheckInstance, cls(**config_kwargs))
+    return cls(**config_kwargs)
 
 
 @dataclass(slots=True)
@@ -418,26 +473,41 @@ def check(func: CheckT) -> CheckT:
     return func
 
 
-def _check_content_type_probe(
+def _check_media_type_probe(
     ctx: CheckContext, case: Case, scenario: CoverageScenario, status_code: int, expected_statuses: list[str]
 ) -> None:
-    """Report a server error only when the probe's `Content-Type` causes it."""
+    """Report a server error only when the probe's `Content-Type` or `Accept` causes it."""
+    header = "Accept" if scenario == CoverageScenario.MALFORMED_ACCEPT else "Content-Type"
     headers = case.headers.copy()
-    headers.pop("Content-Type", None)
-    # Same request with the operation's own media type; if it fails too, ordinary requests report the error instead.
+    headers.pop(header, None)
+    # Same request without the probed header; if it fails too, ordinary requests report the error instead.
     control = case.derive(headers=headers, keep_auth=True)
     control_response = ctx.internals.send_probe(case, control, dict(ctx.internals.transport_kwargs or {}))
     if not case.operation.schema.is_response_status_expected(control_response, expected_statuses):
         return
+    value = case.headers[header]
+    if scenario == CoverageScenario.MALFORMED_ACCEPT:
+        raise AcceptServerError(
+            operation=case.operation.label,
+            status_code=status_code,
+            message=(
+                f"Malformed `Accept: {value}` returned {status_code}, "
+                "expected a non-5xx response such as 406 Not Acceptable\n\n"
+                "Ignore an unparsable `Accept` or reject it with 400 or 406"
+            ),
+        )
     if scenario == CoverageScenario.MALFORMED_CONTENT_TYPE:
+        if value == "multipart/form-data":
+            problem = f"`Content-Type: multipart/form-data` without a boundary returned {status_code}"
+        else:
+            problem = f"Malformed `Content-Type: {value}` returned {status_code}"
         message = (
-            f"`Content-Type: multipart/form-data` without a boundary returned {status_code}, "
-            "expected 400 Bad Request or 415 Unsupported Media Type\n\n"
+            f"{problem}, expected 400 Bad Request or 415 Unsupported Media Type\n\n"
             "Reject a malformed `Content-Type` before parsing the request body"
         )
     else:
         message = (
-            f"Undeclared `Content-Type: {case.headers['Content-Type']}` returned {status_code}, "
+            f"Undeclared `Content-Type: {value}` returned {status_code}, "
             "expected 415 Unsupported Media Type\n\n"
             "Reject media types the operation does not accept with 415"
         )
@@ -452,8 +522,8 @@ def not_a_server_error(ctx: CheckContext, response: Response, case: Case) -> boo
     status_code = response.status_code
     if not case.operation.schema.is_response_status_expected(response, expected_statuses):
         scenario = coverage_scenario(case)
-        if scenario in CONTENT_TYPE_PROBES:
-            _check_content_type_probe(ctx, case, scenario, status_code, expected_statuses)
+        if scenario in MEDIA_TYPE_PROBES:
+            _check_media_type_probe(ctx, case, scenario, status_code, expected_statuses)
             return None
         # A server that does not serve the operation at all has not failed on the data it was sent.
         if case.operation.schema.classify_call_outcome(case, response) is CallOutcome.NOT_SERVED:
@@ -479,7 +549,14 @@ def max_response_time(ctx: CheckContext, response: Response, case: Case) -> bool
     return None
 
 
-def _failures_from_exception(name: str, operation_label: str | None, exc: BaseException) -> Iterator[Failure]:
+def _failures_from_exception(
+    name: str,
+    operation_label: str | None,
+    exc: BaseException,
+    *,
+    checked_case_id: str | None = None,
+    sent_case_ids: list[str] | None = None,
+) -> Iterator[Failure]:
     if isinstance(exc, Failure):
         yield exc.with_traceback(None)
     elif isinstance(exc, FailureGroup):
@@ -490,6 +567,8 @@ def _failures_from_exception(name: str, operation_label: str | None, exc: BaseEx
             title=f"Custom check failed: `{name}`",
             message=str(exc),
             exception=exc,
+            case_id=sent_case_ids[-1] if sent_case_ids else None,
+            checked_case_id=checked_case_id if sent_case_ids else None,
         )
 
 
@@ -506,20 +585,11 @@ def run_checks(
 
     for check in checks:
         name = check.__name__
+        ctx.internals.sent_case_ids.clear()
         try:
             skip_check = check(ctx, response, case)
         except (Failure, AssertionError, FailureGroup) as exc:
-            kept = False
-            for failure in _failures_from_exception(name, case.operation.label, exc):
-                if not should_keep_failure(failure, case, response):
-                    if ctx.internals.recorder is not None:
-                        ctx.internals.recorder.record_filtered_failure(case_id=case.id)
-                    continue
-                kept = True
-                on_failure(name, collected, failure)
-            # Every failure was dropped, so the check ran and raised nothing the run cares about.
-            if not kept and on_success:
-                on_success(name, case)
+            raised = exc
         except Exception as exc:
             import requests
 
@@ -529,6 +599,21 @@ def run_checks(
         else:
             if not skip_check and on_success:
                 on_success(name, case)
+            continue
+        # Filtering outside the `except` block keeps the check's failure out of a hook error's traceback.
+        kept = False
+        for failure in _failures_from_exception(
+            name, case.operation.label, raised, checked_case_id=case.id, sent_case_ids=ctx.internals.sent_case_ids
+        ):
+            if not should_keep_failure(failure, case, response):
+                if ctx.internals.recorder is not None:
+                    ctx.internals.recorder.record_filtered_failure(case_id=case.id)
+                continue
+            kept = True
+            on_failure(name, collected, failure)
+        # Every failure was dropped, so the check ran and raised nothing the run cares about.
+        if not kept and on_success:
+            on_success(name, case)
 
     return collected
 
@@ -621,12 +706,13 @@ def collect_after_run_failures(
     return failures
 
 
-def __getattr__(name: str) -> Any:
+def __getattr__(name: str) -> CheckFunction:
     # Import machinery probes dunders like `__path__` while this module is still initializing
     if not name.startswith("__"):
         load_all_checks()
     try:
-        return CHECKS.get_one(name)
+        # Built-in checks are all functions
+        return cast("CheckFunction", CHECKS.get_one(name))
     except KeyError:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from None
 

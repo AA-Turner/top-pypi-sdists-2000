@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 from schemathesis.core.error_feedback.collector import parse_observations
 from schemathesis.core.errors import InvalidSchema, MalformedMediaType
@@ -19,17 +19,18 @@ from schemathesis.engine.errors import (
     build_code_sample,
 )
 from schemathesis.engine.recorder import ResponseOutcome, ScenarioRecorder
+from schemathesis.engine.run import PhaseName
 from schemathesis.engine.run.outcomes import is_positive_case
 from schemathesis.engine.supervisor import SchedulingDirective
 from schemathesis.generation import metrics
 from schemathesis.generation.case import Case
-from schemathesis.generation.meta import CONTENT_TYPE_PROBES, TestPhase, coverage_scenario
+from schemathesis.generation.meta import MEDIA_TYPE_PROBES, TestPhase, coverage_scenario
 from schemathesis.resources import record_delete_attempt, record_interaction
 from schemathesis.wfc.escalation import record_auth_outcome
 
 if TYPE_CHECKING:
     from schemathesis.core.transport import Response
-    from schemathesis.engine.context import EngineContext
+    from schemathesis.engine.context import EngineContext, TransportKwargs
     from schemathesis.engine.run.unit._scenario import Scenario
     from schemathesis.schemas import APIOperation
 
@@ -39,7 +40,7 @@ def _is_ordinary_request(case: Case) -> bool:
 
     Requests malformed on purpose (an undeclared method, a malformed `Content-Type`) show only how servers reject them.
     """
-    return case.method.lower() == case.operation.method.lower() and coverage_scenario(case) not in CONTENT_TYPE_PROBES
+    return case.method.lower() == case.operation.method.lower() and coverage_scenario(case) not in MEDIA_TYPE_PROBES
 
 
 class ServerWentAway(KeyboardInterrupt):
@@ -67,6 +68,20 @@ def detect_outage(exc: Exception, case: Case, ctx: EngineContext, recorder: Scen
     return outage
 
 
+# Responses in a row that show nothing new before an operation's fuzzing ends for this turn.
+MAX_REPEATING_RESPONSES = 30
+
+
+def _responses_repeat(ctx: EngineContext, scenario: Scenario) -> bool:
+    if scenario.phase != PhaseName.FUZZING:
+        return False
+    label = scenario.operation.label
+    # Suggested values need many draws to reach what they point at, however alike the responses look.
+    if scenario.operation.schema.suggestions.parameters(label):
+        return False
+    return ctx.behaviors.repeating(label) >= MAX_REPEATING_RESPONSES
+
+
 def run_one_case(
     *,
     case: Case,
@@ -79,6 +94,8 @@ def run_one_case(
     try:
         # A slice may be shorter than one case; let the first case through so a selected operation shows something.
         if ctx.is_operation_slice_expired and scenario.recorder.interactions:
+            raise BudgetExpired
+        if _responses_repeat(ctx, scenario):
             raise BudgetExpired
         # Read the stop reason once: a second clock read could pass the deadline and fake an interrupt.
         raise_if_stopped(ctx.stop_reason)
@@ -115,12 +132,10 @@ def _is_skipped_by_supervisor(case: Case, ctx: EngineContext) -> bool:
 
 
 def _response_outcome(case: Case, recorder: ScenarioRecorder) -> ResponseOutcome | None:
-    response = recorder.find_response(case_id=case.id)
-    if response is None:
+    interaction = recorder.interactions.get(case.id)
+    if interaction is None or interaction.response is None or interaction.call_outcome is None:
         return None
-    return ResponseOutcome(
-        status_code=response.status_code, call_outcome=case.operation.schema.classify_call_outcome(case, response)
-    )
+    return ResponseOutcome(status_code=interaction.response.status_code, call_outcome=interaction.call_outcome)
 
 
 def _deletes_existing_data(case: Case, ctx: EngineContext) -> bool:
@@ -186,7 +201,7 @@ def _raise_case_error(
 
 
 def _as_unrecoverable_network_error(
-    exc: Exception, case: Case, transport_kwargs: dict[str, Any]
+    exc: Exception, case: Case, transport_kwargs: TransportKwargs
 ) -> UnrecoverableNetworkError | None:
     if is_unrecoverable_transport_error(exc):
         code_sample = build_code_sample(case, exc.request, transport_kwargs)
@@ -225,7 +240,7 @@ def _call_with_reauth(
     case: Case,
     ctx: EngineContext,
     recorder: ScenarioRecorder,
-    transport_kwargs: dict[str, Any],
+    transport_kwargs: TransportKwargs,
     pending_events: list[events.EngineEvent],
 ) -> tuple[list[Response], Response]:
     """Call the server, retrying on rate limits and replaying once after expired auth."""
@@ -246,9 +261,9 @@ def _record_response_signals(
     ctx: EngineContext,
     recorder: ScenarioRecorder,
     response: Response,
-    transport_kwargs: dict[str, Any],
+    transport_kwargs: TransportKwargs,
 ) -> None:
-    """Feed the response to error feedback, the supervisor, auth escalation and DELETE decay."""
+    """Feed the response to error feedback, the supervisor, auth escalation, behavior counts and DELETE decay."""
     if ctx.error_feedback is not None:
         ctx.record_error_feedback(
             case=case,
@@ -259,6 +274,7 @@ def _record_response_signals(
         )
     if _is_ordinary_request(case):
         record_auth_outcome(case, response.status_code)
+        ctx.record_behavior(case, response)
         ctx.supervisor.observe(case, response, cache_writer=ctx.cache.writer)
     # Record DELETE attempts now so later strategy draws see them.
     if ctx.extra_data_source is not None:

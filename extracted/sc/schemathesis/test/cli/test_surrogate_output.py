@@ -1,5 +1,6 @@
 import json
 import os
+import platform
 import subprocess
 import sys
 
@@ -17,7 +18,7 @@ from schemathesis.cli.output import DEFAULT_INTERNAL_ERROR_MESSAGE
 )
 def test_lone_surrogate_in_check_message(cli, ctx, exception, prefix):
     # `response.json()` decodes the `\uXXXX` escape into a lone surrogate; the output must show it escaped, not crash.
-    app, _ = ctx.openapi.make_flask_app({"/echo": {"post": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/echo": {"post": {}}})
 
     @app.route("/echo", methods=["POST"])
     def echo():
@@ -41,21 +42,24 @@ def test_lone_surrogate_in_check_message(cli, ctx, exception, prefix):
         {"PYTHONIOENCODING": "cp1252"},
         # The state of a piped stdout on Windows
         {"PYTHONIOENCODING": "cp1252:surrogateescape"},
-        {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0"},
+        pytest.param(
+            {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0"},
+            marks=pytest.mark.skipif(
+                platform.python_implementation() == "PyPy",
+                reason="PyPy writes UTF-8 to piped stdout under the C locale",
+            ),
+        ),
     ],
     ids=["encoding", "encoding-and-errors", "legacy-locale"],
 )
 @pytest.mark.parametrize("value", ["ok", "쑅"], ids=["ascii", "non-ascii"])
 def test_output_on_non_utf8_stdout(ctx, app_runner, tmp_path, env, value):
     # A stdout that cannot represent the output is normal on Windows and when piping to a file.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/value": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"enum": [value]}}},
-                    },
+                    "requestBody": ctx.openapi.request_body({"enum": [value]}),
                     "responses": {"500": {"description": "Error"}},
                 }
             }

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from pyathena.arrow.converter import (
     DefaultArrowTypeConverter,
@@ -15,6 +15,7 @@ from pyathena.common import CursorIterator
 from pyathena.error import OperationalError, ProgrammingError
 from pyathena.model import AthenaQueryExecution
 from pyathena.options import ExecuteOptions
+from pyathena.result_fetcher import ResultFetcher
 from pyathena.result_set import WithFetch
 from pyathena.util import override
 
@@ -54,6 +55,8 @@ class ArrowCursor(WithFetch):
         >>> table = cursor.as_arrow()  # Faster Parquet-based result
     """
 
+    _result_fetchers: ClassVar[frozenset[ResultFetcher]] = AthenaArrowResultSet._result_fetchers
+
     def __init__(
         self,
         *,
@@ -70,6 +73,7 @@ class ArrowCursor(WithFetch):
         result_reuse_minutes: int = CursorIterator.DEFAULT_RESULT_REUSE_MINUTES,
         connect_timeout: float | None = None,
         request_timeout: float | None = None,
+        s3_filesystem_kwargs: dict[str, Any] | None = None,
         **kwargs,
     ) -> None:
         """Initialize an ArrowCursor.
@@ -90,12 +94,16 @@ class ArrowCursor(WithFetch):
                 Defaults to AWS SDK default (typically 1 second) if not specified.
             request_timeout: Request timeout in seconds for S3 operations.
                 Defaults to AWS SDK default (typically 3 seconds) if not specified.
-                Increase this value if you experience timeout errors when using
-                role assumption with STS or have high latency to S3.
+                PyArrow applies it on Windows and macOS only.
+            s3_filesystem_kwargs: Keyword arguments for the pyarrow ``S3FileSystem``
+                that reads the results, such as ``endpoint_override``, ``scheme``,
+                ``proxy_options`` or ``tls_ca_file_path``. They take precedence over
+                ``connect_timeout`` and ``request_timeout``; the region, access key,
+                secret key, and session token come from the connection.
             **kwargs: Additional connection parameters.
 
         Example:
-            >>> # Use higher timeouts for role assumption scenarios
+            >>> # Use higher timeouts for slow reads of the result files from S3
             >>> cursor = connection.cursor(
             ...     ArrowCursor,
             ...     connect_timeout=10,
@@ -118,6 +126,9 @@ class ArrowCursor(WithFetch):
         self._unload = unload
         self._connect_timeout = connect_timeout
         self._request_timeout = request_timeout
+        self._s3_filesystem_kwargs = (
+            {**s3_filesystem_kwargs} if s3_filesystem_kwargs is not None else None
+        )
 
     @staticmethod
     @override
@@ -143,6 +154,7 @@ class ArrowCursor(WithFetch):
         paramstyle: str | None = None,
         on_start_query_execution: Callable[[str], None] | None = None,
         result_set_type_hints: dict[str | int, str] | None = None,
+        result_fetcher: ResultFetcher | None = None,
         options: ExecuteOptions | None = None,
         **kwargs,
     ) -> ArrowCursor:
@@ -167,26 +179,36 @@ class ArrowCursor(WithFetch):
                 reusable query ID is found through ``cache_size``.
             result_set_type_hints: Athena type signatures for complex-type columns,
                 keyed by column name (case-insensitive) or zero-based column index.
+            result_fetcher: Where to read the rows from: ``"auto"``,
+                ``"GetQueryResults"``, ``"GetQueryResultStream"``, or ``"S3"`` (see
+                :mod:`pyathena.result_fetcher`); the cursor's setting if None.
             options: Shared execution options as an
                 :class:`~pyathena.options.ExecuteOptions` instance. Individual
                 keyword arguments take precedence over ``options`` fields.
             **kwargs: Result-set overrides: ``block_size``, ``connect_timeout``,
-                and ``request_timeout``. Unknown names raise TypeError.
+                ``request_timeout``, and ``s3_filesystem_kwargs``. Unknown names raise
+                TypeError.
                 ``block_size`` sets the read block size for this query, and
-                ``connect_timeout`` and ``request_timeout`` override the cursor's values.
+                ``connect_timeout``, ``request_timeout``, and ``s3_filesystem_kwargs``
+                override the cursor's values.
 
         Returns:
             Self reference for method chaining.
 
         Raises:
-            ProgrammingError: If the cursor is closed.
+            ProgrammingError: If the cursor is closed, if the unload option is
+                used without ``s3_staging_dir``, or if a query is converted to
+                UNLOAD and its destination contains a single quote, as it does
+                when ``s3_staging_dir`` contains one.
 
         Example:
             >>> cursor.execute("SELECT * FROM sales WHERE year = 2023")
             >>> table = cursor.as_arrow()  # Returns Apache Arrow Table
         """
         self._ensure_open()
-        self._validate_execute_kwargs(kwargs, ("block_size", "connect_timeout", "request_timeout"))
+        self._validate_execute_kwargs(
+            kwargs, ("block_size", "connect_timeout", "request_timeout", "s3_filesystem_kwargs")
+        )
         self._reset_state()
         options = ExecuteOptions.resolve(
             options,
@@ -199,12 +221,14 @@ class ArrowCursor(WithFetch):
             paramstyle=paramstyle,
             on_start_query_execution=on_start_query_execution,
             result_set_type_hints=result_set_type_hints,
+            result_fetcher=result_fetcher,
         )
-        operation, unload_location = self._prepare_unload(operation, options.s3_staging_dir)
-        self.query_id = self._execute(
-            operation,
-            parameters=parameters,
-            options=options,
+        engine = self._resolve_query_engine(operation, options)
+        query, execution_parameters, unload_location = self._prepare_unload(
+            operation, parameters, options, engine
+        )
+        self.query_id = self._execute_query(
+            query, execution_parameters, options=options, engine=engine
         )
 
         query_execution = cast(AthenaQueryExecution, self._poll(self.query_id, options))
@@ -219,7 +243,9 @@ class ArrowCursor(WithFetch):
                 unload_location=unload_location,
                 connect_timeout=kwargs.pop("connect_timeout", self._connect_timeout),
                 request_timeout=kwargs.pop("request_timeout", self._request_timeout),
+                s3_filesystem_kwargs=kwargs.pop("s3_filesystem_kwargs", self._s3_filesystem_kwargs),
                 result_set_type_hints=options.result_set_type_hints,
+                **self._result_fetcher_arguments(options, AthenaArrowResultSet),
                 **kwargs,
             )
         else:

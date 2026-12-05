@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from itertools import chain
@@ -22,6 +22,7 @@ from schemathesis.core.jsonschema import (
     VALIDATED_FORMATS_BY_DRAFT,
     BundleError,
     Bundler,
+    bundled_name,
     example_is_valid,
     make_validator,
     maybe_resolve_bundled,
@@ -40,6 +41,7 @@ from schemathesis.core.parameters import HEADER_LOCATIONS, ParameterLocation, Sk
 from schemathesis.core.transforms import deepclone, format_body_path, jsonify_python_specific_types
 from schemathesis.core.validation import check_header_name
 from schemathesis.generation.feedback import NO_FEEDBACK, FeedbackSources
+from schemathesis.generation.hypothesis import uniform_randoms
 from schemathesis.generation.jsonschema.builder import EMPTY_STRATEGY
 from schemathesis.generation.modes import GenerationMode
 from schemathesis.generation.value import (
@@ -115,7 +117,7 @@ _EMPTY_EXCLUDE_KEY: frozenset[str] = frozenset()
 CAPTURED_VALUES_PROBABILITY = 0.8
 
 # Chance of negative data when captured values exist; low, so most cases reach deeper application logic.
-NEGATIVE_STRATEGY_PROBABILITY = 0.03
+NEGATIVE_STRATEGY_PROBABILITY = 0.2
 # Generation settings a built strategy depends on: codec, `\x00`, header characters, extra parameters, dictionaries.
 GenerationCacheKey = tuple[str | None, bool, str | None, bool, frozenset[tuple[str, "DictionaryBinding"]]]
 # Feedback generation, semantic index and constants source identities, and the generation settings a strategy uses.
@@ -145,7 +147,10 @@ def build_semantic_overlay(
     """Replace generated leaf values with semantic-pool draws; a draw that breaks ``container_schema`` is reverted."""
     from hypothesis import strategies as st
 
-    from schemathesis.specs.openapi.semantic_pool import SEMANTIC_OVERLAY_PROBABILITY
+    from schemathesis.specs.openapi.semantic_pool import (
+        SEMANTIC_OVERLAY_BODY_PROBABILITY,
+        SEMANTIC_OVERLAY_PROBABILITY,
+    )
 
     paired: list[tuple[LeafDescriptor, jsonschema_rs.Validator | None]] = []
     for descriptor in leaf_descriptors:
@@ -178,8 +183,9 @@ def build_semantic_overlay(
             body = base
         if not isinstance(body, dict):
             return base
-        # `st.floats` shrinks toward 0, biasing substitution well above the configured probability.
-        random = draw(st.randoms())
+        random = draw(uniform_randoms())
+        if random.random() >= SEMANTIC_OVERLAY_BODY_PROBABILITY:
+            return base
         # The inner strategy may return a shared example dict; copy only when a substitution fires
         copied = False
         new_draws: list[SemanticDraw] | None = None
@@ -621,7 +627,7 @@ def _captured_variants(
     if isinstance(schema, dict):
         schema = resolve_bundled_root(schema)
     variants = extra_data_source.get_captured_variants(operation=operation, location=location, schema=schema)
-    if not variants:
+    if variants is None:
         return None
     return variants, extra_data_source.usage_tracker
 
@@ -660,7 +666,7 @@ def _mix_negative_into_positive(
 
     @st.composite
     def choose_strategy(draw: st.DrawFn) -> GeneratedValue:
-        random = draw(st.randoms())
+        random = draw(uniform_randoms())
         if random.random() < NEGATIVE_STRATEGY_PROBABILITY:
             return draw(negative_strategy)
         return draw(positive_strategy)
@@ -737,25 +743,43 @@ def _with_dictionary_values(
     generation_mode: GenerationMode,
     paired: PairedEntries | None,
 ) -> st.SearchStrategy:
-    from schemathesis.generation.dictionaries import build_dictionary_overlay_strategy, resolve_parameter_bindings
+    from schemathesis.generation.dictionaries import (
+        build_body_dictionary_overlay_strategy,
+        build_dictionary_overlay_strategy,
+        resolve_item_bindings,
+        resolve_parameter_bindings,
+    )
 
     properties = property_schemas(schema)
+    validator_cls = operation.schema.adapter.jsonschema_validator_cls
+    schema_values = _schema_values(operation, location, generation_config)
     bindings = resolve_parameter_bindings(
         operation=operation, location=location, properties=properties, generation_config=generation_config
     )
-    if not bindings:
-        return strategy
-    return build_dictionary_overlay_strategy(
-        strategy,
-        bindings=bindings,
-        operation_label=operation.label,
-        parameter_location=location,
-        schema_properties=properties,
-        validator_cls=operation.schema.adapter.jsonschema_validator_cls,
-        generation_mode=generation_mode,
-        schema_values=_schema_values(operation, location, generation_config),
-        paired=paired,
-    )
+    if bindings:
+        strategy = build_dictionary_overlay_strategy(
+            strategy,
+            bindings=bindings,
+            operation_label=operation.label,
+            parameter_location=location,
+            schema_properties=properties,
+            validator_cls=validator_cls,
+            generation_mode=generation_mode,
+            schema_values=schema_values,
+            paired=paired,
+        )
+    item_bindings = resolve_item_bindings(operation=operation, location=location, schema=schema)
+    if item_bindings:
+        strategy = build_body_dictionary_overlay_strategy(
+            strategy,
+            bindings=item_bindings,
+            operation_label=operation.label,
+            container_schema=schema,
+            validator_cls=validator_cls,
+            generation_mode=generation_mode,
+            schema_values=schema_values,
+        )
+    return strategy
 
 
 def _schema_values(
@@ -921,20 +945,19 @@ def build_hybrid_strategy(
 
     variant_keys = [jsonschema_rs.canonical.json.to_string(v.overlay) for v in captured_variants]
 
-    def select_variant(random: Random) -> int:
-        return usage_tracker.weighted_select(variant_keys, random) if len(variant_keys) > 1 else 0
-
     @st.composite
     def hybrid(draw: st.DrawFn) -> Any:
-        random = draw(st.randoms())
+        # One seed per case, so the size of the pool never changes what Hypothesis records
+        random = draw(uniform_randoms())
 
         idx: int | None = None
         if decay_reuse:
-            idx = select_variant(random)
+            idx = usage_tracker.weighted_select(variant_keys, random)
+            weight = usage_tracker.get_weight(variant_keys[idx]) if idx is not None else 0.0
             # A value used recently counts less, so a small pool does not replace most generated values.
-            use_captured = random.random() < CAPTURED_VALUES_PROBABILITY * usage_tracker.get_weight(variant_keys[idx])
+            use_captured = random.random() < CAPTURED_VALUES_PROBABILITY * weight
         else:
-            # Selecting a variant shuffles the whole pool, so draws that do not reuse one skip it.
+            # Selecting a variant weighs the whole pool, so draws that do not reuse one skip it.
             use_captured = random.random() < CAPTURED_VALUES_PROBABILITY
 
         drawn = draw(original_strategy)
@@ -960,8 +983,11 @@ def build_hybrid_strategy(
         if not isinstance(base, (dict, list)):
             return base
 
+        if not decay_reuse:
+            idx = usage_tracker.weighted_select(variant_keys, random)
         if idx is None:
-            idx = select_variant(random)
+            # No captured value is left, e.g. every one was deleted
+            return drawn
         chosen = captured_variants[idx]
         overlay = chosen.overlay
         pool_draws = chosen.draws
@@ -1520,6 +1546,9 @@ class OpenApiParameter(OpenApiComponent):
 
     def _build_schema(self, *, optimize: bool) -> JsonSchema:
         schema = super()._build_schema(optimize=optimize)
+        # A path segment has no spelling for null: the text "null" is a string. A `content` parameter sends JSON.
+        if "schema" in self.definition and self.location is ParameterLocation.PATH:
+            schema = _without_null(schema)
         bounds = self.wire_bounds
         if bounds and isinstance(schema, dict):
             schema = {**schema, **bounds}
@@ -1557,6 +1586,37 @@ def _resolve_form_part(schema: dict[str, Any], root_schema: dict[str, Any]) -> d
     # Empty `items` stay empty, so an unconstrained array does not look like one with an item schema.
     if isinstance(items, dict) and items:
         schema = {**schema, "items": resolve_with_root_bundle(items, root_schema)}
+    return schema
+
+
+def _without_null_fields(schema: JsonSchema) -> JsonSchema:
+    """Form body schema whose fields admit no `null`: a form field sends text, and the text "null" is a string."""
+    if not isinstance(schema, dict):
+        return schema
+    bundled = schema.get(BUNDLE_STORAGE_KEY)
+    name = bundled_name(schema.get("$ref"))
+    if name is not None and isinstance(bundled, dict) and isinstance(bundled.get(name), dict):
+        return {**schema, BUNDLE_STORAGE_KEY: {**bundled, name: _without_null_fields(bundled[name])}}
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return schema
+    return {**schema, "properties": {field: _without_null(subschema) for field, subschema in properties.items()}}
+
+
+def _without_null(schema: JsonSchema) -> JsonSchema:
+    """`schema` without its `null` alternative; as is when `null` is all it admits."""
+    if not isinstance(schema, dict):
+        return schema
+    types = schema.get("type")
+    if isinstance(types, list) and "null" in types and len(types) > 1:
+        schema = {**schema, "type": [ty for ty in types if ty != "null"]}
+    enum = schema.get("enum")
+    if isinstance(enum, list) and None in enum and len(enum) > 1:
+        schema = {**schema, "enum": [value for value in enum if value is not None]}
+    for keyword in ("anyOf", "oneOf"):
+        branches = schema.get(keyword)
+        if isinstance(branches, list) and {"type": "null"} in branches and len(branches) > 1:
+            schema = {**schema, keyword: [branch for branch in branches if branch != {"type": "null"}]}
     return schema
 
 
@@ -1663,7 +1723,11 @@ class OpenApiBody(OpenApiComponent):
         return self.definition.get("schema", {})
 
     def _build_schema(self, *, optimize: bool) -> JsonSchema:
-        return self._shared(("generation", optimize), lambda: super(OpenApiBody, self)._build_schema(optimize=optimize))
+        def build() -> JsonSchema:
+            schema = super(OpenApiBody, self)._build_schema(optimize=optimize)
+            return _without_null_fields(schema) if self.media_type in FORM_MEDIA_TYPES else schema
+
+        return self._shared(("generation", optimize), build)
 
     def _build_validation_schema(self) -> JsonSchema:
         return self._shared(("validation",), super()._build_validation_schema)
@@ -2534,7 +2598,7 @@ class OpenApiParameterSet(ParameterSet):
             result.update(item.name_to_uri)
         return result
 
-    def get_schema_with_exclusions(self, exclude: Iterable[str]) -> dict[str, Any]:
+    def get_schema_with_exclusions(self, exclude: Collection[str]) -> dict[str, Any]:
         exclude_key = _EMPTY_EXCLUDE_KEY if not exclude else frozenset(exclude)
 
         if exclude_key in self._schema_cache:
@@ -2577,7 +2641,7 @@ class OpenApiParameterSet(ParameterSet):
         operation: OpenApiOperation,
         generation_config: GenerationConfig,
         generation_mode: GenerationMode,
-        exclude: Iterable[str] = (),
+        exclude: Collection[str] = (),
         feedback: FeedbackSources = NO_FEEDBACK,
         mix_examples: bool = True,
         paired: PairedEntries | None = None,
@@ -2627,7 +2691,7 @@ class OpenApiParameterSet(ParameterSet):
 
     def _fit_for_path(
         self, variants: list[CapturedVariant], usage_tracker: VariantUsageTracker
-    ) -> tuple[list[CapturedVariant], VariantUsageTracker] | None:
+    ) -> tuple[list[CapturedVariant], VariantUsageTracker]:
         """Drop captured values that a path segment can't carry, e.g. ids holding a `/`."""
         from schemathesis.openapi.generation.filters import is_valid_path
 
@@ -2639,7 +2703,7 @@ class OpenApiParameterSet(ParameterSet):
                 _quote_path_safe(cast("dict[str, Any]", variant.overlay), quote_all), allow_encoded_slash_for=allowed
             )
         ]
-        return (fitting, usage_tracker) if fitting else None
+        return fitting, usage_tracker
 
     def _build_strategy(
         self,
@@ -2789,7 +2853,7 @@ class OpenApiParameterSet(ParameterSet):
         self,
         operation: APIOperation,
         generation_config: GenerationConfig,
-        exclude: Iterable[str],
+        exclude: Collection[str],
         *,
         feedback: FeedbackSources,
         mix_examples: bool = True,

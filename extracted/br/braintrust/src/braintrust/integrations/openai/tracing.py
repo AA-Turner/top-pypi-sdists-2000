@@ -1,8 +1,6 @@
 """OpenAI-specific tracing wrappers, stream proxies, and serialization helpers."""
 
 import abc
-import base64
-import binascii
 import inspect
 import json
 import logging
@@ -13,6 +11,8 @@ from typing import Any
 from braintrust.env import BraintrustEnv
 from braintrust.integrations.question import _question_span_input, _question_span_output
 from braintrust.integrations.utils import (
+    _decode_chat_completion_audio_chunk,
+    _get_requested_audio_format,
     _image_attachment_from_base64,
     _infer_audio_mime_type,
     _is_not_given,
@@ -367,28 +367,6 @@ def _process_attachments_in_input(input_data: Any) -> Any:
         return {key: _process_attachments_in_input(value) for key, value in input_data.items()}
 
     return input_data
-
-
-def _get_requested_audio_format(params: dict[str, Any]) -> str | None:
-    audio = params.get("audio")
-    if not isinstance(audio, dict):
-        return None
-
-    audio_format = audio.get("format")
-    return audio_format if isinstance(audio_format, str) else None
-
-
-def _decode_chat_completion_audio_chunk(data: Any) -> bytes | None:
-    if isinstance(data, (bytes, bytearray)):
-        return bytes(data)
-    if not isinstance(data, str):
-        return None
-
-    raw_data = data.partition(",")[2] if data.startswith("data:") else data
-    try:
-        return base64.b64decode(raw_data, validate=True)
-    except (binascii.Error, ValueError):
-        return None
 
 
 def _process_chat_completion_audio(audio: Any, *, audio_format: str | None = None) -> Any:
@@ -1346,7 +1324,7 @@ def _normalize_agent_tools(tools: Any) -> Any:
 
 
 def _agent_session_params(params: dict[str, Any]) -> dict[str, Any]:
-    metadata: dict[str, Any] = {"provider": "openai"}
+    metadata = clean_nones(_filter_metadata(params, ("agent_id", "spend_control")))
     agent = params.get("agent")
     if isinstance(agent, dict):
         metadata.update(
@@ -1360,10 +1338,6 @@ def _agent_session_params(params: dict[str, Any]) -> dict[str, Any]:
         tools = agent.get("tools")
         if tools:
             metadata["tools"] = _normalize_agent_tools(tools)
-
-    agent_id = params.get("agent_id")
-    if agent_id is not None and not _is_not_given(agent_id):
-        metadata["agent_id"] = agent_id
 
     metadata["environment_type"] = params["environment"]["type"]
 
@@ -1428,7 +1402,12 @@ class _AgentSessionTrace:
 
     def observe(self, event: Any) -> None:
         event_type = event.type
-        if event_type in {"agent.session.created", "agent.session.in_progress", "agent.session.idle"}:
+        if event_type in {
+            "agent.session.created",
+            "agent.session.in_progress",
+            "agent.session.idle",
+            "agent.session.budget_reached",
+        }:
             self._observe_session(event.session)
 
         if event_type in _AGENT_TURN_EVENTS and event.turn.subagent_id is None:
@@ -1459,17 +1438,23 @@ class _AgentSessionTrace:
             self.span.log(error=event.environment.error or "Agent session environment failed")
 
     def _observe_session(self, session: Any) -> None:
-        self.span.log(
-            metadata=clean_nones(
-                {
-                    "session_id": session.id,
-                    "agent_id": session.agent.id,
-                    "model": session.agent.model,
-                    "agent_name": session.agent.name,
-                    "environment_type": session.environment.type,
-                }
-            )
+        metadata = clean_nones(
+            {
+                "session_id": session.id,
+                "session_status": session.status,
+                "agent_id": session.agent.id,
+                "model": session.agent.model,
+                "agent_name": session.agent.name,
+                "environment_type": session.environment.type,
+            }
         )
+        spend_control = getattr(session, "spend_control", None)
+        if spend_control is not None:
+            metadata["spend_control"] = {
+                "limit": _get_attr_or_item(spend_control, "limit"),
+                "consumed": _get_attr_or_item(spend_control, "consumed"),
+            }
+        self.span.log(metadata=metadata)
 
     def _observe_completed_item(self, item: Any) -> None:
         if item.type == "message" and item.phase == "final_answer":
@@ -2289,11 +2274,18 @@ def _decisions_span_params(params: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _log_decisions_response(span: Span, response: Any, questions: Any, span_input: Any):
+def _log_decisions_response(span: Span, response: Any, kwargs: dict[str, Any], span_input: Any):
+    if _raw_response_mode(kwargs) == "raw":
+        try:
+            response = response.parse()
+        except Exception:
+            _log.debug("Failed to parse raw Decisions response", exc_info=True)
+            return
+
     response = _try_to_dict(response)
     if isinstance(response, dict):
         span.log(
-            output=_decisions_output(response.get("answers"), questions or [], span_input),
+            output=_decisions_output(response.get("answers"), kwargs.get("questions") or [], span_input),
             metrics=_parse_metrics_from_usage(response.get("usage")),
         )
 
@@ -2310,7 +2302,7 @@ def _decisions_create_wrapper(wrapped, instance, args, kwargs):
                 )
             ) as span:
                 response = await wrapped(*args, **kwargs)
-                _log_decisions_response(span, response, kwargs.get("questions"), params.get("input"))
+                _log_decisions_response(span, response, kwargs, params.get("input"))
                 return response
 
         return call()
@@ -2322,7 +2314,7 @@ def _decisions_create_wrapper(wrapped, instance, args, kwargs):
         )
     ) as span:
         response = wrapped(*args, **kwargs)
-        _log_decisions_response(span, response, kwargs.get("questions"), params.get("input"))
+        _log_decisions_response(span, response, kwargs, params.get("input"))
         return response
 
 

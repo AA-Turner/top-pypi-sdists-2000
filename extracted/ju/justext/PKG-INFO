@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: jusText
-Version: 4.0.1
+Version: 5.0.0
 Summary: Heuristic based boilerplate removal tool
 Author: Jan Pomikálek
 Author-email: Jan Pomikálek <jan.pomikalek@gmail.com>
@@ -120,6 +120,8 @@ $ uv run pytest
 $ uv run ruff check
 $ uv run ruff format
 ```
+
+To run the linter and the formatter on every commit, run `uvx pre-commit install` once.
 
 To skip formatting-only commits in `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 

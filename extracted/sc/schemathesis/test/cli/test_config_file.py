@@ -163,10 +163,7 @@ def test_non_existing_file(cli, snapshot_cli):
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Has different error message on Windows")
 def test_with_null_byte(cli, snapshot_cli):
-    assert (
-        cli.main("run", "http://127.0.0.1", config={"reports": {"junit": {"enabled": True, "path": "\x00"}}})
-        == snapshot_cli
-    )
+    assert cli.run("http://127.0.0.1", config={"reports": {"junit": {"enabled": True, "path": "\x00"}}}) == snapshot_cli
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="chmod doesn't work the same way on Windows")
@@ -177,7 +174,7 @@ def test_report_path_parent_dir_not_writable(cli, tmp_path, snapshot_cli):
     try:
         path = readonly / "missing" / "report.xml"
         assert (
-            cli.main("run", "http://127.0.0.1", config={"reports": {"junit": {"enabled": True, "path": str(path)}}})
+            cli.run("http://127.0.0.1", config={"reports": {"junit": {"enabled": True, "path": str(path)}}})
             == snapshot_cli
         )
     finally:
@@ -188,8 +185,7 @@ def test_report_paths_sharing_one_file(cli, tmp_path, snapshot_cli):
     output = tmp_path / "report.xml"
     output.write_text("existing report", encoding="utf-8")
     assert (
-        cli.main(
-            "run",
+        cli.run(
             "http://127.0.0.1",
             f"--report-json-path={output}",
             config={"reports": {"junit": {"path": "./report.xml"}}},
@@ -207,7 +203,7 @@ def test_report_path_file_not_writable(cli, tmp_path, snapshot_cli):
     try:
         path = readonly / "report.xml"
         assert (
-            cli.main("run", "http://127.0.0.1", config={"reports": {"junit": {"enabled": True, "path": str(path)}}})
+            cli.run("http://127.0.0.1", config={"reports": {"junit": {"enabled": True, "path": str(path)}}})
             == snapshot_cli
         )
     finally:
@@ -225,27 +221,51 @@ def test_permission_denied(cli, tmp_path, snapshot_cli):
         os.chmod(config_file, 0o644)
 
 
+@pytest.mark.skipif(platform.system() == "Windows", reason="Opening a directory raises a permission error on Windows")
+def test_config_file_is_directory(cli, tmp_path, snapshot_cli):
+    directory = tmp_path / "config.toml"
+    directory.mkdir()
+    assert cli.main(f"--config-file={directory}", "run", "http://127.0.0.1") == snapshot_cli
+
+
+def test_config_file_not_utf8(cli, tmp_path, snapshot_cli):
+    config_file = tmp_path / "config.toml"
+    config_file.write_bytes(b"color = true\n# \xff\n")
+    assert cli.main(f"--config-file={config_file}", "run", "http://127.0.0.1") == snapshot_cli
+
+
+@pytest.mark.parametrize(
+    ("args", "prog_name"),
+    [
+        (("run", "--config-file", "config.toml", "http://127.0.0.1", "--max-examples=1"), "schemathesis"),
+        (("run", "http://127.0.0.1", "--config-file=config.toml"), "schemathesis"),
+        (("fuzz", "http://127.0.0.1", "--config-file", "config.toml"), "schemathesis"),
+        (("run", "http://127.0.0.1", "--config-file"), "schemathesis"),
+        (("run", "--version"), "schemathesis"),
+        (("run", "--config-file", "config.toml", "http://127.0.0.1"), "python -m schemathesis.cli"),
+    ],
+    ids=["run", "run-equals-sign", "fuzz", "no-value", "flag", "python-module"],
+)
+def test_root_option_after_command(cli, snapshot_cli, args, prog_name):
+    assert cli.main(*args, prog_name=prog_name) == snapshot_cli
+
+
 @pytest.mark.parametrize("selection", ["response_schema_conformance", "all"])
 def test_cli_check_selection_re_enables_check_disabled_in_config(
     ctx, cli, app_runner, tmp_path, monkeypatch, selection
 ):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/data": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "required": ["id"],
-                                        "properties": {"id": {"type": "integer"}},
-                                    }
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "required": ["id"],
+                                "properties": {"id": {"type": "integer"}},
+                            }
+                        )
                     }
                 }
             }
@@ -332,12 +352,11 @@ def test_phase_level_check_disabled(ctx, cli, phase):
 
 
 def test_phase_level_generation_mode(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
                 }
             }
         }

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import struct
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -17,6 +16,7 @@ import urllib3
 import yaml
 from hypothesis import HealthCheck, given, settings
 from hypothesis.database import InMemoryExampleDatabase
+from hypothesis.errors import NoSuchExample
 from hypothesis.strategies import SearchStrategy
 
 from schemathesis import Case
@@ -31,6 +31,7 @@ from schemathesis.engine.recorder import Interaction
 from schemathesis.engine.run import PhaseName
 from schemathesis.generation.stateful.state_machine import DEFAULT_STATE_MACHINE_SETTINGS, APIStateMachine
 from schemathesis.schemas import APIOperation, BaseSchema
+from test.apps.builders import with_default_responses
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -74,13 +75,31 @@ def run_given(
 T = TypeVar("T")
 
 
+# Not an `Exception`, so Hypothesis stops at the first match instead of replaying and reporting it as a failure.
+class Found(BaseException):
+    pass
+
+
 def find_first(strategy: SearchStrategy[T], condition: Callable[[T], object], *, max_examples: int) -> T:
     """Return the first drawn value satisfying `condition`; unlike `hypothesis.find`, skip shrinking it."""
-    return hypothesis.find(
-        strategy,
-        condition,
-        settings=settings(max_examples=max_examples, phases=[hypothesis.Phase.generate], database=None, deadline=None),
+
+    @settings(
+        max_examples=max_examples,
+        phases=[hypothesis.Phase.generate],
+        database=None,
+        deadline=None,
+        suppress_health_check=list(HealthCheck),
     )
+    @given(strategy)
+    def search(value: T) -> None:
+        if condition(value):
+            raise Found(value)
+
+    try:
+        search()
+    except Found as found:
+        return found.args[0]
+    raise NoSuchExample(repr(condition))
 
 
 def objects_at(value: Any, path: Sequence[str]) -> list[Any]:
@@ -120,6 +139,9 @@ def merge_recursively(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
 
 def make_schema(schema_name: str = "simple_swagger.yaml", **kwargs: Any) -> dict[str, Any]:
     schema = deepclone(load_schema(schema_name))
+    if "paths" in kwargs:
+        del schema["paths"]
+        kwargs["paths"] = with_default_responses(kwargs["paths"])
     return merge_recursively(kwargs, schema)
 
 
@@ -311,6 +333,10 @@ class EventStream:
 
     def assert_no_failures(self):
         assert self.failures_count == 0
+        # A run that checked nothing has no failures either; only a registered check runs.
+        assert any(
+            nodes for event in self.find_all(events.ScenarioFinished) for nodes in event.recorder.checks.values()
+        ), "No check ran"
 
     @property
     def finished(self) -> EngineFinished | None:
@@ -329,10 +355,6 @@ def check_context(config=None, *, recorder=None, override=None, headers=None, tr
     )
 
 
-def oas3_response(schema, *, description="text", media_type="application/json"):
-    return {"description": description, "content": {media_type: {"schema": schema}}}
-
-
 def make_case(ctx, schema: BaseSchema, definition: dict[str, Any]) -> Case:
     return ctx.openapi.from_full_schema({**schema.raw_schema, "paths": {"/path": {"get": definition}}})["/path"][
         "GET"
@@ -341,10 +363,8 @@ def make_case(ctx, schema: BaseSchema, definition: dict[str, Any]) -> Case:
 
 @contextmanager
 def refusing_url() -> Iterator[str]:
-    # A bound socket that never listens refuses every connection, and no other server can take its port meanwhile.
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+    # No test server can take a privileged port; a bound socket that never listens times out on macOS instead.
+    yield "http://127.0.0.1:1"
 
 
 def allure_results(allure_dir: str | os.PathLike) -> list[Any]:

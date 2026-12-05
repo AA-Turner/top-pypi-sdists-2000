@@ -295,6 +295,7 @@ class BraintrustAttachmentReference(TypedDict):
 
 class BraintrustModelParams(TypedDict):
     use_cache: NotRequired[bool | None]
+    reasoning_mode: NotRequired[Literal['between_tools'] | None]
     reasoning_enabled: NotRequired[bool | None]
     reasoning_budget: NotRequired[float | None]
 
@@ -748,6 +749,11 @@ class ExperimentInternalMetadata(TypedDict):
     """
     BTQL filter payload used to evaluate a subset of a linked dataset.
     """
+    remote_eval_parameters: NotRequired[Mapping[str, Any] | None]
+    """
+    Parameter values submitted by the UI for this remote-eval experiment.
+    """
+    remote_eval_parameters_project_id: NotRequired[str | None]
 
 
 class ExperimentEventMetadata(TypedDict):
@@ -894,6 +900,7 @@ class Data(CodeBundle):
 class FunctionDataFunctionData1DataRuntimeContext(TypedDict):
     runtime: Literal['node', 'python', 'browser', 'quickjs']
     version: str
+    sdk_major_version: NotRequired[Literal[3] | Literal[4] | None]
 
 
 class FunctionDataFunctionData1Data(TypedDict):
@@ -1081,6 +1088,7 @@ class FunctionIdFunctionId3(TypedDict):
 class FunctionIdFunctionId4InlineContext(TypedDict):
     runtime: Literal['node', 'python', 'browser', 'quickjs']
     version: str
+    sdk_major_version: NotRequired[Literal[3] | Literal[4] | None]
 
 
 FunctionIdRef: TypeAlias = Mapping[str, Any]
@@ -1502,6 +1510,7 @@ class InvokeFunctionInvokeFunction3(TypedDict):
 class InvokeFunctionInvokeFunction4InlineContext(TypedDict):
     runtime: Literal['node', 'python', 'browser', 'quickjs']
     version: str
+    sdk_major_version: NotRequired[Literal[3] | Literal[4] | None]
 
 
 class InvokeFunctionInvokeFunction4(TypedDict):
@@ -1620,6 +1629,7 @@ class ModelParamsModelParamsChatTemplateKwargs(TypedDict):
 
 class ModelParamsModelParams1(TypedDict):
     use_cache: NotRequired[bool | None]
+    reasoning_mode: NotRequired[Literal['between_tools'] | None]
     reasoning_enabled: NotRequired[bool | None]
     reasoning_budget: NotRequired[float | None]
     max_tokens: float
@@ -1635,6 +1645,7 @@ class ModelParamsModelParams1(TypedDict):
 
 class ModelParamsModelParams2(TypedDict):
     use_cache: NotRequired[bool | None]
+    reasoning_mode: NotRequired[Literal['between_tools'] | None]
     reasoning_enabled: NotRequired[bool | None]
     reasoning_budget: NotRequired[float | None]
     temperature: NotRequired[float | None]
@@ -1645,6 +1656,7 @@ class ModelParamsModelParams2(TypedDict):
 
 class ModelParamsModelParams3(TypedDict):
     use_cache: NotRequired[bool | None]
+    reasoning_mode: NotRequired[Literal['between_tools'] | None]
     reasoning_enabled: NotRequired[bool | None]
     reasoning_budget: NotRequired[float | None]
     temperature: NotRequired[float | None]
@@ -1653,6 +1665,7 @@ class ModelParamsModelParams3(TypedDict):
 
 class ModelParamsModelParams4(TypedDict):
     use_cache: NotRequired[bool | None]
+    reasoning_mode: NotRequired[Literal['between_tools'] | None]
     reasoning_enabled: NotRequired[bool | None]
     reasoning_budget: NotRequired[float | None]
 
@@ -1877,7 +1890,7 @@ class ProjectAutomationConfigAction(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -1892,7 +1905,7 @@ class ProjectAutomationConfigAction1(TypedDict):
     """
     channel: str
     """
-    The Slack channel ID to post to
+    The Slack channel ID or resolved Slack member ID for a direct message
     """
     message_template: NotRequired[str | None]
     """
@@ -1900,7 +1913,7 @@ class ProjectAutomationConfigAction1(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -1916,7 +1929,7 @@ class ProjectAutomationConfigAction2(TypedDict):
     severity: Literal['critical', 'error', 'warning', 'info']
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -2058,7 +2071,7 @@ class ProjectAutomationConfig4Action(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -2073,7 +2086,7 @@ class ProjectAutomationConfig4Action1(TypedDict):
     """
     channel: str
     """
-    The Slack channel ID to post to
+    The Slack channel ID or resolved Slack member ID for a direct message
     """
     message_template: NotRequired[str | None]
     """
@@ -2081,7 +2094,7 @@ class ProjectAutomationConfig4Action1(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -2097,7 +2110,7 @@ class ProjectAutomationConfig4Action2(TypedDict):
     severity: Literal['critical', 'error', 'warning', 'info']
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -2337,7 +2350,7 @@ class ProjectSettingsPatternAlertDestinations(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -2352,7 +2365,7 @@ class ProjectSettingsPatternAlertDestinations1(TypedDict):
     """
     channel: str
     """
-    The Slack channel ID to post to
+    The Slack channel ID or resolved Slack member ID for a direct message
     """
     message_template: NotRequired[str | None]
     """
@@ -2360,7 +2373,7 @@ class ProjectSettingsPatternAlertDestinations1(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -2376,7 +2389,7 @@ class ProjectSettingsPatternAlertDestinations2(TypedDict):
     severity: Literal['critical', 'error', 'warning', 'info']
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -2385,6 +2398,10 @@ class ProjectSettingsPatternSource(TypedDict):
     mcp_server_id: str
     """
     The project MCP server that reads this source.
+    """
+    disabled: NotRequired[bool | None]
+    """
+    Whether Patterns skips this source. Unset means enabled.
     """
     instructions: NotRequired[str | None]
     """
@@ -2460,7 +2477,7 @@ class ProjectSettings(TypedDict):
     """
     pattern_sources: NotRequired[Sequence[ProjectSettingsPatternSource] | None]
     """
-    Sources outside Braintrust that Patterns reads alongside this project's logs, each through a project MCP server.
+    Sources outside Braintrust that Patterns reads alongside this project's logs, each through a project MCP server. Up to 10 sources can be enabled.
     """
     pattern_excluded_categories: NotRequired[
         Sequence[ProjectSettingsPatternExcludedCategory]
@@ -2709,6 +2726,11 @@ class PromptSessionEvent(TypedDict):
     """
 
 
+class QuickFilterRef(TypedDict):
+    type: Literal['quick_filter']
+    id: str
+
+
 class RepoInfo(TypedDict):
     commit: NotRequired[str | None]
     """
@@ -2937,6 +2959,7 @@ class TaskTask3(TypedDict):
 class TaskTask4InlineContext(TypedDict):
     runtime: Literal['node', 'python', 'browser', 'quickjs']
     version: str
+    sdk_major_version: NotRequired[Literal[3] | Literal[4] | None]
 
 
 class TaskTask4(TypedDict):
@@ -3293,7 +3316,7 @@ class TopicDigestAutomationConfigAction(TypedDict):
     """
     channel: str
     """
-    The Slack channel ID to post to
+    The Slack channel ID or resolved Slack member ID for a direct message
     """
     message_template: NotRequired[str | None]
     """
@@ -3301,7 +3324,7 @@ class TopicDigestAutomationConfigAction(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -3493,6 +3516,9 @@ class User(TypedDict):
     """
 
 
+ViewControl: TypeAlias = QuickFilterRef
+
+
 class ViewDataSearch(TypedDict):
     filter: NotRequired[Sequence[Any] | None]
     tag: NotRequired[Sequence[Any] | None]
@@ -3506,6 +3532,7 @@ class ViewOptionsViewOptionsOptions(TypedDict):
     rangeValue: NotRequired[str | None]
     frameStart: NotRequired[str | None]
     frameEnd: NotRequired[str | None]
+    targetInterval: NotRequired[Literal['day', 'week'] | int | None]
     tzUTC: NotRequired[bool | None]
     chartVisibility: NotRequired[Mapping[str, Any] | None]
     projectId: NotRequired[str | None]
@@ -3579,7 +3606,7 @@ class ViewOptionsViewOptions1(TypedDict):
     """
     chartAnnotations: NotRequired[Sequence[ViewOptionsViewOptions1ChartAnnotation] | None]
     timeRangeFilter: NotRequired[str | ViewOptionsViewOptions1TimeRangeFilter | None]
-    queryShape: NotRequired[Literal['traces', 'spans', 'logs', 'topics'] | None]
+    queryShape: NotRequired[Literal['traces', 'spans', 'sessions', 'logs', 'topics'] | None]
     cluster: NotRequired[str | None]
     freezeColumns: NotRequired[bool | None]
 
@@ -3783,7 +3810,7 @@ class WindowedAutomationConfigActions(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -3798,7 +3825,7 @@ class WindowedAutomationConfigActions1(TypedDict):
     """
     channel: str
     """
-    The Slack channel ID to post to
+    The Slack channel ID or resolved Slack member ID for a direct message
     """
     message_template: NotRequired[str | None]
     """
@@ -3806,7 +3833,7 @@ class WindowedAutomationConfigActions1(TypedDict):
     """
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -3822,7 +3849,7 @@ class WindowedAutomationConfigActions2(TypedDict):
     severity: Literal['critical', 'error', 'warning', 'info']
     formatting_prompt: NotRequired[str | None]
     """
-    Instructions for Loop to format content sent to this destination
+    Formatting instructions for Loop to use when generating notifications for [custom scheduled tasks](https://docs.braintrust.dev/loop/automations#create-a-loop-automation). These instructions do not affect the notification format for log alerts, Pattern alerts, environment alerts, Digest reports, or time window alerts that do not use Loop.
     """
 
 
@@ -3939,6 +3966,7 @@ class AnyModelParams(TypedDict):
     topP: NotRequired[float | None]
     topK: NotRequired[float | None]
     use_cache: NotRequired[bool | None]
+    reasoning_mode: NotRequired[Literal['between_tools'] | None]
 
 
 class AsyncScoringControlAsyncScoringControl1(TypedDict):
@@ -4237,6 +4265,10 @@ class InvokeFunctionInvokeFunction7(TypedDict):
     """
     Argument to the function, which can be any JSON serializable value
     """
+    input_is_row: NotRequired[bool | None]
+    """
+    Whether classifier input is a scorer row with input, output, expected, and metadata fields, rather than an arbitrary JSON value.
+    """
     expected: NotRequired[Any | None]
     """
     The expected output of the function
@@ -4309,6 +4341,7 @@ class InvokeFunctionInvokeFunction12(
 
 class ModelParamsModelParams(TypedDict):
     use_cache: NotRequired[bool | None]
+    reasoning_mode: NotRequired[Literal['between_tools'] | None]
     reasoning_enabled: NotRequired[bool | None]
     reasoning_budget: NotRequired[float | None]
     temperature: NotRequired[float | None]
@@ -4687,6 +4720,7 @@ class TopicMapData(TypedDict):
 class ViewData(TypedDict):
     search: NotRequired[ViewDataSearch | None]
     custom_charts: NotRequired[Any | None]
+    controls: NotRequired[Sequence[ViewControl] | None]
 
 
 class BatchedFacetDataTopicMap(TypedDict):

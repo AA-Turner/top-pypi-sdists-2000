@@ -55,7 +55,7 @@ def test_get_api_failure_{case_id}():
 
 
 def test_stateful_failure_replays_the_chain(ctx, cli, tmp_path, pytester):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -81,8 +81,7 @@ def test_stateful_failure_replays_the_chain(ctx, cli, tmp_path, pytester):
             "/items/{id}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                 }
             },
         }
@@ -122,15 +121,13 @@ def test_stateful_failure_replays_the_chain(ctx, cli, tmp_path, pytester):
 
 
 def test_binary_body_round_trips(ctx, cli, tmp_path, pytester):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/upload": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "string", "format": "binary"}, media_type="application/octet-stream"
+                    ),
                 }
             }
         }
@@ -228,7 +225,7 @@ def _slow(fixed):
     ],
 )
 def test_symptom_is_asserted_until_fixed(ctx, cli, tmp_path, pytester, respond, options, symptom):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
@@ -345,7 +342,7 @@ def _byte_order_mark_body():
     ids=["header-with-json-body", "header-with-text-body", "header-array", "byte-order-mark-body"],
 )
 def test_no_symptom_for_violations_the_parsed_body_does_not_show(ctx, cli, tmp_path, pytester, respond, check):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
@@ -382,8 +379,7 @@ def test_no_symptom_for_violations_the_parsed_body_does_not_show(ctx, cli, tmp_p
 def test_run_level_failures_are_left_out(ctx, cli, ensure_reachability_module, tmp_path):
     api = ctx.openapi.apps.success_and_failure()
     path = tmp_path / "test_regressions.py"
-    cli.main(
-        "run",
+    cli.run(
         api.schema_url,
         "-c",
         "EnsureReachability",
@@ -456,7 +452,7 @@ def test_fuzz_failure_becomes_passing_test(ctx, cli, tmp_path, pytester):
     ids=["nul-in-body", "non-ascii-path", "cr-in-path", "lf-in-path"],
 )
 def test_hostile_text_keeps_the_module_importable(ctx, cli, tmp_path, pytester, route, body):
-    app, _ = ctx.openapi.make_flask_app({route: {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({route: {"get": {}}})
 
     @app.before_request
     def fail():
@@ -526,7 +522,7 @@ def test_transport_settings_are_replayed(ctx, cli, tmp_path, pytester, args, exp
 
 
 def test_network_error_is_not_rendered(ctx, cli, tmp_path):
-    app, _ = ctx.openapi.make_flask_app({"/slow": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/slow": {"get": {}}})
 
     @app.route("/slow")
     def slow():
@@ -549,18 +545,14 @@ def test_network_error_is_not_rendered(ctx, cli, tmp_path):
 
 def test_reused_response_value_names_the_operation_that_returned_it(ctx, cli, tmp_path, pytester):
     order = {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            "/orders": {
-                "post": {
-                    "responses": {"201": {"description": "Created", "content": {"application/json": {"schema": order}}}}
-                }
-            },
+            "/orders": {"post": {"responses": {"201": ctx.openapi.response(order, description="Created")}}},
             "/orders/{id}": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                     "responses": {
-                        "200": {"description": "OK", "content": {"application/json": {"schema": order}}},
+                        "200": ctx.openapi.response(order),
                         "404": {"description": "Not found"},
                     },
                 }

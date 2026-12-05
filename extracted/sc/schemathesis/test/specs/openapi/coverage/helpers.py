@@ -15,20 +15,13 @@ from schemathesis.generation import GenerationMode
 from schemathesis.generation.drivers import CoverageGenerator
 from schemathesis.generation.feedback import FeedbackSources
 from schemathesis.generation.hypothesis.builder import HypothesisTestConfig, HypothesisTestMode, create_test
-from schemathesis.generation.meta import CONTENT_TYPE_PROBES, REQUEST_SHAPE_PROBES, CoverageScenario, TestPhase
+from schemathesis.generation.meta import MEDIA_TYPE_PROBES, REQUEST_SHAPE_PROBES, CoverageScenario, TestPhase
 from schemathesis.generation.overrides import Override
 from schemathesis.specs.openapi.coverage._schema import cover_schema_iter
 from test.utils import assert_requests_call
 
 ALL_MODES = list(GenerationMode)
 DEFAULT_RESPONSES = {"default": {"description": "OK"}}
-
-
-def make_request_body(schema, *, media_type="application/json", required=True):
-    body = {"content": {media_type: {"schema": schema}}}
-    if required is not None:
-        body["required"] = required
-    return body
 
 
 def build_schema(
@@ -47,9 +40,9 @@ def build_schema(
 ):
     operation = {"responses": responses if responses is not None else DEFAULT_RESPONSES}
     if body is not None and version.startswith("2"):
-        parameters = [*(parameters or []), {"in": "body", "name": "body", "required": body_required, "schema": body}]
+        parameters = [*(parameters or []), ctx.openapi.parameter("body", "body", body, required=body_required)]
     elif body is not None:
-        request_body = make_request_body(body, media_type=media_type, required=body_required)
+        request_body = ctx.openapi.request_body(body, media_type=media_type, required=body_required)
     if parameters is not None:
         operation["parameters"] = parameters
     if request_body is not None:
@@ -57,12 +50,12 @@ def build_schema(
     return ctx.openapi.build_schema({path: {method: operation}}, version=version, **kwargs)
 
 
-def load_schema(ctx, *args, **kwargs):
-    return schemathesis.openapi.from_dict(build_schema(ctx, *args, **kwargs))
+def build_operation(ctx, *args, path="/foo", method="post", **kwargs):
+    return schemathesis.openapi.from_dict(build_schema(ctx, *args, path=path, method=method, **kwargs))[path][method]
 
 
 def body_operation(ctx, body, *, path="/foo", method="post", **kwargs):
-    return load_schema(ctx, body=body, path=path, method=method, **kwargs)[path][method]
+    return build_operation(ctx, body=body, path=path, method=method, **kwargs)
 
 
 def run_test(operation, test, modes=ALL_MODES, generate_duplicate_query_parameters=None, unexpected_methods=None):
@@ -148,7 +141,7 @@ def iter_cases(operation, *generation_modes, extra_data_source=None, error_feedb
             extra_data_source=extra_data_source,
             error_feedback=error_feedback,
         )
-        if case.meta.phase.data.scenario not in CONTENT_TYPE_PROBES
+        if case.meta.phase.data.scenario not in MEDIA_TYPE_PROBES
     ]
 
 

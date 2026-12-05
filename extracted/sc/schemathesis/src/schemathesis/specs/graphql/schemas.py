@@ -33,6 +33,7 @@ from schemathesis.generation import GenerationMode
 from schemathesis.generation.case import Case
 from schemathesis.generation.coverage import GenerationSession
 from schemathesis.generation.feedback import NO_FEEDBACK, FeedbackSources
+from schemathesis.generation.hypothesis import uniform_randoms
 from schemathesis.generation.meta import (
     PhaseInfo,
     TestPhase,
@@ -408,6 +409,11 @@ class GraphQLSchema(BaseSchema):
     def _case_media_type(self, operation: APIOperation, body: Body, media_type: str | None) -> str | None:
         return media_type or "application/json"
 
+    # Every GraphQL operation is sent as `POST` to one endpoint; its label names it.
+    @override
+    def get_location_param(self, operation: APIOperation) -> str:
+        return operation.label
+
     @override
     def get_tags(self, operation: APIOperation) -> list[str] | None:
         return None
@@ -417,7 +423,7 @@ class GraphQLSchema(BaseSchema):
         return operation.definition.raw.deprecation_reason is not None
 
     @override
-    def classify_call_outcome(self, case: Case, response: Response) -> CallOutcome:
+    def default_call_outcome(self, case: Case, response: Response) -> CallOutcome:
         """Decide what the API did with a positive case from the body: GraphQL answers the same status either way.
 
         An `errors` entry means the operation was not carried out in full.
@@ -576,7 +582,12 @@ def graphql_cases(
     effective_mode = generation_mode
     # Hooks are resolved on every call, so their wrappers are not reused
     strategy = apply_to_all_dispatchers(
-        operation, hook_context, hooks, _query_strategy(operation, generation, gql_mode), "body"
+        operation,
+        hook_context,
+        hooks,
+        _query_strategy(operation, generation, gql_mode),
+        "body",
+        generation_mode=generation_mode,
     )
     try:
         ast_node = _draw_ast(draw, strategy)
@@ -586,7 +597,12 @@ def graphql_cases(
             raise SkipTest("Impossible to generate negative test cases for this GraphQL operation") from None
         effective_mode = GenerationMode.POSITIVE
         fallback_strategy = apply_to_all_dispatchers(
-            operation, hook_context, hooks, _query_strategy(operation, generation, GqlMode.POSITIVE), "body"
+            operation,
+            hook_context,
+            hooks,
+            _query_strategy(operation, generation, GqlMode.POSITIVE),
+            "body",
+            generation_mode=GenerationMode.POSITIVE,
         )
         ast_node = _draw_ast(draw, fallback_strategy)
 
@@ -600,7 +616,7 @@ def graphql_cases(
         original_operation_node = operation_node
         # In negative mode, a captured id would undo the corrupted argument and make acceptance look like a bug
         if isinstance(feedback.extra_data_source, GraphQLResourcePool) and effective_mode.is_positive:
-            random_source = draw(st.randoms())
+            random_source = draw(uniform_randoms())
             if random_source.random() < SUBSTITUTION_PROBABILITY:
                 operation_node = substitute_pool_values(
                     operation_node=operation_node,
@@ -618,7 +634,7 @@ def graphql_cases(
                     client_schema=operation.schema.client_schema,
                     bindings=dictionary_bindings,
                     operation_label=operation.label,
-                    random=draw(st.randoms()),
+                    random=draw(uniform_randoms()),
                     draw=draw,
                 )
                 dictionary_draws = tuple(applied_dictionary_draws)
@@ -627,7 +643,7 @@ def graphql_cases(
                 operation_node=operation_node,
                 client_schema=operation.schema.client_schema,
                 pool=feedback.constants_value_source,
-                random=draw(st.randoms()),
+                random=draw(uniform_randoms()),
                 skip=frozenset(
                     tuple(split_body_path(draw_.body_path)) for draw_ in dictionary_draws if draw_.body_path is not None
                 ),
@@ -647,11 +663,15 @@ def graphql_cases(
     body = graphql.print_ast(ast_node)
 
     path_parameters_ = _generate_parameter(
-        ParameterLocation.PATH, path_parameters, draw, operation, hook_context, hooks
+        ParameterLocation.PATH, path_parameters, draw, operation, hook_context, hooks, effective_mode
     )
-    headers_ = _generate_parameter(ParameterLocation.HEADER, headers, draw, operation, hook_context, hooks)
-    cookies_ = _generate_parameter(ParameterLocation.COOKIE, cookies, draw, operation, hook_context, hooks)
-    query_ = _generate_parameter(ParameterLocation.QUERY, query, draw, operation, hook_context, hooks)
+    headers_ = _generate_parameter(
+        ParameterLocation.HEADER, headers, draw, operation, hook_context, hooks, effective_mode
+    )
+    cookies_ = _generate_parameter(
+        ParameterLocation.COOKIE, cookies, draw, operation, hook_context, hooks, effective_mode
+    )
+    query_ = _generate_parameter(ParameterLocation.QUERY, query, draw, operation, hook_context, hooks, effective_mode)
 
     description = "Positive test case" if effective_mode == GenerationMode.POSITIVE else "Negative test case"
     instance = build_case(
@@ -716,13 +736,18 @@ def _generate_parameter(
     operation: APIOperation,
     context: HookContext,
     hooks: HookDispatcher | None,
+    generation_mode: GenerationMode,
 ) -> Any:
     # GraphQL cases carry only a body
     container = location.container_name
     if explicit is None or isinstance(explicit, NotSet):
-        strategy = apply_to_all_dispatchers(operation, context, hooks, _NONE_STRATEGY, container)
+        strategy = apply_to_all_dispatchers(
+            operation, context, hooks, _NONE_STRATEGY, container, generation_mode=generation_mode
+        )
     else:
-        strategy = apply_to_all_dispatchers(operation, context, hooks, st.just(explicit), container)
+        strategy = apply_to_all_dispatchers(
+            operation, context, hooks, st.just(explicit), container, generation_mode=generation_mode
+        )
     return draw(strategy)
 
 

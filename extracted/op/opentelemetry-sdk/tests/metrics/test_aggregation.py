@@ -3,13 +3,16 @@
 
 # pylint: disable=protected-access
 
+from json import loads
 from math import inf
 from time import sleep, time_ns
 from unittest import TestCase
 from unittest.mock import Mock
 
 from opentelemetry.context import Context
+from opentelemetry.metrics._internal.instrument import _HistogramAdvisory, _InstrumentAdvisory
 from opentelemetry.sdk.metrics._internal.aggregation import (
+    _DEFAULT_EXPLICIT_BUCKET_HISTOGRAM_AGGREGATION_BOUNDARIES,
     _ExplicitBucketHistogramAggregation,
     _LastValueAggregation,
     _SumAggregation,
@@ -382,6 +385,33 @@ class TestExplicitBucketHistogramAggregation(TestCase):
         self.assertEqual(explicit_bucket_histogram_aggregation._min, inf)
         self.assertEqual(explicit_bucket_histogram_aggregation._max, -inf)
 
+    def test_collect_without_min_max(self):
+        """
+        With `record_min_max=False`, collected points leave min and max unset
+        """
+
+        for collection_temporality in AggregationTemporality.DELTA, AggregationTemporality.CUMULATIVE:
+            with self.subTest(collection_temporality=collection_temporality):
+                explicit_bucket_histogram_aggregation = _ExplicitBucketHistogramAggregation(
+                    {},
+                    AggregationTemporality.DELTA,
+                    0,
+                    _default_reservoir_factory(_ExplicitBucketHistogramAggregation),
+                    record_min_max=False,
+                )
+
+                explicit_bucket_histogram_aggregation.aggregate(measurement(5))
+                explicit_bucket_histogram_aggregation.aggregate(measurement(50))
+
+                histo = explicit_bucket_histogram_aggregation.collect(collection_temporality, 1)
+
+                self.assertIsNone(histo.min)
+                self.assertIsNone(histo.max)
+
+                point_json = loads(histo.to_json(), parse_constant=self.fail)
+                self.assertIsNone(point_json["min"])
+                self.assertIsNone(point_json["max"])
+
     def test_collect(self):
         """
         `_ExplicitBucketHistogramAggregation` collects sum metric points
@@ -648,7 +678,7 @@ class TestDefaultAggregation(TestCase):
                 "name",
                 Mock(),
                 Mock(),
-                explicit_bucket_boundaries_advisory=boundaries,
+                _advisory=_HistogramAdvisory(explicit_bucket_boundaries=boundaries),
             ),
             Mock(),
             _default_reservoir_factory,
@@ -656,6 +686,24 @@ class TestDefaultAggregation(TestCase):
         )
         self.assertIsInstance(aggregation, _ExplicitBucketHistogramAggregation)
         self.assertEqual(aggregation._boundaries, tuple(boundaries))
+
+    def test_explicit_bucket_aggregation_on_non_histogram_uses_default_boundaries(self):
+        aggregation = ExplicitBucketHistogramAggregation()._create_aggregation(
+            _Counter(
+                "name",
+                Mock(),
+                Mock(),
+                _advisory=_InstrumentAdvisory(attributes=frozenset({"a"})),
+            ),
+            Mock(),
+            _default_reservoir_factory,
+            0,
+        )
+        self.assertIsInstance(aggregation, _ExplicitBucketHistogramAggregation)
+        self.assertEqual(
+            aggregation._boundaries,
+            tuple(_DEFAULT_EXPLICIT_BUCKET_HISTOGRAM_AGGREGATION_BOUNDARIES),
+        )
 
     def test_gauge(self):
         aggregation = self.default_aggregation._create_aggregation(

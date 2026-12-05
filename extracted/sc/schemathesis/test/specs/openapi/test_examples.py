@@ -7,7 +7,7 @@ from unittest.mock import ANY
 import jsonschema_rs
 import pytest
 from flask import Flask, Response, jsonify
-from hypothesis import HealthCheck, Phase, given, settings
+from hypothesis import Phase, given
 from hypothesis import strategies as st
 
 import schemathesis
@@ -36,7 +36,6 @@ from schemathesis.specs.openapi.examples import (
 )
 from schemathesis.specs.openapi.extra_data_source import OpenApiExtraDataSource, ParameterRequirement
 from schemathesis.transport.wsgi import WSGI_TRANSPORT
-from test.apps.runtime import OpenAPIApp
 from test.utils import EventStream, assert_requests_call
 
 if TYPE_CHECKING:
@@ -247,13 +246,13 @@ def test_examples_phase_drops_float32_collapsing(ctx, location):
     inner = {"type": "number", "format": "float", "exclusiveMinimum": 0, "example": 5e-324, "examples": [5e-324]}
     if location == "query":
         definition = {
-            "parameters": [{"name": "f", "in": "query", "required": True, "schema": inner}],
+            "parameters": [ctx.openapi.parameter("query", "f", inner)],
             "responses": {"200": {"description": "OK"}},
         }
         method = "GET"
     else:
         definition = {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": inner}}},
+            "requestBody": ctx.openapi.request_body(inner),
             "responses": {"200": {"description": "OK"}},
         }
         method = "POST"
@@ -267,8 +266,7 @@ def test_examples_phase_keeps_examples_when_schema_too_malformed_to_validate(ctx
     operation = ctx.openapi.load_operation(
         "POST /r",
         {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": inner}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(inner),
         },
         version="3.1.0",
     )
@@ -282,21 +280,15 @@ def test_examples_phase_skips_properties_it_cannot_generate(ctx):
     operation = ctx.openapi.load_operation(
         "POST /r",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "a": {"type": "string", "examples": ["given"]},
-                                "b": undrawable,
-                            },
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "a": {"type": "string", "examples": ["given"]},
+                        "b": undrawable,
+                    },
+                }
+            ),
         },
         version="3.1.0",
     )
@@ -320,9 +312,8 @@ def test_extract_from_schemas_without_examples_skips_shared_references(ctx):
     operation = ctx.openapi.load_operation(
         "POST /r",
         {
-            "parameters": [{"name": "q", "in": "query", "schema": {"$ref": "#/components/schemas/Node0"}}],
-            "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Node0"}}}},
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", {"$ref": "#/components/schemas/Node0"}, required=None)],
+            "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Node0"}, required=None),
         },
         components={"schemas": schemas},
     )
@@ -498,8 +489,7 @@ def before_generate_case(context, strategy):
 
     schema_file = ctx.makefile(schema_with_examples.raw_schema)
     assert (
-        cli.main(
-            "run",
+        cli.run(
             str(schema_file),
             "--url=http://127.0.0.1:1",
             "--phases=fuzzing",
@@ -541,14 +531,12 @@ def test_parameter_override(ctx, cli, snapshot_cli, explicit_header):
                             "example": "query0",
                         },
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 },
             }
         }
     )
     assert (
-        cli.main(
-            "run",
+        cli.run(
             str(schema_file),
             "--phases=examples",
             f"--url={api.base_url}/api",
@@ -587,21 +575,19 @@ def test_multipart_examples(ctx):
             "/test": {
                 "post": {
                     "description": "Test",
-                    "requestBody": {
-                        "content": {
-                            "multipart/form-data": {
-                                "schema": {
-                                    "properties": {
-                                        "key": {
-                                            "example": "test",
-                                            "type": "string",
-                                        },
-                                    },
-                                    "type": "object",
-                                }
-                            }
-                        }
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "properties": {
+                                "key": {
+                                    "example": "test",
+                                    "type": "string",
+                                },
+                            },
+                            "type": "object",
+                        },
+                        media_type="multipart/form-data",
+                        required=None,
+                    ),
                     "responses": {"default": {"description": "OK"}},
                 },
             },
@@ -633,12 +619,7 @@ def test_shared_examples_openapi_2(ctx):
         {
             "/test": {
                 "parameters": [
-                    {
-                        "name": "any",
-                        "in": "body",
-                        "required": True,
-                        "schema": {},
-                    },
+                    ctx.openapi.parameter("body", "any", {}),
                 ],
                 "post": {
                     "parameters": [
@@ -727,10 +708,10 @@ def test_examples_ref_missing_components(ctx):
         "POST /test",
         {
             "parameters": [
-                {
-                    "name": "q",
-                    "in": "query",
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "q",
+                    {
                         "type": "object",
                         "properties": {
                             "foo-1": {"type": "string", "example": "foo-11"},
@@ -738,7 +719,8 @@ def test_examples_ref_missing_components(ctx):
                         },
                         "required": ["foo-1", "spam-1"],
                     },
-                }
+                    required=None,
+                )
             ],
             "responses": {"default": {"description": "OK"}},
         },
@@ -765,10 +747,10 @@ def test_examples_in_any_of_top_level(ctx, key):
         "POST /test",
         {
             "parameters": [
-                {
-                    "name": "q",
-                    "in": "query",
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "q",
+                    {
                         key: [
                             {
                                 "example": "foo-1-1",
@@ -783,29 +765,27 @@ def test_examples_in_any_of_top_level(ctx, key):
                             True,
                         ]
                     },
-                }
+                    required=None,
+                )
             ],
-            "requestBody": {
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            key: [
-                                {
-                                    "example": "body-1-1",
-                                    "examples": ["body-1-2"],
-                                    "type": "string",
-                                },
-                                {
-                                    "example": "body-2-1",
-                                    "examples": ["body-2-2"],
-                                    "type": "string",
-                                },
-                                True,
-                            ]
-                        }
-                    },
-                }
-            },
+            "requestBody": ctx.openapi.request_body(
+                {
+                    key: [
+                        {
+                            "example": "body-1-1",
+                            "examples": ["body-1-2"],
+                            "type": "string",
+                        },
+                        {
+                            "example": "body-2-1",
+                            "examples": ["body-2-2"],
+                            "type": "string",
+                        },
+                        True,
+                    ]
+                },
+                required=None,
+            ),
             "responses": {"default": {"description": "OK"}},
         },
     )
@@ -835,10 +815,10 @@ def test_examples_in_all_of_top_level(ctx):
         "POST /test",
         {
             "parameters": [
-                {
-                    "name": "q",
-                    "in": "query",
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "q",
+                    {
                         "allOf": [
                             {
                                 "example": "foo-1-1",
@@ -853,29 +833,27 @@ def test_examples_in_all_of_top_level(ctx):
                             True,
                         ]
                     },
-                }
+                    required=None,
+                )
             ],
-            "requestBody": {
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "example": "body-1-1",
-                                    "examples": ["body-1-2"],
-                                    "type": "string",
-                                },
-                                {
-                                    "example": "body-2-1",
-                                    "examples": ["body-2-2"],
-                                    "type": "string",
-                                },
-                                True,
-                            ]
-                        }
-                    },
-                }
-            },
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "allOf": [
+                        {
+                            "example": "body-1-1",
+                            "examples": ["body-1-2"],
+                            "type": "string",
+                        },
+                        {
+                            "example": "body-2-1",
+                            "examples": ["body-2-2"],
+                            "type": "string",
+                        },
+                        True,
+                    ]
+                },
+                required=None,
+            ),
             "responses": {"default": {"description": "OK"}},
         },
     )
@@ -903,11 +881,9 @@ def test_examples_container_in_parameter_subschema(ctx, container_keyword, conta
         "POST /test",
         {
             "parameters": [
-                {
-                    "name": "q",
-                    "in": "query",
-                    "schema": {"allOf": [{"type": "string", container_keyword: container}]},
-                }
+                ctx.openapi.parameter(
+                    "query", "q", {"allOf": [{"type": "string", container_keyword: container}]}, required=None
+                )
             ],
             "responses": {"default": {"description": "OK"}},
         },
@@ -938,9 +914,9 @@ def test_examples_container_in_body_subschema(ctx, version, container, expected)
         ]
     }
     if version == "2.0":
-        definition = {"parameters": [{"name": "body", "in": "body", "schema": body_schema}]}
+        definition = {"parameters": [ctx.openapi.parameter("body", "body", body_schema, required=None)]}
     else:
-        definition = {"requestBody": {"content": {"application/json": {"schema": body_schema}}}}
+        definition = {"requestBody": ctx.openapi.request_body(body_schema, required=None)}
     operation = ctx.openapi.load_operation(
         "POST /test", {**definition, "responses": {"default": {"description": "OK"}}}, version=version
     )
@@ -955,10 +931,10 @@ def test_examples_in_any_of_in_schemas(ctx, key):
         "POST /test",
         {
             "parameters": [
-                {
-                    "name": "q-1",
-                    "in": "query",
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "q-1",
+                    {
                         "type": "object",
                         "properties": {
                             "foo-1": {
@@ -993,33 +969,31 @@ def test_examples_in_any_of_in_schemas(ctx, key):
                         },
                         "required": ["foo-1", "bar-1"],
                     },
-                }
+                    required=None,
+                )
             ],
-            "requestBody": {
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "key": {
-                                    key: [
-                                        {
-                                            "enum": ["json-key-1-1", "json-key-1-2"],
-                                            "example": "json-key-1-1",
-                                            "examples": ["json-key-1-2"],
-                                        },
-                                        {
-                                            "enum": ["json-key-2-1", "json-key-2-2"],
-                                            "example": "json-key-2-1",
-                                            "examples": ["json-key-2-2"],
-                                        },
-                                    ]
-                                }
-                            },
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "key": {
+                            key: [
+                                {
+                                    "enum": ["json-key-1-1", "json-key-1-2"],
+                                    "example": "json-key-1-1",
+                                    "examples": ["json-key-1-2"],
+                                },
+                                {
+                                    "enum": ["json-key-2-1", "json-key-2-2"],
+                                    "example": "json-key-2-1",
+                                    "examples": ["json-key-2-2"],
+                                },
+                            ]
                         }
                     },
-                }
-            },
+                },
+                required=None,
+            ),
             "responses": {"default": {"description": "OK"}},
         },
     )
@@ -1048,13 +1022,8 @@ def test_partial_examples(ctx):
         "POST /test/{foo}/{bar}/",
         {
             "parameters": [
-                {"name": "foo", "in": "path", "required": True, "schema": {"type": "string", "enum": ["A"]}},
-                {
-                    "name": "bar",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "example": "bar-example"},
-                },
+                ctx.openapi.parameter("path", "foo", {"type": "string", "enum": ["A"]}),
+                ctx.openapi.parameter("path", "bar", {"type": "string", "example": "bar-example"}),
             ],
             "responses": {"default": {"description": "OK"}},
         },
@@ -1071,18 +1040,8 @@ def test_partial_path_examples_are_escaped(ctx):
         "PUT /blocks/{network}/{l3vpn}/{block}",
         {
             "parameters": [
-                {
-                    "name": "network",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "enum": ["default"]},
-                },
-                {
-                    "name": "l3vpn",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "enum": ["0"]},
-                },
+                ctx.openapi.parameter("path", "network", {"type": "string", "enum": ["default"]}),
+                ctx.openapi.parameter("path", "l3vpn", {"type": "string", "enum": ["0"]}),
                 {
                     "name": "block",
                     "in": "path",
@@ -1091,7 +1050,6 @@ def test_partial_path_examples_are_escaped(ctx):
                     "example": "192.168.1.0/24",
                 },
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     strategy = operation.get_strategies_from_examples()[0]
@@ -1112,28 +1070,26 @@ def test_partial_examples_without_null_bytes_and_formats(ctx):
             "/test/": {
                 "post": {
                     "parameters": [
-                        {
-                            "name": "q1",
-                            "in": "query",
-                            "required": True,
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "query",
+                            "q1",
+                            {
                                 "type": "object",
                                 "properties": {"q1foo": {"type": "string"}},
                                 "required": ["q1foo"],
                                 "additionalProperties": False,
                             },
-                        },
-                        {
-                            "name": "q2",
-                            "in": "query",
-                            "required": True,
-                            "schema": {
+                        ),
+                        ctx.openapi.parameter(
+                            "query",
+                            "q2",
+                            {
                                 "type": "object",
                                 "properties": {"q2foo": {"type": "string", "format": "even_4_digits"}},
                                 "required": ["q2foo"],
                                 "additionalProperties": False,
                             },
-                        },
+                        ),
                         {
                             "name": "q3",
                             "in": "query",
@@ -1151,14 +1107,11 @@ def test_partial_examples_without_null_bytes_and_formats(ctx):
     operation = schema["/test/"]["POST"]
     strategy = operation.get_strategies_from_examples()[0]
 
-    @given(case=strategy)
-    @settings(deadline=None, suppress_health_check=list(HealthCheck), phases=[Phase.generate])
+    @run_given(case=strategy, max_examples=100, phases=[Phase.generate])
     def test(case):
         assert "\x00" not in case.query["q1foo"]
         assert len(case.query["q2foo"]) == 4
         assert int(case.query["q2foo"]) % 2 == 0
-
-    test()
 
 
 @pytest.mark.parametrize(
@@ -1200,7 +1153,6 @@ def test_example_query_parameters_use_wire_form(ctx, version, nullable_integer):
                     "example": [None, 1],
                 },
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version=version,
     )
@@ -1225,7 +1177,6 @@ def test_example_path_parameters_use_wire_form(ctx):
                     "example": True,
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -1252,7 +1203,6 @@ def test_example_boolean_header_and_cookie_render_like_the_fuzzing_phase(ctx):
                     "example": False,
                 },
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     example = examples.generate_one(operation.get_strategies_from_examples()[0])
@@ -1273,9 +1223,8 @@ def test_example_case_with_generated_query_stays_positive(ctx):
                     "schema": {"type": "boolean"},
                     "example": True,
                 },
-                {"name": "note", "in": "query", "required": True, "schema": {"type": "string"}},
+                ctx.openapi.parameter("query", "note", {"type": "string"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -1303,9 +1252,8 @@ def test_example_case_with_generated_header_or_cookie_stays_positive(ctx, locati
                     "schema": {"type": "boolean"},
                     "example": True,
                 },
-                {"name": generated_name, "in": location, "required": True, "schema": {"type": "string"}},
+                ctx.openapi.parameter(location, generated_name, {"type": "string"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -1335,7 +1283,6 @@ def test_example_body_keeps_json_types(ctx):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -1351,10 +1298,9 @@ def test_examples_validity(ctx):
             "/success": {
                 "get": {
                     "parameters": [
-                        {"name": "anyKey", "in": "header", "schema": {"type": "string"}},
-                        {"name": "id", "in": "query", "schema": {"type": "string", "example": "1"}},
+                        ctx.openapi.parameter("header", "anyKey", {"type": "string"}, required=None),
+                        ctx.openapi.parameter("query", "id", {"type": "string", "example": "1"}, required=None),
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -1364,13 +1310,10 @@ def test_examples_validity(ctx):
     operation = next(schema.get_all_operations()).ok()
     strategy = get_strategies_from_examples(operation)[0]
 
-    @given(case=strategy)
-    @settings(deadline=None)
+    @run_given(case=strategy, max_examples=100)
     def test(case):
         # Generated examples must be sendable, e.g. headers must be latin-1 encodable.
         case.call(base_url=f"{api.base_url}/api")
-
-    test()
 
 
 def test_external_value(ctx, app_runner):
@@ -1435,7 +1378,6 @@ def test_data_value_example(ctx, value):
                 "required": True,
                 "content": {"application/json": {"schema": {}, "examples": {"a": {"dataValue": value}}}},
             },
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -1478,7 +1420,7 @@ def body_example_operation(media_type, schema, example):
     ids=["json", "xml-non-ascii", "form", "data-value-wins"],
 )
 def test_serialized_value_example(ctx, media_type, schema, example, expected):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {"/api/items": {"post": body_example_operation(media_type, schema, example)}}, version="3.2.0"
     )
 
@@ -1486,7 +1428,7 @@ def test_serialized_value_example(ctx, media_type, schema, example, expected):
     def items():
         return jsonify({})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     operation = schemathesis.openapi.from_url(api.schema_url)["/api/items"]["POST"]
     for strategy in operation.get_strategies_from_examples():
         examples.generate_one(strategy).call()
@@ -1532,7 +1474,6 @@ def test_data_value_query_example(ctx, container):
             "parameters": [
                 {"name": "q", "in": "query", "required": True, "schema": {"type": "integer"}, "examples": container}
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -1666,7 +1607,6 @@ def test_example_reference_chains(ctx, components, expected):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
         components={"examples": components},
     )
@@ -1686,9 +1626,8 @@ def test_example_reference_in_schema_examples(ctx, components):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "parameters": [{"name": "q", "in": "query", "required": True, "schema": schema}],
-            "requestBody": {"required": True, "content": {"application/json": {"schema": schema}}},
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", schema)],
+            "requestBody": ctx.openapi.request_body(schema),
         },
         components={
             "schemas": {"Name": {"type": "string", "examples": {"a": {"$ref": "#/components/examples/A"}}}},
@@ -1720,12 +1659,7 @@ def test_example_override(ctx):
         "paths": {
             "/success": {
                 "parameters": [
-                    {
-                        "name": "key",
-                        "in": "query",
-                        "required": True,
-                        "schema": {"type": "string"},
-                    },
+                    ctx.openapi.parameter("query", "key", {"type": "string"}),
                 ],
                 "get": {
                     "parameters": [
@@ -1820,8 +1754,8 @@ def test_openapi_2_example(ctx):
                     "tags": ["items"],
                     "parameters": [
                         {
-                            "in": "body",
                             "name": "Item",
+                            "in": "body",
                             "required": True,
                             "description": "item object for POST body",
                             "schema": {"$ref": "#/definitions/Item"},
@@ -1904,8 +1838,8 @@ def test_property_examples_behind_ref(ctx):
                     "responses": {"200": {"description": "Ok"}},
                     "parameters": [
                         {
-                            "in": "body",
                             "name": "Tree",
+                            "in": "body",
                             "schema": {"$ref": "#/definitions/Tree"},
                             "description": "tree to create",
                             "required": True,
@@ -2028,13 +1962,7 @@ def test_property_examples_with_all_of(ctx):
         "paths": {
             "/peers": {
                 "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {"$ref": "#/components/schemas/peer"},
-                            }
-                        }
-                    },
+                    "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/peer"}, required=None),
                     "responses": {"200": {"description": "Successful operation"}},
                 }
             }
@@ -2628,14 +2556,11 @@ def content(schema, **kwargs):
     ],
 )
 def test_find_in_responses(ctx, response, expected):
-    schema = ctx.openapi.load_schema(
+    operation = ctx.openapi.load_operation(
+        "GET /items/{itemId}/",
         {
-            "/items/{itemId}/": {
-                "get": {
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": response},
-                }
-            }
+            "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "string"})],
+            "responses": {"200": response},
         },
         components={
             "schemas": {
@@ -2663,7 +2588,6 @@ def test_find_in_responses(ctx, response, expected):
             },
         },
     )
-    operation = schema["/items/{itemId}/"]["get"]
     assert list(operation.responses.iter_examples()) == expected
 
     if expected:
@@ -2680,28 +2604,24 @@ def test_find_in_responses(ctx, response, expected):
 
 
 def test_find_in_responses_only_in_2xx(ctx):
-    schema = ctx.openapi.load_schema(
+    operation = ctx.openapi.load_operation(
+        "GET /items/{id}/",
         {
-            "/items/{id}/": {
-                "get": {
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {
-                        "400": content(
-                            {
-                                "properties": {
-                                    "id": {"type": "string"},
-                                }
-                            },
-                            examples={
-                                "Example1": {"value": {"id": "123456"}},
-                            },
-                        )
+            "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
+            "responses": {
+                "400": content(
+                    {
+                        "properties": {
+                            "id": {"type": "string"},
+                        }
                     },
-                }
-            }
-        }
+                    examples={
+                        "Example1": {"value": {"id": "123456"}},
+                    },
+                )
+            },
+        },
     )
-    operation = schema["/items/{id}/"]["get"]
     assert list(operation.responses.iter_examples()) == []
 
 
@@ -2876,7 +2796,7 @@ def test_config_override_with_examples(ctx, cli, app_runner, snapshot_cli):
         "/{primary}/subs/{secondary}": {
             "put": {
                 "parameters": [
-                    {"name": "primary", "in": "path", "required": True, "schema": {"type": "string"}},
+                    ctx.openapi.parameter("path", "primary", {"type": "string"}),
                     {
                         "name": "secondary",
                         "in": "path",
@@ -2885,10 +2805,7 @@ def test_config_override_with_examples(ctx, cli, app_runner, snapshot_cli):
                         "required": True,
                     },
                 ],
-                "requestBody": {
-                    "required": True,
-                    "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Schema"}}},
-                },
+                "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Schema"}),
                 "responses": {"201": {"description": "OK"}},
             }
         },
@@ -2906,8 +2823,7 @@ def test_config_override_with_examples(ctx, cli, app_runner, snapshot_cli):
     base_url = app_runner.openapi_url(app, path="")
     schema_file = ctx.openapi.write_schema(paths, components=components)
     assert (
-        cli.main(
-            "run",
+        cli.run(
             str(schema_file),
             "--phases=examples",
             f"--url={base_url}/api",
@@ -2924,16 +2840,15 @@ def test_path_parameters_example_escaping(ctx, cli, app_runner, snapshot_cli):
         "/networks/{network}": {
             "get": {
                 "parameters": [
-                    {
-                        "name": "network",
-                        "in": "path",
-                        "required": True,
-                        "schema": {
+                    ctx.openapi.parameter(
+                        "path",
+                        "network",
+                        {
                             "type": "string",
                             "format": "ipv6-network",
                             "example": "fd00::/64",
                         },
-                    },
+                    ),
                 ],
                 # Set `202` to trigger a failure
                 "responses": {"202": {"description": "Ok"}},
@@ -2945,8 +2860,7 @@ def test_path_parameters_example_escaping(ctx, cli, app_runner, snapshot_cli):
     base_url = app_runner.openapi_url(app, path="")
     schema_file = ctx.openapi.write_schema(paths)
 
-    result = cli.main(
-        "run",
+    result = cli.run(
         str(schema_file),
         "--phases=examples",
         f"--url={base_url}/api",
@@ -2959,8 +2873,7 @@ def test_non_recursive_duplicate_refs_unit(ctx):
     operation = ctx.openapi.load_operation(
         "PUT /test",
         {
-            "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Container"}}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Container"}, required=None),
         },
         components={
             "schemas": {
@@ -3010,8 +2923,7 @@ def test_empty_all_of(ctx, cli, snapshot_cli):
     )
 
     assert (
-        cli.main(
-            "run",
+        cli.run(
             str(schema_file),
             "--phases=examples",
             f"--url={api.base_url}/api",
@@ -3026,12 +2938,12 @@ def test_multiple_hops_in_examples(ctx, cli, app_runner, snapshot_cli):
         "/test": {
             "post": {
                 "parameters": [{"$ref": "#/components/parameters/TraceSpan"}],
-                "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Query"}}}},
+                "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Query"}, required=None),
             }
         }
     }
     components = {
-        "parameters": {"TraceSpan": {"example": {}, "in": "header", "name": "Zan", "schema": {}}},
+        "parameters": {"TraceSpan": {"example": {}, "name": "Zan", "in": "header", "schema": {}}},
         "schemas": {
             "ArrayExpression": {},
             "Expression": {
@@ -3054,8 +2966,7 @@ def test_multiple_hops_in_examples(ctx, cli, app_runner, snapshot_cli):
     schema_file = ctx.openapi.write_schema(paths, components=components)
 
     assert (
-        cli.main(
-            "run",
+        cli.run(
             str(schema_file),
             "--phases=examples",
             "--checks=not_a_server_error",
@@ -3203,22 +3114,18 @@ def test_non_string_pattern_in_schema(ctx):
     operation = ctx.openapi.load_operation(
         "PATCH /test",
         {
-            "requestBody": {
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "key": {
-                                    "type": "string",
-                                    "pattern": 0,
-                                }
-                            },
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "key": {
+                            "type": "string",
+                            "pattern": 0,
                         }
-                    }
-                }
-            },
-            "responses": {"200": {"description": "OK"}},
+                    },
+                },
+                required=None,
+            ),
         },
     )
     assert list(extract_from_schemas(operation)) == []
@@ -3230,31 +3137,29 @@ def test_allof_not_referencing_root_schema(ctx):
         {
             "/first": {
                 "put": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Base",
-                                }
-                            }
-                        }
-                    }
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "$ref": "#/components/schemas/Base",
+                        },
+                        required=None,
+                    )
                 }
             },
             "/second": {
                 "get": {
                     "parameters": [
-                        {
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "query",
+                            "key",
+                            {
                                 "allOf": [
                                     {
                                         "$ref": "#/components/schemas/Bar",
                                     }
                                 ]
                             },
-                            "name": "key",
-                            "in": "query",
-                        }
+                            required=None,
+                        )
                     ]
                 }
             },
@@ -3285,7 +3190,9 @@ def test_allof_with_nested_refs_to_same_target(ctx):
         "paths": {
             "/test": {
                 "post": {
-                    "parameters": [{"in": "body", "name": "body", "schema": {"$ref": "#/definitions/Item"}}],
+                    "parameters": [
+                        ctx.openapi.parameter("body", "body", {"$ref": "#/definitions/Item"}, required=None)
+                    ],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -3369,10 +3276,9 @@ def test_get_pool_combos_merges_multiple_locations(ctx):
         {
             "operationId": "getItem",
             "parameters": [
-                {"name": "itemId", "in": "path", "required": True, "schema": {"type": "string"}},
-                {"name": "tenantId", "in": "query", "required": True, "schema": {"type": "string"}},
+                ctx.openapi.parameter("path", "itemId", {"type": "string"}),
+                ctx.openapi.parameter("query", "tenantId", {"type": "string"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -3386,26 +3292,12 @@ def test_get_pool_combos_skips_top_level_array_body(ctx):
     # A pool value covers one field of each item, so it can't stand in for a whole array body.
     schema = ctx.openapi.load_schema(
         {
-            "/groups": {
-                "post": {
-                    "responses": {
-                        "201": {
-                            "description": "OK",
-                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Group"}}},
-                        }
-                    }
-                }
-            },
+            "/groups": {"post": {"responses": {"201": ctx.openapi.response({"$ref": "#/components/schemas/Group"})}}},
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Item"}}
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "array", "items": {"$ref": "#/components/schemas/Item"}}
+                    ),
                     "responses": {"201": {"description": "OK"}},
                 }
             },
@@ -3448,7 +3340,6 @@ def test_body_example_violating_schema_is_not_used_in_positive_generation(ctx):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
     body = operation.body[0]
@@ -3493,7 +3384,6 @@ def test_get_pool_combos_filters_swagger_2_path_value_violating_schemathesis_min
             "parameters": [
                 {"name": "name", "in": "path", "required": True, "type": "string"},
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="2.0",
     )
@@ -3505,10 +3395,7 @@ def _json_body_operation(ctx, body_schema, version="3.0.2", **kwargs):
     operation = ctx.openapi.load_operation(
         "POST /test",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": body_schema}},
-            },
+            "requestBody": ctx.openapi.request_body(body_schema),
             "responses": {"default": {"description": "OK"}},
         },
         version=version,
@@ -3605,9 +3492,7 @@ def test_property_without_example_uses_valid_default(ctx, age, expected):
 
 
 def _example_cases(ctx, operation_definition, *, fill_missing, version="3.0.2"):
-    operation = ctx.openapi.load_operation(
-        "POST /items", {**operation_definition, "responses": {"200": {"description": "OK"}}}, version=version
-    )
+    operation = ctx.openapi.load_operation("POST /items", operation_definition, version=version)
     return [
         (case.query, case.body)
         for case in ExamplesGenerator(
@@ -3652,7 +3537,7 @@ def test_parameter_without_example_uses_default(ctx, version, parameters):
 def test_parameter_default_violating_schema_is_generated(ctx):
     parameters = [
         {"name": "q", "in": "query", "schema": {"type": "string"}, "example": "x"},
-        {"name": "limit", "in": "query", "required": True, "schema": {"type": "integer", "minimum": 10, "default": 5}},
+        ctx.openapi.parameter("query", "limit", {"type": "integer", "minimum": 10, "default": 5}),
     ]
     assert _example_cases(ctx, {"parameters": parameters}, fill_missing=False) == [({"q": "x", "limit": 10}, NOT_SET)]
 
@@ -3660,18 +3545,13 @@ def test_parameter_default_violating_schema_is_generated(ctx):
 def test_body_without_examples_uses_property_defaults_next_to_parameter_examples(ctx):
     operation_definition = {
         "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}, "example": "x"}],
-        "requestBody": {
-            "required": True,
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "type": "object",
-                        "properties": {"name": {"type": "string", "default": "dflt"}},
-                        "required": ["name"],
-                    }
-                }
-            },
-        },
+        "requestBody": ctx.openapi.request_body(
+            {
+                "type": "object",
+                "properties": {"name": {"type": "string", "default": "dflt"}},
+                "required": ["name"],
+            }
+        ),
     }
     assert _example_cases(ctx, operation_definition, fill_missing=False) == [({"q": "x"}, {"name": "dflt"})]
 
@@ -4053,61 +3933,53 @@ def test_array_item_example_in_query_parameter(ctx):
         "GET /test",
         {
             "parameters": [
-                {
-                    "name": "q",
-                    "in": "query",
-                    "schema": {"type": "array", "items": {"type": "integer", "example": 7}},
-                }
+                ctx.openapi.parameter(
+                    "query", "q", {"type": "array", "items": {"type": "integer", "example": 7}}, required=None
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert list(extract_from_schemas(operation)) == [ParameterExample(container="query", name="q", value=[7])]
 
 
-def test_array_body_property_with_min_items_generates_correct_length():
+def test_array_body_property_with_min_items_generates_correct_length(ctx):
     raw = {
         "openapi": "3.0.2",
         "info": {"title": "Test", "description": "Test", "version": "0.1.0"},
         "paths": {
             "/test": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["params", "positions"],
-                                    "additionalProperties": False,
-                                    "properties": {
-                                        "params": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "required": ["enabled"],
-                                                "properties": {
-                                                    "enabled": {"type": "boolean", "example": True},
-                                                },
-                                            },
-                                            "minItems": 3,
-                                            "maxItems": 3,
-                                        },
-                                        "positions": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "string",
-                                                "enum": ["PRE_RMS_0", "PRE_RMS_1", "PRE_RMS_2"],
-                                            },
-                                            "minItems": 3,
-                                            "maxItems": 3,
-                                            "uniqueItems": True,
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["params", "positions"],
+                            "additionalProperties": False,
+                            "properties": {
+                                "params": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["enabled"],
+                                        "properties": {
+                                            "enabled": {"type": "boolean", "example": True},
                                         },
                                     },
-                                }
-                            }
-                        },
-                    },
+                                    "minItems": 3,
+                                    "maxItems": 3,
+                                },
+                                "positions": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "enum": ["PRE_RMS_0", "PRE_RMS_1", "PRE_RMS_2"],
+                                    },
+                                    "minItems": 3,
+                                    "maxItems": 3,
+                                    "uniqueItems": True,
+                                },
+                            },
+                        }
+                    ),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -4164,7 +4036,6 @@ def test_top_level_body_example_violating_schema_is_skipped(ctx):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert [example.value for example in extract_top_level(operation) if isinstance(example, BodyExample)] == []
@@ -4233,7 +4104,6 @@ def test_top_level_body_examples_container_filters_invalid(ctx):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
     body_schema = operation.body[0].optimized_schema
@@ -4248,15 +4118,7 @@ def test_top_level_parameter_schema_examples_container_filters_invalid(ctx):
     operation = ctx.openapi.load_operation(
         "GET /search",
         {
-            "parameters": [
-                {
-                    "name": "q",
-                    "in": "query",
-                    "required": True,
-                    "schema": {"type": "integer", "examples": ["not-an-int", 42]},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", {"type": "integer", "examples": ["not-an-int", 42]})],
         },
         version="3.1.0",
     )
@@ -4303,11 +4165,7 @@ def test_response_derived_parameter_example_violating_schema_is_skipped(ctx):
         "GET /items",
         {
             "parameters": [
-                {
-                    "name": "page_size",
-                    "in": "query",
-                    "schema": {"type": "integer", "maximum": 300},
-                }
+                ctx.openapi.parameter("query", "page_size", {"type": "integer", "maximum": 300}, required=None)
             ],
             "responses": {
                 "200": {
@@ -4332,7 +4190,7 @@ def test_response_derived_list_field_does_not_crash_examples_phase(ctx, app_runn
     paths = {
         "/orders": {
             "get": {
-                "parameters": [{"name": "orderId", "in": "query", "schema": {"type": "integer"}}],
+                "parameters": [ctx.openapi.parameter("query", "orderId", {"type": "integer"}, required=None)],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -4362,17 +4220,17 @@ def test_schema_level_parameter_example_violating_pattern_is_skipped(ctx):
         "GET /items",
         {
             "parameters": [
-                {
-                    "name": "orderBy",
-                    "in": "query",
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "orderBy",
+                    {
                         "type": "string",
                         "pattern": "^-?\\w+(,-?\\w+)*$",
                         "example": "-companyName,address.houseNumber",
                     },
-                }
+                    required=None,
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert list(extract_top_level(operation)) == []
@@ -4382,14 +4240,7 @@ def test_response_derived_parameter_example_violating_format_is_skipped(ctx):
     operation = ctx.openapi.load_operation(
         "GET /sensors/{sensorId}",
         {
-            "parameters": [
-                {
-                    "name": "sensorId",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "format": "uuid"},
-                }
-            ],
+            "parameters": [ctx.openapi.parameter("path", "sensorId", {"type": "string", "format": "uuid"})],
             "responses": {
                 "200": {
                     "description": "OK",
@@ -4428,16 +4279,16 @@ def test_allof_example_violating_anyof_in_parameter_is_not_yielded(ctx):
         "GET /search",
         {
             "parameters": [
-                {
-                    "name": "filters",
-                    "in": "query",
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "filters",
+                    {
                         "type": "array",
                         "items": {"$ref": "#/components/schemas/Filter"},
                     },
-                }
+                    required=None,
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         components={
             "schemas": {
@@ -4471,10 +4322,10 @@ def test_assembled_parameter_example_violating_schema_is_not_yielded(ctx):
         "GET /search",
         {
             "parameters": [
-                {
-                    "name": "filters",
-                    "in": "query",
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "filters",
+                    {
                         "type": "array",
                         "items": {
                             "type": "object",
@@ -4501,9 +4352,9 @@ def test_assembled_parameter_example_violating_schema_is_not_yielded(ctx):
                             "required": ["filter"],
                         },
                     },
-                }
+                    required=None,
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert list(extract_from_schemas(operation)) == [
@@ -4528,7 +4379,6 @@ def test_parameter_example_with_wrong_type_is_not_yielded(ctx):
                     },
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert list(extract_top_level(operation)) == []
@@ -4539,28 +4389,22 @@ def test_assembled_body_violating_allof_additional_properties_is_not_yielded(ctx
     operation = ctx.openapi.load_operation(
         "PATCH /gateways",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "allOf": [
+                        {
                             "type": "object",
-                            "allOf": [
-                                {
-                                    "type": "object",
-                                    "properties": {"id": {"type": "string"}},
-                                    "additionalProperties": False,
-                                }
-                            ],
-                            "properties": {
-                                "etag": {"type": "string", "example": "abc"},
-                                "location": {"type": "string", "example": "eastus"},
-                            },
-                        },
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+                            "properties": {"id": {"type": "string"}},
+                            "additionalProperties": False,
+                        }
+                    ],
+                    "properties": {
+                        "etag": {"type": "string", "example": "abc"},
+                        "location": {"type": "string", "example": "eastus"},
+                    },
+                }
+            ),
         },
     )
     assert list(extract_from_schemas(operation)) == []
@@ -4582,7 +4426,6 @@ def test_content_encoded_header_parameter_example_is_valid(ctx):
                     },
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         components={
             "schemas": {
@@ -4610,51 +4453,38 @@ def test_get_strategies_with_binary_body_and_pool_does_not_crash(ctx):
             "/items": {
                 "post": {
                     "operationId": "createItem",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["itemId"],
-                                    "properties": {"itemId": {"type": "string"}},
-                                }
-                            }
-                        },
-                    },
-                    "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"itemId": {"type": "string"}},
-                                    }
-                                }
-                            },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["itemId"],
+                            "properties": {"itemId": {"type": "string"}},
                         }
+                    ),
+                    "responses": {
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"itemId": {"type": "string"}},
+                            },
+                            description="Created",
+                        )
                     },
                 }
             },
             "/items/{itemId}/upload": {
                 "post": {
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "multipart/form-data": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["name", "file"],
-                                    "properties": {
-                                        "name": {"type": "string", "example": "doc.pdf"},
-                                        "file": {"type": "string", "format": "binary"},
-                                    },
-                                }
-                            }
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "string"})],
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["name", "file"],
+                            "properties": {
+                                "name": {"type": "string", "example": "doc.pdf"},
+                                "file": {"type": "string", "format": "binary"},
+                            },
                         },
-                    },
+                        media_type="multipart/form-data",
+                    ),
                     "responses": {"201": {"description": "OK"}},
                 }
             },
@@ -4699,14 +4529,7 @@ def test_pool_injected_body_with_multiple_media_types_does_not_crash(ctx):
                             "application/xml": {"schema": {"$ref": "#/components/schemas/Tag"}},
                         },
                     },
-                    "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {"schema": {"$ref": "#/components/schemas/Tag"}},
-                            },
-                        }
-                    },
+                    "responses": {"200": ctx.openapi.response({"$ref": "#/components/schemas/Tag"})},
                 }
             }
         },
@@ -4910,7 +4733,6 @@ def test_both_example_keywords_yield_in_a_stable_order(ctx):
                     "example": "from-example",
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="2.0",
     )
@@ -5216,20 +5038,15 @@ def test_x_example_in_openapi_3_parameter_schema(ctx):
         "GET /test/{id}",
         {
             "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "x-example": "abc"},
-                },
-                {"name": "q", "in": "query", "schema": {"type": "string", "x-example": "qq"}},
-                {
-                    "name": "filter",
-                    "in": "query",
-                    "schema": {"type": "object", "properties": {"name": {"type": "string", "x-example": "nn"}}},
-                },
+                ctx.openapi.parameter("path", "id", {"type": "string", "x-example": "abc"}),
+                ctx.openapi.parameter("query", "q", {"type": "string", "x-example": "qq"}, required=None),
+                ctx.openapi.parameter(
+                    "query",
+                    "filter",
+                    {"type": "object", "properties": {"name": {"type": "string", "x-example": "nn"}}},
+                    required=None,
+                ),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -5247,12 +5064,7 @@ def test_x_examples_in_openapi_3_parameters(ctx):
         "GET /test/{id}",
         {
             "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "x-examples": ["abc"]},
-                },
+                ctx.openapi.parameter("path", "id", {"type": "string", "x-examples": ["abc"]}),
                 {
                     "name": "q",
                     "in": "query",
@@ -5260,7 +5072,6 @@ def test_x_examples_in_openapi_3_parameters(ctx):
                     "schema": {"type": "string"},
                 },
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -5295,8 +5106,7 @@ def test_parameter_examples_assembled_from_nested_ones_respect_the_parameter_sch
     operation = ctx.openapi.load_operation(
         "GET /r",
         {
-            "parameters": [{"name": "q", "in": "query", "required": True, "schema": parameter_schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", parameter_schema)],
         },
     )
     assert [example_to_dict(example) for example in extract_from_schemas(operation)] == expected
@@ -5332,7 +5142,6 @@ def test_media_type_body_examples_container_is_completed(ctx, declaration):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert [example_to_dict(example) for example in extract_top_level(operation)] == [
@@ -5383,14 +5192,12 @@ def test_examples_with_the_same_name_are_paired_in_fuzzing(ctx):
         "schema": {"type": "string"},
         "examples": {"first": {"value": "1"}},
     }
-    schema = ctx.openapi.load_schema(
-        {"/search": {"get": {"parameters": [region, query[1], page], "responses": {"200": {"description": "OK"}}}}}
-    )
+    operation = ctx.openapi.load_operation("GET /search", {"parameters": [region, query[1], page]})
     seen = []
 
     # Every expected variant must appear at least once, which takes many draws.
     @run_given(
-        case=schema["/search"]["GET"].as_strategy(generation_mode=GenerationMode.POSITIVE),
+        case=operation.as_strategy(generation_mode=GenerationMode.POSITIVE),
         max_examples=200,
         phases=[Phase.generate],
     )
@@ -5449,19 +5256,14 @@ def test_examples_phase_ignores_wrongly_typed_all_of_keywords(ctx, app_runner):
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "allOf": [
-                                        {"type": "object", "properties": {"a": {"type": "string", "example": "x"}}},
-                                        {"examples": {"named": {"a": "y"}}, "properties": []},
-                                    ]
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "allOf": [
+                                {"type": "object", "properties": {"a": {"type": "string", "example": "x"}}},
+                                {"examples": {"named": {"a": "y"}}, "properties": []},
+                            ]
+                        }
+                    ),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -5476,20 +5278,15 @@ def test_examples_phase_branch_overriding_parent_property(ctx, app_runner):
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"kind": {"type": "string", "example": "parent"}},
-                                    "oneOf": [
-                                        {"properties": {"kind": {"type": "string", "example": "branch"}}},
-                                    ],
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"kind": {"type": "string", "example": "parent"}},
+                            "oneOf": [
+                                {"properties": {"kind": {"type": "string", "example": "branch"}}},
+                            ],
+                        }
+                    ),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -5504,17 +5301,12 @@ def test_examples_phase_array_items_with_boolean_branch(ctx, app_runner):
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "array",
-                                    "items": {"anyOf": [True, {"type": "integer", "example": 1}]},
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "array",
+                            "items": {"anyOf": [True, {"type": "integer", "example": 1}]},
+                        }
+                    ),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -5556,19 +5348,14 @@ def test_examples_phase_drops_incomplete_body_example_with_non_json_value(ctx, a
             {
                 "/items": {
                     "post": {
-                        "requestBody": {
-                            "required": True,
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"name": {"type": "string"}, "day": {}},
-                                        "required": ["name"],
-                                        "example": {"day": datetime.date(2024, 1, 1)},
-                                    }
-                                }
-                            },
-                        },
+                        "requestBody": ctx.openapi.request_body(
+                            {
+                                "type": "object",
+                                "properties": {"name": {"type": "string"}, "day": {}},
+                                "required": ["name"],
+                                "example": {"day": datetime.date(2024, 1, 1)},
+                            }
+                        ),
                         "responses": {"200": {"description": "OK"}},
                     }
                 }

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from schemathesis.checks import CheckContext
     from schemathesis.config import GenerationConfig, ProjectConfig
     from schemathesis.core import Body, Specification
+    from schemathesis.core.behaviors import BehaviorSources
     from schemathesis.core.error_feedback import ErrorFeedbackStore
     from schemathesis.core.error_feedback.store import Observation
     from schemathesis.core.errors import InvalidSchema
@@ -44,6 +45,7 @@ class SchemaMetadata(Protocol):
     raw_schema: JsonSchemaObject
     location: str | None
     suggestions: Suggestions
+    behavior_sources: BehaviorSources
     app: object
     raise_app_exceptions: bool
 
@@ -100,7 +102,9 @@ class AuthFlow(Protocol):
 
     def sign_up_body(self, operation: APIOperation) -> tuple[dict[str, JsonValue], str] | None: ...  # pragma: no cover
 
-    def authenticate(self, credentials: dict[str, JsonValue], token: str) -> None: ...  # pragma: no cover
+    def authenticate(
+        self, sign_up_body: dict[str, JsonValue], sign_up_media_type: str, credentials: dict[str, JsonValue], token: str
+    ) -> None: ...  # pragma: no cover
 
 
 class ApiSchema(SchemaMetadata, Protocol):

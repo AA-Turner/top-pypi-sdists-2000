@@ -61,15 +61,14 @@ def test_(request, case):
             "/valid": {
                 "get": {
                     "parameters": [{"type": "integer", "name": "id", "in": "query", "required": True}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/invalid": {
                 "get": {
                     "parameters": [{"type": "int", "name": "id", "in": "query", "required": True}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
+            "/users": {"get": {}},
         },
         generation_modes=[GenerationMode.POSITIVE],
     )
@@ -109,7 +108,6 @@ def test_(case):
                             "application/json": {"schema": {"type": "object"}},
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -137,7 +135,7 @@ def test_(request, case, another):
     result = testdir.runpytest("-v")
     result.assert_outcomes(passed=1)
     result.stdout.re_match_lines([r"test_with_fixtures.py::test_ PASSED", r".*1 passed"])
-    result.stdout.re_match_lines([r"Hypothesis calls: 10$"])
+    result.stdout.re_match_lines([r"Hypothesis calls: 12$"])
 
 
 def test_with_parametrize_filters(testdir):
@@ -169,14 +167,14 @@ def test_d(request, case):
 """,
         paths={
             "/first": {
-                "post": {"tags": ["bar"], "responses": {"200": {"description": "OK"}}},
-                "get": {"tags": ["baz"], "responses": {"200": {"description": "OK"}}},
+                "post": {"tags": ["bar"]},
+                "get": {"tags": ["baz"]},
             },
             "/second": {
-                "post": {"responses": {"200": {"description": "OK"}}},
-                "get": {"tags": ["foo"], "responses": {"200": {"description": "OK"}}},
+                "post": {},
+                "get": {"tags": ["foo"]},
             },
-            "/third": {"put": {"operationId": "updateThird", "responses": {"200": {"description": "OK"}}}},
+            "/third": {"put": {"operationId": "updateThird"}},
         },
         tags=[{"name": "foo"}, {"name": "bar"}],
         generation_modes=[GenerationMode.POSITIVE],
@@ -206,7 +204,10 @@ def test_a(request, case):
     assert case.operation.path == "/pets"
     assert case.method == "POST"
 """,
-        paths={"/pets": {"post": {"responses": {"200": {"description": "OK"}}}}},
+        paths={
+            "/pets": {"post": {}},
+            "/users": {"get": {}},
+        },
         generation_modes=[GenerationMode.POSITIVE],
     )
     result = testdir.runpytest("-v")
@@ -260,8 +261,8 @@ def teardown_module(module):
     """,
         paths={
             "/users": {
-                "get": {"responses": {"200": {"description": "OK"}}},
-                "post": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
+                "post": {},
             }
         },
     )
@@ -293,7 +294,6 @@ def test_user_id(case, user_id):
                             "type": "integer",
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -366,8 +366,7 @@ def test_(case):
         paths={
             "/users": {
                 "get": {
-                    "parameters": [{"in": "query", "name": "key", "required": True, "type": "integer"}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [{"name": "key", "in": "query", "required": True, "type": "integer"}],
                 },
             }
         },
@@ -419,9 +418,8 @@ def test_(case):
             "/users": {
                 "get": {
                     "parameters": [
-                        {"in": "query", "name": "key", "required": True, "type": "integer", "x-example": 42}
+                        {"name": "key", "in": "query", "required": True, "type": "integer", "x-example": 42}
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 },
             }
         },

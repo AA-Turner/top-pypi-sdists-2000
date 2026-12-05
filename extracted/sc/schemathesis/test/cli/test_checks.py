@@ -18,39 +18,33 @@ def test_negative_data_rejection_displays_all_cases(ctx, cli, snapshot_cli):
             "/test": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "Accept-Language",
-                            "in": "header",
-                            "required": True,
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "header",
+                            "Accept-Language",
+                            {
                                 "type": "string",
                                 "enum": ["en-US", "fr-FR"],
                             },
-                        },
-                        {
-                            "name": "$lang",
-                            "in": "query",
-                            "required": False,
-                            "schema": {
+                        ),
+                        ctx.openapi.parameter(
+                            "query",
+                            "$lang",
+                            {
                                 "type": "string",
                                 "enum": ["ro-RO", "th-TH"],
                                 "example": "en-US",
                             },
-                        },
+                            required=False,
+                        ),
                     ],
                     "responses": {
-                        "default": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"message": {"type": "string"}},
-                                        "required": ["message"],
-                                    },
-                                }
-                            },
-                        }
+                        "default": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"message": {"type": "string"}},
+                                "required": ["message"],
+                            }
+                        )
                     },
                 }
             }
@@ -90,7 +84,7 @@ def test_negative_data_rejection_displays_all_cases(ctx, cli, snapshot_cli):
     ids=["swagger-2.0", "openapi-3.0"],
 )
 def test_negative_data_rejection_accepted_path_parameter(ctx, cli, snapshot_cli, version, path, parameter):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             path: {
                 "get": {
@@ -121,11 +115,11 @@ def test_negative_data_rejection_accepted_path_parameter(ctx, cli, snapshot_cli,
 
 def test_negative_data_rejection_path_parameter_number_type_mutation(ctx, cli, snapshot_cli):
     # As with integers, string mutations of a float path parameter can decode to valid floats, e.g. "+1.5".
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/rate/{value}": {
                 "get": {
-                    "parameters": [{"name": "value", "in": "path", "required": True, "schema": {"type": "number"}}],
+                    "parameters": [ctx.openapi.parameter("path", "value", {"type": "number"})],
                     "responses": {"200": {"description": "Success"}},
                 }
             }
@@ -157,39 +151,30 @@ def test_negative_data_rejection_path_parameter_number_type_mutation(ctx, cli, s
 
 def test_negative_data_rejection_uuid_path_param_with_pattern_no_false_positive(ctx, cli, app_runner):
     # GH-3603: a captured valid UUID injected into a patterned path parameter must not fail the check.
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/tasks": {
                 "post": {
                     "operationId": "createTask",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["title"],
-                                    "properties": {"title": {"type": "string", "minLength": 1}},
-                                }
-                            }
-                        },
-                    },
-                    "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "required": ["id", "title"],
-                                        "properties": {
-                                            "id": {"type": "string", "format": "uuid"},
-                                            "title": {"type": "string"},
-                                        },
-                                    }
-                                }
-                            },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["title"],
+                            "properties": {"title": {"type": "string", "minLength": 1}},
                         }
+                    ),
+                    "responses": {
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "required": ["id", "title"],
+                                "properties": {
+                                    "id": {"type": "string", "format": "uuid"},
+                                    "title": {"type": "string"},
+                                },
+                            },
+                            description="Created",
+                        )
                     },
                 }
             },
@@ -197,16 +182,15 @@ def test_negative_data_rejection_uuid_path_param_with_pattern_no_false_positive(
                 "get": {
                     "operationId": "getTask",
                     "parameters": [
-                        {
-                            "name": "taskId",
-                            "in": "path",
-                            "required": True,
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "path",
+                            "taskId",
+                            {
                                 "type": "string",
                                 "format": "uuid",
                                 "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                             },
-                        }
+                        )
                     ],
                     "responses": {
                         "200": {"description": "OK"},
@@ -248,18 +232,11 @@ def test_negative_data_rejection_uuid_path_param_with_pattern_no_false_positive(
 
 def test_negative_data_rejection_configured_user_agent_header_parameter_no_false_positive(ctx, cli, app_runner):
     # The configured User-Agent replaces any generated value on the wire, so it must not be mutated.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/agent": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "User-Agent",
-                            "in": "header",
-                            "required": True,
-                            "schema": {"type": "string", "enum": ["ok"]},
-                        }
-                    ],
+                    "parameters": [ctx.openapi.parameter("header", "User-Agent", {"type": "string", "enum": ["ok"]})],
                     "responses": {"200": {"description": "OK"}, "400": {"description": "Bad"}},
                 }
             }
@@ -283,15 +260,12 @@ def test_negative_data_rejection_configured_user_agent_header_parameter_no_false
 
 def test_negative_data_rejection_wildcard_media_type_link_body_no_false_positive(ctx, cli, app_runner):
     # A link writes into a body sent under a concrete media type the operation declares only as `*/*`.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/items": {
                 "post": {
                     "operationId": "createItem",
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"type": "object"}}},
-                    },
+                    "requestBody": ctx.openapi.request_body({"type": "object"}),
                     "responses": {
                         "201": {
                             "description": "Created",
@@ -317,11 +291,9 @@ def test_negative_data_rejection_wildcard_media_type_link_body_no_false_positive
             "/api/items/update": {
                 "post": {
                     "operationId": "updateItem",
-                    "requestBody": {
-                        "required": True,
-                        "content": {"*/*": {"schema": {"type": "object", "properties": {"id": {"type": "integer"}}}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "object", "properties": {"id": {"type": "integer"}}}, media_type="*/*"
+                    ),
                 }
             },
         }
@@ -347,25 +319,21 @@ def test_negative_data_rejection_wildcard_media_type_link_body_no_false_positive
 
 def test_negative_data_rejection_xml_body_string_type_no_false_positive(ctx, cli, snapshot_cli):
     # GH-3525: XML renders type mutations of string fields as text, such as `False` as "False", which stays valid.
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/negotiations/negotiation": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/xml": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "payment_amount": {"type": "string"},
-                                        "payment_method_id": {"type": "string"},
-                                    },
-                                    "required": ["payment_amount", "payment_method_id"],
-                                }
-                            }
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "payment_amount": {"type": "string"},
+                                "payment_method_id": {"type": "string"},
+                            },
+                            "required": ["payment_amount", "payment_method_id"],
                         },
-                    },
+                        media_type="application/xml",
+                    ),
                     "responses": {"201": {"description": "Created"}},
                 }
             }
@@ -398,25 +366,19 @@ def test_negative_data_rejection_xml_body_string_type_no_false_positive(ctx, cli
 
 def test_negative_data_rejection_number_body_field_accepts_integer_no_false_positive(ctx, cli, app_runner):
     # GH-3697: `type: number` accepts integers, so a server accepting `score=3` is right.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["score"],
-                                    "properties": {
-                                        "score": {"type": "number"},
-                                    },
-                                }
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["score"],
+                            "properties": {
+                                "score": {"type": "number"},
+                            },
+                        }
+                    ),
                 }
             }
         }
@@ -444,6 +406,86 @@ def test_negative_data_rejection_number_body_field_accepts_integer_no_false_posi
     )
 
 
+def test_negative_data_rejection_hint_for_ignored_extra_properties(ctx, cli, snapshot_cli):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items": {
+                "post": {
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
+                            "additionalProperties": False,
+                        }
+                    ),
+                    "responses": {"201": {"description": "Created"}, "400": {"description": "Bad"}},
+                }
+            }
+        }
+    )
+
+    @app.route("/items", methods=["POST"])
+    def items():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not isinstance(body.get("name"), str):
+            return jsonify({"error": "invalid"}), 400
+        return jsonify({}), 201
+
+    assert (
+        cli.run_openapi_app(
+            app,
+            "--checks=negative_data_rejection",
+            "--mode=negative",
+            "--max-examples=10",
+            "--seed=1",
+        )
+        == snapshot_cli
+    )
+
+
+def test_negative_data_rejection_hint_for_type_conversion(ctx, cli, snapshot_cli):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items": {
+                "post": {
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"price": {"type": "integer"}},
+                            "required": ["price"],
+                            "additionalProperties": False,
+                        }
+                    ),
+                    "responses": {"201": {"description": "Created"}, "400": {"description": "Bad"}},
+                }
+            }
+        }
+    )
+
+    @app.route("/items", methods=["POST"])
+    def items():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or set(body) != {"price"}:
+            return jsonify({"error": "invalid"}), 400
+        price = body["price"]
+        # Lax parsers read booleans as integers.
+        if isinstance(price, (bool, int)):
+            return jsonify({}), 201
+        return jsonify({"error": "invalid"}), 400
+
+    assert (
+        cli.run_openapi_app(
+            app,
+            "--checks=negative_data_rejection",
+            "--mode=negative",
+            "--max-examples=10",
+            "--seed=1",
+        )
+        == snapshot_cli
+    )
+
+
 def test_negative_data_rejection_body_override_restoring_mutated_field(ctx, cli):
     # Only `/rename` is buggy (ignores the type of `name`); `/confirm` validates its body.
     body_schema = {
@@ -453,10 +495,10 @@ def test_negative_data_rejection_body_override_restoring_mutated_field(ctx, cli)
         "additionalProperties": False,
     }
     operation = {
-        "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
+        "requestBody": ctx.openapi.request_body(body_schema),
         "responses": {"200": {"description": "OK"}, "422": {"description": "Invalid"}},
     }
-    app, _ = ctx.openapi.make_flask_app({"/confirm": {"patch": operation}, "/rename": {"patch": operation}})
+    app = ctx.openapi.make_flask_app({"/confirm": {"patch": operation}, "/rename": {"patch": operation}})
 
     def is_valid_body(body, *, check_name):
         return (
@@ -502,27 +544,22 @@ def test_negative_data_rejection_body_override_restoring_mutated_field(ctx, cli)
 @pytest.mark.parametrize("phase", ["fuzzing", "stateful"])
 def test_positive_data_acceptance_body_override_of_shared_ref_field_no_false_positive(ctx, cli, snapshot_cli, phase):
     # `id` and `owner` share one definition, so a mutation recorded at `owner` must not leak into `id`.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/resources": {
                 "post": {
                     "operationId": "createResource",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "id": {"$ref": "#/components/schemas/Id"},
-                                        "owner": {"$ref": "#/components/schemas/Id"},
-                                    },
-                                    "required": ["id", "owner"],
-                                    "additionalProperties": False,
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "id": {"$ref": "#/components/schemas/Id"},
+                                "owner": {"$ref": "#/components/schemas/Id"},
+                            },
+                            "required": ["id", "owner"],
+                            "additionalProperties": False,
+                        }
+                    ),
                     "responses": {
                         "201": {
                             "description": "Created",
@@ -540,10 +577,7 @@ def test_positive_data_acceptance_body_override_of_shared_ref_field_no_false_pos
             "/resources/{id}": {
                 "get": {
                     "operationId": "getResource",
-                    "parameters": [
-                        {"name": "id", "in": "path", "required": True, "schema": {"$ref": "#/components/schemas/Id"}}
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"$ref": "#/components/schemas/Id"})],
                 }
             },
         },
@@ -590,19 +624,11 @@ def test_positive_data_acceptance_body_override_of_shared_ref_field_no_false_pos
 
 def test_negative_data_rejection_query_integer_param_accepts_numeric_string_no_false_positive(ctx, cli, app_runner):
     # See GH-3712
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "page_size",
-                            "in": "query",
-                            "required": False,
-                            "schema": {"type": "integer"},
-                        }
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "page_size", {"type": "integer"}, required=False)],
                 }
             }
         }
@@ -632,11 +658,11 @@ def test_negative_data_rejection_query_integer_param_accepts_numeric_string_no_f
 
 def test_negative_data_rejection_boolean_query_param_with_api_key_query_auth_no_false_positive(ctx, cli, app_runner):
     # See GH-4254. An API key in the query must not flip a valid parameter to a schema violation.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/check": {
                 "get": {
-                    "parameters": [{"name": "flag", "in": "query", "required": False, "schema": {"type": "boolean"}}],
+                    "parameters": [ctx.openapi.parameter("query", "flag", {"type": "boolean"}, required=False)],
                     "responses": {
                         "200": {"description": "OK"},
                         "401": {"description": "Unauthorized"},
@@ -674,11 +700,11 @@ def test_negative_data_rejection_boolean_query_param_with_api_key_query_auth_no_
 
 def test_negative_data_rejection_boolean_query_param_accepts_coercible_no_false_positive(ctx, cli, app_runner):
     # GH-4254: lenient parsers read 0/1/true/false as booleans, so these wire values are no negatives.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "get": {
-                    "parameters": [{"name": "active", "in": "query", "required": False, "schema": {"type": "boolean"}}],
+                    "parameters": [ctx.openapi.parameter("query", "active", {"type": "boolean"}, required=False)],
                     "responses": {"200": {"description": "OK"}, "422": {"description": "Bad Request"}},
                 }
             }
@@ -708,14 +734,14 @@ def test_negative_data_rejection_boolean_query_param_accepts_coercible_no_false_
 
 def test_negative_data_rejection_array_of_strings_boolean_collision(ctx, cli, snapshot_cli):
     # See GH-2913
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/example/v1/page": {
                 "get": {
                     "parameters": [
                         {
-                            "in": "query",
                             "name": "names",
+                            "in": "query",
                             "schema": {
                                 "type": "array",
                                 "items": {"type": "string"},
@@ -724,17 +750,12 @@ def test_negative_data_rejection_array_of_strings_boolean_collision(ctx, cli, sn
                         }
                     ],
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"data": {"type": "array"}},
-                                    }
-                                }
-                            },
-                        },
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"data": {"type": "array"}},
+                            }
+                        ),
                         "400": {
                             "description": "Bad Request",
                         },
@@ -789,7 +810,7 @@ def test_negative_data_rejection_array_of_strings_boolean_collision(ctx, cli, sn
 )
 def test_optional_auth_should_not_trigger_ignored_auth_check(ctx, cli, snapshot_cli, version, kwargs):
     # See GH-3052
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/": {
                 "get": {
@@ -822,8 +843,8 @@ def test_final_line_when_no_checks_ran(ctx, cli, snapshot_cli):
 
 @pytest.mark.snapshot(replace_test_cases=False)
 def test_login_redirect_counts_as_enforced_auth(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/me": {"get": {"security": [{"session": []}], "responses": {"200": {"description": "OK"}}}}},
+    app = ctx.openapi.make_flask_app(
+        {"/me": {"get": {"security": [{"session": []}]}}},
         components={"securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "session"}}},
     )
 
@@ -847,6 +868,38 @@ def test_login_redirect_counts_as_enforced_auth(ctx, cli, snapshot_cli):
 
 TOKEN_HEADER_SCHEME = {"type": "apiKey", "in": "header", "name": "Token"}
 BEARER_SCHEME = {"type": "http", "scheme": "bearer"}
+
+
+@pytest.mark.snapshot(replace_test_cases=False)
+def test_ignored_auth_with_configured_cookie_for_alternative_security_scheme(ctx, cli, snapshot_cli):
+    app = ctx.openapi.make_flask_app(
+        {"/items": {"get": {"security": [{"bearer": []}, {"session": []}]}}},
+        components={
+            "securitySchemes": {
+                "bearer": BEARER_SCHEME,
+                "session": {"type": "apiKey", "in": "cookie", "name": "session"},
+            }
+        },
+    )
+
+    @app.route("/items", methods=["GET"])
+    def items():
+        if request.cookies.get("session") != "valid":
+            return jsonify({"detail": "unauthorized"}), 401
+        return jsonify([])
+
+    assert (
+        cli.run_openapi_app(
+            app,
+            "-c ignored_auth",
+            "--phases=fuzzing",
+            "--max-examples=10",
+            "--no-shrink",
+            "-H",
+            "Cookie: session=valid",
+        )
+        == snapshot_cli
+    )
 
 
 @pytest.mark.snapshot(replace_test_cases=False)
@@ -874,8 +927,8 @@ def test_ignored_auth_with_credentials_in_undeclared_authorization_header(
     ctx, cli, snapshot_cli, scheme, enforced, args
 ):
     # The `Token` scheme is declared, but the enforcing server reads `Authorization`
-    app, _ = ctx.openapi.make_flask_app(
-        {"/items": {"get": {"security": [{"auth": []}], "responses": {"200": {"description": "OK"}}}}},
+    app = ctx.openapi.make_flask_app(
+        {"/items": {"get": {"security": [{"auth": []}]}}},
         components={"securitySchemes": {"auth": scheme}},
     )
 
@@ -907,7 +960,7 @@ def test_ignored_auth_with_credentials_in_undeclared_authorization_header(
     ],
 )
 def test_optional_auth_should_not_trigger_missing_required_header(ctx, cli, snapshot_cli, version, kwargs):
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/": {
                 "get": {
@@ -938,23 +991,17 @@ def test_format_parameter_csv_response(ctx, cli, snapshot_cli):
             "/data": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "format",
-                            "in": "query",
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "query",
+                            "format",
+                            {
                                 "type": "string",
                                 "enum": ["json", "csv"],
                             },
-                        }
+                            required=None,
+                        )
                     ],
-                    "responses": {
-                        "200": {
-                            "description": "Data response",
-                            "content": {
-                                "application/json": {"schema": {"type": "object"}},
-                            },
-                        }
-                    },
+                    "responses": {"200": ctx.openapi.response({"type": "object"}, description="Data response")},
                 }
             }
         },
@@ -1034,7 +1081,7 @@ def test_positive_data_acceptance(ctx, cli, snapshot_cli, schema, expected_statu
 
 
 def test_positive_data_acceptance_accepts_redirect_to_another_host(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {"/authorize": {"get": {"responses": {"303": {"description": "Redirect to the provider"}}}}},
     )
 
@@ -1071,18 +1118,13 @@ def app(ctx):
             "/organizations/": {
                 "post": {
                     "operationId": "organizations:create",
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
-                        },
-                        "required": True,
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
+                        }
+                    ),
                     "responses": {
                         "201": {
                             "description": "Created",
@@ -1115,14 +1157,7 @@ def app(ctx):
             "/organizations/{organization_id}/": {
                 "delete": {
                     "operationId": "organizations:delete",
-                    "parameters": [
-                        {
-                            "name": "organization_id",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "integer"},
-                        }
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "organization_id", {"type": "integer"})],
                     "responses": {
                         "204": {"description": "No Content"},
                         "404": {"description": "Not Found"},
@@ -1132,21 +1167,14 @@ def app(ctx):
             "/organizations/{organization_id}/projects/": {
                 "post": {
                     "operationId": "organizations:projects:create",
-                    "parameters": [
-                        {"name": "organization_id", "in": "path", "required": True, "schema": {"type": "integer"}}
-                    ],
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
-                        },
-                        "required": True,
-                    },
+                    "parameters": [ctx.openapi.parameter("path", "organization_id", {"type": "integer"})],
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
+                        }
+                    ),
                     "responses": {
                         "201": {"description": "Created"},
                         "404": {"description": "Not Found"},
@@ -1226,11 +1254,9 @@ def test_response_schema_conformance(ctx, cli, app_runner, snapshot_cli, app):
             "/organizations/{organization_slug}/": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "organization_slug",
-                            "in": "path",
-                            "schema": {"type": "string", "minLength": 1},
-                        }
+                        ctx.openapi.parameter(
+                            "path", "organization_slug", {"type": "string", "minLength": 1}, required=None
+                        )
                     ],
                     "responses": {
                         "200": {
@@ -1285,19 +1311,15 @@ def test_stateful_resource_checks_do_not_trigger_on_error(cli, snapshot_cli, app
 
 def test_stateful_custom_method_path_segments(ctx, cli, snapshot_cli):
     job = {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}
-    job_id = [{"name": "job_id", "in": "path", "required": True, "schema": {"type": "string"}}]
-    app, _ = ctx.openapi.make_flask_app(
+    job_id = [ctx.openapi.parameter("path", "job_id", {"type": "string"})]
+    app = ctx.openapi.make_flask_app(
         {
-            "/jobs": {
-                "post": {
-                    "responses": {"201": {"description": "Created", "content": {"application/json": {"schema": job}}}}
-                }
-            },
+            "/jobs": {"post": {"responses": {"201": ctx.openapi.response(job, description="Created")}}},
             "/jobs/{job_id}": {
                 "parameters": job_id,
                 "get": {
                     "responses": {
-                        "200": {"description": "OK", "content": {"application/json": {"schema": job}}},
+                        "200": ctx.openapi.response(job),
                         "404": {"description": "Not found"},
                     }
                 },
@@ -1307,7 +1329,7 @@ def test_stateful_custom_method_path_segments(ctx, cli, snapshot_cli):
                 "parameters": job_id,
                 "post": {
                     "responses": {
-                        "200": {"description": "OK", "content": {"application/json": {"schema": job}}},
+                        "200": ctx.openapi.response(job),
                         "404": {"description": "Not found"},
                     }
                 },
@@ -1350,22 +1372,18 @@ def test_negative_data_rejection_array_min_items_zero_no_false_positive(ctx, cli
                 "get": {
                     "operationId": "noParam",
                     "responses": {
-                        "200": {
-                            "description": "Simple example",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                            "foo": {
-                                                "type": "string",
-                                                "example": "bar",
-                                            }
-                                        },
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "foo": {
+                                        "type": "string",
+                                        "example": "bar",
                                     }
-                                }
+                                },
                             },
-                        }
+                            description="Simple example",
+                        )
                     },
                 }
             },
@@ -1387,17 +1405,13 @@ def test_negative_data_rejection_array_min_items_zero_no_false_positive(ctx, cli
                         }
                     ],
                     "responses": {
-                        "200": {
-                            "description": "Simple example",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"foo": {"type": "string", "example": "bar"}},
-                                    }
-                                }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"foo": {"type": "string", "example": "bar"}},
                             },
-                        }
+                            description="Simple example",
+                        )
                     },
                 }
             },
@@ -1431,27 +1445,23 @@ def test_negative_data_rejection_array_min_items_zero_no_false_positive(ctx, cli
 
 def test_negative_data_rejection_form_data_empty_string_false_positive(ctx, cli, snapshot_cli):
     # An empty form string is a valid required string, not a missing value.
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/suggest": {
                 "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/x-www-form-urlencoded": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["text"],
-                                    "properties": {
-                                        "text": {
-                                            "type": "string",
-                                            "description": "input text",
-                                        },
-                                    },
-                                }
-                            }
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["text"],
+                            "properties": {
+                                "text": {
+                                    "type": "string",
+                                    "description": "input text",
+                                },
+                            },
                         },
-                        "required": True,
-                    },
+                        media_type="application/x-www-form-urlencoded",
+                    ),
                     "responses": {
                         "200": {"description": "OK"},
                         "400": {"description": "Bad Request"},
@@ -1494,7 +1504,7 @@ def test_negative_data_rejection_form_fields_sent_as_text(ctx, cli, app_runner, 
         },
         "required": ["reason"],
     }
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/reports": {
                 "post": {
@@ -1550,20 +1560,20 @@ def test_negative_data_rejection_nullable_query_values_sent_as_text(
     ctx, cli, app_runner, server_checks_full_size, exit_code
 ):
     # Query values arrive as text, so `null` and empty values are valid for nullable flags; 300 examples reach them.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/thumb": {
                 "get": {
                     "parameters": [
                         {
-                            "in": "query",
                             "name": "full_size",
+                            "in": "query",
                             "schema": {"type": "boolean", "nullable": True, "default": False},
                             "allowEmptyValue": True,
                         },
                         {
-                            "in": "query",
                             "name": "compressed",
+                            "in": "query",
                             "schema": {"type": "boolean", "nullable": True},
                             "allowEmptyValue": True,
                         },
@@ -1611,14 +1621,13 @@ def test_negative_data_rejection_nullable_query_values_sent_as_text(
 )
 def test_positive_data_acceptance_required_form_body_no_false_positive(ctx, cli, snapshot_cli, body_schema):
     # A required form body of `{}` serializes to no content; a server rejecting that is no false positive.
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/my-method": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/x-www-form-urlencoded": {"schema": body_schema}},
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        body_schema, media_type="application/x-www-form-urlencoded"
+                    ),
                     "responses": {
                         "200": {"description": "OK"},
                         "400": {"description": "Bad Request"},
@@ -1646,17 +1655,14 @@ def test_positive_data_acceptance_required_form_body_no_false_positive(ctx, cli,
 
 def test_positive_data_acceptance_float_format_exclusive_minimum_no_false_positive(ctx, cli, snapshot_cli):
     # `format: float` is single precision; values valid as float64 (e.g. 5e-324) collapse to 0 once narrowed.
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/route": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "f",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "number", "format": "float", "exclusiveMinimum": 0},
-                        }
+                        ctx.openapi.parameter(
+                            "query", "f", {"type": "number", "format": "float", "exclusiveMinimum": 0}
+                        )
                     ],
                     "responses": {
                         "200": {"description": "OK"},
@@ -1696,7 +1702,7 @@ def test_positive_data_acceptance_empty_exploded_object_query_no_false_positive(
     ctx, cli, snapshot_cli, serialization, allowed_keys
 ):
     # An empty exploded object expands to nothing, so no `p` key may reach the server.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/secrets": {
                 "get": {
@@ -1738,30 +1744,25 @@ def test_positive_data_acceptance_empty_exploded_object_query_no_false_positive(
 
 def test_positive_data_acceptance_additional_properties_hint(ctx, cli, snapshot_cli):
     # Without `additionalProperties: false`, generated bodies may carry extra keys, and the failure message hints at it.
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/session": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "zones": {
-                                            "type": "array",
-                                            "minItems": 1,
-                                            "maxItems": 4,
-                                            "items": {"type": "integer", "minimum": 0, "maximum": 4},
-                                            "uniqueItems": True,
-                                        }
-                                    },
-                                    "required": ["zones"],
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "zones": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "items": {"type": "integer", "minimum": 0, "maximum": 4},
+                                    "uniqueItems": True,
                                 }
-                            }
-                        },
-                    },
+                            },
+                            "required": ["zones"],
+                        }
+                    ),
                     "responses": {
                         "200": {"description": "OK"},
                         "422": {"description": "Unprocessable Entity"},
@@ -1855,7 +1856,7 @@ def _has_nul(value):
 def test_positive_data_acceptance_no_additional_properties_hint_for_nul(
     ctx, cli, snapshot_cli, paths, phases, allow_x00
 ):
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/items", methods=["POST"])
     def create_item():
@@ -1872,7 +1873,8 @@ def test_positive_data_acceptance_no_additional_properties_hint_for_nul(
             app,
             "--checks=positive_data_acceptance",
             f"--phases={phases}",
-            "--max-examples=10",
+            # A generated string reaches a NUL character only once in dozens of cases.
+            "--max-examples=50",
             "--seed=3",
             config={"generation": {"allow-x00": allow_x00}},
         )
@@ -1881,7 +1883,7 @@ def test_positive_data_acceptance_no_additional_properties_hint_for_nul(
 
 
 def test_positive_data_acceptance_extra_properties_with_malformed_schema(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -1914,7 +1916,7 @@ def test_positive_data_acceptance_body_list_examples_verbatim(ctx, cli, app_runn
             "audit": {"requestedSystem": "a22c6ad7"},
         }
     }
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/payments": {
                 "post": {
@@ -2003,35 +2005,22 @@ def test_missing_required_header_body_first_server_no_false_negative(ctx, cli, a
                 "/items/{kind}": {
                     "post": {
                         "parameters": [
-                            {
-                                "name": "kind",
-                                "in": "path",
-                                "required": True,
-                                "schema": {"type": "string", "enum": ["Foo", "Bar"]},
-                            },
-                            {
-                                "name": "X-Required-Header",
-                                "in": "header",
-                                "required": True,
-                                "schema": {"type": "string"},
-                            },
+                            ctx.openapi.parameter("path", "kind", {"type": "string", "enum": ["Foo", "Bar"]}),
+                            ctx.openapi.parameter("header", "X-Required-Header", {"type": "string"}),
                         ],
-                        "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "oneOf": [
-                                            {"type": "null"},
-                                            {
-                                                "type": "object",
-                                                "properties": {"value": {"type": "string"}},
-                                                "required": ["value"],
-                                            },
-                                        ]
-                                    }
-                                }
-                            }
-                        },
+                        "requestBody": ctx.openapi.request_body(
+                            {
+                                "oneOf": [
+                                    {"type": "null"},
+                                    {
+                                        "type": "object",
+                                        "properties": {"value": {"type": "string"}},
+                                        "required": ["value"],
+                                    },
+                                ]
+                            },
+                            required=None,
+                        ),
                         "responses": {
                             "200": {"description": "OK"},
                             "400": {"description": "Missing or invalid header"},
@@ -2063,28 +2052,23 @@ def test_missing_required_header_body_first_server_no_false_negative(ctx, cli, a
 
 def test_response_schema_conformance_groups_multiple_violations(ctx, cli, snapshot_cli):
     # Four violations on one response render under one header with a count.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/api/user": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                            "email": {"type": "string", "format": "email"},
-                                            "age": {"type": "integer", "minimum": 0},
-                                            "status": {"type": "string", "enum": ["active", "inactive"]},
-                                            "name": {"type": "string", "minLength": 1},
-                                        },
-                                        "required": ["email", "age", "status", "name"],
-                                    }
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "email": {"type": "string", "format": "email"},
+                                    "age": {"type": "integer", "minimum": 0},
+                                    "status": {"type": "string", "enum": ["active", "inactive"]},
+                                    "name": {"type": "string", "minLength": 1},
+                                },
+                                "required": ["email", "age", "status", "name"],
+                            }
+                        )
                     }
                 }
             }
@@ -2106,7 +2090,7 @@ def test_response_schema_conformance_groups_multiple_violations(ctx, cli, snapsh
 
 
 def test_schema_violations_at_the_same_path_in_headers_and_body(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
@@ -2142,33 +2126,27 @@ def test_schema_violations_at_the_same_path_in_headers_and_body(ctx, cli, snapsh
 
 def test_negative_data_rejection_nested_body_description(ctx, cli, snapshot_cli):
     # Without `type` on outer levels, coverage only violates property constraints, exposing the nested path.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/payment": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "properties": {
+                                "request": {
                                     "properties": {
-                                        "request": {
+                                        "payment": {
                                             "properties": {
-                                                "payment": {
-                                                    "properties": {
-                                                        "SupplierAccount": {
-                                                            "minimum": 10,
-                                                        }
-                                                    },
+                                                "SupplierAccount": {
+                                                    "minimum": 10,
                                                 }
                                             },
                                         }
                                     },
                                 }
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                            },
+                        }
+                    ),
                 }
             }
         }
@@ -2191,23 +2169,15 @@ def test_negative_data_rejection_nested_body_description(ctx, cli, snapshot_cli)
 
 
 def test_coverage_scalar_query_negation_reported_next_to_array_parameter(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "limit",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "integer", "maximum": 100},
-                        },
-                        {
-                            "name": "tags",
-                            "in": "query",
-                            "required": False,
-                            "schema": {"type": "array", "items": {"enum": ["a", "b"]}},
-                        },
+                        ctx.openapi.parameter("query", "limit", {"type": "integer", "maximum": 100}),
+                        ctx.openapi.parameter(
+                            "query", "tags", {"type": "array", "items": {"enum": ["a", "b"]}}, required=False
+                        ),
                     ],
                     "responses": {"200": {"description": "OK"}, "400": {"description": "Bad"}},
                 }
@@ -2224,15 +2194,11 @@ def test_coverage_scalar_query_negation_reported_next_to_array_parameter(ctx, cl
 
 def test_readonly_in_allof_branch_does_not_collapse_positive_generation(ctx, cli, snapshot_cli):
     # Server bug behind valid POST body; reachable only when positive-mode generates valid data.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/widgets": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Widget"}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Widget"}),
                 }
             }
         },
@@ -2273,22 +2239,17 @@ def test_readonly_in_allof_branch_does_not_collapse_positive_generation(ctx, cli
 
 
 def test_response_schema_conformance_large_pattern(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/data": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "string",
-                                        "pattern": r"^.{0,404600}$",
-                                    }
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "string",
+                                "pattern": r"^.{0,404600}$",
+                            }
+                        )
                     }
                 }
             }
@@ -2311,7 +2272,7 @@ def test_response_schema_conformance_large_pattern(ctx, cli, snapshot_cli):
 
 def test_alternative_security_requirements_should_not_trigger_negative_data_rejection(ctx, cli, snapshot_cli):
     # OpenAPI OR-s security alternatives, so dropping one credential is fine while another one is supplied.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/me": {
                 "get": {

@@ -17,23 +17,18 @@ from flask import jsonify, request
     ids=["whole-document", "non-component-fragment"],
 )
 def test_external_ref_in_failure_schema_resolves(ctx, cli, snapshot_cli, reference, component):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/data": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "required": ["a"],
-                                        "properties": {"a": {"$ref": reference}},
-                                    }
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "required": ["a"],
+                                "properties": {"a": {"$ref": reference}},
+                            }
+                        )
                     }
                 }
             }
@@ -59,23 +54,19 @@ def test_external_ref_in_failure_schema_resolves(ctx, cli, snapshot_cli, referen
 
 def test_bundled_ref_schema_path_display(ctx, cli, snapshot_cli):
     # GH-3567: "Schema at" shows the component path, not the internal bundled `/x-bundled/...` form.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/search": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "Search result",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"host": {"$ref": "#/components/schemas/HostField"}},
-                                        "required": ["host"],
-                                    }
-                                }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"host": {"$ref": "#/components/schemas/HostField"}},
+                                "required": ["host"],
                             },
-                        }
+                            description="Search result",
+                        )
                     }
                 }
             }
@@ -106,22 +97,18 @@ def test_bundled_ref_schema_path_display(ctx, cli, snapshot_cli):
 
 def test_bundled_ref_in_error_message(ctx, cli, snapshot_cli):
     # Errors for `$ref` array items name the original reference, not the bundled `#/x-bundled/schema1`.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "List of items",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "array",
-                                        "items": {"$ref": "#/components/schemas/Item"},
-                                    }
-                                }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "array",
+                                "items": {"$ref": "#/components/schemas/Item"},
                             },
-                        }
+                            description="List of items",
+                        )
                     }
                 }
             }
@@ -156,7 +143,7 @@ def test_bundled_ref_in_error_message(ctx, cli, snapshot_cli):
 
 
 def test_nested_ref_in_response_definition(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {"/users": {"get": {"responses": {"200": {"$ref": "#/definitions/UserResponse"}}}}},
         version="2.0",
         definitions={
@@ -189,23 +176,18 @@ def test_nested_ref_in_response_definition(ctx, cli, snapshot_cli):
 @pytest.mark.snapshot(replace_invalid_component=True)
 def test_bundled_ref_in_negative_testing_description(ctx, cli, snapshot_cli):
     # A negated `$ref` body is described by the original reference, not the bundled `#/x-bundled/schema1`.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "allOf": [
-                                        {"$ref": "#/components/schemas/Item"},
-                                        {"$ref": "#/components/schemas/Category"},
-                                    ]
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "allOf": [
+                                {"$ref": "#/components/schemas/Item"},
+                                {"$ref": "#/components/schemas/Category"},
+                            ]
+                        }
+                    ),
                     "responses": {"201": {"description": "Created"}},
                 }
             }
@@ -259,14 +241,7 @@ def test_whole_external_file_reference_in_schema_location(ctx, cli, app_runner, 
     # A `$ref` without a fragment targets the whole file, which "Schema at" must name.
     paths = {
         "/pets": {
-            "get": {
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "pets.json"}}}},
-                    }
-                }
-            }
+            "get": {"responses": {"200": ctx.openapi.response({"type": "array", "items": {"$ref": "pets.json"}})}}
         }
     }
     app = ctx.openapi.make_permissive_flask_app(ctx.openapi.build_schema(paths, version="3.0.2"))

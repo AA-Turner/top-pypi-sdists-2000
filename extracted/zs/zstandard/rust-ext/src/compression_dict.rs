@@ -234,7 +234,7 @@ fn train_dictionary(
         (d, steps, level)
     };
 
-    let params = zstd_sys::ZDICT_fastCover_params_t {
+    let mut params = zstd_sys::ZDICT_fastCover_params_t {
         k,
         d,
         f,
@@ -257,7 +257,7 @@ fn train_dictionary(
     // validated to be PyBytes.
     for sample in samples.iter() {
         let bytes = sample
-            .downcast::<PyBytes>()
+            .cast::<PyBytes>()
             .or_else(|_| Err(PyValueError::new_err("samples must be bytes")))?;
 
         samples_len += bytes.as_bytes().len();
@@ -267,7 +267,7 @@ fn train_dictionary(
     let mut sample_sizes: Vec<libc::size_t> = Vec::with_capacity(samples.len());
 
     for sample in samples.iter() {
-        let bytes = sample.downcast::<PyBytes>()?;
+        let bytes = sample.cast::<PyBytes>()?;
         let data = bytes.as_bytes();
         sample_sizes.push(data.len());
         samples_buffer.extend_from_slice(data);
@@ -275,7 +275,7 @@ fn train_dictionary(
 
     let mut dict_data: Vec<u8> = Vec::with_capacity(dict_size);
 
-    train_dictionary_fastcover(&mut dict_data, &samples_buffer, &sample_sizes, &params)
+    train_dictionary_fastcover(&mut dict_data, &samples_buffer, &sample_sizes, &mut params)
         .map_err(|msg| ZstdError::new_err(format!("cannot train dict: {}", msg)))?;
 
     Ok(ZstdCompressionDict {

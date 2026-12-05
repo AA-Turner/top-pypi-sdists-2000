@@ -87,45 +87,35 @@ def test_update_pattern_in_schema_keeps_unenforced_bounds(bounds, expected):
 
 
 def test_pcre_pattern_in_response_schema_during_dependency_analysis(cli, ctx, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/owners": {
                 "get": {
                     "operationId": "listOwners",
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "array",
-                                        "items": {"$ref": "#/components/schemas/Owner"},
-                                    }
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "array",
+                                "items": {"$ref": "#/components/schemas/Owner"},
+                            }
+                        )
                     },
                 }
             },
             "/owners/{ownerId}": {
                 "get": {
                     "operationId": "getOwner",
-                    "parameters": [{"name": "ownerId", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "ownerId", {"type": "integer"})],
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        # `allOf` makes dependency analysis canonicalize the schema
-                                        "allOf": [
-                                            {"$ref": "#/components/schemas/Owner"},
-                                            {"description": "An owner"},
-                                        ]
-                                    }
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {
+                                # `allOf` makes dependency analysis canonicalize the schema
+                                "allOf": [
+                                    {"$ref": "#/components/schemas/Owner"},
+                                    {"description": "An owner"},
+                                ]
+                            }
+                        )
                     },
                 }
             },
@@ -173,31 +163,20 @@ def test_response_schema_is_not_mutated(cli, ctx, snapshot_cli):
             "/container": {
                 "post": {
                     "summary": "Create a container image",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"container_image": {"$ref": "#/components/schemas/ContainerImage"}},
-                                }
-                            }
-                        },
-                    },
-                    "responses": {
-                        "200": {
-                            "description": "Successful response",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                            "container_image": {"$ref": "#/components/schemas/ContainerImage"}
-                                        },
-                                    }
-                                }
-                            },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"container_image": {"$ref": "#/components/schemas/ContainerImage"}},
                         }
+                    ),
+                    "responses": {
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"container_image": {"$ref": "#/components/schemas/ContainerImage"}},
+                            },
+                            description="Successful response",
+                        )
                     },
                 }
             }
@@ -232,34 +211,25 @@ def test_unicode_surrogate_patterns_are_dropped_with_warning(cli, ctx, snapshot_
     query_pattern = "([\\u0020-\\uD7FF\\uE000-\\uFFFD\\uD800\\uDBFF-\\uDC00\\uDFFF\\t\\r\\n]){0,255}"
     body_pattern = "[\\uD800-\\uDBFF]"
 
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/test": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "description",
-                            "in": "query",
-                            "schema": {"type": "string", "pattern": query_pattern},
-                        }
+                        ctx.openapi.parameter(
+                            "query", "description", {"type": "string", "pattern": query_pattern}, required=None
+                        )
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 },
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "message": {"type": "string", "pattern": body_pattern},
-                                    },
-                                }
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "message": {"type": "string", "pattern": body_pattern},
+                            },
+                        }
+                    ),
                 },
             }
         }
@@ -286,13 +256,10 @@ def test_pattern_the_validator_cannot_compile_is_dropped(ctx):
         "GET /items",
         {
             "parameters": [
-                {
-                    "name": "q",
-                    "in": "query",
-                    "schema": {"type": "string", "pattern": "[A-Z]{,3}", "maxLength": 5},
-                }
+                ctx.openapi.parameter(
+                    "query", "q", {"type": "string", "pattern": "[A-Z]{,3}", "maxLength": 5}, required=None
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     parameter = next(iter(operation.query))
@@ -307,10 +274,7 @@ def test_named_group_pattern_is_kept(ctx, pattern):
     operation = ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [
-                {"name": "q", "in": "query", "required": True, "schema": {"type": "string", "pattern": pattern}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", {"type": "string", "pattern": pattern})],
         },
     )
     assert next(iter(operation.query)).optimized_schema["pattern"] == r"^(\d+)$"
@@ -347,10 +311,7 @@ def test_pcre_class_syntax_is_translated_or_dropped(ctx, pattern, expected):
     operation = ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [
-                {"name": "q", "in": "query", "required": True, "schema": {"type": "string", "pattern": pattern}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", {"type": "string", "pattern": pattern})],
         },
     )
     assert next(iter(operation.query)).optimized_schema.get("pattern") == expected
@@ -373,14 +334,8 @@ def test_huge_length_is_not_folded_into_pattern(ctx, length_keyword):
         "GET /items",
         {
             "parameters": [
-                {
-                    "name": "q",
-                    "in": "query",
-                    "required": True,
-                    "schema": {"type": "string", "pattern": "^a+$", length_keyword: length},
-                }
+                ctx.openapi.parameter("query", "q", {"type": "string", "pattern": "^a+$", length_keyword: length})
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -485,8 +440,7 @@ def test_length_bounds_beside_a_pattern(ctx, parameter_schema, expected):
     operation = ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [{"name": "q", "in": "query", "required": True, "schema": parameter_schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", parameter_schema)],
         },
     )
     assert next(iter(operation.query)).optimized_schema == expected
@@ -502,25 +456,17 @@ def test_length_bounds_beside_a_pattern(ctx, parameter_schema, expected):
     [("[^ab]x", "[^ab]x"), ("[[:alpha:]]+", r"[a-zA-Z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F]+")],
     ids=["negated-class", "posix-class"],
 )
-def test_coverage_phase_header_values_match_pattern(ctx, app_runner, pattern, meaning):
-    app, _ = ctx.openapi.make_flask_app(
+def test_coverage_phase_header_values_match_pattern(ctx, pattern, meaning):
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "X-Key",
-                            "in": "header",
-                            "required": True,
-                            "schema": {"type": "string", "pattern": pattern},
-                        }
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("header", "X-Key", {"type": "string", "pattern": pattern})],
                 }
             }
         }
     )
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     schema.config.phases.update(phases=["coverage"])
     schema.config.checks.update(included_check_names=["not_a_server_error"])
     values = []

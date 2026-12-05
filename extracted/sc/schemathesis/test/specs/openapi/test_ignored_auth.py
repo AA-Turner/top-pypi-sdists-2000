@@ -86,8 +86,8 @@ def test_no_failure(ctx):
 def _https_api_stalling_without_auth(ctx, app_runner):
     # Untrusted certificate: only unverified clients connect. Requests without auth stall, so only the
     # check's unauthenticated retries are slow.
-    app, _ = ctx.openapi.make_flask_app(
-        {"/api/ignored_auth": {"get": {"security": [{"basicAuth": []}], "responses": {"200": {"description": "OK"}}}}},
+    app = ctx.openapi.make_flask_app(
+        {"/api/ignored_auth": {"get": {"security": [{"basicAuth": []}]}}},
         components={"securitySchemes": {"basicAuth": {"type": "http", "scheme": "basic"}}},
     )
     received = []
@@ -157,11 +157,11 @@ def _send(case, base_url, headers):
 @pytest.mark.parametrize("redirects", [False, True], ids=["direct", "same-host-redirect"])
 @pytest.mark.parametrize("enforces_auth", [True, False], ids=["enforces-auth", "ignores-auth"])
 def test_validate_response_probes_the_server_that_answered(ctx, app_runner, enforces_auth, redirects, send):
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{item_id}": {
                 "get": {
-                    "parameters": [{"name": "item_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "integer"})],
                     "security": [{"basicAuth": []}],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
@@ -184,7 +184,7 @@ def test_validate_response_probes_the_server_that_answered(ctx, app_runner, enfo
         return jsonify({"id": item_id})
 
     base_url = app_runner.openapi_url(app, path="/v1")
-    schema = schemathesis.openapi.from_dict(raw_schema)
+    schema = schemathesis.openapi.from_dict(app.config["spec"])
     headers = {"Authorization": "Basic dGVzdDp0ZXN0"}
     case = schema["/items/{item_id}"]["GET"].Case(path_parameters={"item_id": 42})
     response = send(case, base_url, headers)
@@ -261,6 +261,12 @@ def test_validate_response_probes_the_server_that_answered(ctx, app_runner, enfo
             {"url": "https://example.com", "cookies": {"A": "V"}},
             [api_key("B", "cookie")],
             None,
+        ),
+        (
+            check_context(headers={"Cookie": "B=v"}),
+            {"url": "https://example.com", "headers": {"A": "V"}, "cookies": {"B": "v"}},
+            [api_key("A", "header"), api_key("B", "cookie")],
+            AuthKind.EXPLICIT,
         ),
         # A generated value containing `; $` makes the outgoing `Cookie` header unparsable by the stdlib parser.
         (
@@ -413,14 +419,13 @@ def test_accepts_any_auth_if_explicit_is_present(ignores_auth, expected):
 
     schema = schemathesis.openapi.from_asgi("/openapi.json", app)
 
-    @given(case=schema["/"]["GET"].as_strategy())
-    @settings(max_examples=3, phases=[Phase.generate])
-    def test(case):
-        client = ASGIClient(app)
-        case.call_and_validate(session=client, headers={"x-api-key": "INCORRECT"})
-
     with pytest.raises(FailureGroup) as exc:
-        test()
+
+        @run_given(case=schema["/"]["GET"].as_strategy(), max_examples=3, phases=[Phase.generate])
+        def test(case):
+            client = ASGIClient(app)
+            case.call_and_validate(session=client, headers={"x-api-key": "INCORRECT"})
+
     assert str(exc.value.exceptions[0]).startswith(expected)
 
 
@@ -469,8 +474,8 @@ def test_forbidden_response_counts_as_enforced_auth():
 
 @pytest.mark.hypothesis_nested
 def test_login_redirect_counts_as_enforced_auth(ctx):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/me": {"get": {"security": [{"session": []}], "responses": {"200": {"description": "OK"}}}}},
+    app = ctx.openapi.make_flask_app(
+        {"/me": {"get": {"security": [{"session": []}]}}},
         components={"securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "session"}}},
     )
 
@@ -496,12 +501,12 @@ def test_login_redirect_counts_as_enforced_auth(ctx):
 
 
 @pytest.mark.hypothesis_nested
-def test_enforced_auth_is_probed_once_per_operation(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+def test_enforced_auth_is_probed_once_per_operation(ctx):
+    app = ctx.openapi.make_flask_app(
         {
             "/secured": {
                 "get": {
-                    "parameters": [{"name": "q", "in": "query", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "integer"})],
                     "security": [{"bearerAuth": []}],
                     "responses": {"200": {"description": "OK"}, "401": {"description": "Unauthorized"}},
                 }
@@ -519,7 +524,7 @@ def test_enforced_auth_is_probed_once_per_operation(ctx, app_runner):
             return jsonify({"detail": "Unauthorized"}), 401
         return jsonify({})
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     queries = set()
 
     @run_given(case=schema["/secured"]["GET"].as_strategy(), max_examples=10)
@@ -559,8 +564,8 @@ OPENID_CONNECT_SCHEME = {
         ),
     ],
 )
-def test_configured_bearer_token_for_token_schemes(ctx, app_runner, scheme, security, enforces_auth, expected):
-    app, _ = ctx.openapi.make_flask_app(
+def test_configured_bearer_token_for_token_schemes(ctx, scheme, security, enforces_auth, expected):
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
@@ -580,7 +585,7 @@ def test_configured_bearer_token_for_token_schemes(ctx, app_runner, scheme, secu
             return jsonify({"detail": "Unauthorized"}), 401
         return jsonify([])
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     schema.config.auth = AuthConfig.from_dict({"openapi": {"token": {"bearer": "good-token"}}})
     failures = []
 
@@ -684,14 +689,13 @@ def test_accepts_any_well_formed_bearer_token():
 
     schema = schemathesis.openapi.from_asgi("/openapi.json", app)
 
-    @given(case=schema["/"]["GET"].as_strategy())
-    @settings(max_examples=3, phases=[Phase.generate])
-    def test(case):
-        client = ASGIClient(app)
-        case.call_and_validate(session=client, headers={"Authorization": "Bearer secret"})
-
     with pytest.raises(FailureGroup) as exc:
-        test()
+
+        @run_given(case=schema["/"]["GET"].as_strategy(), max_examples=3, phases=[Phase.generate])
+        def test(case):
+            client = ASGIClient(app)
+            case.call_and_validate(session=client, headers={"Authorization": "Bearer secret"})
+
     assert str(exc.value.exceptions[0]).startswith("API accepts invalid authentication")
 
 
@@ -705,7 +709,7 @@ def test_explicit_auth_cli(ctx, cli, snapshot_cli):
 
 @pytest.mark.parametrize("header_name", ["Cookie", "cookie"], ids=["canonical", "lowercase"])
 def test_explicit_cookie_header_cli(ctx, cli, snapshot_cli, header_name):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/cookie": {
                 "get": {
@@ -747,34 +751,27 @@ def test_stateful_in_cli_no_error(ctx, cli, with_error, snapshot_cli):
                 "get": {
                     "operationId": "valid",
                     "security": [{"basicAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             "/ignored_auth": {
                 "get": {
                     "operationId": "ignored",
                     "security": [{"heisenAuth": []}],
-                    "responses": {"200": {"description": "OK"}},
                 },
             },
             "/users/": {
                 "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "first_name": {"enum": ["John"]},
-                                        "last_name": {"enum": ["Doe"]},
-                                    },
-                                    "required": ["first_name", "last_name"],
-                                    "additionalProperties": False,
-                                },
-                            }
-                        },
-                        "required": True,
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "first_name": {"enum": ["John"]},
+                                "last_name": {"enum": ["Doe"]},
+                            },
+                            "required": ["first_name", "last_name"],
+                            "additionalProperties": False,
+                        }
+                    ),
                     "responses": {
                         "201": {
                             "description": "OK",
@@ -1046,7 +1043,7 @@ API_KEY_SCHEME = {"securitySchemes": {"apiKey": {"type": "apiKey", "in": "header
 
 @pytest.mark.parametrize("enforces_auth", [True, False], ids=["login-redirect", "ignores-auth"])
 def test_redirect_to_login_page_without_auth(ctx, cli, snapshot_cli, enforces_auth):
-    app, _ = ctx.openapi.make_flask_app(ITEM_WITH_API_KEY, components=API_KEY_SCHEME)
+    app = ctx.openapi.make_flask_app(ITEM_WITH_API_KEY, components=API_KEY_SCHEME)
 
     @app.route("/items/<int:item_id>")
     def item(item_id):
@@ -1065,7 +1062,7 @@ def test_redirect_to_login_page_without_auth(ctx, cli, snapshot_cli, enforces_au
 
 
 def test_invalid_path_parameter_missing_the_route(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(ITEM_WITH_API_KEY, components=API_KEY_SCHEME)
+    app = ctx.openapi.make_flask_app(ITEM_WITH_API_KEY, components=API_KEY_SCHEME)
 
     @app.route("/items/<int:item_id>")
     def item(item_id):
@@ -1084,7 +1081,7 @@ def test_invalid_path_parameter_missing_the_route(ctx, cli, snapshot_cli):
 
 
 def test_explicit_api_key_header_in_other_case_cli(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(ITEM_WITH_API_KEY, components=API_KEY_SCHEME)
+    app = ctx.openapi.make_flask_app(ITEM_WITH_API_KEY, components=API_KEY_SCHEME)
 
     @app.route("/items/<int:item_id>")
     def item(item_id):

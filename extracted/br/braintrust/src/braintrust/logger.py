@@ -291,6 +291,12 @@ class Span(Exportable, contextlib.AbstractContextManager["Span"], ABC):
     We suggest using one of the various `start_span` methods, instead of creating Spans directly. See `Span.start_span` for full details.
     """
 
+    span_id: str
+    """ID of the span within its trace. Empty for a no-op span."""
+
+    root_span_id: str
+    """ID of the root span of the trace. Empty for a no-op span."""
+
     @property
     @abstractmethod
     def id(self) -> str:
@@ -439,6 +445,9 @@ class Span(Exportable, contextlib.AbstractContextManager["Span"], ABC):
 
 class _NoopSpan(Span):
     """A fake implementation of the Span API which does nothing. This can be used as the default span."""
+
+    span_id = ""
+    root_span_id = ""
 
     def __init__(self, *args: Any, **kwargs: Any):
         pass
@@ -5513,7 +5522,10 @@ class SpanImpl(Span):
     def __exit__(self, exc_type, exc_value, tb) -> None:
         try:
             if exc_type is not None:
-                self.log_internal(dict(error=stringify_exception(exc_type, exc_value, tb)))
+                if isinstance(exc_value, _asyncio.CancelledError):
+                    self.log(metadata={"cancelled": True})
+                else:
+                    self.log_internal(dict(error=stringify_exception(exc_type, exc_value, tb)))
         finally:
             try:
                 self.unset_current()

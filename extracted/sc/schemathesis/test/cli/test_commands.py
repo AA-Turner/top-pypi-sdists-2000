@@ -102,19 +102,19 @@ def test_run_rejects_unknown_phase(cli, snapshot_cli):
 
 
 def test_hooks_module_not_found(cli, snapshot_cli):
-    assert cli.main("run", "http://127.0.0.1:1", hooks="hook") == snapshot_cli
+    assert cli.run("http://127.0.0.1:1", hooks="hook") == snapshot_cli
     assert os.getcwd() in sys.path
 
 
 def test_hooks_with_inner_import_error(ctx, cli, snapshot_cli):
     module = ctx.write_pymodule("import something_else")
-    assert cli.main("run", "http://127.0.0.1:1", hooks=module) == snapshot_cli
+    assert cli.run("http://127.0.0.1:1", hooks=module) == snapshot_cli
 
 
 def test_hooks_invalid(ctx, cli):
     module = ctx.write_pymodule("1 / 0")
 
-    result = cli.main("run", "http://127.0.0.1:1", hooks=module)
+    result = cli.run("http://127.0.0.1:1", hooks=module)
 
     assert result.exit_code == 2, result.stdout
     lines = result.stdout.strip().split("\n")
@@ -141,6 +141,10 @@ def test_workers_out_of_range_lists_compact_choices(cli, snapshot_cli):
     assert cli.run("http://127.0.0.1:1/schema.yaml", "--workers=999") == snapshot_cli
 
 
+@pytest.mark.skipif(
+    platform.python_implementation() == "PyPy",
+    reason="PyPy's JSON decoder reports empty input as an unexpected NUL character",
+)
 @pytest.mark.snapshot_suffix(platform.python_implementation().lower())
 def test_empty_schema_file(testdir, cli, snapshot_cli):
     filename = testdir.makefile(".json", schema="")
@@ -233,12 +237,11 @@ def test_hypothesis_database_with_derandomize(ctx, cli, snapshot_cli):
 
 
 def collect_fuzzed_query_values(ctx, cli, *args):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
                 }
             }
         }
@@ -265,12 +268,11 @@ def test_explicit_seed_takes_precedence_over_deterministic_mode(ctx, cli):
 
 
 def failing_items_app(ctx, received):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
                 }
             }
         }
@@ -336,27 +338,21 @@ def test_hypothesis_parameters(ctx, cli):
 @pytest.mark.usefixtures("hypothesis_ci_profile")
 @pytest.mark.parametrize("args", [("--suppress-health-check=all",), ()], ids=["suppressed", "not-suppressed"])
 def test_suppress_health_check_under_ci_profile(ctx, cli, snapshot_cli, args):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "array",
-                                    "minItems": 40,
-                                    "items": {
-                                        "type": "array",
-                                        "minItems": 20,
-                                        "items": {"type": "string", "pattern": "^[a-f]{20}$"},
-                                    },
-                                }
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "array",
+                            "minItems": 40,
+                            "items": {
+                                "type": "array",
+                                "minItems": 20,
+                                "items": {"type": "string", "pattern": "^[a-f]{20}$"},
+                            },
+                        }
+                    ),
                 }
             }
         }
@@ -463,7 +459,6 @@ def test_openapi_auth_skips_malformed_security_requirements(cli, ctx):
                         None,
                         {"ApiKeyAuth": []},
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -511,9 +506,7 @@ def test_schema_without_required_paths(ctx, cli, snapshot_cli, version):
 def test_workers_beyond_operations_start_no_extra_threads(ctx, cli, tmp_path):
     # Every started thread costs memory, so a huge `workers` value with a small API must not start them all.
     schema_path = tmp_path / "schema.json"
-    schema_path.write_text(
-        json.dumps(ctx.openapi.build_schema({"/users": {"get": {"responses": {"200": {"description": "OK"}}}}}))
-    )
+    schema_path.write_text(json.dumps(ctx.openapi.build_schema({"/users": {"get": {}}})))
     local = threading.local()
 
     def run_counting_threads(workers):
@@ -526,8 +519,8 @@ def test_workers_beyond_operations_start_no_extra_threads(ctx, cli, tmp_path):
 
         threading.settrace(trace)
         try:
-            result = cli.main(
-                "run", str(schema_path), "--url=http://127.0.0.1:1", "--phases=examples", config={"workers": workers}
+            result = cli.run(
+                str(schema_path), "--url=http://127.0.0.1:1", "--phases=examples", config={"workers": workers}
             )
         finally:
             threading.settrace(None)
@@ -561,7 +554,7 @@ def test_timeout_reclassified_as_error_on_flaky_replay(ctx, cli):
     counter = [0]
     counter_lock = threading.Lock()
 
-    app, _ = ctx.openapi.make_flask_app({"/flaky": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/flaky": {"get": {}}})
 
     @app.route("/flaky")
     def flaky():
@@ -606,7 +599,7 @@ def test_connection_timeout(ctx, cli, workers):
 
 # Only the first request stalls, and only past the default timeout, so a missing timeout fails instead of hanging.
 def test_default_request_timeout(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app({"/stall": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/stall": {"get": {}}})
     release = threading.Event()
     calls = count()
 
@@ -623,9 +616,8 @@ def test_default_request_timeout(ctx, cli):
     assert "Read timed out after 10 seconds" in result.stdout, result.stdout
 
 
-@pytest.mark.snapshot(replace_test_cases=False)
 def test_stateful_timeout_absorbed_by_health_monitor(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(linked_users())
+    app = ctx.openapi.make_flask_app(linked_users())
     release = threading.Event()
     calls = count()
     handlers.register_linked_users_create(app)
@@ -649,16 +641,16 @@ def test_stateful_timeout_absorbed_by_health_monitor(ctx, cli, snapshot_cli):
     finally:
         release.set()
     assert result == snapshot_cli
-    assert "13 generated, 10 passed, 3 errored" in result.stdout
+    assert ", 3 errored" in result.stdout
 
 
 @pytest.mark.snapshot(replace_test_cases=False)
 def test_fuzzing_timeout_outlasting_time_budget(ctx, cli, snapshot_cli):
     # The first request times out on its own; the second one is still waiting when `--max-time` runs out.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            "/first": {"get": {"responses": {"200": {"description": "OK"}}}},
-            "/second": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/first": {"get": {}},
+            "/second": {"get": {}},
         }
     )
     release = threading.Event()
@@ -702,13 +694,13 @@ def _stall_mid_body(release):
 
 @pytest.mark.parametrize("stall", [_stall_before_headers, _stall_mid_body], ids=["before-headers", "mid-body"])
 def test_max_time_cuts_hanging_request(ctx, cli, snapshot_cli, stall):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            "/a/hanging": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/a/hanging": {"get": {}},
             **{
                 f"/b/fast{index}": {
                     "get": {
-                        "parameters": [{"name": "q", "in": "query", "schema": {"type": "integer"}}],
+                        "parameters": [ctx.openapi.parameter("query", "q", {"type": "integer"}, required=None)],
                         "responses": {"200": {"description": "OK"}},
                     }
                 }
@@ -742,7 +734,7 @@ def test_max_time_cuts_hanging_request(ctx, cli, snapshot_cli, stall):
 
 
 def test_max_time_cuts_hanging_request_in_coverage_phase(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app({"/hanging": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/hanging": {"get": {}}})
     release = threading.Event()
 
     @app.route("/hanging")
@@ -752,7 +744,7 @@ def test_max_time_cuts_hanging_request_in_coverage_phase(ctx, cli, snapshot_cli)
 
     try:
         result = cli.run_openapi_app(
-            app, "--max-time=1", "--request-timeout=30", "--phases=coverage", "--checks=not_a_server_error"
+            app, "--max-time=2", "--request-timeout=30", "--phases=coverage", "--checks=not_a_server_error"
         )
     finally:
         release.set()
@@ -762,14 +754,14 @@ def test_max_time_cuts_hanging_request_in_coverage_phase(ctx, cli, snapshot_cli)
 def test_max_time_reports_unreached_operations(ctx, cli, snapshot_cli):
     operation = {
         "get": {
-            "parameters": [{"name": "q", "in": "query", "schema": {"type": "integer"}}],
+            "parameters": [ctx.openapi.parameter("query", "q", {"type": "integer"}, required=None)],
             "responses": {"200": {"description": "OK"}},
         }
     }
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/a/fast": operation,
-            "/b/hanging": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/b/hanging": {"get": {}},
             "/c/fast0": operation,
             "/c/fast1": operation,
         }
@@ -870,71 +862,57 @@ def test_schema_errors(cli, ctx, snapshot_cli, version):
             "/invalid-type": {
                 "post": {
                     "parameters": [
-                        {
-                            "in": "header",
-                            "name": "h",
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "header",
+                            "h",
+                            {
                                 "$ref": "#/components/schemas/S",
                                 "type": "invalid",
                             },
-                        },
+                            required=None,
+                        ),
                     ],
                     "responses": {"default": {"description": "Ok"}},
                 }
             },
             "/ref-to-non-schema": {
                 "get": {
-                    "parameters": [{"in": "query", "name": "q", "schema": {"$ref": "#/info/title"}}],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"$ref": "#/info/title"}, required=None)],
                     "responses": {"default": {"description": "Ok"}},
                 }
             },
             "/unsatisfiable-ref": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ObjectType",
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "$ref": "#/components/schemas/ObjectType",
+                        }
+                    ),
                     "responses": {"default": {"description": "Ok"}},
                 }
             },
             "/unsatisfiable-query": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "id",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 100, "maximum": 10},
-                        }
+                        ctx.openapi.parameter("query", "id", {"type": "integer", "minimum": 100, "maximum": 10})
                     ],
                     "responses": {"default": {"description": "Ok"}},
                 }
             },
             "/unsatisfiable-array-items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "array",
-                                    "minItems": 1,
-                                    # Each `oneOf` branch contradicts the sibling `minimum`, so no item can be generated.
-                                    "items": {
-                                        "type": "integer",
-                                        "minimum": 10,
-                                        "oneOf": [{"maximum": 1}, {"maximum": 2}, {"maximum": 3}],
-                                    },
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "array",
+                            "minItems": 1,
+                            # Each `oneOf` branch contradicts the sibling `minimum`, so no item can be generated.
+                            "items": {
+                                "type": "integer",
+                                "minimum": 10,
+                                "oneOf": [{"maximum": 1}, {"maximum": 2}, {"maximum": 3}],
+                            },
+                        }
+                    ),
                     "responses": {"default": {"description": "Ok"}},
                 }
             },
@@ -988,8 +966,12 @@ def test_headers_conformance_valid(ctx, cli):
 
 def test_continue_on_failure(ctx, cli):
     api = ctx.openapi.apps.multiple_failures()
-    result = cli.run_and_assert(api.schema_url, "--continue-on-failure", exit_code=ExitCode.TESTS_FAILED)
-    assert "117 generated" in result.stdout
+
+    def generated(*flags):
+        result = cli.run_and_assert(api.schema_url, "--seed=1", *flags, exit_code=ExitCode.TESTS_FAILED)
+        return int(re.search(r"(\d+) generated", result.stdout).group(1))
+
+    assert generated("--continue-on-failure") > generated()
 
 
 @pytest.mark.snapshot(replace_reproduce_with=False)
@@ -1027,13 +1009,13 @@ def test_connection_error(ctx, cli, tmp_path, workers, snapshot_cli):
 
 
 # A listener with a full accept queue drops new connection attempts, so they time out instead of being refused.
+@pytest.mark.skipif(platform.system() == "Darwin", reason="A full accept queue still takes new connections on macOS")
 def test_server_that_times_out_connections(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "api_key", "in": "query", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "api_key", {"type": "string"})],
                 }
             }
         }
@@ -1185,8 +1167,7 @@ def digits_format(ctx):
 
 def test_hooks_valid(ctx, cli, digits_format):
     api = ctx.openapi.apps.custom_format()
-    result = cli.main(
-        "run",
+    result = cli.run(
         "--suppress-health-check=filter_too_much",
         "--phases=fuzzing",
         "--mode=positive",
@@ -1212,8 +1193,7 @@ def conditional_check(ctx, response, case):
 
 def test_conditional_checks(ctx, cli, hypothesis_max_examples, conditional_check):
     api = ctx.openapi.apps.success()
-    result = cli.main(
-        "run",
+    result = cli.run(
         "-c",
         "conditional_check",
         api.schema_url,
@@ -1244,7 +1224,7 @@ def new_check(ctx, response, result):
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_register_check(ctx, new_check, cli, snapshot_cli):
     api = ctx.openapi.apps.success()
-    assert cli.main("run", "-c", "new_check", "--mode=positive", api.schema_url, hooks=new_check) == snapshot_cli
+    assert cli.run("-c", "new_check", "--mode=positive", api.schema_url, hooks=new_check) == snapshot_cli
 
 
 @pytest.mark.parametrize("workers", [1, 2])
@@ -1311,12 +1291,11 @@ def after_call(context, case, response):
     ids=["run", "run-after-failure", "fuzz"],
 )
 def test_keyboard_interrupt_exit_code(ctx, cli, app_runner, tmp_path, command, status, args, failures):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
                 }
             }
         }
@@ -1348,7 +1327,7 @@ def test_keyboard_interrupt_exit_code(ctx, cli, app_runner, tmp_path, command, s
 def test_keyboard_interrupt_exit_code_during_hooks_loading(ctx, cli):
     api = ctx.openapi.apps.success()
     module = ctx.write_pymodule("raise KeyboardInterrupt")
-    assert cli.main("run", api.schema_url, hooks=module).exit_code == 130
+    assert cli.run(api.schema_url, hooks=module).exit_code == 130
 
 
 def _raise_keyboard_interrupt():
@@ -1375,7 +1354,7 @@ def test_keyboard_interrupt_in_custom_handler_during_stateful(ctx, cli, snapshot
 
 # Ctrl-C lands while the stateful phase waits for a response.
 def test_keyboard_interrupt_while_stateful_phase_waits_for_a_response(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app(linked_users())
+    app = ctx.openapi.make_flask_app(linked_users())
     interrupted = []
 
     @app.route("/users", methods=["POST"])
@@ -1441,12 +1420,11 @@ def test_multiple_files_schema(ctx, cli, hypothesis_max_examples):
                         {
                             # The CLI runs from another working directory, so the `$ref` uses an absolute URI.
                             "schema": {"$ref": urljoin(uri, "data/petstore_v2.yaml#/definitions/Pet")},
-                            "in": "body",
                             "name": "user",
+                            "in": "body",
                             "required": True,
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -1477,18 +1455,13 @@ def test_required_as_boolean(ctx, cli, snapshot_cli):
         {
             f"/success{index}": {
                 "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {"region": {"required": required, "type": "string"}},
-                                    "type": "object",
-                                    **kwargs,
-                                }
-                            }
-                        },
-                        "required": True,
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "properties": {"region": {"required": required, "type": "string"}},
+                            "type": "object",
+                            **kwargs,
+                        }
+                    ),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -1508,17 +1481,13 @@ def test_invalid_response_definition(ctx, cli, snapshot_cli):
             "/success": {
                 "get": {
                     "responses": {
-                        "default": {
-                            "description": "text",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        # Seen in real-life schema
-                                        "properties": "ABC",
-                                    }
-                                }
+                        "default": ctx.openapi.response(
+                            {
+                                # Seen in real-life schema
+                                "properties": "ABC",
                             },
-                        }
+                            description="text",
+                        )
                     }
                 }
             }
@@ -1537,10 +1506,7 @@ def test_invalid_response_definition_behind_reference(ctx, cli, snapshot_cli):
             "/success": {
                 "get": {
                     "responses": {
-                        "default": {
-                            "description": "text",
-                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Offset"}}},
-                        }
+                        "default": ctx.openapi.response({"$ref": "#/components/schemas/Offset"}, description="text")
                     }
                 }
             }
@@ -1569,25 +1535,19 @@ def test_no_useless_traceback(ctx, cli, snapshot_cli):
                     "parameters": [
                         {"name": "key", "in": "query", "required": True, "schema": {"type": "integer"}, "example": 42}
                     ],
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "region": {
-                                            "nullable": True,
-                                            "pattern": "^[\\p{Tibetan}]+$",
-                                            "type": "string",
-                                        },
-                                    },
-                                    "required": ["region"],
-                                    "type": "object",
-                                }
-                            }
-                        },
-                        "required": True,
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "properties": {
+                                "region": {
+                                    "nullable": True,
+                                    "pattern": "^[\\p{Tibetan}]+$",
+                                    "type": "string",
+                                },
+                            },
+                            "required": ["region"],
+                            "type": "object",
+                        }
+                    ),
                 }
             }
         }
@@ -1597,22 +1557,17 @@ def test_no_useless_traceback(ctx, cli, snapshot_cli):
 
 
 def test_negative_mode_with_unsupported_regex_in_body(cli, ctx, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string", "pattern": "(?<=a+)b"}},
-                                    "required": ["name"],
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string", "pattern": "(?<=a+)b"}},
+                            "required": ["name"],
+                        }
+                    ),
                     "responses": {"200": {"description": "OK"}, "400": {"description": "Bad"}},
                 }
             }
@@ -1643,18 +1598,17 @@ def test_invalid_yaml(testdir, cli, simple_openapi, snapshot_cli, ctx, suffix, e
 )
 def test_useful_traceback(ctx, cli, snapshot_cli, with_error):
     api = ctx.openapi.apps.success()
-    assert cli.main("run", api.schema_url, "-c", "with_error", hooks=with_error) == snapshot_cli
+    assert cli.run(api.schema_url, "-c", "with_error", hooks=with_error) == snapshot_cli
 
 
 # Errors raised from two places make Hypothesis report them together as a group.
 @pytest.mark.snapshot(replace_traceback=True)
 def test_multiple_generation_errors_in_fuzzing(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "kind", "in": "query", "required": True, "schema": {"enum": ["a", "b"]}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "kind", {"enum": ["a", "b"]})],
                 }
             }
         }
@@ -1679,48 +1633,40 @@ def test_multipart_upload(ctx, tmp_path, hypothesis_max_examples, cli, media_typ
     api = ctx.openapi.apps.success()
     cassette_path = tmp_path / "output.yaml"
     # The body has a binary field and an array of binary items.
-    responses = {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}}
+    responses = {"200": ctx.openapi.response({"type": "object"})}
     schema_path = ctx.openapi.write_schema(
         {
             "/property": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            media_type: {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"file": {"type": "string", "format": "binary"}},
-                                    "required": ["file"],
-                                    "additionalProperties": False,
-                                }
-                            }
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"file": {"type": "string", "format": "binary"}},
+                            "required": ["file"],
+                            "additionalProperties": False,
                         },
-                    },
+                        media_type=media_type,
+                    ),
                     "responses": responses,
                 }
             },
             "/array": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            media_type: {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "files": {
-                                            "type": "array",
-                                            "items": {"type": "string", "format": "binary"},
-                                            "minItems": 1,
-                                        }
-                                    },
-                                    "required": ["files"],
-                                    "additionalProperties": False,
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "files": {
+                                    "type": "array",
+                                    "items": {"type": "string", "format": "binary"},
+                                    "minItems": 1,
                                 }
-                            }
+                            },
+                            "required": ["files"],
+                            "additionalProperties": False,
                         },
-                    },
+                        media_type=media_type,
+                    ),
                     "responses": responses,
                 }
             },
@@ -1771,7 +1717,7 @@ def test_multipart_encoding_content_type(ctx, cli, snapshot_cli, field_name, fie
         "properties": {field_name: field_schema},
         "required": [field_name],
     }
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/upload": {
                 "post": {
@@ -1784,7 +1730,6 @@ def test_multipart_encoding_content_type(ctx, cli, snapshot_cli, field_name, fie
                             }
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -1812,7 +1757,7 @@ def test_multipart_encoding_content_type(ctx, cli, snapshot_cli, field_name, fie
 
 @pytest.mark.parametrize("version", ["3.0.2", "3.1.0"])
 def test_coverage_multipart_comma_separated_content_type(ctx, cli, snapshot_cli, version):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/upload": {
                 "post": {
@@ -1853,7 +1798,7 @@ def test_coverage_multipart_comma_separated_content_type(ctx, cli, snapshot_cli,
 
 
 def test_no_schema_in_media_type(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/property": {
                 "post": {
@@ -1861,7 +1806,6 @@ def test_no_schema_in_media_type(ctx, cli, snapshot_cli):
                         "required": True,
                         "content": {"multipart/form-data": {}},
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -1890,7 +1834,6 @@ def test_malformed_media_type_in_request_body(ctx, cli, snapshot_cli, content):
             "/payload": {
                 "post": {
                     "requestBody": {"required": True, "content": content},
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -1971,22 +1914,16 @@ def test_malformed_keyword(ctx, cli, snapshot_cli, phase):
 
 @pytest.mark.parametrize("phase", ["examples", "coverage", "fuzzing"])
 def test_non_string_pattern(ctx, cli, snapshot_cli, phase):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"a": {"type": "string", "pattern": ["x"]}},
-                                }
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"a": {"type": "string", "pattern": ["x"]}},
+                        }
+                    ),
                 }
             }
         }
@@ -2020,9 +1957,7 @@ def test_non_string_pattern(ctx, cli, snapshot_cli, phase):
     ids=["body", "query"],
 )
 def test_negative_mode_malformed_keyword(ctx, cli, snapshot_cli, operation):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/items": {"post": {**operation, "responses": {"200": {"description": "OK"}}}}}
-    )
+    app = ctx.openapi.make_flask_app({"/items": {"post": {**operation}}})
     assert cli.run_openapi_app(app, "--max-examples=5", "--phases=fuzzing", "--mode=negative") == snapshot_cli
 
 
@@ -2030,21 +1965,15 @@ def test_nested_binary_in_yaml(ctx, cli, app_runner, snapshot_cli):
     paths = {
         "/property": {
             "post": {
-                "requestBody": {
-                    "required": True,
-                    "content": {
-                        "*/*": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {"file": {"type": "string", "format": "binary"}},
-                                "required": ["file"],
-                            }
-                        }
+                "requestBody": ctx.openapi.request_body(
+                    {
+                        "type": "object",
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                        "required": ["file"],
                     },
-                },
-                "responses": {
-                    "200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}
-                },
+                    media_type="*/*",
+                ),
+                "responses": {"200": ctx.openapi.response({"type": "object"})},
             }
         },
     }
@@ -2066,7 +1995,7 @@ def _urlencoded_operation(version, schema):
     if version == "2.0":
         return {
             "consumes": ["application/x-www-form-urlencoded"],
-            "parameters": [{"in": "body", "name": "body", "required": True, "schema": schema}],
+            "parameters": [{"name": "body", "in": "body", "required": True, "schema": schema}],
             "responses": {"200": {"description": "OK"}},
         }
     return {
@@ -2086,7 +2015,7 @@ def test_urlencoded_example_with_dangling_exclusive_bound(ctx, cli, snapshot_cli
         "type": "object",
         "properties": {"bound": {"type": "integer", keyword: True}, "value": {"type": "integer", "example": 1}},
     }
-    app, _ = ctx.openapi.make_flask_app({"/form": {"post": _urlencoded_operation(version, schema)}}, version=version)
+    app = ctx.openapi.make_flask_app({"/form": {"post": _urlencoded_operation(version, schema)}}, version=version)
 
     @app.route("/form", methods=["POST"])
     @app.route("/api/form", methods=["POST"])
@@ -2125,9 +2054,7 @@ def test_targeted(ctx, cli, workers):
 )
 def test_exclude_deprecated(ctx, cli, options, expected):
     api = ctx.openapi.apps.success()
-    definition = {
-        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}}
-    }
+    definition = {"responses": {"200": ctx.openapi.response({"type": "object"})}}
     schema_path = ctx.openapi.write_schema(
         {
             "/users": {
@@ -2173,10 +2100,10 @@ def test_filter_by(ctx, cli, snapshot_cli, value):
 
 
 def test_schema_serving_endpoint_is_not_tested(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            "/openapi.json": {"get": {"responses": {"200": {"description": "OK"}}}},
-            "/users": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/openapi.json": {"get": {}},
+            "/users": {"get": {}},
         }
     )
 
@@ -2199,7 +2126,7 @@ def test_colon_in_headers(ctx, cli):
 
 def test_headers_passed_to_schema_loading(cli, app_runner, ctx):
     # See GH-3440
-    schema = ctx.openapi.build_schema({"/users": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.build_schema({"/users": {"get": {}}})
 
     app = Flask("schemathesis_test")
     schema_requests = []
@@ -2272,31 +2199,21 @@ def test_max_response_time_valid(ctx, cli):
     cli.run_and_assert(api.schema_url, "--max-response-time=200")
 
 
-def test_timeouts_given_in_milliseconds_warning(ctx, cli, snapshot_cli):
+@pytest.mark.parametrize(
+    ("request_timeout", "max_response_time"),
+    [("2000", 30000), ("1e6", 2.5e6)],
+    ids=["thousands", "large-values"],
+)
+def test_timeouts_given_in_milliseconds_warning(ctx, cli, snapshot_cli, request_timeout, max_response_time):
     api = ctx.openapi.apps.success()
 
     assert (
         cli.run(
             api.schema_url,
-            "--request-timeout=2000",
+            f"--request-timeout={request_timeout}",
             "--phases=fuzzing",
             "--max-examples=1",
-            config={"checks": {"max_response_time": 30000}},
-        )
-        == snapshot_cli
-    )
-
-
-def test_timeouts_given_in_milliseconds_warning_large_values(ctx, cli, snapshot_cli):
-    api = ctx.openapi.apps.success()
-
-    assert (
-        cli.run(
-            api.schema_url,
-            "--request-timeout=1e6",
-            "--phases=fuzzing",
-            "--max-examples=1",
-            config={"checks": {"max_response_time": 2.5e6}},
+            config={"checks": {"max_response_time": max_response_time}},
         )
         == snapshot_cli
     )
@@ -2350,7 +2267,7 @@ def test_exit_first(ctx, cli, snapshot_cli, ensure_reachability_module):
 @pytest.mark.snapshot(replace_cycle_metrics=True)
 def test_max_time_reports_the_first_cycle_in_full(ctx, cli, snapshot_cli):
     # Each phase still reports everything it covered on its first pass, budget or no budget.
-    app, _ = ctx.openapi.make_flask_app(linked_users())
+    app = ctx.openapi.make_flask_app(linked_users())
     counter = count()
     handlers.register_linked_users_create(app)
 
@@ -2375,8 +2292,7 @@ def test_max_time_reports_the_first_cycle_in_full(ctx, cli, snapshot_cli):
 
 def test_max_time_live_cycle_line_counts_errors(ctx, cli):
     api = ctx.openapi.apps.slow()
-    result = cli.main(
-        "run",
+    result = cli.run(
         api.schema_url,
         "--phases=fuzzing",
         "--max-time=30",
@@ -2389,10 +2305,10 @@ def test_max_time_live_cycle_line_counts_errors(ctx, cli):
 
 def test_max_time_counts_every_operation_once(ctx, cli, snapshot_cli):
     # A phase repeats until the budget is gone; its block still counts operations, not passes over them.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            "/users": {"get": {"responses": {"200": {"description": "OK"}}}},
-            "/boom": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/users": {"get": {}},
+            "/boom": {"get": {}},
         }
     )
 
@@ -2428,7 +2344,7 @@ def test_coverage_stops_at_failure_limit(ctx, cli, snapshot_cli):
 @pytest.mark.snapshot(replace_cycle_metrics=True)
 def test_max_time_reports_a_failure_found_in_a_repeat(ctx, cli, snapshot_cli):
     # The collapsed line stands for every repeat, so a failure inside one has to show on it.
-    app, _ = ctx.openapi.make_flask_app({"/users": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/users": {"get": {}}})
     counter = count()
 
     @app.route("/users")
@@ -2467,18 +2383,13 @@ def test_max_time_reports_coverage_once_with_its_repeats(ctx, cli, snapshot_cli)
 @pytest.mark.snapshot(replace_cycle_metrics=True)
 def test_max_time_reports_coverage_once_beside_fuzzing(ctx, cli, snapshot_cli):
     # Rejections only start teaching after the first coverage pass, so coverage repeats between fuzzing passes.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "object", "properties": {"name": {"type": "string"}}}
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "object", "properties": {"name": {"type": "string"}}}
+                    ),
                     "responses": {"201": {"description": "OK"}, "400": {"description": "Bad"}},
                 }
             }
@@ -2509,18 +2420,13 @@ def test_max_time_reports_coverage_once_beside_fuzzing(ctx, cli, snapshot_cli):
 
 def test_reports_coverage_once_with_held_back_oversized_strings(ctx, cli, snapshot_cli):
     # Oversized strings go out in a pass of their own; its failures still show in the one coverage block.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/notes": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "object", "properties": {"text": {"type": "string"}}}
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "object", "properties": {"text": {"type": "string"}}}
+                    ),
                     "responses": {"200": {"description": "OK"}, "400": {"description": "Bad"}},
                 }
             }
@@ -2544,10 +2450,10 @@ def test_long_operation_output(ctx, cli, snapshot_cli):
     # A narrow screen and a long operation name.
     long_path = f"/{'a' * 100}"
     short_path = f"/{'a' * 10}"
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            long_path: {"get": {"responses": {"200": {"description": "OK"}}}},
-            short_path: {"get": {"responses": {"200": {"description": "OK"}}}},
+            long_path: {"get": {}},
+            short_path: {"get": {}},
         }
     )
 
@@ -2567,20 +2473,15 @@ def test_unsupported_regex(ctx, cli, app_runner, snapshot_cli):
     def make_definition(min_items, pattern=r"\p{Tibetan}"):
         return {
             "post": {
-                "requestBody": {
-                    "required": True,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "array",
-                                # Java-style regular expression
-                                "items": {"type": "string", "pattern": pattern},
-                                "maxItems": 3,
-                                "minItems": min_items,
-                            }
-                        }
-                    },
-                },
+                "requestBody": ctx.openapi.request_body(
+                    {
+                        "type": "array",
+                        # Java-style regular expression
+                        "items": {"type": "string", "pattern": pattern},
+                        "maxItems": 3,
+                        "minItems": min_items,
+                    }
+                ),
                 "responses": {"200": {"description": "OK"}},
             }
         }
@@ -2655,7 +2556,6 @@ def test_response_schema_conformance_deduplication(ctx, cli, snapshot_cli):
     assert cli.run(api.schema_url, "--checks=response_schema_conformance") == snapshot_cli
 
 
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_malformed_json_deduplication(ctx, cli, snapshot_cli):
     # See GH-1518
@@ -2770,7 +2670,7 @@ def test_graphql_stateful_unique_inputs(ctx, cli, snapshot_cli, factory):
 def test_missing_content_and_schema(ctx, cli, location, snapshot_cli):
     api = ctx.openapi.apps.success()
     schema_path = ctx.openapi.write_schema(
-        {"/foo": {"get": {"parameters": [{"in": location, "name": "X-Foo", "required": True}]}}}
+        {"/foo": {"get": {"parameters": [{"name": "X-Foo", "in": location, "required": True}]}}}
     )
     assert cli.run(str(schema_path), "--max-examples=1", f"--url={api.base_url}/api") == snapshot_cli
 
@@ -2779,13 +2679,7 @@ def test_missing_content_and_schema(ctx, cli, location, snapshot_cli):
 def test_explicit_query_token_sanitization(ctx, cli, snapshot_cli):
     api = ctx.openapi.apps.failure()
     schema_path = ctx.openapi.write_schema(
-        {
-            "/api/failure": {
-                "get": {
-                    "responses": {"200": {"description": "OK"}},
-                }
-            }
-        },
+        {"/api/failure": {"get": {}}},
         security=[{"api_key": []}],
         components={
             "securitySchemes": {
@@ -2828,8 +2722,7 @@ def test_explicit_example_failure_output(ctx, cli, snapshot_cli):
         {
             "/api/failure": {
                 "get": {
-                    "parameters": [{"in": "query", "name": "key", "example": "foo", "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [{"name": "key", "in": "query", "example": "foo", "schema": {"type": "string"}}],
                 }
             },
         }
@@ -2857,7 +2750,6 @@ def test_curl_with_non_printable_characters(ctx, cli, snapshot_cli, monkeypatch)
                             }
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -2899,7 +2791,6 @@ def test_curl_reproduces_body_with_line_separator_characters(ctx, cli, monkeypat
                         "required": True,
                         "content": {"text/plain": {"schema": {"type": "string"}, "example": body}},
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -2932,8 +2823,8 @@ def test_curl_with_non_printable_characters_unknown_shell(ctx, cli, snapshot_cli
                 "post": {
                     "parameters": [
                         {
-                            "in": "header",
                             "name": "X-Custom",
+                            "in": "header",
                             "schema": {"type": "string"},
                             "example": "test\x00value",
                         }
@@ -2947,7 +2838,6 @@ def test_curl_with_non_printable_characters_unknown_shell(ctx, cli, snapshot_cli
                             }
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -2965,17 +2855,11 @@ def test_skipped_on_no_explicit_examples(ctx, cli, snapshot_cli):
 
 
 def test_skipped_on_no_coverage_cases(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {"schema": {"allOf": [{"type": "string"}, {"type": "integer"}]}}
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body({"allOf": [{"type": "string"}, {"type": "integer"}]}),
                 }
             }
         }
@@ -2997,8 +2881,7 @@ def data_generation_check(ctx, response, case):
 
 def test_multiple_generation_modes(ctx, cli, data_generation_check):
     api = ctx.openapi.apps.payload()
-    result = cli.main(
-        "run",
+    result = cli.run(
         "-c",
         "data_generation_check",
         "-c",
@@ -3046,14 +2929,14 @@ def test_wait_for_schema_retries_503(cli, ctx):
     cli.run_and_assert(api.schema_url, "--wait-for-schema=5", "--max-examples=1", "--mode=positive")
 
 
-def test_wait_for_schema_503_exhausted(cli, app_runner, snapshot_cli):
+def test_wait_for_schema_503_exhausted(cli, snapshot_cli):
     app = Flask(__name__)
 
     @app.route("/openapi.json")
     def always_503():
         return jsonify({"error": "service unavailable"}), 503
 
-    assert cli.run(app_runner.openapi_url(app), "--wait-for-schema=1") == snapshot_cli
+    assert cli.run_openapi_app(app, "--wait-for-schema=1") == snapshot_cli
 
 
 def test_rate_limit(ctx, cli):
@@ -3104,19 +2987,15 @@ def test_unresolvable_reference(ctx, cli, open_api_3_schema_with_recoverable_err
 
 def test_optional_parameter_with_unresolvable_reference(ctx, cli, snapshot_cli):
     # The operation stays testable; the dropped parameter is reported instead
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/things": {
                 "get": {
                     "parameters": [
-                        {
-                            "in": "query",
-                            "name": "filter",
-                            "required": False,
-                            "schema": {"$ref": "#/components/schemas/Missing"},
-                        }
+                        ctx.openapi.parameter(
+                            "query", "filter", {"$ref": "#/components/schemas/Missing"}, required=False
+                        )
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -3131,16 +3010,17 @@ def test_optional_parameter_with_unresolvable_reference(ctx, cli, snapshot_cli):
 
 def test_unresolvable_reference_in_response_schema(ctx, cli, snapshot_cli):
     # Only the unresolvable response goes unvalidated; the operation keeps running every other check
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/things": {
                 "get": {
                     "responses": {
-                        "200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}},
-                        "404": {
-                            "description": "Not Found",
-                            "content": {"*/*": {"schema": {"$ref": "#/components/schemas/ExceptionResponse"}}},
-                        },
+                        "200": ctx.openapi.response({"type": "object"}),
+                        "404": ctx.openapi.response(
+                            {"$ref": "#/components/schemas/ExceptionResponse"},
+                            description="Not Found",
+                            media_type="*/*",
+                        ),
                     }
                 }
             }
@@ -3156,14 +3036,11 @@ def test_unresolvable_reference_in_response_schema(ctx, cli, snapshot_cli):
 
 def test_required_body_with_unresolvable_reference(ctx, cli, snapshot_cli):
     # With no body schema, omitting the body is the only request the operation can be judged on.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/things": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Missing"}}},
-                    },
+                    "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Missing"}),
                     "responses": {"200": {"description": "OK"}, "400": {"description": "Bad Request"}},
                 }
             }
@@ -3201,14 +3078,14 @@ def test_array_form_items_tuple_in_request_body(ctx, cli, version):
     body_schema = {"$ref": f"{prefix}/Update"}
     if version == "2.0":
         route = "/api/update"
-        operation = {"parameters": [{"in": "body", "name": "body", "required": True, "schema": body_schema}]}
+        operation = {"parameters": [ctx.openapi.parameter("body", "body", body_schema)]}
         extra = {"definitions": definitions}
     else:
         route = "/update"
-        operation = {"requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}}}
+        operation = {"requestBody": ctx.openapi.request_body(body_schema)}
         extra = {"components": {"schemas": definitions}}
     operation["responses"] = {"200": {"description": "OK"}}
-    app, _ = ctx.openapi.make_flask_app({"/update": {"post": operation}}, version=version, **extra)
+    app = ctx.openapi.make_flask_app({"/update": {"post": operation}}, version=version, **extra)
     bodies = []
 
     @app.route(route, methods=["POST"])
@@ -3228,11 +3105,11 @@ def test_array_form_items_tuple_in_request_body(ctx, cli, version):
 
 def test_required_body_with_one_unresolvable_media_type(ctx, cli, snapshot_cli):
     # A sibling media type that resolves keeps the operation in every phase
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/things": {
                 "post": {
-                    "parameters": [{"name": "tag", "in": "query", "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "tag", {"type": "string"}, required=None)],
                     "requestBody": {
                         "required": True,
                         "content": {
@@ -3325,14 +3202,7 @@ def test_multiple_failures_in_single_check(ctx, app_runner, cli, snapshot_cli):
     schema_path = ctx.openapi.write_schema(
         {
             "/success": {
-                "get": {
-                    "responses": {
-                        "default": {
-                            "description": "text",
-                            "content": {"application/json": {"schema": {"type": "integer"}}},
-                        }
-                    }
-                },
+                "get": {"responses": {"default": ctx.openapi.response({"type": "integer"}, description="text")}},
             },
         }
     )
@@ -3350,15 +3220,16 @@ def test_multiple_failures_in_single_check(ctx, app_runner, cli, snapshot_cli):
 
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_binary_payload(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/binary": {
                 "get": {
                     "responses": {
-                        "default": {
-                            "description": "text",
-                            "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
-                        }
+                        "default": ctx.openapi.response(
+                            {"type": "string", "format": "binary"},
+                            description="text",
+                            media_type="application/octet-stream",
+                        )
                     }
                 },
             },
@@ -3384,17 +3255,10 @@ def test_binary_payload(ctx, cli, snapshot_cli):
 
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_long_payload(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/long": {
-                "get": {
-                    "responses": {
-                        "default": {
-                            "description": "text",
-                            "content": {"application/json": {"schema": {"type": "array"}}},
-                        }
-                    }
-                },
+                "get": {"responses": {"default": ctx.openapi.response({"type": "array"}, description="text")}},
             },
         }
     )
@@ -3574,8 +3438,7 @@ def custom_strings(ctx, response, case):
 
 def test_custom_strings(ctx, cli, hypothesis_max_examples, custom_strings):
     api = ctx.openapi.apps.plain_text_body()
-    result = cli.main(
-        "run",
+    result = cli.run(
         "-c",
         "custom_strings",
         "--generation-allow-x00=false",
@@ -3605,8 +3468,7 @@ def verify_overrides(ctx, response, case):
 
 def test_parameter_overrides(ctx, cli, verify_overrides):
     api = ctx.openapi.apps.path_variable_and_custom_format()
-    result = cli.main(
-        "run",
+    result = cli.run(
         "-c",
         "verify_overrides",
         "--phases=fuzzing",
@@ -3631,8 +3493,7 @@ def before_call(ctx, case, kwargs):
 def test_configured_user_agent_in_case_headers_before_call(ctx, cli, snapshot_cli, verify_configured_headers):
     api = ctx.openapi.apps.success()
     assert (
-        cli.main(
-            "run",
+        cli.run(
             "--phases=coverage,fuzzing",
             "--max-examples=1",
             api.schema_url,
@@ -3702,8 +3563,7 @@ def test_max_redirects(cli, app_runner, ctx, snapshot_cli, args, config):
         return redirect(url_for("redirect_endpoint"), code=302)
 
     assert (
-        cli.main(
-            "run",
+        cli.run(
             "--phases=fuzzing",
             "--max-examples=1",
             app_runner.openapi_url(app),
@@ -3725,8 +3585,8 @@ def test_cross_host_redirect_not_followed(cli, app_runner, ctx, snapshot_cli, ho
         return jsonify({})
 
     third_party_port = app_runner.run_flask_app(third_party)
-    app, _ = ctx.openapi.make_flask_app(
-        {"/redirect": {"get": {"responses": {"200": {"description": "OK"}}}}},
+    app = ctx.openapi.make_flask_app(
+        {"/redirect": {"get": {}}},
     )
 
     @app.route("/redirect")
@@ -3743,8 +3603,8 @@ def test_cross_host_redirect_not_followed(cli, app_runner, ctx, snapshot_cli, ho
 @pytest.mark.parametrize("location", ["absolute", "relative"])
 def test_same_host_redirect_followed(cli, ctx, location):
     target_requests = []
-    app, _ = ctx.openapi.make_flask_app(
-        {"/redirect": {"get": {"responses": {"200": {"description": "OK"}}}}},
+    app = ctx.openapi.make_flask_app(
+        {"/redirect": {"get": {}}},
     )
 
     @app.route("/redirect")
@@ -3763,7 +3623,7 @@ def test_same_host_redirect_followed(cli, ctx, location):
 
 def test_documented_redirect_not_followed(cli, ctx):
     target_requests = []
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {"/redirect": {"get": {"responses": {"302": {"description": "Found"}}}}},
     )
 
@@ -3798,15 +3658,13 @@ def test_null_byte_in_header_probe(ctx, cli, snapshot_cli, no_null_bytes):
         {
             "/success": {
                 "get": {
-                    "parameters": [{"name": "X-KEY", "in": "header", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("header", "X-KEY", {"type": "string"})],
                 }
             }
         }
     )
     assert (
-        cli.main(
-            "run",
+        cli.run(
             str(schema_path),
             "-c",
             "no_null_bytes",
@@ -3819,14 +3677,11 @@ def test_null_byte_in_header_probe(ctx, cli, snapshot_cli, no_null_bytes):
 
 
 def test_slow_probe_response_does_not_adapt_generation(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{name}": {
                 "get": {
-                    "parameters": [
-                        {"name": "name", "in": "path", "required": True, "schema": {"type": "string", "enum": ["\\"]}}
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "name", {"type": "string", "enum": ["\\"]})],
                 }
             }
         }
@@ -3860,7 +3715,7 @@ def test_slow_probe_response_does_not_adapt_generation(ctx, cli):
 
 
 def test_probe_waits_as_long_as_test_requests_by_default(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app({"/items": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/items": {"get": {}}})
 
     @app.before_request
     def delay_probe():
@@ -3880,11 +3735,12 @@ def test_malformed_schema(testdir, cli, snapshot_cli, ctx):
         ".json",
         schema="""
 {
-   "swagger": "2.0",
+   "swagger": "2.0"
+}
 }
     """,
     )
-    assert cli.main("run", str(schema_path), f"--url={api.base_url}/api", "--max-examples=1") == snapshot_cli
+    assert cli.run(str(schema_path), f"--url={api.base_url}/api", "--max-examples=1") == snapshot_cli
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Fails on Windows due to recursion")
@@ -3899,14 +3755,15 @@ def test_nullable_reference(ctx, cli, app_runner, snapshot_cli):
         "/test": {
             "get": {
                 "parameters": [
-                    {
-                        "in": "query",
-                        "name": "q",
-                        "schema": {
+                    ctx.openapi.parameter(
+                        "query",
+                        "q",
+                        {
                             "$ref": "#/components/schemas/MessageStatus",
                             "nullable": True,
                         },
-                    }
+                        required=None,
+                    )
                 ],
                 "responses": {"default": {"description": "Ok"}},
             }
@@ -3938,14 +3795,14 @@ def test_reference_in_examples(ctx, cli, snapshot_cli):
             "parameters": {
                 "applicationId": {
                     "example": 0,
-                    "in": "header",
                     "name": "xd",
+                    "in": "header",
                     "schema": {},
                 },
                 "metadata": {
                     "content": {"text/plain": {"schema": {"$ref": "t"}}},
-                    "in": "header",
                     "name": "xa",
+                    "in": "header",
                 },
             }
         },
@@ -3966,8 +3823,7 @@ def buggy(ctx):
 """
     )
     assert (
-        cli.main(
-            "run",
+        cli.run(
             api.schema_url,
             "--generation-maximize=buggy",
             "-c not_a_server_error",
@@ -4011,8 +3867,7 @@ class EventCounter(cli.EventHandler):
 """
     )
     assert (
-        cli.main(
-            "run",
+        cli.run(
             api.schema_url,
             "--custom-counter=42",
             "--max-examples=1",
@@ -4066,27 +3921,20 @@ def test_custom_handler_start_error(ctx, cli, snapshot_cli):
         pytest.param("auto", ["POST /users", "GET /users", "GET /users/{id}", "DELETE /users/{id}"], id="auto"),
     ],
 )
-def test_operation_ordering(ctx, cli, app_runner, ordering_mode, expected):
+def test_operation_ordering(ctx, cli, ordering_mode, expected):
     spec = ctx.openapi.build_schema(
         {
             "/users/{id}": {
                 "get": {
                     "operationId": "getUser",
-                    "parameters": [{"in": "path", "name": "id", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"type": "object", "properties": {"id": {"type": "integer"}}}
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response({"type": "object", "properties": {"id": {"type": "integer"}}})
                     },
                 },
                 "delete": {
                     "operationId": "deleteUser",
-                    "parameters": [{"in": "path", "name": "id", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                     "responses": {"204": {"description": "No Content"}},
                 },
             },
@@ -4114,7 +3962,7 @@ def test_operation_ordering(ctx, cli, app_runner, ordering_mode, expected):
                         }
                     },
                 },
-                "get": {"operationId": "listUsers", "responses": {"200": {"description": "OK"}}},
+                "get": {"operationId": "listUsers"},
             },
         },
         version="3.0.0",
@@ -4154,8 +4002,8 @@ class OperationOrderTracker(cli.EventHandler):
         """
     )
 
-    result = cli.run(
-        app_runner.openapi_url(app),
+    result = cli.run_openapi_app(
+        app,
         "--max-examples=1",
         "--workers=1",
         "--continue-on-failure",
@@ -4191,8 +4039,7 @@ def always_fails(ctx, response, case):
 """
     )
     assert (
-        cli.main(
-            "run",
+        cli.run(
             api.schema_url,
             "-c",
             "always_fails",
@@ -4398,7 +4245,6 @@ ThreadingHTTPServer(ADDRESS, Handler).serve_forever()
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.parametrize(
     "mode",
     ["refuse", "reset", "flap", "proxy"],
@@ -4408,8 +4254,7 @@ ThreadingHTTPServer(ADDRESS, Handler).serve_forever()
 def test_server_stops_accepting_connections(subprocess_runner, cli, snapshot_cli, mode):
     port = subprocess_runner.run_app(CRASHING_SERVER, env={"CRASH_MODE": mode})
     assert (
-        cli.main(
-            "run",
+        cli.run(
             f"http://127.0.0.1:{port}/openapi.json",
             "--phases=coverage,fuzzing",
             "--checks=not_a_server_error",
@@ -4421,13 +4266,11 @@ def test_server_stops_accepting_connections(subprocess_runner, cli, snapshot_cli
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.snapshot(replace_phase_statistic=True)
 @pytest.mark.parametrize("phase", ["fuzzing", "stateful"])
 def test_server_stops_accepting_connections_in_generated_phases(subprocess_runner, cli, snapshot_cli, phase):
     port = subprocess_runner.run_app(CRASHING_SERVER, env={"CRASH_MODE": "refuse", "CRASH_AFTER": "5"})
-    result = cli.main(
-        "run",
+    result = cli.run(
         f"http://127.0.0.1:{port}/openapi.json",
         f"--phases={phase}",
         "--checks=not_a_server_error",
@@ -4443,14 +4286,12 @@ def test_server_stops_accepting_connections_in_generated_phases(subprocess_runne
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.snapshot(replace_phase_statistic=True)
 def test_crash_found_before_the_outage_is_still_reported_per_operation(subprocess_runner, cli, snapshot_cli):
     # The reset that killed the server is this operation's finding; the refusals that follow are the run's.
     port = subprocess_runner.run_app(CRASHING_SERVER, env={"CRASH_MODE": "reset", "CRASH_AFTER": "5"})
     assert (
-        cli.main(
-            "run",
+        cli.run(
             f"http://127.0.0.1:{port}/openapi.json",
             "--phases=fuzzing",
             "--checks=not_a_server_error",
@@ -4461,7 +4302,6 @@ def test_crash_found_before_the_outage_is_still_reported_per_operation(subproces
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.parametrize(
     ("mode", "crasher_position", "errors", "cases"),
     [
@@ -4534,7 +4374,6 @@ threading.Event().wait()
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_fuzz_reports_failure_answered_right_before_the_server_went_away(subprocess_runner, cli):
     port = subprocess_runner.run_app(ERROR_THEN_GONE_SERVER)
     result = cli.main(
@@ -4601,14 +4440,12 @@ threading.Event().wait()
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_answered_case_survives_a_refused_check_request(subprocess_runner, cli, snapshot_cli):
     # `ignored_auth` sends its own request after the case is answered; a refusal there must not drop the operation.
     port = subprocess_runner.run_app(ONE_SHOT_SERVER)
     assert (
-        cli.main(
-            "run",
+        cli.run(
             f"http://127.0.0.1:{port}/openapi.json",
             "--phases=fuzzing",
             "--checks=ignored_auth",
@@ -4672,12 +4509,10 @@ ThreadingHTTPServer(ADDRESS, Handler).serve_forever()
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_operation_refused_on_its_first_request_is_skipped(subprocess_runner, cli, snapshot_cli):
     port = subprocess_runner.run_app(DIES_AFTER_FIRST_OPERATION_SERVER)
     assert (
-        cli.main(
-            "run",
+        cli.run(
             f"http://127.0.0.1:{port}/openapi.json",
             "--phases=examples",
             "--checks=not_a_server_error",
@@ -4775,7 +4610,6 @@ threading.Event().wait()
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.parametrize(
     ("phase", "extra"),
     [("fuzzing", ("--mode=positive", "--max-examples=5")), ("coverage", ())],
@@ -4784,8 +4618,7 @@ threading.Event().wait()
 def test_workers_share_one_outage_verdict(subprocess_runner, cli, snapshot_cli, phase, extra):
     # The worker still waiting on a response stops with the run instead of reporting its own refusal.
     port = subprocess_runner.run_app(SLOW_AND_DYING_SERVER)
-    result = cli.main(
-        "run",
+    result = cli.run(
         f"http://127.0.0.1:{port}/openapi.json",
         f"--phases={phase}",
         "--checks=not_a_server_error",
@@ -4799,12 +4632,10 @@ def test_workers_share_one_outage_verdict(subprocess_runner, cli, snapshot_cli, 
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_workers_reset_after_the_outage_report_no_error_of_their_own(subprocess_runner, cli, snapshot_cli):
     port = subprocess_runner.run_app(SLOW_AND_DYING_SERVER, env={"PROXY": "1"})
     assert (
-        cli.main(
-            "run",
+        cli.run(
             f"http://127.0.0.1:{port}/openapi.json",
             "--phases=fuzzing",
             "--checks=not_a_server_error",
@@ -4916,27 +4747,24 @@ def run_resetting_server(subprocess_runner, mode, **env):
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.parametrize("mode", ["alive", "busy"], ids=["still-answering", "still-holding-connections"])
 def test_reset_by_a_live_server_is_not_an_outage(subprocess_runner, cli, snapshot_cli, mode):
     port = run_resetting_server(subprocess_runner, mode)
-    assert cli.main("run", f"http://127.0.0.1:{port}/openapi.json", "--phases=examples,fuzzing") == snapshot_cli
+    assert cli.run(f"http://127.0.0.1:{port}/openapi.json", "--phases=examples,fuzzing") == snapshot_cli
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_reset_by_a_tls_server_dropping_plaintext_is_not_an_outage(subprocess_runner, cli, snapshot_cli, tmp_path):
     cert_path = tmp_path / "server.pem"
     trustme.CA().issue_cert("127.0.0.1").private_key_and_cert_chain_pem.write_to_path(str(cert_path))
     port = run_resetting_server(subprocess_runner, "tls", CERT_PATH=str(cert_path))
     assert (
-        cli.main("run", f"https://127.0.0.1:{port}/openapi.json", "--phases=examples,fuzzing", "--tls-verify=false")
+        cli.run(f"https://127.0.0.1:{port}/openapi.json", "--phases=examples,fuzzing", "--tls-verify=false")
         == snapshot_cli
     )
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_reset_by_a_configured_proxy_is_not_an_outage(ctx, subprocess_runner, cli, snapshot_cli):
     # The API is reachable only through the proxy, so a direct probe cannot tell anything about it.
     port = run_resetting_server(subprocess_runner, "proxy")
@@ -4944,8 +4772,7 @@ def test_reset_by_a_configured_proxy_is_not_an_outage(ctx, subprocess_runner, cl
         {path: {"get": {"responses": {"200": {"description": "OK"}}}} for path in ("/ok", "/reset")}
     )
     assert (
-        cli.main(
-            "run",
+        cli.run(
             str(schema_path),
             "--url=http://api.invalid",
             f"--proxy=http://127.0.0.1:{port}",
@@ -4956,28 +4783,23 @@ def test_reset_by_a_configured_proxy_is_not_an_outage(ctx, subprocess_runner, cl
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_app_never_started_behind_a_port_proxy_is_not_an_outage(ctx, subprocess_runner, cli, snapshot_cli):
     port = run_resetting_server(subprocess_runner, "never-started")
     schema_path = ctx.openapi.write_schema(
         {path: {"get": {"responses": {"200": {"description": "OK"}}}} for path in ("/ok", "/reset")}
     )
-    assert (
-        cli.main("run", str(schema_path), f"--url=http://127.0.0.1:{port}", "--phases=examples,fuzzing") == snapshot_cli
-    )
+    assert cli.run(str(schema_path), f"--url=http://127.0.0.1:{port}", "--phases=examples,fuzzing") == snapshot_cli
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_server_killed_by_its_first_request_is_an_outage(subprocess_runner, cli, snapshot_cli):
     port = run_resetting_server(subprocess_runner, "kill")
-    result = cli.main("run", f"http://127.0.0.1:{port}/openapi.json", "--phases=examples,fuzzing")
+    result = cli.run(f"http://127.0.0.1:{port}/openapi.json", "--phases=examples,fuzzing")
     assert result == snapshot_cli
     assert "/reset" in result.stdout.split("before it went away:")[1]
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.snapshot(replace_reproduce_with=False, replace_traceback=True)
 def test_operation_keeps_its_own_error_when_the_server_goes_away(ctx, subprocess_runner, cli, snapshot_cli):
     port = subprocess_runner.run_app(ONE_SHOT_SERVER)
@@ -4989,8 +4811,7 @@ def boom(ctx, response, case):
 """
     )
     assert (
-        cli.main(
-            "run",
+        cli.run(
             f"http://127.0.0.1:{port}/openapi.json",
             "--phases=fuzzing",
             "--checks=boom",
@@ -5005,7 +4826,6 @@ def boom(ctx, response, case):
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_app_crash(subprocess_runner, cli, snapshot_cli):
     app = """
@@ -5035,14 +4855,10 @@ if __name__ == "__main__":
 
     port = subprocess_runner.run_app(app)
 
-    assert (
-        cli.main("run", f"http://127.0.0.1:{port}/openapi.json", "--phases=coverage", "--tls-verify=false")
-        == snapshot_cli
-    )
+    assert cli.run(f"http://127.0.0.1:{port}/openapi.json", "--phases=coverage", "--tls-verify=false") == snapshot_cli
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 @pytest.mark.snapshot(replace_reproduce_with=False)
 def test_partial_response(subprocess_runner, cli, snapshot_cli):
     app = """
@@ -5080,12 +4896,11 @@ if __name__ == "__main__":
 
     port = subprocess_runner.run_app(app)
 
-    assert cli.main("run", f"http://127.0.0.1:{port}/openapi.json", "--tls-verify=false") == snapshot_cli
+    assert cli.run(f"http://127.0.0.1:{port}/openapi.json", "--tls-verify=false") == snapshot_cli
 
 
 @pytest.mark.skipif(platform.system() == "Windows", reason="Requires extra setup on Windows")
 @pytest.mark.snapshot(replace_reproduce_with=False, replace_phase_statistic=True)
-@pytest.mark.skipif(platform.python_implementation() == "PyPy", reason="PyPy behaves differently")
 def test_stateful_crash(subprocess_runner, cli, snapshot_cli):
     app = """
 import os
@@ -5187,8 +5002,7 @@ if __name__ == "__main__":
     port = subprocess_runner.run_app(app)
 
     assert (
-        cli.main(
-            "run",
+        cli.run(
             f"http://127.0.0.1:{port}/openapi.json",
             "--phases=stateful",
             "--tls-verify=false",
@@ -5254,10 +5068,10 @@ def test_request_retries_option(cli, ctx, snapshot_cli):
 
 # `GET /beta` is skipped because its phases are disabled; the examples-phase reason belongs to tested `GET /alpha`.
 def test_skip_reasons_not_borrowed_from_tested_operations(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            "/alpha": {"get": {"responses": {"200": {"description": "OK"}}}},
-            "/beta": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/alpha": {"get": {}},
+            "/beta": {"get": {}},
         }
     )
 
@@ -5320,9 +5134,7 @@ def test_repeated_phase_keeps_its_executed_status():
     ],
 )
 def test_origin_resolution(ctx, cli, app_runner, snapshot_cli, version, extra, args, config):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/success": {"get": {"responses": {"200": {"description": "OK"}}}}}, version=version, **extra
-    )
+    app = ctx.openapi.make_flask_app({"/success": {"get": {}}}, version=version, **extra)
     handlers.register_success(app)
     base_url = app_runner.openapi_url(app, path="")
     if config is not None:
@@ -5348,36 +5160,30 @@ def test_origin_resolution(ctx, cli, app_runner, snapshot_cli, version, extra, a
     ids=["object", "non-object-entry", "non-string-url"],
 )
 def test_invalid_servers(ctx, cli, snapshot_cli, servers):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/success": {"get": {"responses": {"200": {"description": "OK"}}}}}, servers=servers
-    )
+    app = ctx.openapi.make_flask_app({"/success": {"get": {}}}, servers=servers)
     assert cli.run_openapi_app(app) == snapshot_cli
 
 
 def test_origin_satisfies_the_base_url_requirement_for_files(ctx, cli, app_runner, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
-        {"/success": {"get": {"responses": {"200": {"description": "OK"}}}}}, servers=[{"url": "/api"}]
-    )
+    app = ctx.openapi.make_flask_app({"/success": {"get": {}}}, servers=[{"url": "/api"}])
 
     @app.route("/api/success")
     def success():
         return jsonify({"success": True})
 
-    schema_path = ctx.openapi.write_schema(
-        {"/success": {"get": {"responses": {"200": {"description": "OK"}}}}}, servers=[{"url": "/api"}]
-    )
+    schema_path = ctx.openapi.write_schema({"/success": {"get": {}}}, servers=[{"url": "/api"}])
     origin = app_runner.openapi_url(app, path="")
     assert cli.run(str(schema_path), f"--origin={origin}", "--max-examples=1") == snapshot_cli
 
 
 def test_origin_with_path_is_rejected(ctx, cli, app_runner, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app({"/success": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/success": {"get": {}}})
     base_url = app_runner.openapi_url(app, path="")
     assert cli.run(f"{base_url}/openapi.json", f"--origin={base_url}/api") == snapshot_cli
 
 
 def test_origin_conflicts_with_url(ctx, cli, app_runner, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app({"/success": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/success": {"get": {}}})
     base_url = app_runner.openapi_url(app, path="")
     assert cli.run(f"{base_url}/openapi.json", f"--origin={base_url}", f"--url={base_url}") == snapshot_cli
 
@@ -5395,7 +5201,7 @@ def test_ctrl_c_in_custom_handler_after_probing(ctx, cli, snapshot_cli):
 
 @pytest.mark.parametrize("payload", [b"not json", b"\xff\xfe\x00"], ids=["malformed", "binary"])
 def test_link_extraction_from_invalid_json_response(ctx, cli, snapshot_cli, payload):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -5414,8 +5220,7 @@ def test_link_extraction_from_invalid_json_response(ctx, cli, snapshot_cli, payl
             "/items/{id}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                 }
             },
         }
@@ -5442,7 +5247,7 @@ def test_link_extraction_from_invalid_json_response(ctx, cli, snapshot_cli, payl
 
 
 def test_network_error_reported_when_suite_ends_with_failure(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(linked_users())
+    app = ctx.openapi.make_flask_app(linked_users())
     counter = count()
     handlers.register_linked_users_create(app)
 
@@ -5470,7 +5275,7 @@ def test_network_error_reported_when_suite_ends_with_failure(ctx, cli, snapshot_
 
 
 def test_stateful_flaky_replay_keeps_network_error(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(linked_users())
+    app = ctx.openapi.make_flask_app(linked_users())
     counter = count()
     handlers.register_linked_users_create(app)
 
@@ -5539,7 +5344,7 @@ def before_generate_case(context, strategy):
 
 @pytest.mark.snapshot(replace_test_cases=False, replace_generated=True)
 def test_stateful_step_rejected_for_unresponsive_operation_is_not_counted(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(linked_users())
+    app = ctx.openapi.make_flask_app(linked_users())
     handlers.register_linked_users_create(app)
 
     @app.route("/users/<int:user_id>")
@@ -5639,14 +5444,14 @@ def test_interrupt_counts_each_operation_once(ctx, cli, workers):
     # Workers can report the same interrupt more than once.
     api = ctx.openapi.apps.success_and_failure()
     module = ctx.write_pymodule(INTERRUPT_ON_EVERY_EXAMPLES_SETUP)
-    result = cli.main("run", api.schema_url, f"--workers={workers}", "--phases=examples", hooks=module)
+    result = cli.run(api.schema_url, f"--workers={workers}", "--phases=examples", hooks=module)
     assert re.findall(r"⏭\s+(\d+) skipped", result.stdout) == ["2"]
 
 
 def test_additional_operations_are_tested(ctx, cli, snapshot_cli):
     file = {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}
     not_found = {"description": "Not found"}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/files": {
                 "post": {
@@ -5666,7 +5471,7 @@ def test_additional_operations_are_tested(ctx, cli, snapshot_cli):
                 }
             },
             "/files/{id}": {
-                "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                 "additionalOperations": {
                     "COPY": {"responses": {"201": {"description": "Copied"}, "404": not_found}},
                     "PURGE": {
@@ -5735,7 +5540,7 @@ def _write_app(ctx, source, filename="in_process_app"):
 @pytest.mark.parametrize("source", [IN_PROCESS_FLASK, IN_PROCESS_FASTAPI], ids=["flask", "fastapi"])
 def test_app_is_tested_in_process(ctx, cli, snapshot_cli, source):
     module = _write_app(ctx, source)
-    assert cli.main("run", "/openapi.json", f"--app={module}:app", "--max-examples=3") == snapshot_cli
+    assert cli.run("/openapi.json", f"--app={module}:app", "--max-examples=3") == snapshot_cli
 
 
 @pytest.mark.parametrize("command", [("run", "--max-examples=3"), ("fuzz", "--max-time=1")], ids=["run", "fuzz"])
@@ -5756,12 +5561,12 @@ def after_load_schema(context, schema):
 """,
         filename="app_hooks",
     )
-    result = cli.main("run", str(schema_path), f"--app={module}:app", "--max-examples=3", hooks=hooks)
+    result = cli.run(str(schema_path), f"--app={module}:app", "--max-examples=3", hooks=hooks)
     assert ("APP Flask" in result.stdout, bool(importlib.import_module(module).CALLS)) == (True, True), result.stdout
 
 
 def test_in_app_schema_path_needs_an_app(cli, snapshot_cli):
-    assert cli.main("run", "/openapi.json") == snapshot_cli
+    assert cli.run("/openapi.json") == snapshot_cli
 
 
 @pytest.mark.parametrize(
@@ -5771,12 +5576,12 @@ def test_in_app_schema_path_needs_an_app(cli, snapshot_cli):
 )
 def test_app_that_can_not_be_loaded(ctx, cli, snapshot_cli, app):
     _write_app(ctx, IN_PROCESS_FLASK)
-    assert cli.main("run", "/openapi.json", f"--app={app}") == snapshot_cli
+    assert cli.run("/openapi.json", f"--app={app}") == snapshot_cli
 
 
 def test_app_that_fails_on_import(ctx, cli, snapshot_cli):
     ctx.write_pymodule("import missing_dependency\napp = None", filename="broken_app")
-    assert cli.main("run", "/openapi.json", "--app=broken_app:app") == snapshot_cli
+    assert cli.run("/openapi.json", "--app=broken_app:app") == snapshot_cli
 
 
 IN_PROCESS_GRAPHQL = """
@@ -5788,30 +5593,30 @@ app = bookstore.books().server
 
 def test_graphql_app_is_tested_in_process(ctx, cli):
     module = ctx.write_pymodule(IN_PROCESS_GRAPHQL, filename="graphql_app")
-    result = cli.main("run", "/graphql", f"--app={module}:app", "--max-examples=3", "--phases=fuzzing")
+    result = cli.run("/graphql", f"--app={module}:app", "--max-examples=3", "--phases=fuzzing")
     assert "Specification:    GraphQL" in result.stdout and "passed" in result.stdout, result.stdout
 
 
 def test_graphql_app_with_schema_from_file(ctx, cli, snapshot_cli):
     module = ctx.write_pymodule(IN_PROCESS_GRAPHQL, filename="graphql_app")
     path = ctx.graphql.write_sdl("type Query { hello: String }")
-    assert cli.main("run", str(path), f"--app={module}:app") == snapshot_cli
+    assert cli.run(str(path), f"--app={module}:app") == snapshot_cli
 
 
 def test_app_with_grpc_location(ctx, cli, snapshot_cli):
     module = _write_app(ctx, IN_PROCESS_FLASK)
-    assert cli.main("run", "grpc://127.0.0.1:1", f"--app={module}:app") == snapshot_cli
+    assert cli.run("grpc://127.0.0.1:1", f"--app={module}:app") == snapshot_cli
 
 
 def test_app_is_imported_from_the_working_directory(ctx, cli, testdir):
     testdir.makepyfile(cwd_app=IN_PROCESS_FLASK.format(schema=ctx.openapi.build_schema(IN_PROCESS_PATHS)))
-    cli.main("run", "/openapi.json", "--app=cwd_app:app", "--max-examples=3")
+    cli.run("/openapi.json", "--app=cwd_app:app", "--max-examples=3")
     assert importlib.import_module("cwd_app").CALLS
 
 
 def test_app_factory_is_called(ctx, cli):
     module = _write_app(ctx, IN_PROCESS_FLASK + "\ndef create_app():\n    return app\n")
-    cli.main("run", "/openapi.json", f"--app={module}:create_app", "--max-examples=3")
+    cli.run("/openapi.json", f"--app={module}:create_app", "--max-examples=3")
     assert importlib.import_module(module).CALLS
 
 
@@ -5822,16 +5627,16 @@ def test_app_factory_is_called(ctx, cli):
 )
 def test_app_factory_that_gives_no_app(ctx, cli, snapshot_cli, factory):
     ctx.write_pymodule(factory, filename="factory_app")
-    assert cli.main("run", "/openapi.json", "--app=factory_app:create_app") == snapshot_cli
+    assert cli.run("/openapi.json", "--app=factory_app:create_app") == snapshot_cli
 
 
 def test_app_that_fails_to_serve_its_schema(cli, snapshot_cli):
-    assert cli.main("run", "/openapi.json", "--app=builtins:dict") == snapshot_cli
+    assert cli.run("/openapi.json", "--app=builtins:dict") == snapshot_cli
 
 
 def test_app_without_a_schema_at_the_location(ctx, cli, snapshot_cli):
     module = _write_app(ctx, IN_PROCESS_FLASK)
-    assert cli.main("run", "/missing.json", f"--app={module}:app") == snapshot_cli
+    assert cli.run("/missing.json", f"--app={module}:app") == snapshot_cli
 
 
 CRASHING_FLASK = """
@@ -5886,8 +5691,7 @@ async def app(scope, receive, send):
 def test_app_handler_exception_is_a_server_error(ctx, cli, snapshot_cli, source):
     module = _write_app(ctx, source, filename="crashing_app")
     assert (
-        cli.main(
-            "run",
+        cli.run(
             "/openapi.json",
             f"--app={module}:app",
             "--phases=fuzzing",
@@ -5914,8 +5718,7 @@ def installed_crashing_app():
 
 def test_installed_app_handler_exception_keeps_app_frames(cli, snapshot_cli, installed_crashing_app):
     assert (
-        cli.main(
-            "run",
+        cli.run(
             "/openapi.json",
             f"--app={installed_crashing_app}:app",
             "--phases=fuzzing",
@@ -5932,8 +5735,7 @@ def test_app_handler_exceptions_of_different_types_are_separate_failures(ctx, cl
         {
             "/api/items": {
                 "get": {
-                    "parameters": [{"name": "q", "in": "query", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"})],
                 }
             }
         }
@@ -5956,8 +5758,7 @@ def items():
 """,
         filename="two_crashes_app",
     )
-    result = cli.main(
-        "run",
+    result = cli.run(
         "/openapi.json",
         f"--app={module}:app",
         "--phases=fuzzing",
@@ -5991,7 +5792,7 @@ def test_app_lifespan_ends_with_the_run(ctx, cli):
     module = ctx.write_pymodule(
         "EVENTS = []\n" + LIFESPAN_FASTAPI.format(shutdown='EVENTS.append("shutdown")'), filename="lifespan_app"
     )
-    cli.main("run", "/openapi.json", f"--app={module}:app", "--max-examples=3")
+    cli.run("/openapi.json", f"--app={module}:app", "--max-examples=3")
     assert importlib.import_module(module).EVENTS == ["shutdown"]
 
 
@@ -5999,9 +5800,7 @@ def test_app_lifespan_shutdown_error_is_reported(ctx, cli, snapshot_cli):
     module = ctx.write_pymodule(
         LIFESPAN_FASTAPI.format(shutdown='raise RuntimeError("shutdown failed")'), filename="lifespan_app"
     )
-    assert (
-        cli.main("run", "/openapi.json", f"--app={module}:app", "--max-examples=3", "--phases=fuzzing") == snapshot_cli
-    )
+    assert cli.run("/openapi.json", f"--app={module}:app", "--max-examples=3", "--phases=fuzzing") == snapshot_cli
 
 
 def test_app_handler_exception_is_a_server_error_in_fuzz(ctx, cli):

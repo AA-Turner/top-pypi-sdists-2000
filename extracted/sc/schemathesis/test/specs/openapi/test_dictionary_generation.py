@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from hypothesis import Phase
 from hypothesis import strategies as st
 
 from schemathesis.config import ConfigError, SchemathesisConfig
@@ -132,7 +133,7 @@ def test_integer_eligibility_filters_string_values(ctx):
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "n", "in": "query", "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("query", "n", {"type": "integer"}, required=None)],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -165,7 +166,7 @@ def test_positive_path_parameter_binding_does_not_break_serialization(ctx, entry
         {
             "/items/{id}": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -189,7 +190,7 @@ def test_parameter_binding_forces_optional_parameter_present(ctx):
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"}, required=None)],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -223,8 +224,8 @@ def test_negative_mode_applies_dictionary_to_unmutated_parameters(ctx):
             "/items": {
                 "get": {
                     "parameters": [
-                        {"name": "q", "in": "query", "schema": {"type": "string", "minLength": 5}},
-                        {"name": "r", "in": "query", "schema": {"type": "string", "minLength": 5}},
+                        ctx.openapi.parameter("query", "q", {"type": "string", "minLength": 5}, required=None),
+                        ctx.openapi.parameter("query", "r", {"type": "string", "minLength": 5}, required=None),
                     ],
                     "responses": {"200": {"description": "OK"}},
                 }
@@ -263,14 +264,7 @@ def test_negative_mode_keeps_case_negative_when_dictionary_overrides_only_mutati
         {
             "/items": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "q",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "string", "minLength": 5},
-                        }
-                    ],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string", "minLength": 5})],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -304,7 +298,9 @@ def test_positive_mode_filters_out_schema_violating_entries(ctx):
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "q", "in": "query", "schema": {"type": "string", "minLength": 5}}],
+                    "parameters": [
+                        ctx.openapi.parameter("query", "q", {"type": "string", "minLength": 5}, required=None)
+                    ],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -334,7 +330,7 @@ def test_overlay_does_not_admit_schema_invalid_entries_when_schema_view_is_missi
         {
             "/items/{id}": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -378,14 +374,7 @@ def test_unexpected_property_feedback_does_not_leak_invalid_dict_entries_into_po
         {
             "/items/{constraintId}": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "constraintId",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "integer"},
-                        }
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "constraintId", {"type": "integer"})],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -428,14 +417,7 @@ def test_resolve_parameter_bindings_respects_caller_provided_properties(ctx):
         {
             "/items/{constraintId}": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "constraintId",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "integer"},
-                        }
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "constraintId", {"type": "integer"})],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -761,6 +743,55 @@ def test_body_binding_top_level_array(ctx):
     assert elements_seen > 0 and elements_with_alpha == elements_seen
 
 
+@pytest.mark.parametrize(
+    ("location", "name", "attribute"),
+    [("query", "site_ids[]", "query"), ("header", "X-Site-Ids", "headers"), ("cookie", "site_ids", "cookies")],
+    ids=["query", "header", "cookie"],
+)
+def test_parameter_items_binding_fills_every_item(ctx, location, name, attribute):
+    schema = _load_schema_with_dictionaries(
+        ctx,
+        {"dictionaries": {"sites": {"values": [7]}}, "parameters": {f"{location}.{name}[*]": {"dictionary": "sites"}}},
+        {
+            "/sites": {
+                "get": {
+                    "parameters": [
+                        ctx.openapi.parameter(
+                            location, name, {"type": "array", "minItems": 1, "items": {"type": "integer"}}
+                        )
+                    ]
+                }
+            }
+        },
+    )
+    cases = generate_many(schema["/sites"]["GET"].as_strategy(), 10)
+    assert {number for case in cases for number in re.findall(r"-?\d+", str(getattr(case, attribute)[name]))} == {"7"}
+    assert {draw for case in cases for draw in case._meta.dictionary_draws} == {
+        DictionaryDraw(
+            dictionary="sites",
+            source_kind="values",
+            source_path=None,
+            entry_index=0,
+            operation_label="GET /sites",
+            parameter_location=location,
+            parameter_name=name,
+            value=7,
+            matches_schema=True,
+            body_path=f"/{name}/*",
+        )
+    }
+
+
+def test_parameter_items_binding_skips_non_array_parameter(ctx):
+    schema = _load_schema_with_dictionaries(
+        ctx,
+        {"dictionaries": {"sites": {"values": [7]}}, "parameters": {"query.site_ids[*]": {"dictionary": "sites"}}},
+        {"/sites": {"get": {"parameters": [ctx.openapi.parameter("query", "site_ids", {"type": "integer"})]}}},
+    )
+    cases = generate_many(schema["/sites"]["GET"].as_strategy(), 10)
+    assert [draw for case in cases for draw in case._meta.dictionary_draws] == []
+
+
 _UNIQUE_STRINGS = {"type": "array", "minItems": 3, "uniqueItems": True, "items": {"type": "string"}}
 
 
@@ -1020,20 +1051,16 @@ def test_negative_body_binding_keeps_entries_next_to_binary_fields(ctx):
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "multipart/form-data": {
-                                "schema": _name_body(
-                                    properties={
-                                        "name": {"type": "string", "maxLength": 1},
-                                        "file": {"type": "string", "format": "binary"},
-                                    },
-                                    required=["name", "file"],
-                                )
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        _name_body(
+                            properties={
+                                "name": {"type": "string", "maxLength": 1},
+                                "file": {"type": "string", "format": "binary"},
+                            },
+                            required=["name", "file"],
+                        ),
+                        media_type="multipart/form-data",
+                    ),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -1356,22 +1383,17 @@ def test_body_binding_literal_and_non_body_keys_are_skipped(ctx):
         {
             "/items": {
                 "post": {
-                    "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}],
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "token": {"type": "string"},
-                                        "literal": {"type": "string"},
-                                    },
-                                    "required": ["token"],
-                                }
-                            }
-                        },
-                    },
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"}, required=None)],
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "token": {"type": "string"},
+                                "literal": {"type": "string"},
+                            },
+                            "required": ["token"],
+                        }
+                    ),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -1624,20 +1646,14 @@ def test_suggested_values_fill_body_fields(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {"name": {"type": "string"}},
-                            "required": ["name"],
-                            "additionalProperties": False,
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {"name": {"type": "string"}},
+                    "required": ["name"],
+                    "additionalProperties": False,
+                }
+            ),
         },
     )
     always_suggest(operation, {"const": "payload"}, parameter="body.name")
@@ -1657,6 +1673,7 @@ def test_configured_body_binding_wins_over_suggested_values(ctx):
 
 _VOUCHER = {"type": "string", "pattern": "^VC-[0-9]{4}$"}
 _ONE_VOUCHER = {"type": "string", "pattern": "^VC-7$"}
+_ANY_VOUCHER = {"type": "string", "pattern": "^VC-[0-9]+$"}
 
 
 def _one_query(schema: dict) -> dict:
@@ -1674,6 +1691,12 @@ def test_suggested_schemas_fill_parameters_of_other_types(ctx):
     operation = ctx.openapi.load_operation("GET /items", _one_query({"type": "integer"}))
     always_suggest(operation, {"type": "integer", "minimum": 999, "maximum": 1001}, parameter="query.q")
     assert set(_queries(operation, max_examples=30)) == {999, 1000, 1001}
+
+
+def test_suggested_schemas_are_narrowed_to_the_declared_schema(ctx):
+    operation = ctx.openapi.load_operation("GET /items", _one_query({"type": "string", "maxLength": 5}))
+    always_suggest(operation, _ANY_VOUCHER, parameter="query.q")
+    assert all(re.fullmatch("VC-[0-9]{1,2}", query) for query in _queries(operation, max_examples=20))
 
 
 def test_suggested_schema_draws_carry_the_value_sent(ctx):
@@ -1755,6 +1778,13 @@ def test_suggested_schemas_fill_body_fields(ctx):
     assert [case.body for case in generate_many(operation.as_strategy(), 5)] == [{"name": "VC-7"}] * 5
 
 
+def test_suggested_schemas_are_narrowed_to_the_declared_body_field(ctx):
+    body = {"type": "object", "properties": {"name": {"type": "string", "maxLength": 5}}, "required": ["name"]}
+    operation = ctx.openapi.load_operation("POST /items", _path_with_body(body)["/items"]["post"])
+    always_suggest(operation, _ANY_VOUCHER, parameter="body.name")
+    assert all(re.fullmatch("VC-[0-9]{1,2}", case.body["name"]) for case in generate_many(operation.as_strategy(), 20))
+
+
 def test_suggested_schema_value_that_breaks_a_body_field_is_not_sent_as_valid(ctx):
     body = {"type": "object", "properties": {"name": {"type": "string", "maxLength": 3}}, "required": ["name"]}
     operation = ctx.openapi.load_operation("POST /items", _path_with_body(body)["/items"]["post"])
@@ -1824,8 +1854,7 @@ def test_suggested_numbers_fill_parameters_of_their_type(ctx, schema_type, value
     operation = ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [{"name": "q", "in": "query", "required": True, "schema": {"type": schema_type}}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", {"type": schema_type})],
         },
     )
     always_suggest(operation, {"const": value}, parameter="query.q")
@@ -1837,3 +1866,31 @@ def test_oldest_suggested_values_are_dropped(ctx):
     always_suggest(operation, {"enum": [f"old-{index}" for index in range(1000)]}, parameter="query.q")
     always_suggest(operation, {"enum": [f"new-{index}" for index in range(1000)]}, parameter="query.q")
     assert all(value.startswith("new-") for value in _queries(operation, 30) if value is not None)
+
+
+@pytest.mark.hypothesis_nested
+@pytest.mark.parametrize("probability", [0.05, 0.3, 0.8])
+def test_dictionary_substitutes_at_its_configured_rate(ctx, probability):
+    schema = _load_schema_with_dictionaries(
+        ctx,
+        {
+            "dictionaries": {"tokens": {"values": ["SENTINEL"]}},
+            "generation": {"dictionaries": {"string": {"dictionary": "tokens", "probability": probability}}},
+        },
+        {
+            "/items": {
+                "get": {
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"})],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            }
+        },
+    )
+    substituted = []
+
+    # A rate check needs enough draws that sampling noise stays well inside the tolerance.
+    @run_given(case=schema["/items"]["GET"].as_strategy(), max_examples=1000, phases=[Phase.generate], seed=1)
+    def collect(case):
+        substituted.append(case.query["q"] == "SENTINEL")
+
+    assert probability - 0.04 < sum(substituted) / len(substituted) < probability + 0.04

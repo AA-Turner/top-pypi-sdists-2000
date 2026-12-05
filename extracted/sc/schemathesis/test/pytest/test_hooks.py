@@ -195,7 +195,7 @@ def test_(case):
     result.stdout.re_match_lines([r".*Error in.*before_init_operation.*hook.*AttributeError.*test hook error.*"])
 
 
-def test_test_scoped_case_hooks_apply_in_coverage_phase(testdir):
+def test_test_scoped_case_hooks_apply_in_coverage_phase(ctx, testdir):
     testdir.make_test(
         """
 schema.config.phases.examples.enabled = False
@@ -222,8 +222,7 @@ def test_api(case):
         paths={
             "/users": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
                 }
             }
         },
@@ -232,7 +231,7 @@ def test_api(case):
     result.assert_outcomes(passed=1)
 
 
-def test_schema_filter_case_sees_global_map_case_in_coverage_phase(testdir):
+def test_schema_filter_case_sees_global_map_case_in_coverage_phase(ctx, testdir):
     testdir.make_test(
         """
 schema.config.phases.examples.enabled = False
@@ -259,8 +258,7 @@ def test_coverage_cases_generated():
         paths={
             "/users": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
                 }
             }
         },
@@ -281,14 +279,14 @@ def local_after_validate(context, case, response, results):
     validated.extend((result.name, result.status.name) for result in results)
 
 @schema.hooks.apply(local_after_validate, name="after_validate")
-@schema.include(path_regex="success").parametrize()
+@schema.parametrize()
 @settings(max_examples=1, phases=[Phase.generate])
 def test_api(case):
     validated.clear()
     case.call_and_validate(checks=[schemathesis.checks.not_a_server_error])
     assert validated == [("not_a_server_error", "SUCCESS")]
 """,
-        paths={"/success": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        paths={"/success": {"get": {}}},
         schema_name="simple_openapi.yaml",
     )
     result = testdir.runpytest()
@@ -671,12 +669,11 @@ def test_a(case):
 
 
 def test_values_suggested_by_a_hook_reach_later_requests(ctx, testdir, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/check": {
                 "get": {
-                    "parameters": [{"name": "code", "in": "query", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "code", {"type": "string"})],
                 }
             }
         }

@@ -126,14 +126,11 @@ def test_missing_deserializer_warning_with_fail_on(cli, ctx, tmp_path, monkeypat
             "/users": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "Success",
-                            "content": {
-                                "application/msgpack": {
-                                    "schema": {"type": "object", "properties": {"id": {"type": "integer"}}}
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {"type": "object", "properties": {"id": {"type": "integer"}}},
+                            description="Success",
+                            media_type="application/msgpack",
+                        )
                     }
                 }
             }
@@ -162,14 +159,11 @@ def test_warnings_off_via_cli(cli, ctx):
             "/users": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "Success",
-                            "content": {
-                                "application/msgpack": {
-                                    "schema": {"type": "object", "properties": {"id": {"type": "integer"}}}
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {"type": "object", "properties": {"id": {"type": "integer"}}},
+                            description="Success",
+                            media_type="application/msgpack",
+                        )
                     }
                 }
             }
@@ -187,20 +181,8 @@ def test_final_line_counts_all_warning_kinds_in_run(cli, ctx, app_runner, snapsh
     # The footer counts warning kinds, not only operations with missing auth.
     schema = ctx.openapi.build_schema(
         {
-            "/auth": {
-                "get": {
-                    "responses": {
-                        "200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}
-                    }
-                }
-            },
-            "/missing": {
-                "get": {
-                    "responses": {
-                        "200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}
-                    }
-                }
-            },
+            "/auth": {"get": {"responses": {"200": ctx.openapi.response({"type": "object"})}}},
+            "/missing": {"get": {"responses": {"200": ctx.openapi.response({"type": "object"})}}},
         }
     )
 
@@ -331,7 +313,7 @@ def test_missing_test_data_advice_for_linked_operations(ctx, cli, snapshot_cli):
 
 
 def test_missing_test_data_advice_for_unusable_linked_data(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -353,7 +335,7 @@ def test_missing_test_data_advice_for_unusable_linked_data(ctx, cli, snapshot_cl
             "/items/{item_id}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"in": "path", "name": "item_id", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
@@ -380,8 +362,8 @@ def test_missing_test_data_advice_for_unusable_linked_data(ctx, cli, snapshot_cl
     )
 
 
-def test_withdrawn_missing_test_data_warning_does_not_fail_the_run(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+def test_withdrawn_missing_test_data_warning_does_not_fail_the_run(ctx, cli):
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -401,7 +383,7 @@ def test_withdrawn_missing_test_data_warning_does_not_fail_the_run(ctx, cli, app
             "/items/{item_id}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"in": "path", "name": "item_id", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
@@ -421,8 +403,8 @@ def test_withdrawn_missing_test_data_warning_does_not_fail_the_run(ctx, cli, app
             return jsonify({"id": item_id})
         return jsonify({"message": "Not found"}), 404
 
-    result = cli.run(
-        app_runner.openapi_url(app),
+    result = cli.run_openapi_app(
+        app,
         "-c not_a_server_error",
         "--phases=fuzzing,stateful",
         "--mode=positive",
@@ -437,9 +419,9 @@ def test_withdrawn_missing_test_data_warning_does_not_fail_the_run(ctx, cli, app
     ) == (False, ExitCode.OK, "No issues found")
 
 
-def _run_missing_test_data(cli, app_runner, app, phases, **config):
-    result = cli.run(
-        app_runner.openapi_url(app),
+def _run_missing_test_data(cli, app, phases, **config):
+    result = cli.run_openapi_app(
+        app,
         "-c not_a_server_error",
         f"--phases={phases}",
         "--mode=positive",
@@ -453,16 +435,16 @@ def _run_missing_test_data(cli, app_runner, app, phases, **config):
     )
 
 
-def test_missing_test_data_warning_withdrawn_by_later_phase(ctx, cli, app_runner):
+def test_missing_test_data_warning_withdrawn_by_later_phase(ctx, cli):
     # The schema example names a resource the server lacks; generated values reach existing ones.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{item_id}": {
                 "get": {
                     "parameters": [
                         {
-                            "in": "path",
                             "name": "item_id",
+                            "in": "path",
                             "required": True,
                             "schema": {"type": "string"},
                             "example": "missing",
@@ -480,14 +462,14 @@ def test_missing_test_data_warning_withdrawn_by_later_phase(ctx, cli, app_runner
             return jsonify({"message": "Not found"}), 404
         return jsonify({"id": item_id})
 
-    assert _run_missing_test_data(cli, app_runner, app, "examples,fuzzing") == (False, ExitCode.OK, "No issues found")
+    assert _run_missing_test_data(cli, app, "examples,fuzzing") == (False, ExitCode.OK, "No issues found")
 
 
-def test_missing_test_data_per_operation_fail_on_ignores_other_operations(ctx, cli, app_runner):
+def test_missing_test_data_per_operation_fail_on_ignores_other_operations(ctx, cli):
     # Only `GET /orders/{id}` fails on the warning, and a later phase withdraws it; `GET /items/{id}` stays warned.
-    parameters = [{"in": "path", "name": "id", "required": True, "schema": {"type": "string"}, "example": "missing"}]
+    parameters = [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}, "example": "missing"}]
     responses = {"200": {"description": "OK"}, "404": {"description": "Not found"}}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{id}": {"get": {"parameters": parameters, "responses": responses}},
             "/orders/{id}": {"get": {"parameters": parameters, "responses": responses}},
@@ -506,7 +488,6 @@ def test_missing_test_data_per_operation_fail_on_ignores_other_operations(ctx, c
 
     assert _run_missing_test_data(
         cli,
-        app_runner,
         app,
         "examples,fuzzing",
         warnings=True,
@@ -514,8 +495,8 @@ def test_missing_test_data_per_operation_fail_on_ignores_other_operations(ctx, c
     ) == (True, ExitCode.OK, "1 warning")
 
 
-def test_missing_test_data_warning_withdrawn_by_documented_redirect(ctx, cli, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+def test_missing_test_data_warning_withdrawn_by_documented_redirect(ctx, cli):
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -534,8 +515,8 @@ def test_missing_test_data_warning_withdrawn_by_documented_redirect(ctx, cli, ap
                     "operationId": "getItem",
                     "parameters": [
                         {
-                            "in": "path",
                             "name": "item_id",
+                            "in": "path",
                             "required": True,
                             "schema": {"type": "string"},
                             "example": "missing",
@@ -560,7 +541,7 @@ def test_missing_test_data_warning_withdrawn_by_documented_redirect(ctx, cli, ap
             return Response(status=303, headers={"Location": f"https://example.com/{item_id}"})
         return jsonify({"message": "Not found"}), 404
 
-    assert _run_missing_test_data(cli, app_runner, app, "examples,stateful", **{"max-redirects": 0}) == (
+    assert _run_missing_test_data(cli, app, "examples,stateful", **{"max-redirects": 0}) == (
         False,
         ExitCode.OK,
         "No issues found",
@@ -569,31 +550,26 @@ def test_missing_test_data_warning_withdrawn_by_documented_redirect(ctx, cli, ap
 
 def test_missing_test_data_advice_from_dependency_graph(ctx, cli, snapshot_cli):
     # Inferred graph advice: `POST /orders` feeds the receipt, nothing feeds invoices, `GET /status` needs no resource.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/orders": {
                 "post": {
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"type": "object", "properties": {"id": {"type": "string"}}}
-                                }
-                            },
-                        }
+                        "201": ctx.openapi.response(
+                            {"type": "object", "properties": {"id": {"type": "string"}}}, description="Created"
+                        )
                     }
                 }
             },
             "/orders/{orderId}/receipt": {
                 "get": {
-                    "parameters": [{"in": "path", "name": "orderId", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "orderId", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
             "/invoices/{invoiceId}": {
                 "get": {
-                    "parameters": [{"in": "path", "name": "invoiceId", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "invoiceId", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
@@ -622,6 +598,52 @@ def test_missing_test_data_advice_from_dependency_graph(ctx, cli, snapshot_cli):
             app,
             "-c not_a_server_error",
             "--phases=fuzzing",
+            "--mode=positive",
+            "-n 10",
+        )
+        == snapshot_cli
+    )
+
+
+def test_missing_test_data_advice_counts_inferred_links(ctx, cli, snapshot_cli):
+    item = {"type": "object", "properties": {"id": {"type": "string"}}}
+    app = ctx.openapi.make_flask_app(
+        {
+            "/categories": {
+                "get": {
+                    "responses": {
+                        "200": ctx.openapi.response(
+                            {"type": "object", "properties": {"data": {"type": "array", "items": item}}},
+                            description="OK",
+                        )
+                    }
+                }
+            },
+            "/categories/{id}": {
+                "get": {
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
+                    "responses": {
+                        "200": ctx.openapi.response(item, description="OK"),
+                        "404": {"description": "Not found"},
+                    },
+                }
+            },
+        }
+    )
+
+    @app.route("/categories", methods=["GET"])
+    def list_categories():
+        return jsonify({"data": [{"id": "1"}, {"id": "2"}]})
+
+    @app.route("/categories/<category_id>", methods=["GET"])
+    def get_category(category_id):
+        return jsonify({"message": "Not found"}), 404
+
+    assert (
+        cli.run_openapi_app(
+            app,
+            "-c not_a_server_error",
+            "--phases=fuzzing,stateful",
             "--mode=positive",
             "-n 10",
         )
@@ -713,7 +735,6 @@ def _rejected_once_then_served(ctx, cli, app_runner, paths, routes):
                     "parameters": [
                         {"name": "q", "in": "query", "schema": {"type": "integer"}, "examples": {"only": {"value": 7}}}
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
             **paths,
@@ -762,7 +783,7 @@ LOW_VALID_RATE_ARGS = ("--max-examples=10", "--phases=fuzzing", "-m", "positive"
 
 
 def _orders_app(ctx, *, accept_every, rejection_status=404):
-    app, _ = ctx.openapi.make_flask_app(ORDERS)
+    app = ctx.openapi.make_flask_app(ORDERS)
     calls = itertools.count()
 
     @app.route("/orders/<order_id>")
@@ -922,22 +943,17 @@ def test_missing_test_data_for_graphql_survives_stateful(ctx, cli, app_runner, s
 
 
 def test_validation_mismatch_ignores_undeclared_method_probes(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/bookings/{booking_id}": {
                 "get": {
-                    "parameters": [
-                        {"name": "booking_id", "in": "path", "required": True, "schema": {"type": "string"}}
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "booking_id", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
             "/bookings": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"type": "object"}}},
-                    },
+                    "requestBody": ctx.openapi.request_body({"type": "object"}),
                     "responses": {"201": {"description": "Created"}, "422": {"description": "Invalid"}},
                 }
             },
@@ -956,18 +972,15 @@ def test_validation_mismatch_ignores_undeclared_method_probes(ctx, cli, snapshot
 
 
 def test_validation_mismatch_ignores_negative_rejections(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{item_id}": {
                 "get": {
                     "parameters": [
-                        {"name": "item_id", "in": "path", "required": True, "schema": {"type": "integer"}},
-                        {
-                            "name": "p0",
-                            "in": "query",
-                            "required": False,
-                            "schema": {"type": "integer", "minimum": 1, "maximum": 100},
-                        },
+                        ctx.openapi.parameter("path", "item_id", {"type": "integer"}),
+                        ctx.openapi.parameter(
+                            "query", "p0", {"type": "integer", "minimum": 1, "maximum": 100}, required=False
+                        ),
                     ],
                     "responses": {
                         "200": {"description": "OK"},
@@ -995,13 +1008,11 @@ def test_validation_mismatch_ignores_negative_rejections(ctx, cli, snapshot_cli)
 
 @pytest.mark.parametrize(("status", "expected"), [(422, True), (409, False)], ids=["rejected", "conflict"])
 def test_validation_mismatch_ignores_conflicts(ctx, cli, status, expected):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{item_id}": {
                 "delete": {
-                    "parameters": [
-                        {"name": "item_id", "in": "path", "required": True, "schema": {"type": "integer", "minimum": 1}}
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "integer", "minimum": 1})],
                     "responses": {"204": {"description": "Deleted"}, "409": {"description": "Referenced"}},
                 }
             }
@@ -1019,23 +1030,18 @@ def test_validation_mismatch_ignores_conflicts(ctx, cli, status, expected):
 
 # Oversized strings go out after the other coverage cases; a size limit refusing them is not a schema mismatch.
 def test_no_validation_mismatch_when_only_oversized_strings_are_rejected(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/notes": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"note": {"type": "string"}},
-                                    "required": ["note"],
-                                    "additionalProperties": False,
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"note": {"type": "string"}},
+                            "required": ["note"],
+                            "additionalProperties": False,
+                        }
+                    ),
                     "responses": {"201": {"description": "Stored"}, "400": {"description": "Too long"}},
                 }
             }
@@ -1056,11 +1062,11 @@ def test_no_validation_mismatch_when_only_oversized_strings_are_rejected(ctx, cl
 
 
 def test_missing_test_data_ignores_negative_not_found(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{item_id}": {
                 "get": {
-                    "parameters": [{"name": "item_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "integer"})],
                     "responses": {"200": {"description": "OK"}, "422": {"description": "Invalid"}},
                 }
             }
@@ -1080,22 +1086,17 @@ def test_missing_test_data_ignores_negative_not_found(ctx, cli, snapshot_cli):
 
 # The auth-rejected operation keeps its own warning; only the throttled one is reported as rate-limited.
 def test_rate_limited_operation_warning(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["name"],
-                                    "properties": {"name": {"type": "string", "maxLength": 5}},
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["name"],
+                            "properties": {"name": {"type": "string", "maxLength": 5}},
+                        }
+                    ),
                     "responses": {
                         "200": {"description": "OK"},
                         "400": {"description": "Invalid"},
@@ -1116,6 +1117,72 @@ def test_rate_limited_operation_warning(ctx, cli, snapshot_cli):
         return jsonify({"detail": "Unauthorized"}), 401
 
     assert cli.run_openapi_app(app, "--max-examples=10", "-c not_a_server_error") == snapshot_cli
+
+
+def _never_accepted_app(ctx, rejections):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/items/{item_id}": {
+                "get": {
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "integer"})],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            },
+        }
+    )
+    statuses = itertools.cycle(rejections)
+
+    @app.route("/items", methods=["GET"])
+    def list_items():
+        return jsonify([])
+
+    @app.route("/items/<item_id>", methods=["GET"])
+    def get_item(item_id):
+        return jsonify({"detail": "Rejected"}), next(statuses)
+
+    return app
+
+
+# Below the share each warning needs on its own, yet the operation never accepted a valid request.
+@pytest.mark.parametrize(
+    "rejections",
+    [[401, 429], [429, 401, 403], [429, 429, 401], [404, 404, 300], [400, 400, 300]],
+    ids=["auth", "auth-split-across-codes", "rate-limited", "not-found", "rejected"],
+)
+def test_operation_never_accepting_valid_requests_warns_by_most_common_status(ctx, cli, snapshot_cli, rejections):
+    app = _never_accepted_app(ctx, rejections)
+
+    assert (
+        cli.run_openapi_app(
+            app,
+            "--max-examples=10",
+            "--phases=fuzzing",
+            "--mode=positive",
+            "--seed=1",
+            "-c not_a_server_error",
+            config={
+                "warnings": {"fail-on": ["missing_auth", "rate_limited", "missing_test_data", "validation_mismatch"]}
+            },
+        )
+        == snapshot_cli
+    )
+
+
+def test_fail_on_list_displays_the_warnings_it_names(ctx, cli, snapshot_cli):
+    app = _orders_app(ctx, accept_every=10)
+
+    assert (
+        cli.run_openapi_app(
+            app,
+            "--max-examples=10",
+            "--phases=fuzzing",
+            "--mode=positive",
+            "--checks=not_a_server_error",
+            config={"warnings": {"fail-on": ["low_valid_rate"]}},
+        )
+        == snapshot_cli
+    )
 
 
 @pytest.mark.parametrize("extra", [[], ["--checks=not_a_server_error"]], ids=["all-checks", "passing-checks"])
@@ -1335,14 +1402,7 @@ def test_low_valid_rate_counts_skipped_duplicates_across_phases(ctx, cli, app_ru
         {
             "/items/{item_id}": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "item_id",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 1},
-                        }
-                    ],
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "integer", "minimum": 1})],
                     "responses": {
                         "200": {"description": "OK"},
                         "404": {"description": "Not found"},
@@ -1377,7 +1437,7 @@ display = ["low_valid_rate"]
         "--mode=positive",
         "--generation-unique-inputs",
         "--max-examples=15",
-        "--seed=1",
+        "--seed=6",
         "--checks=not_a_server_error",
         f"--report-json-path={report_path}",
     )

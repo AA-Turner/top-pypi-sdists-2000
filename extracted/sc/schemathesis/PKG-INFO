@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: schemathesis
-Version: 4.34.4
+Version: 4.35.0
 Summary: Adaptive API testing for OpenAPI, GraphQL, and gRPC
 Project-URL: Documentation, https://schemathesis.readthedocs.io/en/stable/
 Project-URL: Changelog, https://github.com/schemathesis/schemathesis/blob/master/CHANGELOG.md
@@ -34,12 +34,13 @@ Requires-Dist: click<9,>=8.0
 Requires-Dist: harfile<1.0,>=0.6.0
 Requires-Dist: hypothesis-graphql<1,>=0.13.6
 Requires-Dist: hypothesis<7,>=6.130.12
-Requires-Dist: jsonschema-rs<0.64.0,>=0.63.0
+Requires-Dist: jsonschema-rs<0.65.0,>=0.64.0
 Requires-Dist: pyrate-limiter<5.0,>=4.0
 Requires-Dist: pytest<10,>=8.4
 Requires-Dist: pyyaml<7.0,>=5.1
 Requires-Dist: requests<3,>=2.22
 Requires-Dist: rich>=13.9.4
+Requires-Dist: tomli>=2.4.0; python_version < '3.15'
 Requires-Dist: typing-extensions>=4.12.2
 Requires-Dist: werkzeug<4,>=0.16.0
 Provides-Extra: allure

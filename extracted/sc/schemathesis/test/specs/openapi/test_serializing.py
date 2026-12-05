@@ -179,7 +179,7 @@ def test_query_serialization_styles_openapi3(ctx, schema, explode, style, expect
     ],
 )
 def test_query_serialization_default_style_explode(ctx, schema, expected):
-    raw_schema = make_openapi_schema({"name": "color", "in": "query", "required": True, "schema": schema})
+    raw_schema = make_openapi_schema(ctx.openapi.parameter("query", "color", schema))
     assert_generates(ctx, raw_schema, (expected,), "query")
 
 
@@ -196,15 +196,7 @@ def test_query_serialization_default_style_explode_via_ref(ctx, schema, expected
         {
             "/teapot": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "color",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"$ref": "#/components/schemas/Color"},
-                        }
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "color", {"$ref": "#/components/schemas/Color"})],
                 }
             }
         },
@@ -257,7 +249,7 @@ def test_header_serialization_styles_openapi3(ctx, schema, explode, expected):
     ],
 )
 def test_cookie_serialization_styles_openapi3(ctx, schema, style, explode, expected):
-    parameter = {"name": "SessionID", "in": "cookie", "required": True, "schema": schema}
+    parameter = ctx.openapi.parameter("cookie", "SessionID", schema)
     if style is not None:
         parameter["style"] = style
     if explode is not None:
@@ -267,7 +259,7 @@ def test_cookie_serialization_styles_openapi3(ctx, schema, style, explode, expec
 
 
 def test_cookie_style_exploded_object_reaches_wire(ctx, case_factory, app_runner):
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/teapot": {
                 "get": {
@@ -285,7 +277,6 @@ def test_cookie_style_exploded_object_reaches_wire(ctx, case_factory, app_runner
                             },
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -298,7 +289,7 @@ def test_cookie_style_exploded_object_reaches_wire(ctx, case_factory, app_runner
         received.append(request.headers.get("Cookie"))
         return ""
 
-    operation = ctx.openapi.from_full_schema(raw_schema)["/teapot"]["GET"]
+    operation = ctx.openapi.from_full_schema(app.config["spec"])["/teapot"]["GET"]
     case_factory(operation=operation, cookies={"prefs": {"a": "x", "b": 1}}).call(
         base_url=app_runner.openapi_url(app, path="")
     )
@@ -375,7 +366,6 @@ def test_path_serialization_styles_openapi3(ctx, schema, style, explode, expecte
                             "explode": explode,
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -433,8 +423,8 @@ def test_query_serialization_styles_swagger2(ctx, collection_format, expected):
                 "get": {
                     "parameters": [
                         {
-                            "in": "query",
                             "name": "color",
+                            "in": "query",
                             "required": True,
                             "type": "array",
                             "items": {"type": "string"},
@@ -523,8 +513,8 @@ def test_query_serialization_nested_swagger2(ctx, outer_format, inner_format, ex
                 "get": {
                     "parameters": [
                         {
-                            "in": "query",
                             "name": "connections",
+                            "in": "query",
                             "required": True,
                             "type": "array",
                             "items": items,
@@ -532,7 +522,6 @@ def test_query_serialization_nested_swagger2(ctx, outer_format, inner_format, ex
                             "enum": [[[30000142, 30000144], [50000001, 50000002]]],
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -563,7 +552,7 @@ JSON_MEDIA_TYPES = ["application/json", "application/json; charset=utf-8", "appl
 @pytest.mark.parametrize("media_type", JSON_MEDIA_TYPES)
 def test_content_serialization(ctx, media_type):
     raw_schema = make_openapi_schema(
-        {"in": "query", "name": "filter", "required": True, "content": {media_type: {"schema": OBJECT_SCHEMA}}}
+        {"name": "filter", "in": "query", "required": True, "content": {media_type: {"schema": OBJECT_SCHEMA}}}
     )
     assert_generates(ctx, raw_schema, ({"filter": JSONString('{"r": "100", "g": "200", "b": "150"}')},), "query")
 
@@ -596,7 +585,6 @@ def test_querystring_urlencoded_default_serialization(ctx, data):
                     },
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -649,7 +637,6 @@ def test_querystring_urlencoded_uses_encoding_styles(ctx, data, encoding, expect
                     },
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -666,21 +653,16 @@ def test_urlencoded_body_with_media_type_parameters(ctx, declared_media_type):
     operation = ctx.openapi.load_operation(
         "POST /form",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    declared_media_type: {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "o": {"type": "object", "properties": {"x": {"type": "integer"}}},
-                                "b": {"type": "boolean"},
-                            },
-                        }
-                    }
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "o": {"type": "object", "properties": {"x": {"type": "integer"}}},
+                        "b": {"type": "boolean"},
+                    },
                 },
-            },
-            "responses": {"200": {"description": "OK"}},
+                media_type=declared_media_type,
+            ),
         },
     )
     [case] = generate_many(operation.as_strategy(), 1)
@@ -717,7 +699,6 @@ def test_querystring_json_serialization_is_sent_as_raw_query(ctx, media_type):
                     },
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -748,7 +729,6 @@ def test_querystring_without_content_sends_no_query(ctx, data):
             "GET /teapot",
             {
                 "parameters": [{"name": "ignored", "in": "querystring", "required": True, "content": content}],
-                "responses": {"200": {"description": "OK"}},
             },
             version="3.2.0",
         )
@@ -772,7 +752,6 @@ def test_querystring_binary_serialization_is_sent_as_raw_query(ctx):
                     },
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -944,7 +923,6 @@ def test_path_style_delimiters_stay_literal(ctx, style, explode, schema, expecte
                     "schema": schema,
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -1029,9 +1007,7 @@ def coverage_rendered(operation, render):
     ids=["pipeDelimited", "spaceDelimited", "form", "pipes", "ssv", "tsv", "csv"],
 )
 def test_delimited_query_items_use_json_wire_form(ctx, parameter, version, expected):
-    operation = ctx.openapi.load_operation(
-        "GET /teapot", {"parameters": [parameter], "responses": {"200": {"description": "OK"}}}, version=version
-    )
+    operation = ctx.openapi.load_operation("GET /teapot", {"parameters": [parameter]}, version=version)
 
     assert fuzzing_rendered(operation, prepared_query_string) == {expected}
     assert examples_rendered(operation, prepared_query_string) == {expected}
@@ -1087,7 +1063,6 @@ def test_header_and_cookie_values_use_json_wire_form(ctx, location, container):
         "GET /teapot",
         {
             "parameters": wire_form_parameters(location),
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -1145,9 +1120,7 @@ def wire_value(case, location):
 def test_type_list_parameters_use_declared_style(ctx, location, schema, extra, expected):
     path = "/teapot/{p}" if location == "path" else "/teapot"
     parameter = {"name": "p", "in": location, "required": True, "schema": schema, **extra}
-    operation = ctx.openapi.load_operation(
-        f"GET {path}", {"parameters": [parameter], "responses": {"200": {"description": "OK"}}}, version="3.1.0"
-    )
+    operation = ctx.openapi.load_operation(f"GET {path}", {"parameters": [parameter]}, version="3.1.0")
 
     assert fuzzing_rendered(operation, partial(wire_value, location=location)) == {expected}
 
@@ -1301,17 +1274,11 @@ def test_exploded_object_key_does_not_overwrite_declared_query_parameter(ctx):
         "GET /items",
         {
             "parameters": [
-                {
-                    "name": "Version",
-                    "in": "query",
-                    "required": True,
-                    "schema": {"type": "string", "enum": ["2016-11-15"]},
-                },
-                {
-                    "name": "LaunchTemplate",
-                    "in": "query",
-                    "required": True,
-                    "schema": {
+                ctx.openapi.parameter("query", "Version", {"type": "string", "enum": ["2016-11-15"]}),
+                ctx.openapi.parameter(
+                    "query",
+                    "LaunchTemplate",
+                    {
                         "type": "object",
                         "properties": {
                             "LaunchTemplateId": {"type": "string", "enum": ["lt-1"]},
@@ -1320,9 +1287,8 @@ def test_exploded_object_key_does_not_overwrite_declared_query_parameter(ctx):
                         "required": ["LaunchTemplateId", "Version"],
                         "additionalProperties": False,
                     },
-                },
+                ),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -1377,16 +1343,16 @@ def test_security_definition_parameter(ctx, testdir):
             "/test": {
                 "post": {
                     "parameters": [
-                        {
-                            "name": "body",
-                            "in": "body",
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "body",
+                            "body",
+                            {
                                 "type": "object",
                                 "example": {"foo": "bar"},
                             },
-                        },
+                            required=None,
+                        ),
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -1417,11 +1383,7 @@ def test_unusual_form_schema(ctx, type_name):
     operation = ctx.openapi.load_operation(
         "POST /multipart",
         {
-            "requestBody": {
-                "content": {"multipart/form-data": {"schema": {"type": type_name}}},
-                "required": True,
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": type_name}, media_type="multipart/form-data"),
         },
     )
 
@@ -1695,7 +1657,6 @@ def querystring_operation(ctx, content, *, required):
         "GET /teapot",
         {
             "parameters": [{"name": "ignored", "in": "querystring", "required": required, "content": content}],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
     )
@@ -1783,7 +1744,6 @@ def test_query_object_serialization_styles(ctx, schema, style, expected):
         "GET /teapot",
         {
             "parameters": [{"name": "filter", "in": "query", "required": True, "style": style, "schema": schema}],
-            "responses": {"200": {"description": "OK"}},
         },
         components={
             "schemas": {

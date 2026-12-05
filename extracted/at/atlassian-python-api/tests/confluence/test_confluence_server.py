@@ -171,6 +171,7 @@ class TestConfluenceServer:
         mock_get.assert_called_once_with(
             path="rest/api/content/123/child/attachment",
             headers={"X-Atlassian-Token": "no-check", "Accept": "application/json"},
+            params={"filename": "diagram.png"},
         )
         assert mock_post.call_args.kwargs["path"] == "rest/api/content/123/child/attachment"
         assert mock_post.call_args.kwargs["headers"] == {
@@ -189,6 +190,51 @@ class TestConfluenceServer:
         confluence_server.attach_content(content, r"reports\\daily/diagram.png", "image/png", page_id="123")
 
         assert mock_post.call_args.kwargs["files"] == {"file": ("diagram.png", content, "image/png")}
+
+    @pytest.mark.parametrize("api_version", [None, "latest", "1.0"], ids=["default", "latest", "1.0"])
+    @patch.object(ConfluenceServer, "put")
+    @patch.object(ConfluenceServer, "get")
+    @patch.object(ConfluenceServer, "post")
+    def test_attach_content_updates_existing_attachment_with_post(self, mock_post, mock_get, mock_put, api_version):
+        kwargs = {} if api_version is None else {"api_version": api_version}
+        confluence = ConfluenceServer(url="https://test.confluence.com", username="test", password="test", **kwargs)
+        content = io.BytesIO(b"new image")
+        mock_get.return_value = {"results": [{"id": "att-1", "title": "diagram.png"}]}
+        mock_post.return_value = {"id": "att-1"}
+
+        confluence.attach_content(content, "diagram.png", "image/png", page_id="123")
+
+        mock_put.assert_not_called()
+        assert mock_post.call_args.kwargs["path"] == "rest/api/content/123/child/attachment/att-1/data"
+        assert mock_post.call_args.kwargs["files"] == {"file": ("diagram.png", content, "image/png")}
+
+    def test_attach_content_finds_existing_attachment_beyond_first_page(self, confluence_server):
+        # Confluence returns 50 attachments per page by default, so the existing
+        # file has to be looked up by name rather than in the first page.
+        first_page = [{"id": f"att-{i}", "title": f"file-{i}.png"} for i in range(50)]
+        calls = []
+
+        def request(method, url, **kwargs):
+            response = Response()
+            response.status_code = 200
+            response.reason = "OK"
+            if method == "GET" and "filename=diagram.png" in url:
+                body = {"results": [{"id": "att-51", "title": "diagram.png"}], "size": 1}
+            elif method == "GET":
+                body = {"results": first_page, "size": 50}
+            else:
+                body = {"id": "att-51"}
+            response._content = json.dumps(body).encode()
+            calls.append((method, url))
+            return response
+
+        with patch.object(confluence_server._session, "request", side_effect=request):
+            confluence_server.attach_content(io.BytesIO(b"new image"), "diagram.png", "image/png", page_id="123")
+
+        assert calls[-1] == (
+            "POST",
+            "https://test.confluence.com/rest/api/content/123/child/attachment/att-51/data",
+        )
 
     def test_attach_content_rejects_empty_attachment_name(self, confluence_server):
         with pytest.raises(ApiValueError, match="must contain a filename"):
@@ -781,6 +827,23 @@ class TestConfluenceServer:
             absolute=False,
         )
 
+    @patch.object(ConfluenceServer, "get")
+    def test_get_all_pages_from_space_content_type_and_none_params(self, mock_get, confluence_server):
+        """content_type selects the type, and parameters set to None are not sent (#1708)."""
+        mock_get.return_value = {"results": [{"id": "123", "title": "Blog Post"}]}
+        result = confluence_server.get_all_pages_from_space(
+            "TEST", start=0, limit=50, status=None, expand="version", content_type="blogpost"
+        )
+        assert list(result) == [{"id": "123", "title": "Blog Post"}]
+        mock_get.assert_called_once_with(
+            "content",
+            params={"spaceKey": "TEST", "type": "blogpost", "start": 0, "limit": 50, "expand": "version"},
+            trailing=None,
+            data=None,
+            flags=None,
+            absolute=False,
+        )
+
     # Pagination Tests for _get_paged (fix for issue #1598)
     @patch.object(ConfluenceServer, "get")
     def test_pagination_with_next_link_as_string(self, mock_get, confluence_server):
@@ -829,6 +892,34 @@ class TestConfluenceServer:
         assert result == [{"id": "1", "title": "Child 1"}, {"id": "2", "title": "Child 2"}]
         second_call = mock_get.call_args_list[1]
         assert second_call.args[0] == "https://test.confluence.com/rest/api/content/123/child/page?limit=25&start=25"
+        assert second_call.kwargs["absolute"] is True
+
+    @pytest.mark.parametrize(
+        "base_url", ["https://test.confluence.com/confluence", "https://test.confluence.com/confluence/"]
+    )
+    @pytest.mark.parametrize(
+        "next_link",
+        [
+            "/rest/api/content/123/child/page?limit=25&start=25",
+            "rest/api/content/123/child/page?limit=25&start=25",
+            "/confluence/rest/api/content/123/child/page?limit=25&start=25",
+        ],
+    )
+    def test_child_page_pagination_keeps_context_path(self, base_url, next_link):
+        confluence = ConfluenceServer(url=base_url, username="test", password="test", cloud=False)
+        responses = [
+            {"results": [{"id": "1", "title": "Child 1"}], "_links": {"next": next_link}},
+            {"results": [{"id": "2", "title": "Child 2"}]},
+        ]
+        with patch.object(ConfluenceServer, "get", side_effect=responses) as mock_get:
+            result = list(confluence.get_page_child_by_type("123"))
+
+        assert result == [{"id": "1", "title": "Child 1"}, {"id": "2", "title": "Child 2"}]
+        second_call = mock_get.call_args_list[1]
+        assert (
+            second_call.args[0]
+            == "https://test.confluence.com/confluence/rest/api/content/123/child/page?limit=25&start=25"
+        )
         assert second_call.kwargs["absolute"] is True
 
     @patch.object(ConfluenceServer, "get")

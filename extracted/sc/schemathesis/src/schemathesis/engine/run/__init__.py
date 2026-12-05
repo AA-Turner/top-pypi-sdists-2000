@@ -5,7 +5,7 @@ import queue
 import signal
 import threading
 import warnings
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypeVar
@@ -157,7 +157,7 @@ def _record_interrupt(signum: int, frame: FrameType | None) -> None:
 
 
 @contextmanager
-def deferred_interrupt() -> Iterator[threading.Event]:
+def deferred_interrupt() -> Generator[threading.Event]:
     """Record Ctrl-C instead of raising it in whatever lock or event-handling code the main thread is running."""
     global _pending_interrupt
     is_main_thread = threading.current_thread() is threading.main_thread()
@@ -186,7 +186,7 @@ def deferred_interrupt() -> Iterator[threading.Event]:
             signal.signal(signal.SIGINT, signal.default_int_handler)
 
 
-def relay_events(event_queue: queue.Queue[T], threads: Sequence[threading.Thread], *, timeout: float) -> Iterator[T]:
+def relay_events(event_queue: queue.Queue[T], threads: Sequence[threading.Thread], *, timeout: float) -> Generator[T]:
     """Yield queued events until every producer thread has exited and nothing is left to drain."""
     with deferred_interrupt() as interrupted:
         while True:

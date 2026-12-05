@@ -9,8 +9,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use uv_configuration::{Constraints, DependencyModifierScope, DependencyModifiers};
 use uv_distribution_types::{
-    DistributionId, HashCollection, IndexUrl, Name, Requirement, RequiresPython,
-    ResolutionDiagnostic, parse_url_hashes,
+    DistributionId, HashOutput, IndexUrl, Name, Requirement, RequiresPython, ResolutionDiagnostic,
+    parse_url_hashes,
 };
 use uv_git::GitResolver;
 use uv_normalize::PackageName;
@@ -375,19 +375,17 @@ fn get_hashes(
     // 2. Preserve trusted hashes for this URL or path. Wheel metadata lookup does not always
     // hash the archive, so installation still needs the original hashes to verify its contents.
     if let Some(url) = url {
-        let policy = hasher.archive_policy_for_url(&url.verbatim);
-        if !policy.digests().is_empty() {
-            return HashDigests::from(policy.digests());
+        let digests = hasher.expected_for_url(&url.verbatim).digests();
+        if !digests.is_empty() {
+            return HashDigests::from(digests);
         }
     }
 
     // 3. Reuse a direct URL's declared hash when collecting hashes without validation.
     if let Some(url) = url
         && let ParsedUrl::Archive(_) = &url.parsed_url
-        && hasher.collection() != HashCollection::None
-        && !hasher
-            .archive_policy_for_url(&url.verbatim)
-            .requires_validation()
+        && hasher.output() != HashOutput::None
+        && hasher.expected_for_url(&url.verbatim).is_empty()
         && let Some(hashes) = parse_url_hashes(&url.verbatim)
     {
         return hashes;

@@ -109,6 +109,9 @@ class S3ClientError:
         self._code: str = str(error_info.get("Code", ""))
         self._message: str = str(error_info.get("Message", error))
         self._condition: str = str(error_info.get("Condition", ""))
+        self._operation_name: str | None = getattr(error, "operation_name", None)
+        bucket_name = error_info.get("BucketName")
+        self._bucket_name: str | None = str(bucket_name) if bucket_name else None
         response_metadata = error.response.get("ResponseMetadata", {})
         status_code = response_metadata.get("HTTPStatusCode")
         self._http_status_code: int | None = int(status_code) if status_code is not None else None
@@ -136,6 +139,22 @@ class S3ClientError:
         return OSError(errno_, self._message)
 
     @classmethod
+    def of(cls, error: BaseException) -> S3ClientError | None:
+        """Return the S3ClientError of the response that an error was raised from.
+
+        Args:
+            error: An error, such as the ``OSError`` of a request.
+
+        Returns:
+            The :class:`S3ClientError` of the ``ClientError`` that the error
+            was raised from, or None if it was not raised from one.
+        """
+        cause = error.__cause__
+        if isinstance(cause, botocore.exceptions.ClientError):
+            return cls(cause)
+        return None
+
+    @classmethod
     def code_of(cls, error: BaseException) -> str | None:
         """Return the S3 error code of an error raised from a ``ClientError``.
 
@@ -146,10 +165,8 @@ class S3ClientError:
             The code of the ``ClientError`` that the error was raised from,
             or None if it was not raised from one.
         """
-        cause = error.__cause__
-        if isinstance(cause, botocore.exceptions.ClientError):
-            return cls(cause).code
-        return None
+        response = cls.of(error)
+        return response.code if response is not None else None
 
     @classmethod
     def is_no_such_upload(cls, error: BaseException) -> bool:
@@ -164,10 +181,48 @@ class S3ClientError:
         """
         return isinstance(error, FileNotFoundError) and cls.code_of(error) == "NoSuchUpload"
 
+    @classmethod
+    def is_copy_source_precondition_failed(cls, error: BaseException) -> bool:
+        """Tell whether an error is the 412 of an ETag condition on the source of a copy.
+
+        CopyObject and UploadPartCopy name the failed
+        ``x-amz-copy-source-If-Match`` condition, compared without regard to
+        case. The 412 of the HeadObject that reads the source of a multipart
+        copy on ``IfMatch`` has no body, so its code is ``412``, and it is
+        taken for one; another operation's 412 without a body is not. A
+        HeadObject that also sent ``IfUnmodifiedSince`` gives the same 412
+        when that condition fails, which this method cannot tell apart; a
+        move consults it only when it added the ``CopySourceIfMatch`` of its
+        copy itself, whatever other conditions the copy carries. A 412 of
+        another condition, such as ``x-amz-copy-source-If-None-Match`` or
+        ``If-None-Match`` on the destination, names that condition.
+
+        Args:
+            error: The exception, possibly raised from a botocore
+                ``ClientError``.
+
+        Returns:
+            True for such a 412.
+        """
+        response = cls.of(error)
+        return (
+            response is not None
+            and response.http_status_code == 412
+            and (
+                (response.code == "412" and response._operation_name == "HeadObject")
+                or response._condition.lower() == "x-amz-copy-source-if-match"
+            )
+        )
+
     @property
     def code(self) -> str:
         """The S3 error code that uniquely identifies the error condition."""
         return self._code
+
+    @property
+    def bucket_name(self) -> str | None:
+        """The bucket that the error names, such as the missing bucket of ``NoSuchBucket``."""
+        return self._bucket_name
 
     @property
     def message(self) -> str:

@@ -6,11 +6,15 @@ import time
 import weakref
 from collections.abc import AsyncGenerator, AsyncIterable, Callable, Generator, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
+from inspect import Signature
 from types import TracebackType
 from typing import Any
 
+from braintrust.env import BraintrustEnv
+from braintrust.integrations.google_genai.tracing import _serialize_contents
 from braintrust.integrations.openai.tracing import (
     _AsyncTracedStream,
     _decisions_input,
@@ -20,7 +24,12 @@ from braintrust.integrations.openai.tracing import (
     _TracedStream,
 )
 from braintrust.integrations.utils import (
+    _decode_chat_completion_audio_chunk,
     _extract_audio_output,
+    _extract_google_usage_metadata_metrics,
+    _extract_google_usage_metadata_provider_metadata,
+    _get_google_usage_field,
+    _get_requested_audio_format,
     _image_attachment_from_base64,
     _log_and_end_span,
     _materialize_attachment,
@@ -32,7 +41,7 @@ from braintrust.integrations.utils import (
     _timing_metrics,
     _try_to_dict,
 )
-from braintrust.logger import Span, log_exc_info_to_span
+from braintrust.logger import Span, current_span, log_exc_info_to_span
 from braintrust.logger import start_span as _bt_start_span
 from braintrust.span_types import SpanTypeAttribute
 from braintrust.util import clean_nones, get_signature, is_numeric, merge_dicts
@@ -45,11 +54,21 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class _CompletionStreamChunk:
-    """Keep the provider chunk while snapshotting only fields used for logging."""
+    """Snapshot the provider fields used for logging."""
 
-    raw: Any
     metrics: dict[str, Any]
     choices: list[dict[str, Any]]
+
+
+@dataclass
+class _GenerateContentTrace:
+    span: Span
+    delegated_to_completion: bool = False
+
+
+_generate_content_trace: ContextVar[_GenerateContentTrace | None] = ContextVar(
+    "litellm_generate_content", default=None
+)
 
 
 def start_span(*args, **kwargs):
@@ -159,25 +178,31 @@ class AsyncResponseWrapper:
 
 
 def _handle_completion_streaming(
-    raw_response: Any, span: Span, start_time: float, is_async: bool = False
+    raw_response: Any, span: Span, start_time: float, *, is_async: bool = False, audio_format: str | None = None
 ) -> AsyncResponseWrapper | Generator[Any, None, None]:
     """Handle streaming response for completion (sync and async)."""
+    first = True
+    all_results: list[_CompletionStreamChunk] = []
+    served_tier = _ServedServiceTierTracker(span)
+    capture_audio = BraintrustEnv.CAPTURE_AGENT_AUDIO_ATTACHMENTS.get(False)
+
+    def observe(item: Any) -> None:
+        nonlocal first
+        if first and _has_completion_stream_content(item):
+            span.log(metrics={"time_to_first_token": time.time() - start_time})
+            first = False
+        served_tier.observe(_get_field(item, "service_tier"))
+        all_results.append(_snapshot_completion_stream_chunk(item, capture_audio=capture_audio))
+
     if is_async:
 
         async def async_gen() -> AsyncGenerator[Any, None]:
             try:
-                first = True
-                all_results: list[_CompletionStreamChunk] = []
-                served_tier = _ServedServiceTierTracker(span)
                 async for item in raw_response:
-                    if first:
-                        span.log(metrics={"time_to_first_token": time.time() - start_time})
-                        first = False
-                    served_tier.observe(_get_field(item, "service_tier"))
-                    all_results.append(_snapshot_completion_stream_chunk(item))
+                    observe(item)
                     yield item
 
-                span.log(**_postprocess_completion_streaming_results(all_results))
+                span.log(**_postprocess_completion_streaming_results(all_results, audio_format=audio_format))
             except (Exception, asyncio.CancelledError) as e:
                 log_exc_info_to_span(span, type(e), e, e.__traceback__)
                 raise
@@ -189,18 +214,11 @@ def _handle_completion_streaming(
 
         def sync_gen() -> Generator[Any, None, None]:
             try:
-                first = True
-                all_results: list[_CompletionStreamChunk] = []
-                served_tier = _ServedServiceTierTracker(span)
                 for item in raw_response:
-                    if first:
-                        span.log(metrics={"time_to_first_token": time.time() - start_time})
-                        first = False
-                    served_tier.observe(_get_field(item, "service_tier"))
-                    all_results.append(_snapshot_completion_stream_chunk(item))
+                    observe(item)
                     yield item
 
-                span.log(**_postprocess_completion_streaming_results(all_results))
+                span.log(**_postprocess_completion_streaming_results(all_results, audio_format=audio_format))
             except Exception as e:
                 log_exc_info_to_span(span, type(e), e, e.__traceback__)
                 raise
@@ -364,7 +382,9 @@ def _completion_wrapper_impl(wrapped, args, kwargs, *, input_key: str):
 
         if is_streaming:
             should_end = False
-            return _handle_completion_streaming(completion_response, span, start, is_async=False)
+            return _handle_completion_streaming(
+                completion_response, span, start, audio_format=_get_requested_audio_format(kwargs)
+            )
 
         metrics = _parse_metrics_from_usage(_get_field(completion_response, "usage"))
         metrics["time_to_first_token"] = time.time() - start
@@ -397,7 +417,9 @@ async def _acompletion_wrapper_impl(wrapped, args, kwargs, *, input_key: str):
 
         if is_streaming:
             should_end = False
-            return _handle_completion_streaming(completion_response, span, start, is_async=True)
+            return _handle_completion_streaming(
+                completion_response, span, start, is_async=True, audio_format=_get_requested_audio_format(kwargs)
+            )
 
         metrics = _parse_metrics_from_usage(_get_field(completion_response, "usage"))
         metrics["time_to_first_token"] = time.time() - start
@@ -416,6 +438,7 @@ async def _acompletion_wrapper_impl(wrapped, args, kwargs, *, input_key: str):
 
 
 def _completion_wrapper(wrapped, instance, args, kwargs):
+    _mark_generate_content_adapter()
     return _completion_wrapper_impl(wrapped, args, kwargs, input_key="messages")
 
 
@@ -424,6 +447,7 @@ def _text_completion_wrapper(wrapped, instance, args, kwargs):
 
 
 async def _acompletion_wrapper_async(wrapped, instance, args, kwargs):
+    _mark_generate_content_adapter()
     return await _acompletion_wrapper_impl(wrapped, args, kwargs, input_key="messages")
 
 
@@ -499,6 +523,114 @@ async def _aresponses_wrapper_async(wrapped, instance, args, kwargs):
     finally:
         if should_end:
             span.end()
+
+
+@lru_cache(maxsize=8)
+def _generate_content_signature(wrapped: Any) -> Signature:
+    return get_signature(wrapped)
+
+
+def _start_generate_content_span(wrapped, args, kwargs) -> Span:
+    payload = {}
+    try:
+        params = kwargs
+        if args:
+            positional = _generate_content_signature(wrapped).bind_partial(*args)
+            params = positional.arguments | kwargs
+        model = params.get("model")
+        config = params.get("config")
+        if config is None:
+            config = params.get("generationConfig")
+        config = _try_to_dict(config)
+        metadata = _build_span_metadata({}, model)
+        provider = params.get("custom_llm_provider")
+        if isinstance(provider, str) and provider:
+            metadata["provider"] = _PROVIDER_ALIASES.get(provider, provider)
+        tools = params.get("tools") or _get_field(config, "tools")
+        if tools is not None:
+            metadata["tools"] = tools
+        if isinstance(config, dict):
+            config = {
+                key: value for key, value in config.items() if key not in ("tools", "http_options", "httpOptions")
+            }
+        system_instruction = params.get("systemInstruction") or params.get("system_instruction")
+        span_input = clean_nones(
+            {
+                "model": model,
+                "contents": _serialize_contents(params.get("contents")),
+                "config": config,
+                "system_instruction": _serialize_contents(system_instruction),
+            }
+        )
+        payload = merge_dicts(params.get("span_info", {}), {"input": span_input, "metadata": metadata})
+    except Exception:
+        _log.debug("Could not extract LiteLLM GenerateContent request", exc_info=True)
+
+    return start_span(
+        **merge_dicts(dict(name="generate_content", span_attributes={"type": SpanTypeAttribute.LLM}), payload)
+    )
+
+
+def _mark_generate_content_adapter() -> None:
+    trace = _generate_content_trace.get()
+    if trace is not None and current_span() is trace.span:
+        trace.delegated_to_completion = True
+
+
+@contextmanager
+def _trace_generate_content(wrapped, args, kwargs) -> Iterator[_GenerateContentTrace]:
+    with _start_generate_content_span(wrapped, args, kwargs) as span:
+        trace = _GenerateContentTrace(span)
+        token = _generate_content_trace.set(trace)
+        try:
+            yield trace
+        finally:
+            _generate_content_trace.reset(token)
+            if trace.delegated_to_completion:
+                # LiteLLM's adapter calls its own completion API, whose span owns usage.
+                span.set_attributes(type=SpanTypeAttribute.TASK)
+
+
+def _log_generate_content_response(trace: _GenerateContentTrace, response: Any, start: float) -> None:
+    metrics = {} if trace.delegated_to_completion else {"time_to_first_token": time.time() - start}
+    output = None
+    metadata = {}
+    try:
+        candidates = _get_field(response, "candidates")
+        prompt_feedback = _get_field(response, "prompt_feedback", _get_field(response, "promptFeedback"))
+        output = clean_nones({"candidates": candidates, "prompt_feedback": prompt_feedback})
+        if isinstance(candidates, list):
+            output["candidates"] = []
+            for candidate in candidates:
+                candidate_data = _try_to_dict(candidate)
+                if isinstance(candidate_data, dict) and candidate_data.get("content") is not None:
+                    candidate = {**candidate_data, "content": _serialize_contents(candidate_data["content"])}
+                output["candidates"].append(candidate)
+
+        if not trace.delegated_to_completion:
+            usage = _get_field(response, "usage_metadata", _get_field(response, "usageMetadata"))
+            metrics.update(_extract_google_usage_metadata_metrics(usage))
+            metadata = _extract_google_usage_metadata_provider_metadata(usage) or {}
+            metadata.update(_service_tier_metadata(served=_get_google_usage_field(usage, "service_tier")))
+    except Exception:
+        _log.debug("Could not extract LiteLLM GenerateContent response", exc_info=True)
+    trace.span.log(output=output, metadata=metadata, metrics=metrics)
+
+
+def _generate_content_wrapper(wrapped, instance, args, kwargs):
+    with _trace_generate_content(wrapped, args, kwargs) as trace:
+        start = time.time()
+        response = wrapped(*args, **kwargs)
+        _log_generate_content_response(trace, response, start)
+        return response
+
+
+async def _agenerate_content_wrapper_async(wrapped, instance, args, kwargs):
+    with _trace_generate_content(wrapped, args, kwargs) as trace:
+        start = time.time()
+        response = await wrapped(*args, **kwargs)
+        _log_generate_content_response(trace, response, start)
+        return response
 
 
 def _decisions_media(value: Any) -> Any:
@@ -839,17 +971,43 @@ async def _atranscription_wrapper_async(wrapped, instance, args, kwargs):
 # ---------------------------------------------------------------------------
 
 
-def _snapshot_completion_stream_chunk(item: Any) -> _CompletionStreamChunk:
+def _has_completion_stream_content(item: Any) -> bool:
+    for choice in _get_field(item, "choices") or []:
+        delta = _get_field(choice, "delta")
+        audio = _get_field(delta, "audio")
+        if (
+            _get_field(choice, "text")
+            or _get_field(audio, "data")
+            or _get_field(audio, "transcript")
+            or any(
+                _get_field(delta, key)
+                for key in (
+                    "content",
+                    "tool_calls",
+                    "function_call",
+                    "reasoning_content",
+                    "thinking_blocks",
+                    "images",
+                    "refusal",
+                )
+            )
+        ):
+            return True
+    return False
+
+
+def _snapshot_completion_stream_chunk(item: Any, *, capture_audio: bool) -> _CompletionStreamChunk:
     """Capture the small subset of a chunk used by aggregation, before yielding it."""
     usage = _get_field(item, "usage")
     metrics = _parse_metrics_from_usage(usage) if usage else {}
 
     choices = []
-    for choice in _get_field(item, "choices", []):
+    for choice in _get_field(item, "choices") or []:
         delta = _get_field(choice, "delta")
         delta_snapshot = None
         if delta:
             tool_calls = _get_field(delta, "tool_calls")
+            audio = _get_field(delta, "audio")
             delta_snapshot = {
                 "role": _get_field(delta, "role"),
                 "finish_reason": _get_field(delta, "finish_reason"),
@@ -868,6 +1026,13 @@ def _snapshot_completion_stream_chunk(item: Any) -> _CompletionStreamChunk:
                 if tool_calls is not None
                 else None,
             }
+            if audio is not None:
+                delta_snapshot["audio"] = {
+                    "data": _get_field(audio, "data") if capture_audio else None,
+                    "transcript": _get_field(audio, "transcript"),
+                    "id": _get_field(audio, "id"),
+                    "expires_at": _get_field(audio, "expires_at"),
+                }
 
         choices.append(
             {
@@ -877,15 +1042,64 @@ def _snapshot_completion_stream_chunk(item: Any) -> _CompletionStreamChunk:
             }
         )
 
-    return _CompletionStreamChunk(raw=item, metrics=metrics, choices=choices)
+    return _CompletionStreamChunk(metrics=metrics, choices=choices)
 
 
-def _postprocess_completion_streaming_results(all_results: list[_CompletionStreamChunk]) -> dict[str, Any]:
+def _aggregate_completion_audio(deltas: list[dict[str, Any]], audio_format: str | None) -> dict[str, Any]:
+    audio: dict[str, Any] = {}
+    audio_chunks: list[str] = []
+    transcript_chunks: list[str] = []
+    for delta in deltas:
+        data = delta["data"]
+        if isinstance(data, str) and data:
+            audio_chunks.append(data)
+        transcript = delta["transcript"]
+        if isinstance(transcript, str):
+            transcript_chunks.append(transcript)
+        for key in ("id", "expires_at"):
+            if (value := delta[key]) is not None:
+                audio[key] = value
+
+    if transcript_chunks:
+        audio["transcript"] = "".join(transcript_chunks)
+    if not audio_chunks:
+        return audio
+
+    # Decode independently padded chunks in order, with a fallback for providers
+    # that split a single base64 stream across deltas.
+    audio_bytes = bytearray()
+    for chunk in audio_chunks:
+        decoded = _decode_chat_completion_audio_chunk(chunk)
+        if decoded is None:
+            encoded = "".join(audio_chunks)
+            decoded = _decode_chat_completion_audio_chunk(encoded)
+            if decoded is None:
+                return {**audio, "data": encoded}
+            audio_bytes[:] = decoded
+            break
+        audio_bytes.extend(decoded)
+
+    audio_output = _extract_audio_output(audio_bytes, response_format=audio_format)
+    if audio_file := audio_output.get("file"):
+        audio.update(
+            data=audio_file["file_data"],
+            mime_type=audio_output["mime_type"],
+            audio_size_bytes=audio_output["audio_size_bytes"],
+        )
+    else:
+        audio["data"] = "".join(audio_chunks)
+    return audio
+
+
+def _postprocess_completion_streaming_results(
+    all_results: list[_CompletionStreamChunk], *, audio_format: str | None = None
+) -> dict[str, Any]:
     """Process streaming results to extract final response."""
     role = None
     content = None
     text = None
     tool_calls: list[dict[str, Any]] = []
+    audio_deltas: list[dict[str, Any]] = []
     finish_reason = None
     metrics: dict[str, float] = {}
 
@@ -920,6 +1134,9 @@ def _postprocess_completion_streaming_results(all_results: list[_CompletionStrea
         if delta_content is not None:
             content = (content or "") + delta_content
 
+        if delta_audio := _get_field(delta, "audio"):
+            audio_deltas.append(delta_audio)
+
         delta_tool_calls = _get_field(delta, "tool_calls")
         if delta_tool_calls is not None:
             if not delta_tool_calls:
@@ -947,10 +1164,13 @@ def _postprocess_completion_streaming_results(all_results: list[_CompletionStrea
     if text is not None:
         output = [{"index": 0, "text": text, "logprobs": None, "finish_reason": finish_reason}]
     else:
+        message = {"role": role, "content": content, "tool_calls": tool_calls or None}
+        if audio_deltas and (audio := _aggregate_completion_audio(audio_deltas, audio_format)):
+            message["audio"] = audio
         output = [
             {
                 "index": 0,
-                "message": {"role": role, "content": content, "tool_calls": tool_calls or None},
+                "message": message,
                 "logprobs": None,
                 "finish_reason": finish_reason,
             }

@@ -84,13 +84,13 @@ def test_config_request_timeout_is_used(ctx, testdir, is_lazy):
         f"""
 {schema_setup}
 
-@schema.include(path_regex="slow").parametrize()
+@schema.parametrize()
 @settings(max_examples=1, phases=[Phase.generate])
 def test_timeout(case):
     with pytest.raises(requests.exceptions.Timeout):
         case.call()
 """,
-        paths={"/slow": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        paths={"/slow": {"get": {}}},
     )
     result = testdir.runpytest("-q")
     result.assert_outcomes(passed=1)
@@ -108,7 +108,7 @@ def test_wait_for_schema_is_used(ctx):
 
 
 @pytest.mark.parametrize("is_lazy", [False, True])
-def test_fuzzing_phase_max_examples_is_used(testdir, is_lazy):
+def test_fuzzing_phase_max_examples_is_used(ctx, testdir, is_lazy):
     max_examples = 3
     schema_setup = _schema_setup_with_mutation(
         f"""
@@ -124,7 +124,7 @@ schema.config.phases.stateful.enabled = False
         f"""
 {schema_setup}
 
-@schema.include(path_regex="test").parametrize()
+@schema.parametrize()
 def test_max_examples(request, case):
     request.config.HYPOTHESIS_CASES += 1
     pass
@@ -133,14 +133,8 @@ def test_max_examples(request, case):
             "/test": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "id",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 0, "maximum": 1000},
-                        }
+                        ctx.openapi.parameter("query", "id", {"type": "integer", "minimum": 0, "maximum": 1000})
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -150,14 +144,14 @@ def test_max_examples(request, case):
     result.stdout.re_match_lines([rf"Hypothesis calls: {max_examples}"])
 
 
-def test_examples_fill_missing_generates_a_case_for_operations_without_examples(testdir):
+def test_examples_fill_missing_generates_a_case_for_operations_without_examples(ctx, testdir):
     testdir.make_test(
         """
 schema.config.phases.examples.fill_missing = True
 schema.config.phases.fuzzing.enabled = False
 schema.config.phases.coverage.enabled = False
 
-@schema.include(path_regex="test").parametrize()
+@schema.parametrize()
 def test_fill_missing(request, case):
     request.config.HYPOTHESIS_CASES += 1
     assert set(case.query) == {"id"}
@@ -165,8 +159,7 @@ def test_fill_missing(request, case):
         paths={
             "/test": {
                 "get": {
-                    "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
                 }
             }
         },
@@ -176,7 +169,7 @@ def test_fill_missing(request, case):
     result.stdout.re_match_lines([r"Hypothesis calls: 1$"])
 
 
-def test_examples_fill_missing_uses_parameter_overrides_and_examples_phase(testdir):
+def test_examples_fill_missing_uses_parameter_overrides_and_examples_phase(ctx, testdir):
     testdir.makefile(
         ".toml",
         schemathesis="""
@@ -192,15 +185,14 @@ schema.config.phases.examples.fill_missing = True
 schema.config.phases.fuzzing.enabled = False
 schema.config.phases.coverage.enabled = False
 
-@schema.include(path_regex="test").parametrize()
+@schema.parametrize()
 def test_fill_missing(case):
     assert (case.query, case.meta.phase.name.value) == ({"code": "OVR"}, "examples")
 """,
         paths={
             "/test": {
                 "get": {
-                    "parameters": [{"name": "code", "in": "query", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "code", {"type": "string"})],
                 }
             }
         },

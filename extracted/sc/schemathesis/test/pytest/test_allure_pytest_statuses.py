@@ -15,23 +15,18 @@ def _allure_results(allure_dir):
 
 
 def _two_thresholds_schema_url(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"price": {"type": "integer"}},
-                                    "required": ["price"],
-                                    "additionalProperties": False,
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"price": {"type": "integer"}},
+                            "required": ["price"],
+                            "additionalProperties": False,
+                        }
+                    ),
                     "responses": {
                         "201": {
                             "description": "Created",
@@ -54,8 +49,7 @@ def _two_thresholds_schema_url(ctx, app_runner):
             "/items/{id}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                 }
             },
         }
@@ -163,7 +157,7 @@ def test_passing():
         expected = {
             "runTest": (
                 "failed",
-                "schemathesis.core.failures.FailureGroup: Schemathesis found 1 distinct failure",
+                "schemathesis.errors.FailureGroup: Schemathesis found 1 distinct failure",
             ),
             "test_passing": ("passed", ""),
         }
@@ -183,7 +177,7 @@ def test_api(case):
             expected = {
                 "test_api[GET /api/failure]": (
                     "failed",
-                    "schemathesis.core.failures.FailureGroup: Schemathesis found 1 distinct failure",
+                    "schemathesis.errors.FailureGroup: Schemathesis found 1 distinct failure",
                 ),
                 "test_api[GET /api/success]": ("passed", ""),
             }
@@ -208,7 +202,7 @@ def test_passing():
             expected = {
                 "test_api": (
                     "failed",
-                    "schemathesis.core.failures.FailureGroup: Schemathesis found 1 distinct failure",
+                    "schemathesis.errors.FailureGroup: Schemathesis found 1 distinct failure",
                 ),
                 "test_passing": ("passed", ""),
             }

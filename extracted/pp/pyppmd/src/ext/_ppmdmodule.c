@@ -26,6 +26,24 @@
 
 #include "blockoutput.h"
 
+/* Grow callback for BufferWriter. Calls Python C API, so the GIL must be held
+   while the encoder runs. */
+static int
+BufferWriter_Grow(void *p) {
+    BufferWriter *writer = (BufferWriter *)p;
+    return OutputBuffer_Grow((BlocksOutputBuffer *)writer->growArg, writer->outBuffer);
+}
+
+static inline void
+BufferWriter_Setup(BufferWriter *writer, OutBuffer *out, BlocksOutputBuffer *buffer) {
+    writer->Write = (void (*)(void *, Byte)) Writer;
+    writer->outBuffer = out;
+    writer->t = NULL;
+    writer->Grow = BufferWriter_Grow;
+    writer->growArg = buffer;
+    writer->error = 0;
+}
+
 static IAlloc allocator = {
         PyMem_Malloc,
         PyMem_Free
@@ -47,6 +65,8 @@ typedef struct {
     char inited;
     /* flush() has been called, 0 or 1. */
     char flushed;
+    /* Output was lost after native state advanced, 0 or 1. */
+    char failed;
 } Ppmd7Encoder;
 
 typedef struct {
@@ -78,6 +98,9 @@ typedef struct {
     /* 1 when end mark observed */
     char eof;
 
+    /* 1 when the model returned end mark or error; no further decoding is possible */
+    char finished;
+
     OutBuffer *out;
 
     /* __init__ has been called, 0 or 1. */
@@ -99,6 +122,8 @@ typedef struct {
     char inited;
     /* flush() has been called, 0 or 1. */
     char flushed;
+    /* Output was lost after native state advanced, 0 or 1. */
+    char failed;
 } Ppmd8Encoder;
 
 typedef struct {
@@ -123,6 +148,9 @@ typedef struct {
 
     /* 1 when end mark observed */
     char eof;
+
+    /* 1 when the model returned end mark or error; no further decoding is possible */
+    char finished;
 
     /* Output Buffer */
     BlocksOutputBuffer *blocksOutputBuffer;
@@ -153,6 +181,8 @@ static _ppmd_state static_state;
 
 static const char init_twice_msg[] = "__init__ method is called twice.";
 static const char flush_twice_msg[] = "flush method is called twice.";
+static const char failed_msg[] = "Encoder is in failed state after a previous output error.";
+static const char not_initialized_msg[] = "object is not initialized.";
 
 static inline void
 clamp_max_order(unsigned long *max_order, unsigned long max) {
@@ -204,23 +234,35 @@ Ppmd7Decoder_dealloc(Ppmd7Decoder *self)
 {
     if (self->lock) {
         PyThread_free_lock(self->lock);
+        self->lock = NULL;
+    }
+    /* Members are set only after __init__ succeeded; free whatever is non-NULL.
+       The decoder thread is stopped before the model memory is released. */
+    if (self->rangeDec != NULL) {
+        BufferReader *bufferReader = (BufferReader *) self->rangeDec->Stream;
+        if (bufferReader != NULL) {
+            ppmd_info *threadInfo = bufferReader->t;
+            if (threadInfo != NULL) {
+                Ppmd7T_Free(self->cPpmd7, threadInfo, &allocator);
+                PyMem_Free(threadInfo->out);
+                PyMem_Free(threadInfo);
+            }
+            PyMem_Free(bufferReader->inBuffer);
+            PyMem_Free(bufferReader);
+        }
+        PyMem_Free(self->rangeDec);
+        self->rangeDec = NULL;
     }
     if (self->cPpmd7 != NULL) {
-        if (self->rangeDec != NULL) {
-            BufferReader *bufferReader = (BufferReader *) self->rangeDec->Stream;
-            Ppmd7T_Free(self->cPpmd7, bufferReader->t, &allocator);
-            Ppmd7_Free(self->cPpmd7, &allocator);
-            if (bufferReader != NULL) {
-                PyMem_Free(bufferReader->inBuffer);
-                PyMem_Free(bufferReader->t->out);
-                PyMem_Free(bufferReader->t);
-                PyMem_Free(bufferReader);
-            }
-            PyMem_Free(self->blocksOutputBuffer);
-            PyMem_Free(self->rangeDec);
-        }
+        Ppmd7_Free(self->cPpmd7, &allocator);
         PyMem_Free(self->cPpmd7);
+        self->cPpmd7 = NULL;
     }
+    PyMem_Free(self->blocksOutputBuffer);
+    self->blocksOutputBuffer = NULL;
+    PyMem_Free(self->input_buffer);
+    self->input_buffer = NULL;
+    Py_CLEAR(self->unused_data);
     PyTypeObject *tp = Py_TYPE(self);
     tp->tp_free((PyObject*)self);
     Py_DECREF(tp);
@@ -245,11 +287,15 @@ Ppmd7Decoder_init(Ppmd7Decoder *self, PyObject *args, PyObject *kwargs)
     static char *kwlist[] = {"max_order", "mem_size", NULL};
     PyObject *max_order = Py_None;
     PyObject *mem_size = Py_None;
-    BlocksOutputBuffer *blocksOutputBuffer;
-    BufferReader *bufferReader;
-    InBuffer *in;
-    OutBuffer *out;
-    ppmd_info *threadInfo;
+    /* Allocated here and owned by this function until they are handed over
+       to self on success. */
+    CPpmd7 *cPpmd7 = NULL;
+    CPpmd7z_RangeDec *rangeDec = NULL;
+    BlocksOutputBuffer *blocksOutputBuffer = NULL;
+    BufferReader *bufferReader = NULL;
+    InBuffer *in = NULL;
+    OutBuffer *out = NULL;
+    ppmd_info *threadInfo = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwargs,
                                      "OO:Ppmd7Decoder.__init__", kwlist,
@@ -292,74 +338,61 @@ Ppmd7Decoder_init(Ppmd7Decoder *self, PyObject *args, PyObject *kwargs)
     }
 
     bufferReader = PyMem_Malloc(sizeof(BufferReader));
-    if (bufferReader == NULL) {
-        PyErr_NoMemory();
-        goto error;
-    }
     blocksOutputBuffer = PyMem_Malloc(sizeof(BlocksOutputBuffer));
-    if (blocksOutputBuffer == NULL) {
-        PyMem_Free(bufferReader);
-        PyErr_NoMemory();
-        goto error;
-    }
     in = PyMem_Malloc(sizeof(InBuffer));
-    if (in == NULL) {
-        PyMem_Free(bufferReader);
-        PyMem_Free(blocksOutputBuffer);
-        PyErr_NoMemory();
-        goto error;
-    }
     out = PyMem_Malloc(sizeof(OutBuffer));
-    if (out == NULL) {
-        PyMem_Free(in);
-        PyMem_Free(blocksOutputBuffer);
-        PyMem_Free(bufferReader);
-        PyErr_NoMemory();
-        goto error;
-    }
     threadInfo = PyMem_Malloc(sizeof(ppmd_info));
-    if (threadInfo == NULL) {
-        PyMem_Free(out);
-        PyMem_Free(in);
-        PyMem_Free(blocksOutputBuffer);
-        PyMem_Free(bufferReader);
-        PyErr_NoMemory();
-        goto error;
+    rangeDec = PyMem_Malloc(sizeof(CPpmd7z_RangeDec));
+    cPpmd7 = PyMem_Malloc(sizeof(CPpmd7));
+    if (cPpmd7 != NULL) {
+        /* Construct right away so that Ppmd7_Free() is valid on cleanup. */
+        Ppmd7_Construct(cPpmd7);
     }
-    if ((self->cPpmd7 =  PyMem_Malloc(sizeof(CPpmd7))) != NULL) {
-        Ppmd7_Construct(self->cPpmd7);
-        if (Ppmd7_Alloc(self->cPpmd7, (UInt32)memory_size, &allocator)) {
-            if (Ppmd_thread_decode_init(threadInfo, &allocator)) {
-                Ppmd7_Init(self->cPpmd7, (unsigned int) maximum_order);
-                if ((self->rangeDec = PyMem_Malloc(sizeof(CPpmd7z_RangeDec))) != NULL) {
-                    bufferReader->Read = (Byte (*)(void *)) Ppmd_thread_Reader;
-                    bufferReader->inBuffer = in;
-                    bufferReader->t = threadInfo;
-                    self->rangeDec->Stream = (IByteIn *) bufferReader;
-                    threadInfo->in = in;
-                    threadInfo->out = out;
-                    self->eof = False;
-                    self->needs_input = True;
-                    self->blocksOutputBuffer = blocksOutputBuffer;
-                    goto success;
-                }
-            }
-            Ppmd7_Free(self->cPpmd7, &allocator);;
-        }
-        PyMem_Free(self->cPpmd7);
-        PyMem_Free(out);
-        PyMem_Free(in);
-        PyMem_Free(blocksOutputBuffer);
-        PyMem_Free(bufferReader);
-        PyMem_Free(threadInfo);
-        PyErr_NoMemory();
-}
+    if (bufferReader == NULL || blocksOutputBuffer == NULL || in == NULL ||
+        out == NULL || threadInfo == NULL || rangeDec == NULL || cPpmd7 == NULL) {
+        goto nomem;
+    }
+    if (!Ppmd7_Alloc(cPpmd7, (UInt32)memory_size, &allocator)) {
+        goto nomem;
+    }
+    /* Last step that can fail: nothing to undo for it on failure. */
+    if (!Ppmd_thread_decode_init(threadInfo, &allocator)) {
+        goto nomem;
+    }
+    Ppmd7_Init(cPpmd7, (unsigned int) maximum_order);
+    bufferReader->Read = (Byte (*)(void *)) Ppmd_thread_Reader;
+    bufferReader->inBuffer = in;
+    bufferReader->t = threadInfo;
+    rangeDec->Stream = (IByteIn *) bufferReader;
+    threadInfo->in = in;
+    threadInfo->out = out;
+
+    /* Hand over ownership to self. */
+    self->cPpmd7 = cPpmd7;
+    self->rangeDec = rangeDec;
+    self->blocksOutputBuffer = blocksOutputBuffer;
+    self->eof = False;
+    self->finished = False;
+    self->needs_input = True;
+    return 0;
+
+nomem:
+    /* Clean up only what this function allocated; self is left untouched
+       so that dealloc does not see these pointers. */
+    if (cPpmd7 != NULL) {
+        Ppmd7_Free(cPpmd7, &allocator);
+        PyMem_Free(cPpmd7);
+    }
+    PyMem_Free(rangeDec);
+    PyMem_Free(threadInfo);
+    PyMem_Free(out);
+    PyMem_Free(in);
+    PyMem_Free(blocksOutputBuffer);
+    PyMem_Free(bufferReader);
+    PyErr_NoMemory();
 
 error:
     return -1;
-
-success:
-    return 0;
 }
 
 static PyObject *
@@ -399,6 +432,7 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
     Py_buffer data;
     int length;
     PyObject *ret = NULL;
+    int output_owned = 0;
     char use_input_buffer;
     ppmd_info *threadInfo;
 
@@ -408,13 +442,25 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
         return NULL;
     }
 
-    if (self->inited2 == 0 && data.len < 5) {
-       PyErr_SetString(PyExc_ValueError,
-                       "Not enough data for starting decompression.");
-       return NULL;
+    if (self->rangeDec == NULL) {
+        PyErr_SetString(PyExc_RuntimeError, not_initialized_msg);
+        PyBuffer_Release(&data);
+        return NULL;
     }
 
     ACQUIRE_LOCK(self);
+
+    if (self->finished) {
+        /* The model already returned end mark or error; it must not be touched again. */
+        ret = PyBytes_FromStringAndSize(NULL, 0);
+        goto success;
+    }
+
+    if (self->inited2 == 0 && data.len < 5) {
+       PyErr_SetString(PyExc_ValueError,
+                       "Not enough data for starting decompression.");
+       goto success;
+    }
 
     BufferReader *reader = (BufferReader *) self->rangeDec->Stream;
     InBuffer *in = reader->inBuffer;
@@ -464,6 +510,7 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
             if (tmp == NULL) {
                 PyErr_NoMemory();
                 RELEASE_LOCK(self);
+                PyBuffer_Release(&data);
                 return NULL;
             }
 
@@ -482,8 +529,8 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
             self->in_end = used_now;
         } else if (avail_now < (size_t) data.len) {
             /* Move unconsumed data to the beginning.
-               dst < src, so using memcpy() is safe. */
-            memcpy(self->input_buffer,
+               The ranges may overlap, so memmove() is required. */
+            memmove(self->input_buffer,
                    self->input_buffer + self->in_begin,
                    used_now);
 
@@ -504,15 +551,17 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
     if (OutputBuffer_InitAndGrow(self->blocksOutputBuffer, out, length) < 0) {
         PyErr_SetString(PyExc_ValueError, "No Memory.");
         RELEASE_LOCK(self);
+        PyBuffer_Release(&data);
         return NULL;
     }
+    output_owned = 1;
 
     if (self->inited2 == 0) {
         // first time initialized.
         assert(use_input_buffer == 0);
         if (!Ppmd7z_RangeDec_Init(self->rangeDec)) {
-            RELEASE_LOCK(self);
-            return NULL;
+            PyErr_SetString(static_state.PpmdError, "Failed to initialize range decoder.");
+            goto error;
         }
         self->inited2++;
     }
@@ -531,17 +580,28 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
             break;
         }
         if (out->pos == out->size) {
+            /* Already reached max_length for this call; stop instead of
+               growing (avoids rest<=0 assert in OutputBuffer_Grow) */
+            if (self->blocksOutputBuffer->max_length >= 0 &&
+                self->blocksOutputBuffer->allocated >= self->blocksOutputBuffer->max_length) {
+                break;
+            }
             if (OutputBuffer_Grow(self->blocksOutputBuffer, out) < 0) {
                 PyErr_SetString(PyExc_ValueError, "No Memory.");
                 goto error;
             }
         }
     }
+    if (result > 0) {
+        /* Stopped at the output limit: more output may follow without new input. */
+        self->needs_input = False;
+    }
     if (result == 0) {
         self->needs_input = True;
     }
     if (result == -1) {
         self->eof = True;
+        self->finished = True;
         self->needs_input = False;
     }
     if (result == -2) {
@@ -550,9 +610,14 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
     }
 
     ret = OutputBuffer_Finish(self->blocksOutputBuffer, out);
-    if (Ppmd7z_RangeDec_IsFinishedOK(self->rangeDec)) {
-        self->eof = True;
-    }
+    /* The output blocks are released by OutputBuffer_Finish(); do not keep
+       dangling pointers to them while a worker is parked between calls. */
+    out->dst = NULL;
+    out->size = 0;
+    out->pos = 0;
+    if (ret == NULL)
+        goto error;
+    output_owned = 0;
 
     /* Unconsumed input data */
     if (in->pos == in->size) {
@@ -560,11 +625,6 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
             /* Clear input_buffer */
             self->in_begin = 0;
             self->in_end = 0;
-        }
-        if (self->eof) {
-            self->needs_input = False;
-        } else {
-            self->needs_input = True;
         }
     } else {
         const size_t data_size = in->size - in->pos;
@@ -602,7 +662,9 @@ Ppmd7Decoder_decode(Ppmd7Decoder *self,  PyObject *args, PyObject *kwargs) {
 
 error:
     /* Reset variables */
-    self->eof = True;
+    if (output_owned)
+        OutputBuffer_OnError(self->blocksOutputBuffer);
+    self->finished = True;
     self->needs_input = False;
     self->in_begin = 0;
     self->in_end = 0;
@@ -698,9 +760,17 @@ error:
 static void
 Ppmd7Encoder_dealloc(Ppmd7Encoder *self)
 {
-    Ppmd7_Free(self->cPpmd7, &allocator);
+    /* Members are set only after __init__ succeeded; free whatever is non-NULL. */
+    if (self->cPpmd7 != NULL) {
+        Ppmd7_Free(self->cPpmd7, &allocator);
+        PyMem_Free(self->cPpmd7);
+        self->cPpmd7 = NULL;
+    }
+    PyMem_Free(self->rangeEnc);
+    self->rangeEnc = NULL;
     if (self->lock) {
         PyThread_free_lock(self->lock);
+        self->lock = NULL;
     }
     PyTypeObject *tp = Py_TYPE(self);
     tp->tp_free((PyObject*)self);
@@ -725,6 +795,8 @@ Ppmd7Encoder_init(Ppmd7Encoder *self, PyObject *args, PyObject *kwargs)
     static char *kwlist[] = {"max_order", "mem_size", NULL};
     PyObject *max_order = Py_None;
     PyObject *mem_size = Py_None;
+    CPpmd7 *cPpmd7 = NULL;
+    CPpmd7z_RangeEnc *rangeEnc = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwargs,
                                      "OO:Ppmd7Encoder.__init__", kwlist,
@@ -766,24 +838,36 @@ Ppmd7Encoder_init(Ppmd7Encoder *self, PyObject *args, PyObject *kwargs)
         clamp_memory_size(&memory_size);
     }
 
-    if ((self->cPpmd7 =  PyMem_Malloc(sizeof(CPpmd7))) != NULL) {
-        Ppmd7_Construct(self->cPpmd7);
-        if (Ppmd7_Alloc(self->cPpmd7, (UInt32)memory_size, &allocator)) {
-            Ppmd7_Init(self->cPpmd7, (unsigned int)maximum_order);
-            if ((self->rangeEnc = PyMem_Malloc(sizeof(CPpmd7z_RangeEnc))) != NULL ) {
-                Ppmd7z_RangeEnc_Init(self->rangeEnc);
-                goto success;
-            }
-        }
-        PyMem_Free(self->cPpmd7);
-        PyErr_NoMemory();
+    cPpmd7 = PyMem_Malloc(sizeof(CPpmd7));
+    if (cPpmd7 == NULL) {
+        goto nomem;
     }
+    Ppmd7_Construct(cPpmd7);
+    if (!Ppmd7_Alloc(cPpmd7, (UInt32)memory_size, &allocator)) {
+        goto nomem;
+    }
+    rangeEnc = PyMem_Malloc(sizeof(CPpmd7z_RangeEnc));
+    if (rangeEnc == NULL) {
+        goto nomem;
+    }
+    Ppmd7_Init(cPpmd7, (unsigned int)maximum_order);
+    Ppmd7z_RangeEnc_Init(rangeEnc);
+
+    /* Hand over ownership to self. */
+    self->cPpmd7 = cPpmd7;
+    self->rangeEnc = rangeEnc;
+    return 0;
+
+nomem:
+    /* Clean up only what this function allocated; self is left untouched. */
+    if (cPpmd7 != NULL) {
+        Ppmd7_Free(cPpmd7, &allocator);
+        PyMem_Free(cPpmd7);
+    }
+    PyErr_NoMemory();
 
 error:
     return -1;
-
-success:
-    return 0;
 }
 
 PyDoc_STRVAR(Ppmd7Encoder_encode_doc, "encode()\n"
@@ -805,41 +889,52 @@ Ppmd7Encoder_encode(Ppmd7Encoder *self,  PyObject *args, PyObject *kwargs) {
         return NULL;
     }
 
+    if (self->rangeEnc == NULL) {
+        PyErr_SetString(PyExc_RuntimeError, not_initialized_msg);
+        PyBuffer_Release(&data);
+        return NULL;
+    }
+
     ACQUIRE_LOCK(self);
+    if (self->failed) {
+        PyErr_SetString(PyExc_RuntimeError, failed_msg);
+        RELEASE_LOCK(self);
+        PyBuffer_Release(&data);
+        return NULL;
+    }
     if (OutputBuffer_InitAndGrow(&buffer, &out, -1) < 0) {
         PyErr_SetString(PyExc_ValueError, "No memory.");
         goto error;
     }
 
-    writer.Write = (void (*)(void *, Byte)) Writer;
-    writer.outBuffer = &out;
+    BufferWriter_Setup(&writer, &out, &buffer);
     self->rangeEnc->Stream = (IByteOut *) &writer;
 
-    Bool result = True;
-    for (UInt32 i = 0; i < data.len; i++){
-        Py_BEGIN_ALLOW_THREADS
+    /* The GIL is held for the whole loop: Writer() may grow the output
+       buffer, which calls the Python C API. */
+    for (Py_ssize_t i = 0; i < data.len; i++) {
         Ppmd7_EncodeSymbol(self->cPpmd7, self->rangeEnc, *((Byte *)data.buf + i));
-        Py_END_ALLOW_THREADS
-        if (out.size == out.pos) {
-            if (OutputBuffer_Grow(&buffer, &out) < 0) {
-                PyErr_SetString(PyExc_ValueError, "No memory.");
-                result = False;
-                break;
-            } else {
-                writer.outBuffer = &out;
-            }
+        if (writer.error) {
+            self->failed = 1;
+            goto error;
         }
     }
-    if (!result)
-        goto error;
 
     ret = OutputBuffer_Finish(&buffer, &out);
+    if (ret == NULL) {
+        self->failed = 1;
+    }
     RELEASE_LOCK(self);
+    PyBuffer_Release(&data);
     return ret;
 
 error:
+    if (!PyErr_Occurred()) {
+        PyErr_SetString(PyExc_MemoryError, unable_allocate_msg);
+    }
     OutputBuffer_OnError(&buffer);
     RELEASE_LOCK(self);
+    PyBuffer_Release(&data);
     return NULL;
 }
 
@@ -864,7 +959,16 @@ Ppmd7Encoder_flush(Ppmd7Encoder *self, PyObject *args, PyObject *kwargs)
         goto error;
     }
 
+    if (self->rangeEnc == NULL) {
+        PyErr_SetString(PyExc_RuntimeError, not_initialized_msg);
+        return NULL;
+    }
+
     ACQUIRE_LOCK(self);
+    if (self->failed) {
+        PyErr_SetString(PyExc_RuntimeError, failed_msg);
+        goto error;
+    }
     if (self->flushed) {
         PyErr_SetString(PyExc_ValueError, flush_twice_msg);
         goto error;
@@ -875,16 +979,25 @@ Ppmd7Encoder_flush(Ppmd7Encoder *self, PyObject *args, PyObject *kwargs)
         goto error;
     }
 
-    writer.Write = (void (*)(void *, Byte)) Writer;
-    writer.outBuffer = &out;
+    BufferWriter_Setup(&writer, &out, &buffer);
     rc->Stream = (IByteOut *) &writer;
 
     if (endmark) {
         Ppmd7_EncodeSymbol(self->cPpmd7, rc, -1);
     }
     Ppmd7z_RangeEnc_FlushData(rc);
+    if (writer.error) {
+        self->failed = 1;
+        if (!PyErr_Occurred()) {
+            PyErr_SetString(PyExc_MemoryError, unable_allocate_msg);
+        }
+        goto error;
+    }
 
     ret = OutputBuffer_Finish(&buffer, &out);
+    if (ret == NULL) {
+        self->failed = 1;
+    }
 
     RELEASE_LOCK(self);
     return ret;
@@ -951,20 +1064,32 @@ static void
 Ppmd8Decoder_dealloc(Ppmd8Decoder *self) {
     if (self->lock) {
         PyThread_free_lock(self->lock);
+        self->lock = NULL;
     }
+    /* Members are set only after __init__ succeeded; free whatever is non-NULL.
+       The decoder thread is stopped before the model memory is released. */
     if (self->cPpmd8 != NULL) {
         BufferReader *bufferReader = (BufferReader *) self->cPpmd8->Stream.In;
-        Ppmd8T_Free(self->cPpmd8, bufferReader->t, &allocator);
-        Ppmd8_Free(self->cPpmd8, &allocator);
         if (bufferReader != NULL) {
+            ppmd_info *threadInfo = bufferReader->t;
+            if (threadInfo != NULL) {
+                Ppmd8T_Free(self->cPpmd8, threadInfo, &allocator);
+                PyMem_Free(threadInfo->out);
+                PyMem_Free(threadInfo);
+            }
             PyMem_Free(bufferReader->inBuffer);
-            PyMem_Free(bufferReader->t->out);
-            PyMem_Free(bufferReader->t);
             PyMem_Free(bufferReader);
+            self->cPpmd8->Stream.In = NULL;
         }
-        PyMem_Free(self->blocksOutputBuffer);
+        Ppmd8_Free(self->cPpmd8, &allocator);
         PyMem_Free(self->cPpmd8);
+        self->cPpmd8 = NULL;
     }
+    PyMem_Free(self->blocksOutputBuffer);
+    self->blocksOutputBuffer = NULL;
+    PyMem_Free(self->input_buffer);
+    self->input_buffer = NULL;
+    Py_CLEAR(self->unused_data);
     PyTypeObject *tp = Py_TYPE(self);
     tp->tp_free((PyObject*)self);
     Py_DECREF(tp);
@@ -991,15 +1116,25 @@ Ppmd8Decoder_init(Ppmd8Decoder *self, PyObject *args, PyObject *kwargs)
     PyObject *max_order = Py_None;
     PyObject *mem_size = Py_None;
     int restore_method = PPMD8_RESTORE_METHOD_RESTART;
-    BlocksOutputBuffer *blocksOutputBuffer;
-    BufferReader *bufferReader;
-    InBuffer *in;
-    OutBuffer *out;
-    ppmd_info *threadInfo;
+    /* Allocated here and owned by this function until they are handed over
+       to self on success. */
+    CPpmd8 *cPpmd8 = NULL;
+    BlocksOutputBuffer *blocksOutputBuffer = NULL;
+    BufferReader *bufferReader = NULL;
+    InBuffer *in = NULL;
+    OutBuffer *out = NULL;
+    ppmd_info *threadInfo = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwargs,
                                      "OO|i:Ppmd8Decoder.__init__", kwlist,
                                      &max_order, &mem_size, &restore_method)) {
+        return -1;
+    }
+
+    if (restore_method != PPMD8_RESTORE_METHOD_RESTART &&
+        restore_method != PPMD8_RESTORE_METHOD_CUT_OFF) {
+        PyErr_SetString(PyExc_ValueError,
+                        "restore_method should be 0 (restart) or 1 (cut off).");
         return -1;
     }
 
@@ -1039,70 +1174,58 @@ Ppmd8Decoder_init(Ppmd8Decoder *self, PyObject *args, PyObject *kwargs)
     }
 
     bufferReader = PyMem_Malloc(sizeof(BufferReader));
-    if (bufferReader == NULL) {
-        PyErr_NoMemory();
-        goto error;
-    }
     blocksOutputBuffer = PyMem_Malloc(sizeof(BlocksOutputBuffer));
-    if (blocksOutputBuffer == NULL) {
-        PyMem_Free(bufferReader);
-        PyErr_NoMemory();
-        goto error;
-    }
     in = PyMem_Malloc(sizeof(InBuffer));
-    if (in == NULL) {
-        PyMem_Free(bufferReader);
-        PyMem_Free(blocksOutputBuffer);
-        PyErr_NoMemory();
-        goto error;
-    }
     out = PyMem_Malloc(sizeof(OutBuffer));
-    if (out == NULL) {
-        PyMem_Free(in);
-        PyMem_Free(blocksOutputBuffer);
-        PyMem_Free(bufferReader);
-        PyErr_NoMemory();
-        goto error;
-    }
     threadInfo = PyMem_Malloc(sizeof(ppmd_info));
-    if (threadInfo == NULL) {
-        PyMem_Free(out);
-        PyMem_Free(in);
-        PyMem_Free(blocksOutputBuffer);
-        PyMem_Free(bufferReader);
-        PyErr_NoMemory();
-        goto error;
+    cPpmd8 = PyMem_Malloc(sizeof(CPpmd8));
+    if (cPpmd8 != NULL) {
+        /* Construct right away so that Ppmd8_Free() is valid on cleanup. */
+        Ppmd8_Construct(cPpmd8);
     }
-    if ((self->cPpmd8 = PyMem_Malloc(sizeof(CPpmd8))) != NULL) {
-        Ppmd8_Construct(self->cPpmd8);
-        if (Ppmd8_Alloc(self->cPpmd8, memory_size ,&allocator)) {
-            if (Ppmd_thread_decode_init(threadInfo, &allocator)) {
-                Ppmd8_Init(self->cPpmd8, maximum_order, restore_method);
-                bufferReader->Read = (Byte (*)(void *)) Ppmd_thread_Reader;
-                bufferReader->inBuffer = in;
-                bufferReader->t = threadInfo;
-                self->cPpmd8->Stream.In = (IByteIn *) bufferReader;
-                threadInfo->cPpmd = (void *) (self->cPpmd8);
-                threadInfo->in = in;
-                threadInfo->out = out;
-                self->blocksOutputBuffer = blocksOutputBuffer;
-                goto success;
-            }
-            Ppmd8_Free(self->cPpmd8, &allocator);
-        }
-        PyMem_Free(self->cPpmd8);
-        PyMem_Free(out);
-        PyMem_Free(in);
-        PyMem_Free(blocksOutputBuffer);
-        PyMem_Free(bufferReader);
-        PyErr_NoMemory();
+    if (bufferReader == NULL || blocksOutputBuffer == NULL || in == NULL ||
+        out == NULL || threadInfo == NULL || cPpmd8 == NULL) {
+        goto nomem;
     }
+    if (!Ppmd8_Alloc(cPpmd8, (UInt32)memory_size, &allocator)) {
+        goto nomem;
+    }
+    /* Last step that can fail: nothing to undo for it on failure. */
+    if (!Ppmd_thread_decode_init(threadInfo, &allocator)) {
+        goto nomem;
+    }
+    Ppmd8_Init(cPpmd8, (unsigned int)maximum_order, restore_method);
+    bufferReader->Read = (Byte (*)(void *)) Ppmd_thread_Reader;
+    bufferReader->inBuffer = in;
+    bufferReader->t = threadInfo;
+    cPpmd8->Stream.In = (IByteIn *) bufferReader;
+    threadInfo->cPpmd = (void *) cPpmd8;
+    threadInfo->in = in;
+    threadInfo->out = out;
+
+    /* Hand over ownership to self. */
+    self->cPpmd8 = cPpmd8;
+    self->eof = False;
+    self->finished = False;
+    self->blocksOutputBuffer = blocksOutputBuffer;
+    return 0;
+
+nomem:
+    /* Clean up only what this function allocated; self is left untouched
+       so that dealloc does not see these pointers. */
+    if (cPpmd8 != NULL) {
+        Ppmd8_Free(cPpmd8, &allocator);
+        PyMem_Free(cPpmd8);
+    }
+    PyMem_Free(threadInfo);
+    PyMem_Free(out);
+    PyMem_Free(in);
+    PyMem_Free(blocksOutputBuffer);
+    PyMem_Free(bufferReader);
+    PyErr_NoMemory();
 
 error:
     return -1;
-
-success:
-    return 0;
 }
 
 static PyObject *
@@ -1142,6 +1265,7 @@ Ppmd8Decoder_decode(Ppmd8Decoder *self,  PyObject *args, PyObject *kwargs) {
     Py_buffer data;
     int length = -1;
     PyObject *ret = NULL;
+    int output_owned = 0;
     char use_input_buffer;
     ppmd_info *threadInfo;
 
@@ -1151,13 +1275,25 @@ Ppmd8Decoder_decode(Ppmd8Decoder *self,  PyObject *args, PyObject *kwargs) {
         return NULL;
     }
 
-    if (self->inited2 == 0 && data.len < 5) {
-       PyErr_SetString(PyExc_ValueError,
-                       "Not enough data for starting decompression.");
-       return NULL;
+    if (self->cPpmd8 == NULL) {
+        PyErr_SetString(PyExc_RuntimeError, not_initialized_msg);
+        PyBuffer_Release(&data);
+        return NULL;
     }
 
     ACQUIRE_LOCK(self);
+
+    if (self->finished) {
+        /* The model already returned end mark or error; it must not be touched again. */
+        ret = PyBytes_FromStringAndSize(NULL, 0);
+        goto success;
+    }
+
+    if (self->inited2 == 0 && data.len < 5) {
+       PyErr_SetString(PyExc_ValueError,
+                       "Not enough data for starting decompression.");
+       goto success;
+    }
 
     BufferReader *bufferReader = (BufferReader *) self->cPpmd8->Stream.In;
     InBuffer *in = bufferReader->inBuffer;
@@ -1207,6 +1343,7 @@ Ppmd8Decoder_decode(Ppmd8Decoder *self,  PyObject *args, PyObject *kwargs) {
             if (tmp == NULL) {
                 PyErr_NoMemory();
                 RELEASE_LOCK(self);
+                PyBuffer_Release(&data);
                 return NULL;
             }
 
@@ -1225,8 +1362,8 @@ Ppmd8Decoder_decode(Ppmd8Decoder *self,  PyObject *args, PyObject *kwargs) {
             self->in_end = used_now;
         } else if (avail_now < (size_t) data.len) {
             /* Move unconsumed data to the beginning.
-               dst < src, so using memcpy() is safe. */
-            memcpy(self->input_buffer,
+               The ranges may overlap, so memmove() is required. */
+            memmove(self->input_buffer,
                    self->input_buffer + self->in_begin,
                    used_now);
 
@@ -1247,15 +1384,17 @@ Ppmd8Decoder_decode(Ppmd8Decoder *self,  PyObject *args, PyObject *kwargs) {
     if (OutputBuffer_InitAndGrow(self->blocksOutputBuffer, out, length) < 0) {
         PyErr_SetString(PyExc_ValueError, "L1551: No Memory.");
         RELEASE_LOCK(self);
+        PyBuffer_Release(&data);
         return NULL;
     }
+    output_owned = 1;
 
     if (self->inited2 == 0) {
         // first time initialized.
         assert(use_input_buffer == 0);
         if (!Ppmd8_RangeDec_Init(self->cPpmd8)) {
-            RELEASE_LOCK(self);
-            return NULL;
+            PyErr_SetString(static_state.PpmdError, "Failed to initialize range decoder.");
+            goto error;
         }
         self->inited2++;
     }
@@ -1276,17 +1415,27 @@ Ppmd8Decoder_decode(Ppmd8Decoder *self,  PyObject *args, PyObject *kwargs) {
              break;  // filled expected
         }
         if (out->pos == out->size) {
+            /* Same guard as for Ppmd7Decoder_decode() above */
+            if (self->blocksOutputBuffer->max_length >= 0 &&
+                self->blocksOutputBuffer->allocated >= self->blocksOutputBuffer->max_length) {
+                break;
+            }
             if (OutputBuffer_Grow(self->blocksOutputBuffer, out) < 0) {
                 PyErr_SetString(PyExc_ValueError, "L1586: Unknown status");
                 goto error;
             }
         }
     }
+    if (result > 0) {
+        /* Stopped at the output limit: more output may follow without new input. */
+        self->needs_input = False;
+    }
     if (result == 0) {
         self->needs_input = True;
     }
     if (result == -1) {
         self->eof = True;
+        self->finished = True;
         self->needs_input = False;
     }
     if (result == -2) {
@@ -1295,6 +1444,14 @@ Ppmd8Decoder_decode(Ppmd8Decoder *self,  PyObject *args, PyObject *kwargs) {
     }
 
     ret = OutputBuffer_Finish(self->blocksOutputBuffer, out);
+    if (ret == NULL)
+        goto error;
+    output_owned = 0;
+    /* The output blocks are released by OutputBuffer_Finish(); do not keep
+       dangling pointers to them while a worker is parked between calls. */
+    out->dst = NULL;
+    out->size = 0;
+    out->pos = 0;
 
     /* Unconsumed input data */
     if (in->pos == in->size) {
@@ -1339,7 +1496,9 @@ Ppmd8Decoder_decode(Ppmd8Decoder *self,  PyObject *args, PyObject *kwargs) {
 
 error:
     /* Reset variables */
-    self->eof = True;
+    if (output_owned)
+        OutputBuffer_OnError(self->blocksOutputBuffer);
+    self->finished = True;
     self->needs_input = False;
     self->in_begin = 0;
     self->in_end = 0;
@@ -1423,11 +1582,15 @@ error:
 static void
 Ppmd8Encoder_dealloc(Ppmd8Encoder *self)
 {
+    /* Member is set only after __init__ succeeded. */
     if (self->cPpmd8 != NULL) {
         Ppmd8_Free(self->cPpmd8, &allocator);
+        PyMem_Free(self->cPpmd8);
+        self->cPpmd8 = NULL;
     }
     if (self->lock) {
         PyThread_free_lock(self->lock);
+        self->lock = NULL;
     }
     PyTypeObject *tp = Py_TYPE(self);
     tp->tp_free((PyObject*)self);
@@ -1454,10 +1617,18 @@ Ppmd8Encoder_init(Ppmd8Encoder *self, PyObject *args, PyObject *kwargs)
     PyObject *max_order = Py_None;
     PyObject *mem_size = Py_None;
     int restore_method = PPMD8_RESTORE_METHOD_RESTART;
+    CPpmd8 *cPpmd8 = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwargs,
                                      "OO|i:Ppmd8Encoder.__init__", kwlist,
                                      &max_order, &mem_size, &restore_method)) {
+        goto error;
+    }
+
+    if (restore_method != PPMD8_RESTORE_METHOD_RESTART &&
+        restore_method != PPMD8_RESTORE_METHOD_CUT_OFF) {
+        PyErr_SetString(PyExc_ValueError,
+                        "restore_method should be 0 (restart) or 1 (cut off).");
         goto error;
     }
 
@@ -1495,21 +1666,31 @@ Ppmd8Encoder_init(Ppmd8Encoder *self, PyObject *args, PyObject *kwargs)
         clamp_memory_size(&memory_size);
     }
 
-    if ((self->cPpmd8 =  PyMem_Malloc(sizeof(CPpmd8))) != NULL) {
-        Ppmd8_Construct(self->cPpmd8);
-        if (Ppmd8_Alloc(self->cPpmd8, (UInt32)memory_size, &allocator)) {
-            Ppmd8_RangeEnc_Init(self->cPpmd8);
-            Ppmd8_Init(self->cPpmd8, (unsigned int)maximum_order, restore_method);
-            goto success;
-        }
-        PyMem_Free(self->cPpmd8);
-        PyErr_NoMemory();
+    cPpmd8 = PyMem_Malloc(sizeof(CPpmd8));
+    if (cPpmd8 == NULL) {
+        goto nomem;
     }
+    Ppmd8_Construct(cPpmd8);
+    if (!Ppmd8_Alloc(cPpmd8, (UInt32)memory_size, &allocator)) {
+        goto nomem;
+    }
+    Ppmd8_RangeEnc_Init(cPpmd8);
+    Ppmd8_Init(cPpmd8, (unsigned int)maximum_order, restore_method);
+
+    /* Hand over ownership to self. */
+    self->cPpmd8 = cPpmd8;
+    return 0;
+
+nomem:
+    /* Clean up only what this function allocated; self is left untouched. */
+    if (cPpmd8 != NULL) {
+        Ppmd8_Free(cPpmd8, &allocator);
+        PyMem_Free(cPpmd8);
+    }
+    PyErr_NoMemory();
+
 error:
     return -1;
-
-success:
-    return 0;
 }
 
 PyDoc_STRVAR(Ppmd8Encoder_encode_doc, "encode()\n"
@@ -1531,41 +1712,52 @@ Ppmd8Encoder_encode(Ppmd8Encoder *self,  PyObject *args, PyObject *kwargs) {
         return NULL;
     }
 
+    if (self->cPpmd8 == NULL) {
+        PyErr_SetString(PyExc_RuntimeError, not_initialized_msg);
+        PyBuffer_Release(&data);
+        return NULL;
+    }
+
     ACQUIRE_LOCK(self);
+    if (self->failed) {
+        PyErr_SetString(PyExc_RuntimeError, failed_msg);
+        RELEASE_LOCK(self);
+        PyBuffer_Release(&data);
+        return NULL;
+    }
     if (OutputBuffer_InitAndGrow(&buffer, &out, -1) < 0) {
         PyErr_SetString(PyExc_ValueError, "No memory.");
         goto error;
     }
 
-    writer.Write = (void (*)(void *, Byte)) Writer;
-    writer.outBuffer = &out;
-    self->cPpmd8->Stream.Out = (IByteOut *)&writer;
+    BufferWriter_Setup(&writer, &out, &buffer);
+    self->cPpmd8->Stream.Out = (IByteOut *) &writer;
 
-    Bool result = True;
-    for (UInt32 i = 0; i < data.len; i++){
-        Py_BEGIN_ALLOW_THREADS
+    /* The GIL is held for the whole loop: Writer() may grow the output
+       buffer, which calls the Python C API. */
+    for (Py_ssize_t i = 0; i < data.len; i++) {
         Ppmd8_EncodeSymbol(self->cPpmd8, *((Byte *)data.buf + i));
-        Py_END_ALLOW_THREADS
-        if (out.size == out.pos) {
-            if (OutputBuffer_Grow(&buffer, &out) < 0) {
-                PyErr_SetString(PyExc_ValueError, "No memory.");
-                result = False;
-                break;
-            } else {
-                writer.outBuffer = &out;
-            }
+        if (writer.error) {
+            self->failed = 1;
+            goto error;
         }
     }
-    if (!result)
-        goto error;
 
     ret = OutputBuffer_Finish(&buffer, &out);
+    if (ret == NULL) {
+        self->failed = 1;
+    }
     RELEASE_LOCK(self);
+    PyBuffer_Release(&data);
     return ret;
 
 error:
+    if (!PyErr_Occurred()) {
+        PyErr_SetString(PyExc_MemoryError, unable_allocate_msg);
+    }
     OutputBuffer_OnError(&buffer);
     RELEASE_LOCK(self);
+    PyBuffer_Release(&data);
     return NULL;
 }
 
@@ -1589,7 +1781,16 @@ Ppmd8Encoder_flush(Ppmd8Encoder *self, PyObject *args, PyObject *kwargs)
         goto error;
     }
 
+    if (self->cPpmd8 == NULL) {
+        PyErr_SetString(PyExc_RuntimeError, not_initialized_msg);
+        return NULL;
+    }
+
     ACQUIRE_LOCK(self);
+    if (self->failed) {
+        PyErr_SetString(PyExc_RuntimeError, failed_msg);
+        goto error;
+    }
     if (self->flushed) {
         PyErr_SetString(PyExc_ValueError, flush_twice_msg);
         goto error;
@@ -1600,14 +1801,23 @@ Ppmd8Encoder_flush(Ppmd8Encoder *self, PyObject *args, PyObject *kwargs)
         goto error;
     }
 
-    writer.Write = (void (*)(void *, Byte)) Writer;
-    writer.outBuffer = &out;
+    BufferWriter_Setup(&writer, &out, &buffer);
     self->cPpmd8->Stream.Out = (IByteOut *) &writer;
     if (endmark) {
         Ppmd8_EncodeSymbol(self->cPpmd8, -1);
     }
     Ppmd8_RangeEnc_FlushData(self->cPpmd8);
+    if (writer.error) {
+        self->failed = 1;
+        if (!PyErr_Occurred()) {
+            PyErr_SetString(PyExc_MemoryError, unable_allocate_msg);
+        }
+        goto error;
+    }
     ret = OutputBuffer_Finish(&buffer, &out);
+    if (ret == NULL) {
+        self->failed = 1;
+    }
 
     RELEASE_LOCK(self);
     return ret;
@@ -1718,6 +1928,17 @@ PyInit__ppmd(void) {
     }
     PyModule_AddIntConstant(module, "PPMD8_RESTORE_METHOD_RESTART", 0);
     PyModule_AddIntConstant(module, "PPMD8_RESTORE_METHOD_CUT_OFF", 1);
+
+    static_state.PpmdError = PyErr_NewExceptionWithDoc(
+        "pyppmd.PpmdError", "Call to the underlying PPMd library failed.", NULL, NULL);
+    if (static_state.PpmdError == NULL) {
+        goto error;
+    }
+    Py_INCREF(static_state.PpmdError);
+    if (PyModule_AddObject(module, "PpmdError", static_state.PpmdError) < 0) {
+        Py_DECREF(static_state.PpmdError);
+        goto error;
+    }
     // #ifdef PPMD8_FREEZE_SUPPORT
     // PyModule_AddIntConstant(module, "PPMD8_RESTORE_METHOD_FREEZE", 2);
     // #endif

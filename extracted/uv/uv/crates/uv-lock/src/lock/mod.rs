@@ -33,14 +33,14 @@ use uv_distribution_filename::{
     BuildTag, DistExtension, ExtensionError, SourceDistExtension, WheelFilename,
 };
 use uv_distribution_types::{
-    ArchiveHashPolicy, BuiltDist, CanonicalFileLocation, DependencyMetadata, DirectUrlBuiltDist,
+    ArchiveHashOptions, BuiltDist, CanonicalFileLocation, DependencyMetadata, DirectUrlBuiltDist,
     DirectUrlSourceDist, DirectorySourceDist, Dist, ExcludeNewerOverride, ExcludeNewerSpan,
-    ExcludeNewerValue, FirstParty, GitDirectorySourceDist, GitPathBuiltDist, GitPathSourceDist,
-    HashValidation, Identifier, IndexLocations, IndexMetadata, IndexUrl, MetadataHashPolicy,
-    MinimumLibcVersion, Name, NameRequirementSpecification, PYPI_URL, PathBuiltDist,
-    PathSourceDist, RegistryBuiltDist, RegistryBuiltWheel, RegistrySourceDist, RemoteSource,
-    Requirement, RequirementSource, RequiresPython, ResolvedDist, SimplifiedMarkerTree,
-    StaticMetadata, ToUrlError, UrlString, VersionId,
+    ExcludeNewerValue, ExpectedHashes, FirstParty, GitDirectorySourceDist, GitPathBuiltDist,
+    GitPathSourceDist, Identifier, IndexLocations, IndexMetadata, IndexUrl, MinimumLibcVersion,
+    Name, NameRequirementSpecification, PYPI_URL, PathBuiltDist, PathSourceDist, RegistryBuiltDist,
+    RegistryBuiltWheel, RegistrySourceDist, RemoteSource, Requirement, RequirementSource,
+    RequiresPython, ResolvedDist, SimplifiedMarkerTree, StaticMetadata, ToUrlError, UrlString,
+    VersionId,
 };
 use uv_errors::{Hinted, Hints};
 use uv_fs::{PortablePath, PortablePathBuf, Simplified, normalize_path, try_relative_to_if};
@@ -2718,6 +2718,7 @@ impl Lock {
         let lock = Self::new(
             VERSION,
             REVISION,
+            BTreeSet::new(),
             packages,
             requires_python,
             options,
@@ -2746,6 +2747,7 @@ impl Lock {
     fn new(
         version: u32,
         revision: u32,
+        mut requires_preview_features: BTreeSet<String>,
         mut packages: Vec<Package>,
         requires_python: RequiresPython,
         options: ResolverOptions,
@@ -2885,10 +2887,18 @@ impl Lock {
             }
         }
 
+        if packages
+            .iter()
+            .flat_map(|package| &package.wheels)
+            .any(|wheel| wheel.filename.variant().is_some())
+        {
+            requires_preview_features.insert(PreviewFeature::WheelVariants.to_string());
+        }
+
         let lock = Self {
             version,
             revision,
-            requires_preview_features: BTreeSet::new(),
+            requires_preview_features,
             fork_markers,
             conflicts,
             supported_environments,
@@ -2975,6 +2985,7 @@ impl Lock {
     #[must_use]
     fn without_package_metadata(mut self) -> Self {
         let workspace_root = self.root().map(|package| package.id.clone());
+        let mut omitted_metadata = false;
         for package in &mut self.packages {
             if matches!(package.id.source, Source::Direct(..) | Source::Git(..)) {
                 continue;
@@ -2992,7 +3003,12 @@ impl Lock {
                     package.dependency_groups.entry(group.clone()).or_default();
                 }
             }
+            omitted_metadata |= package.has_metadata();
             package.metadata = PackageMetadata::default();
+        }
+        if omitted_metadata {
+            self.requires_preview_features
+                .insert(PreviewFeature::LockWithoutMetadata.to_string());
         }
 
         self
@@ -6119,10 +6135,10 @@ impl Lock {
         )?;
         let locked_hashes = match (&package.id.source, &dist) {
             (Source::Direct(..) | Source::Path(_), Dist::Source(_)) if !hashes.is_empty() => {
-                Some(HashValidation::All(hashes.as_slice()))
+                Some(ExpectedHashes::all(hashes.as_slice()))
             }
             (Source::Registry(_), Dist::Source(_)) if !hashes.is_empty() => {
-                Some(HashValidation::Any(hashes.as_slice()))
+                Some(ExpectedHashes::any(hashes.as_slice()))
             }
             _ => None,
         };
@@ -6133,19 +6149,20 @@ impl Lock {
             } else {
                 None
             }
-        }) && locked_hashes.is_none_or(|validation| {
-            ArchiveHashPolicy::from(validation).matches(archive.hashes.as_slice())
-        }) {
+        }) && locked_hashes
+            .as_ref()
+            .is_none_or(|expected| expected.matches(archive.hashes.as_slice()))
+        {
             return Ok(archive.metadata.clone());
         }
 
-        let metadata_hashes = if let Some(validation) = locked_hashes {
-            MetadataHashPolicy {
-                collection: hasher.collection(),
-                validation,
+        let metadata_hashes = if let Some(expected) = locked_hashes {
+            ArchiveHashOptions {
+                output: hasher.output(),
+                expected,
             }
         } else {
-            hasher.metadata_policy(&dist)
+            hasher.hash_options_for_metadata(&dist)
         };
         let archive = database
             .get_or_build_wheel_metadata(&dist, metadata_hashes)
@@ -7114,9 +7131,10 @@ impl TryFrom<LockWire> for Lock {
             minimum_libc_version: options_wire.minimum_libc_version,
             exclude_newer: options_wire.exclude_newer.into(),
         };
-        let mut lock = Self::new(
+        Self::new(
             wire.version,
             wire.revision.unwrap_or(0),
+            wire.requires_preview_features,
             packages,
             wire.requires_python,
             options,
@@ -7125,9 +7143,7 @@ impl TryFrom<LockWire> for Lock {
             supported_environments,
             required_environments,
             fork_markers,
-        )?;
-        lock.requires_preview_features = wire.requires_preview_features;
-        Ok(lock)
+        )
     }
 }
 
@@ -11134,7 +11150,8 @@ fn is_wheel_unreachable_for_marker(
 mod tests {
     use std::slice;
 
-    use uv_distribution_types::HashCollection;
+    use test_case::test_case;
+    use uv_distribution_types::HashOutput;
     use uv_pep440::VersionSpecifiers;
     use uv_pep508::MarkerEnvironmentBuilder;
     use uv_warnings::anstream;
@@ -11316,19 +11333,16 @@ wheels = [{ filename = "local-1.0.0-py3-none-any.whl", hash = "sha256:53a42340ae
         let unknown = "https://example.com/unknown-1.0.0-py3-none-any.whl"
             .parse()
             .expect("valid URL");
-        assert_eq!(hasher.collection(), HashCollection::None);
+        assert_eq!(hasher.output(), HashOutput::None);
         assert_eq!(
-            hasher.archive_policy_for_url(&remote),
-            ArchiveHashPolicy::All(slice::from_ref(&digest))
+            hasher.expected_for_url(&remote),
+            ExpectedHashes::all(slice::from_ref(&digest))
         );
         assert_eq!(
-            hasher.archive_policy_for_url(&local),
-            ArchiveHashPolicy::All(slice::from_ref(&digest))
+            hasher.expected_for_url(&local),
+            ExpectedHashes::all(slice::from_ref(&digest))
         );
-        assert_eq!(
-            hasher.archive_policy_for_url(&unknown),
-            ArchiveHashPolicy::None
-        );
+        assert_eq!(hasher.expected_for_url(&unknown), ExpectedHashes::none());
     }
 
     #[test]
@@ -11697,19 +11711,15 @@ source = { editable = "path/to/a" }
         insta::assert_debug_snapshot!(result);
     }
 
-    #[test]
-    fn wheel_sources_deserialize() {
-        for source in [
-            r#"url = "https://example.com/dependency-1.0.0-py3-none-any.whl""#,
-            r#"path = "dependency-1.0.0-py3-none-any.whl""#,
-            r#"filename = "dependency-1.0.0-py3-none-any.whl""#,
-        ] {
-            let wheel: Wheel = toml::from_str(source).expect("valid wheel source");
-            assert_eq!(
-                wheel.filename.to_string(),
-                "dependency-1.0.0-py3-none-any.whl"
-            );
-        }
+    #[test_case(r#"url = "https://example.com/dependency-1.0.0-py3-none-any.whl""#; "url")]
+    #[test_case(r#"path = "dependency-1.0.0-py3-none-any.whl""#; "path")]
+    #[test_case(r#"filename = "dependency-1.0.0-py3-none-any.whl""#; "filename")]
+    fn wheel_sources_deserialize(source: &str) {
+        let wheel: Wheel = toml::from_str(source).expect("valid wheel source");
+        assert_eq!(
+            wheel.filename.to_string(),
+            "dependency-1.0.0-py3-none-any.whl"
+        );
     }
 
     #[test]

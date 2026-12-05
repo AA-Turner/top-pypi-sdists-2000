@@ -22,7 +22,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::str::FromStr;
 use std::{env, io};
-use uv_python_managed::downloads::ManagedPythonDownloadList;
 
 use assert_cmd::assert::{Assert, OutputAssertExt};
 use assert_fs::assert::PathAssert;
@@ -278,6 +277,15 @@ impl TestContext {
             concurrent_installs.into(),
         ));
         self
+    }
+
+    /// Omit the list of valid configuration keys from unknown field errors.
+    #[must_use]
+    pub fn with_filtered_config_keys(self) -> Self {
+        self.with_filter((
+            r"(unknown field `[^`]+`, expected one of) `[\w-]+`(, `[\w-]+`)+",
+            "$1 [...]",
+        ))
     }
 
     /// Add extra standard filtering for messages like "Resolved 10 packages" which
@@ -1009,25 +1017,12 @@ impl TestContext {
             .expect("CARGO_MANIFEST_DIR should be doubly nested in workspace")
             .to_path_buf();
 
-        let download_list = if python_versions.is_empty() {
-            None
-        } else {
-            Some(
-                ManagedPythonDownloadList::new_only_embedded()
-                    .expect("Failed to load embedded Python downloads"),
-            )
-        };
-
         let python_versions: Vec<_> = python_versions
             .iter()
             .map(|version| PythonVersion::from_str(version).unwrap())
             .zip(
-                python_installations_for_versions(
-                    &temp_dir,
-                    python_versions,
-                    download_list.as_ref(),
-                )
-                .expect("Failed to find test Python versions"),
+                python_installations_for_versions(&temp_dir, python_versions)
+                    .expect("Failed to find test Python versions"),
             )
             .collect();
 
@@ -2275,13 +2270,8 @@ pub fn python_path_with_versions(
     temp_dir: &ChildPath,
     python_versions: &[&str],
 ) -> anyhow::Result<OsString> {
-    let download_list = if python_versions.is_empty() {
-        None
-    } else {
-        Some(ManagedPythonDownloadList::new_only_embedded()?)
-    };
     Ok(env::join_paths(
-        python_installations_for_versions(temp_dir, python_versions, download_list.as_ref())?
+        python_installations_for_versions(temp_dir, python_versions)?
             .into_iter()
             .map(|path| path.parent().unwrap().to_path_buf()),
     )?)
@@ -2293,24 +2283,21 @@ pub fn python_path_with_versions(
 fn python_installations_for_versions(
     temp_dir: &ChildPath,
     python_versions: &[&str],
-    download_list: Option<&ManagedPythonDownloadList>,
 ) -> anyhow::Result<Vec<PathBuf>> {
     let cache = Cache::from_path(temp_dir.child("cache").to_path_buf())
         .init_no_wait()?
         .expect("No cache contention when setting up Python in tests");
     let _preview = uv_preview::test::with_features(&[]);
-    let Some(download_list) = download_list else {
-        return Ok(Vec::new());
-    };
-    let selected_pythons = python_versions
+    Ok(python_versions
         .iter()
         .map(|python_version| {
-            if let Ok(python) = PythonInstallation::find(
+            // Fixtures do not need warnings about outdated prereleases. Using
+            // `find_existing` saves loading the download catalog in each test process.
+            if let Ok(python) = PythonInstallation::find_existing(
                 &PythonRequest::parse(python_version),
                 EnvironmentPreference::OnlySystem,
                 PythonPreference::Managed,
                 None,
-                download_list,
                 &cache,
             ) {
                 python.into_interpreter().sys_executable().to_owned()
@@ -2318,14 +2305,7 @@ fn python_installations_for_versions(
                 panic!("Could not find Python {python_version} for test\nTry `cargo run python install` first, or refer to CONTRIBUTING.md");
             }
         })
-        .collect::<Vec<_>>();
-
-    assert!(
-        python_versions.is_empty() || !selected_pythons.is_empty(),
-        "Failed to fulfill requested test Python versions: {selected_pythons:?}"
-    );
-
-    Ok(selected_pythons)
+        .collect())
 }
 
 #[derive(Debug, Copy, Clone)]

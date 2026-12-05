@@ -31,25 +31,21 @@ ALIAS = "application/x-pdf"
 
 
 def test_pdf_generation(ctx):
-    schema = ctx.openapi.load_schema(
+    operation = ctx.openapi.load_operation(
+        "POST /pdf",
         {
-            "/pdf": {
-                "post": {
-                    "requestBody": {
-                        "content": {
-                            MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}},
-                            ALIAS: {"schema": {"type": "string", "format": "binary"}},
-                        },
-                        "required": True,
-                    },
-                    "responses": {"200": {"description": "OK"}},
-                }
-            },
-        }
+            "requestBody": {
+                "content": {
+                    MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}},
+                    ALIAS: {"schema": {"type": "string", "format": "binary"}},
+                },
+                "required": True,
+            }
+        },
     )
     schemathesis.openapi.media_type(MEDIA_TYPE, PDFS, aliases=[ALIAS])
 
-    strategy = schema["/pdf"]["post"].as_strategy()
+    strategy = operation.as_strategy()
 
     @run_given(strategy, max_examples=100)
     def test(case):
@@ -67,10 +63,7 @@ def test_wildcard_media_type_uses_matching_custom_strategy(ctx):
     operation = ctx.openapi.load_operation(
         "POST /image",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"model/*": {"schema": {"type": "string", "format": "binary"}}},
-            },
+            "requestBody": ctx.openapi.request_body({"type": "string", "format": "binary"}, media_type="model/*"),
             "responses": {"204": {"description": "OK"}},
         },
     )
@@ -96,10 +89,7 @@ def test_built_in_image_media_types_send_matching_files(ctx, declared, expected)
     operation = ctx.openapi.load_operation(
         "POST /image",
         {
-            "requestBody": {
-                "required": True,
-                "content": {declared: {"schema": {"type": "string", "format": "binary"}}},
-            },
+            "requestBody": ctx.openapi.request_body({"type": "string", "format": "binary"}, media_type=declared),
             "responses": {"204": {"description": "OK"}},
         },
     )
@@ -116,7 +106,7 @@ def test_built_in_image_media_types_send_matching_files(ctx, declared, expected)
 
 
 def test_explicit_example_with_custom_media_type(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/csv": {
                 "post": {
@@ -129,7 +119,6 @@ def test_explicit_example_with_custom_media_type(ctx, cli, snapshot_cli):
                         },
                         "required": True,
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -148,23 +137,9 @@ def test_malformed_registered_media_type_is_skipped(ctx):
     MEDIA_TYPE_STRATEGIES["invalid"] = st.binary()
 
     # A valid content type triggers the wildcard search over registered media types
-    schema = ctx.openapi.load_schema(
-        {
-            "/data": {
-                "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {"schema": {"type": "object"}},
-                        },
-                        "required": True,
-                    },
-                    "responses": {"200": {"description": "OK"}},
-                }
-            },
-        }
-    )
+    operation = ctx.openapi.load_operation("POST /data", {"requestBody": ctx.openapi.request_body({"type": "object"})})
 
-    strategy = schema["/data"]["post"].as_strategy()
+    strategy = operation.as_strategy()
 
     @run_given(strategy, max_examples=100)
     def test(case):
@@ -198,7 +173,6 @@ def test_transport_data_for_scalar_yaml_and_bytes_xml_bodies(ctx, media_type, bo
                     "application/statuslist+jwt": {"schema": {"type": "string"}},
                 }
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
     case = operation.Case(body=body, media_type=media_type)
@@ -206,30 +180,22 @@ def test_transport_data_for_scalar_yaml_and_bytes_xml_bodies(ctx, media_type, bo
 
 
 def test_jose_jwe_generation(ctx):
-    schema = ctx.openapi.load_schema(
+    operation = ctx.openapi.load_operation(
+        "POST /jwe",
         {
-            "/jwe": {
-                "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/jose+jwe": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"payload": {"type": "integer", "enum": [42]}},
-                                    "required": ["payload"],
-                                    "additionalProperties": False,
-                                }
-                            },
-                        },
-                        "required": True,
-                    },
-                    "responses": {"200": {"description": "OK"}},
-                }
-            },
-        }
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {"payload": {"type": "integer", "enum": [42]}},
+                    "required": ["payload"],
+                    "additionalProperties": False,
+                },
+                media_type="application/jose+jwe",
+            )
+        },
     )
 
-    strategy = schema["/jwe"]["post"].as_strategy()
+    strategy = operation.as_strategy()
 
     @run_given(strategy, max_examples=100)
     def test(case):
@@ -275,7 +241,6 @@ def test_json_sequence_body_generation(ctx, version, media_type, media_type_obje
         "POST /items",
         {
             "requestBody": {"required": True, "content": {media_type: media_type_object}},
-            "responses": {"200": {"description": "OK"}},
         },
         version=version,
         components={"schemas": {"Item": JSON_SEQUENCE_ITEM}},
@@ -311,7 +276,6 @@ def test_multipart_item_schema_body_generation(ctx, media_type, media_type_objec
         "POST /items",
         {
             "requestBody": {"required": True, "content": {media_type: media_type_object}},
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.2.0",
         components={"schemas": {"Item": JSON_SEQUENCE_ITEM}},
@@ -368,7 +332,6 @@ def test_event_stream_body_generation(ctx, version, media_type_object, expected)
         "POST /events",
         {
             "requestBody": {"required": True, "content": {"text/event-stream": media_type_object}},
-            "responses": {"200": {"description": "OK"}},
         },
         version=version,
         components={"schemas": {"Event": SSE_EVENT}},
@@ -403,7 +366,6 @@ def test_multipart_encoding_multiple_content_types(ctx):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -457,7 +419,6 @@ def test_multipart_encoding_array_content_type_with_custom_strategy(ctx):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -490,7 +451,6 @@ def _pdf_upload_coverage_cases(ctx, content, parameters, modes):
                 "post": {
                     "parameters": parameters,
                     "requestBody": {"content": content, "required": True},
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -529,7 +489,6 @@ def test_multipart_encoding_with_custom_strategy_fuzzing_phase(ctx):
                 },
                 "required": True,
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -584,7 +543,6 @@ def test_multipart_encoding_with_properties_composed_through_all_of(ctx, body_sc
                 },
                 "required": True,
             },
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
         components={"schemas": components},
@@ -603,18 +561,13 @@ def test_multipart_encoding_with_properties_composed_through_all_of(ctx, body_sc
 
 def test_multipart_encoding_with_custom_strategy_in_coverage_phase(ctx):
     # GH-3345: negative mode generates intentionally invalid data, so only positive cases are checked.
-    tag = {"name": "tag", "in": "query", "required": False, "schema": {"type": "string"}}
+    tag = ctx.openapi.parameter("query", "tag", {"type": "string"}, required=False)
     cases = _pdf_upload_coverage_cases(ctx, PDF_MULTIPART, [tag], [GenerationMode.POSITIVE])
     assert {case.body["file"] for case in cases} == {b"%PDF-1.4"}
 
 
 def test_multipart_encoding_required_body_parameter_coverage(ctx):
     # GH-3345: a custom body strategy must not suppress parameter coverage.
-    count = {
-        "name": "count",
-        "in": "query",
-        "required": True,
-        "schema": {"type": "integer", "minimum": 1, "maximum": 10},
-    }
+    count = ctx.openapi.parameter("query", "count", {"type": "integer", "minimum": 1, "maximum": 10})
     cases = _pdf_upload_coverage_cases(ctx, PDF_MULTIPART, [count], [GenerationMode.POSITIVE])
     assert {case.query["count"] for case in cases} == {"1", "2", "9", "10"}

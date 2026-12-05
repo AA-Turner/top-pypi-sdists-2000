@@ -500,15 +500,7 @@ def test_cookies(ctx):
     operation = ctx.openapi.load_operation(
         "GET /cookies",
         {
-            "parameters": [
-                {
-                    "name": "token",
-                    "in": "cookie",
-                    "required": True,
-                    "schema": {"type": "string", "enum": ["test"]},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("cookie", "token", {"type": "string", "enum": ["test"]})],
         },
     )
 
@@ -572,7 +564,6 @@ def test_base_url(ctx):
     # See GH-1366
     operation = ctx.openapi.load_operation(
         "GET /foo",
-        {"responses": {"200": {"description": "OK"}}},
         version="3.0.3",
         servers=[{"url": "https://example.org/v1"}],
     )

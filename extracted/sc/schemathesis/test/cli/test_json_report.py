@@ -116,23 +116,18 @@ def test_report_records_failures(ctx, cli, json_path):
 
 
 def test_valid_rates_count_held_back_oversized_strings_with_other_coverage_cases(ctx, cli, json_path):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/notes": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"note": {"type": "string"}},
-                                    "required": ["note"],
-                                    "additionalProperties": False,
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"note": {"type": "string"}},
+                            "required": ["note"],
+                            "additionalProperties": False,
+                        }
+                    ),
                     "responses": {"201": {"description": "Stored"}, "400": {"description": "Too long"}},
                 }
             }
@@ -204,7 +199,7 @@ LOADING_ERRORS = [{"title": "Schema Loading Error", "count": 1}]
 def schema_files(ctx, tmp_path):
     malformed = tmp_path / "broken.json"
     malformed.write_text('{"openapi": "3.0.0", "info": {', encoding="utf-8")
-    valid = ctx.openapi.write_schema({"/users": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    valid = ctx.openapi.write_schema({"/users": {"get": {}}})
     return {"malformed": str(malformed), "valid": str(valid)}
 
 
@@ -260,7 +255,7 @@ def test_handler_error_mid_run_records_running_time(ctx, cli, json_path):
                 raise RuntimeError("oops")
 
     api = ctx.openapi.apps.success()
-    result = cli.main("run", api.schema_url, "--max-examples=1", f"--report-json-path={json_path}")
+    result = cli.run(api.schema_url, "--max-examples=1", f"--report-json-path={json_path}")
     report = load_report(json_path)
     assert (
         result.exit_code,
@@ -297,7 +292,7 @@ def after_load_schema(context, schema):
 """
     )
     api = ctx.openapi.apps.success()
-    result = cli.main("run", api.schema_url, f"--report-json-path={json_path}", hooks=module)
+    result = cli.run(api.schema_url, f"--report-json-path={json_path}", hooks=module)
     report = load_report(json_path)
     assert (result.exit_code, report["exit_code"], report["stop_reason"], report["errors"]) == (
         2,
@@ -313,7 +308,7 @@ def test_json_and_fuzz_output_handlers_are_built_in(json_path):
 
 def test_valid_rates_include_skipped_duplicates_across_phases(ctx, cli, json_path):
     calls = []
-    app, _ = ctx.openapi.make_flask_app({"/items": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/items": {"get": {}}})
 
     @app.route("/items")
     def items():

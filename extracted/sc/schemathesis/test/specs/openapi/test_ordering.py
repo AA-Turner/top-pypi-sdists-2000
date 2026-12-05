@@ -17,16 +17,14 @@ def test_restful_heuristic_ordering(ctx):
         {
             "/users": {
                 "post": {"responses": {"201": {"description": "Created"}}},
-                "get": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
             },
             "/users/{id}": {
                 "get": {
                     "parameters": [_path_param()],
-                    "responses": {"200": {"description": "OK"}},
                 },
                 "patch": {
                     "parameters": [_path_param()],
-                    "responses": {"200": {"description": "OK"}},
                 },
                 "delete": {
                     "parameters": [_path_param()],
@@ -61,69 +59,43 @@ def test_dependency_layers_restful_order_within_layer(ctx):
             "/users": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"type": "object", "properties": {"userId": {"type": "string"}}}
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response({"type": "object", "properties": {"userId": {"type": "string"}}})
                     }
                 },
                 "post": {
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"type": "object", "properties": {"userId": {"type": "string"}}}
-                                }
-                            },
-                        }
+                        "201": ctx.openapi.response(
+                            {"type": "object", "properties": {"userId": {"type": "string"}}}, description="Created"
+                        )
                     }
                 },
             },
             "/items": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"type": "object", "properties": {"itemId": {"type": "string"}}}
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response({"type": "object", "properties": {"itemId": {"type": "string"}}})
                     }
                 },
                 "post": {
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"type": "object", "properties": {"itemId": {"type": "string"}}}
-                                }
-                            },
-                        }
+                        "201": ctx.openapi.response(
+                            {"type": "object", "properties": {"itemId": {"type": "string"}}}, description="Created"
+                        )
                     }
                 },
             },
             "/users/{userId}": {
                 "get": {
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "string"})],
                 },
                 "delete": {
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "string"})],
                     "responses": {"204": {"description": "Deleted"}},
                 },
             },
             "/items/{itemId}": {
                 "get": {
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "string"})],
                 }
             },
         }
@@ -164,7 +136,6 @@ def test_dependency_layers_with_links(ctx):
                 "get": {
                     "operationId": "getUser",
                     "parameters": [_path_param()],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -407,25 +378,11 @@ def test_cycle_detection_inferred_dependencies(ctx, operations, expected_layers)
 
 
 def test_dependent_of_two_cycles_waits_for_both(ctx):
-    items_response = {
-        "200": {
-            "description": "OK",
-            "content": {
-                "application/json": {"schema": {"type": "object", "properties": {"itemId": {"type": "string"}}}}
-            },
-        }
-    }
-    users_response = {
-        "200": {
-            "description": "OK",
-            "content": {
-                "application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}}}}
-            },
-        }
-    }
-    item_query = {"name": "itemId", "in": "query", "schema": {"type": "string"}}
-    user_query = {"name": "userId", "in": "query", "schema": {"type": "string"}}
-    id_path = {"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}
+    items_response = {"200": ctx.openapi.response({"type": "object", "properties": {"itemId": {"type": "string"}}})}
+    users_response = {"200": ctx.openapi.response({"type": "object", "properties": {"userId": {"type": "string"}}})}
+    item_query = ctx.openapi.parameter("query", "itemId", {"type": "string"}, required=None)
+    user_query = ctx.openapi.parameter("query", "userId", {"type": "string"}, required=None)
+    id_path = ctx.openapi.parameter("path", "id", {"type": "string"})
     loaded = ctx.openapi.load_schema(
         {
             "/items": {"get": {"parameters": [item_query], "responses": items_response}},

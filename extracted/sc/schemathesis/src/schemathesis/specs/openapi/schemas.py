@@ -47,7 +47,7 @@ from schemathesis.engine.link_calibration import LinkCalibrationState
 from schemathesis.generation.case import Case
 from schemathesis.generation.feedback import NO_FEEDBACK, FeedbackSources
 from schemathesis.generation.meta import (
-    CONTENT_TYPE_PROBES,
+    MEDIA_TYPE_PROBES,
     CaseMetadata,
     ComponentInfo,
     CoverageScenario,
@@ -170,7 +170,7 @@ class OpenApiSchema(BaseSchema):
         # Dictionaries whose values belong together, per operation label; built from dictionaries already loaded.
         self.dictionary_pairs: dict[str, list[PairedDictionaries]] = {}
         # Credentials from automatic sign-up, keyed by security scheme.
-        self.bootstrapped_auth: dict[str, HttpBearerAuthConfig | ApiKeyAuthConfig] = {}
+        self.bootstrapped_auth: dict[str, DynamicTokenAuthConfig] = {}
         # Credentials of the signed-up account, keyed by the login operation label.
         self.bootstrapped_credentials: dict[str, dict[str, JsonValue]] = {}
 
@@ -246,6 +246,12 @@ class OpenApiSchema(BaseSchema):
             for parameter in operation.iter_parameters()
             if not parameter.is_required and ORIGINAL_SECURITY_TYPE_KEY in parameter.definition
         ]
+
+    @override
+    def unused_credentials(
+        self, operation: APIOperation, headers: Mapping[str, Any], cookies: Mapping[str, Any]
+    ) -> list[tuple[ParameterLocation, str]]:
+        return self.security.unused_credentials(operation, headers, cookies, self.alternative_credentials(operation))
 
     @override
     def security_auth_providers(self) -> Iterator[AuthProvider]:
@@ -335,7 +341,7 @@ class OpenApiSchema(BaseSchema):
                 value = {declared[name.lower()]: item for name, item in value.items() if name.lower() in declared}
             validation_value = _validation_value(meta, location, value, current_hash)
             is_valid: bool | None
-            if location == ParameterLocation.HEADER and coverage_scenario(case) in CONTENT_TYPE_PROBES:
+            if location == ParameterLocation.HEADER and coverage_scenario(case) in MEDIA_TYPE_PROBES:
                 # Headers cannot judge a Content-Type probe, which is negative through its media type.
                 is_valid = None
             else:
@@ -571,21 +577,21 @@ class OpenApiSchema(BaseSchema):
         return cast(Mapping[str, Any], paths)
 
     @override
-    def _get_operation_map(self, path: str) -> APIOperationMap:
+    def _get_operation_map(self, key: str) -> APIOperationMap:
         paths = self._get_paths()
         if paths is None:
-            raise KeyError(path)
-        path_item = paths[path]
+            raise KeyError(key)
+        path_item = paths[key]
         try:
             path_resolver, path_item = resolve_path_item(self.root_resolver, path_item)
         except InvalidSchema:
             # A reference to a non-object node declares no operations.
             path_resolver, path_item = self.root_resolver, {}
         scope = path_resolver.base_uri
-        dispatch_before_process_path(self, HookContext(), path, path_item)
+        dispatch_before_process_path(self, HookContext(), key, path_item)
         raw_path_item = path_item if isinstance(path_item, dict) else {}
         return APIOperationMap(
-            self, MethodMap(self, path_resolver, scope, path, CaseInsensitiveDict(path_item), raw_path_item)
+            self, MethodMap(self, path_resolver, scope, key, CaseInsensitiveDict(path_item), raw_path_item)
         )
 
     @override
@@ -847,7 +853,7 @@ class MethodMap(Mapping):
             loader._raise_invalid_schema(exc, path, method)
         return loader.make_operation(
             path,
-            cast("HttpMethodSchema", method),
+            method,
             parameters,
             operation,
             self._scope,

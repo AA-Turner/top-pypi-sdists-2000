@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Container, Iterable
+from collections.abc import Collection, Container
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
@@ -49,7 +49,7 @@ from schemathesis.generation.dictionaries import (
     pair_operation_dictionaries,
 )
 from schemathesis.generation.feedback import NO_FEEDBACK, FeedbackSources
-from schemathesis.generation.hypothesis import custom_formats_cache
+from schemathesis.generation.hypothesis import custom_formats_cache, uniform_randoms
 from schemathesis.generation.jsonschema.builder import EMPTY_STRATEGY, build
 from schemathesis.generation.jsonschema.context import Alphabet
 from schemathesis.generation.meta import (
@@ -88,6 +88,7 @@ from schemathesis.specs.openapi.formats import (
 from schemathesis.specs.openapi.headers import PLAIN_HEADER_FORMATS, get_header_format_strategies
 from schemathesis.specs.openapi.negative import (
     negative_schema,
+    wrap_before_generate_hook_for_generated_value,
     wrap_filter_hook_for_generated_value,
     wrap_flatmap_hook_for_generated_value,
     wrap_map_hook_for_generated_value,
@@ -174,11 +175,12 @@ def openapi_cases(
     )
 
     pairs = _dictionary_pairs(operation, generation_config)
-    entries = draw_paired_entries(draw(st.randoms()), pairs) if pairs else {}
+    entries = draw_paired_entries(draw(uniform_randoms()), pairs) if pairs else {}
     # Negative cases draw pairs too, for the locations they keep valid.
     paired = PairedEntries(entries) if entries else None
     # Drawn in this order: path, headers, cookies, query.
-    path_parameters_, headers_, cookies_, query_ = (
+    # A list, not a generator: PyPy replaces a `TypeError` raised while unpacking a generator with its own message.
+    path_parameters_, headers_, cookies_, query_ = [
         generate_parameter(
             location,
             explicit,
@@ -202,7 +204,7 @@ def openapi_cases(
             (ParameterLocation.COOKIE, cookies),
             (ParameterLocation.QUERY, query),
         )
-    )
+    ]
 
     if body is not NOT_SET:
         _ensure_explicit_body_is_serializable(operation, body, media_type)
@@ -325,7 +327,7 @@ def _generate_body(
         mix_examples=mix_examples,
         paired=paired if generation_mode.is_positive else None,
     )
-    strategy = apply_hooks(operation, ctx, hooks, strategy, ParameterLocation.BODY)
+    strategy = apply_hooks(operation, ctx, hooks, strategy, ParameterLocation.BODY, generation_mode)
     if media_types.is_form_urlencoded(media_type):
         # The hybrid strategy wraps captured pool variants in `GeneratedValue`; rewrapping keeps their `pool_draws`.
         strategy = strategy.map(
@@ -776,7 +778,7 @@ def get_parameters_value(
             mix_examples=mix_examples,
             paired=paired,
         )
-        strategy = apply_hooks(operation, ctx, hooks, strategy, location)
+        strategy = apply_hooks(operation, ctx, hooks, strategy, location, generation_mode)
         result = _draw(draw, strategy, operation)
         # Negative strategies return `GeneratedValue`, positive ones a plain value
         if isinstance(result, GeneratedValue):
@@ -792,7 +794,7 @@ def get_parameters_value(
         mix_examples=mix_examples,
         paired=paired,
     )
-    strategy = apply_hooks(operation, ctx, hooks, strategy, location)
+    strategy = apply_hooks(operation, ctx, hooks, strategy, location, generation_mode)
     new = _draw(draw, strategy, operation)
     if isinstance(new, GeneratedValue):
         meta = new.meta
@@ -1060,7 +1062,7 @@ def get_parameters_strategy(
     generation_mode: GenerationMode,
     location: ParameterLocation,
     generation_config: GenerationConfig,
-    exclude: Iterable[str] = (),
+    exclude: Collection[str] = (),
     feedback: FeedbackSources = NO_FEEDBACK,
     mix_examples: bool = True,
     paired: PairedEntries | None = None,
@@ -1133,7 +1135,7 @@ def _build_custom_formats_uncached(
             # Negative mode: Occasionally allow invalid characters
             @st.composite
             def header_strategy(draw: st.DrawFn) -> str:
-                random = draw(st.randoms())
+                random = draw(uniform_randoms())
                 if random.random() < VALID_HEADER_PROBABILITY:
                     return draw(header_values(codec="ascii", exclude_characters=valid_exclude))
                 return draw(header_values(**header_values_kwargs))
@@ -1357,6 +1359,7 @@ def apply_hooks(
     hooks: HookDispatcher | None,
     strategy: st.SearchStrategy,
     location: ParameterLocation,
+    generation_mode: GenerationMode,
 ) -> st.SearchStrategy:
     """Apply hooks for `location`; user hooks see plain values even when negative strategies wrap them."""
     return apply_to_all_dispatchers(
@@ -1365,6 +1368,8 @@ def apply_hooks(
         hooks,
         strategy,
         location.container_name,
+        generation_mode=generation_mode,
+        before_generate_wrapper=wrap_before_generate_hook_for_generated_value,
         filter_wrapper=wrap_filter_hook_for_generated_value,
         map_wrapper=wrap_map_hook_for_generated_value,
         flatmap_wrapper=wrap_flatmap_hook_for_generated_value,

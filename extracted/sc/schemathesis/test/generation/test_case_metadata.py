@@ -4,13 +4,12 @@ from hypothesis import Phase
 from hypothesis import strategies as st
 from requests.structures import CaseInsensitiveDict
 
-import schemathesis
 from schemathesis.core.mutations import OperatorKind
 from schemathesis.core.parameters import ParameterLocation
 from schemathesis.engine.recorder import ScenarioRecorder
 from schemathesis.generation import GenerationMode
 from schemathesis.generation.meta import (
-    CONTENT_TYPE_PROBES,
+    MEDIA_TYPE_PROBES,
     CaseMetadata,
     ComponentInfo,
     ExamplesPhaseData,
@@ -104,15 +103,14 @@ def test_direct_assignment_marks_dirty_and_revalidates(simple_operation):
     assert case.meta.generation.mode == GenerationMode.POSITIVE
 
 
-def test_probe_metadata_stays_as_sent(ctx, app_runner):
+def test_probe_metadata_stays_as_sent(ctx):
     # Reporters read recorded cases on other threads; a sent case revalidating there races the worker.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
                     "security": [{"basicAuth": []}],
-                    "parameters": [{"name": "limit", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "limit", {"type": "integer"})],
                 }
             }
         },
@@ -125,7 +123,7 @@ def test_probe_metadata_stays_as_sent(ctx, app_runner):
             return jsonify({}), 401
         return jsonify([])
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     case = schema["/items"]["GET"].Case(query={"limit": 1}, _meta=make_positive_meta(ParameterLocation.QUERY))
     transport_kwargs = {"auth": ("user", "pass")}
     response = case.call(**transport_kwargs)
@@ -178,6 +176,19 @@ def test_no_metadata_no_crash(simple_operation):
 
     case.body["name"] = "test-name"
     assert case.meta is None
+    assert case.generation_mode is None
+
+
+def test_generation_mode_follows_edits(simple_operation):
+    case = simple_operation.Case(
+        body={},
+        media_type="application/json",
+        _meta=make_negative_meta(ParameterLocation.BODY, "id", "Missing required property"),
+    )
+
+    assert case.generation_mode == GenerationMode.NEGATIVE
+    case.body["id"] = "fixed"
+    assert case.generation_mode == GenerationMode.POSITIVE
 
 
 @pytest.mark.hypothesis_nested
@@ -193,27 +204,21 @@ def test_nested_dict_modification_detected(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["config"],
+                    "properties": {
+                        "config": {
                             "type": "object",
-                            "required": ["config"],
                             "properties": {
-                                "config": {
-                                    "type": "object",
-                                    "properties": {
-                                        "enabled": {"type": "boolean"},
-                                    },
-                                },
+                                "enabled": {"type": "boolean"},
                             },
-                            "additionalProperties": False,
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+                        },
+                    },
+                    "additionalProperties": False,
+                }
+            ),
         },
     )
 
@@ -235,10 +240,10 @@ def test_hook_modifies_query_with_prefix_items_revalidates(ctx):
         {
             "/box": {
                 "parameters": [
-                    {
-                        "name": "box",
-                        "in": "query",
-                        "schema": {
+                    ctx.openapi.parameter(
+                        "query",
+                        "box",
+                        {
                             "type": "array",
                             "minItems": 4,
                             "maxItems": 4,
@@ -250,9 +255,10 @@ def test_hook_modifies_query_with_prefix_items_revalidates(ctx):
                             ],
                             "items": {"type": "number", "minimum": -180.0, "maximum": 180.0},
                         },
-                    },
+                        required=None,
+                    ),
                 ],
-                "get": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
             },
         },
         version="3.1.0",
@@ -276,20 +282,10 @@ def test_hook_self_assigns_stringified_query_keeps_positive(ctx):
         {
             "/point": {
                 "parameters": [
-                    {
-                        "name": "lat",
-                        "in": "query",
-                        "required": True,
-                        "schema": {"type": "number", "minimum": -90, "maximum": 90},
-                    },
-                    {
-                        "name": "lon",
-                        "in": "query",
-                        "required": True,
-                        "schema": {"type": "number", "minimum": -180, "maximum": 180},
-                    },
+                    ctx.openapi.parameter("query", "lat", {"type": "number", "minimum": -90, "maximum": 90}),
+                    ctx.openapi.parameter("query", "lon", {"type": "number", "minimum": -180, "maximum": 180}),
                 ],
-                "get": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
             },
         },
         version="3.1.0",
@@ -312,33 +308,28 @@ def test_hook_adds_required_field_metadata_updates(ctx):
     operation = ctx.openapi.load_operation(
         "POST /locations",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "required": ["name", "address_id"],
-                            "properties": {
-                                "name": {
-                                    "type": "string",
-                                    "pattern": "^[A-Za-z]{4,254}$",
-                                    "minLength": 4,
-                                },
-                                "address_id": {
-                                    "type": "string",
-                                    "format": "uuid",
-                                },
-                                "purpose": {"type": "string", "default": ""},
-                                "costs": {"type": "number", "default": 0},
-                                "revenue": {"type": "number", "default": 0},
-                                "debt": {"type": "number", "default": 0},
-                            },
-                            "additionalProperties": False,
-                        }
-                    }
-                },
-            },
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["name", "address_id"],
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z]{4,254}$",
+                            "minLength": 4,
+                        },
+                        "address_id": {
+                            "type": "string",
+                            "format": "uuid",
+                        },
+                        "purpose": {"type": "string", "default": ""},
+                        "costs": {"type": "number", "default": 0},
+                        "revenue": {"type": "number", "default": 0},
+                        "debt": {"type": "number", "default": 0},
+                    },
+                    "additionalProperties": False,
+                }
+            ),
             "responses": {"201": {"description": "Created"}},
         },
     )
@@ -365,22 +356,16 @@ def test_before_call_hook_with_negative_cases(ctx):
         {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["id"],
-                                    "properties": {
-                                        "id": {"type": "string"},
-                                    },
-                                    "additionalProperties": False,
-                                }
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["id"],
+                            "properties": {
+                                "id": {"type": "string"},
+                            },
+                            "additionalProperties": False,
+                        }
+                    ),
                 }
             }
         }
@@ -411,15 +396,7 @@ def test_map_case_hook_with_metadata(ctx):
         {
             "/users/{user_id}": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "user_id",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "string", "pattern": "^[0-9]+$"},
-                        }
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "user_id", {"type": "string", "pattern": "^[0-9]+$"})],
                 }
             }
         }
@@ -443,14 +420,7 @@ def test_query_parameter_modification_revalidates(ctx):
     operation = ctx.openapi.load_operation(
         "GET /users",
         {
-            "parameters": [
-                {
-                    "name": "include_deleted",
-                    "in": "query",
-                    "schema": {"type": "boolean"},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "include_deleted", {"type": "boolean"}, required=None)],
         },
     )
 
@@ -479,9 +449,7 @@ def test_pipe_delimited_query_parameters_revalidate_after_edit(ctx):
         }
         for name in ("tags", "labels")
     ]
-    operation = ctx.openapi.load_operation(
-        "GET /items", {"parameters": parameters, "responses": {"200": {"description": "OK"}}}
-    )
+    operation = ctx.openapi.load_operation("GET /items", {"parameters": parameters})
     case = find_first(operation.as_strategy(generation_mode=GenerationMode.POSITIVE), lambda case: True, max_examples=1)
 
     assert case.meta.components[ParameterLocation.QUERY].mode == GenerationMode.POSITIVE
@@ -494,8 +462,7 @@ def test_replacing_query_container_revalidates_as_negative(ctx, query):
     operation = ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [{"name": "id", "in": "query", "required": True, "schema": {"type": "integer"}}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
         },
     )
     case = find_first(operation.as_strategy(generation_mode=GenerationMode.POSITIVE), lambda case: True, max_examples=1)
@@ -507,15 +474,7 @@ def test_header_case_insensitive_dict_hash(ctx):
     operation = ctx.openapi.load_operation(
         "GET /users",
         {
-            "parameters": [
-                {
-                    "name": "X-API-Version",
-                    "in": "header",
-                    "required": True,
-                    "schema": {"type": "string"},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("header", "X-API-Version", {"type": "string"})],
         },
     )
 
@@ -538,15 +497,9 @@ def header_operation(ctx):
         "GET /items",
         {
             "parameters": [
-                {"name": "authorization", "in": "header", "schema": {"type": "string"}},
-                {
-                    "name": "x-count",
-                    "in": "header",
-                    "required": True,
-                    "schema": {"type": "string", "pattern": "^[0-9]+$"},
-                },
+                ctx.openapi.parameter("header", "authorization", {"type": "string"}, required=None),
+                ctx.openapi.parameter("header", "x-count", {"type": "string", "pattern": "^[0-9]+$"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     return operation
@@ -589,28 +542,20 @@ def test_derived_case_revalidation_leaves_original_metadata_intact(header_operat
 
 @pytest.fixture
 def json_body_operation(ctx):
-    schema = ctx.openapi.load_schema(
+    operation = ctx.openapi.load_operation(
+        "POST /items",
         {
-            "/items": {
-                "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["name"],
-                                    "properties": {"name": {"type": "string"}},
-                                }
-                            }
-                        },
-                    },
-                    "responses": {"201": {"description": "Created"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["name"],
+                    "properties": {"name": {"type": "string"}},
                 }
-            }
-        }
+            ),
+            "responses": {"201": {"description": "Created"}},
+        },
     )
-    return schema["/items"]["POST"]
+    return operation
 
 
 def test_content_type_probe_stays_negative_when_a_hook_adds_a_header(json_body_operation):
@@ -618,8 +563,8 @@ def test_content_type_probe_stays_negative_when_a_hook_adds_a_header(json_body_o
     cases = schema.iter_coverage_cases(
         json_body_operation, generation_modes=[GenerationMode.NEGATIVE], generation_config=schema.config.generation
     )
-    probes = [case for case in cases if coverage_scenario(case) in CONTENT_TYPE_PROBES]
-    assert {coverage_scenario(case) for case in probes} == CONTENT_TYPE_PROBES
+    probes = [case for case in cases if coverage_scenario(case) in MEDIA_TYPE_PROBES]
+    assert {coverage_scenario(case) for case in probes} == MEDIA_TYPE_PROBES
     for case in probes:
         case.headers["X-Test-Mode"] = "true"
         assert case.meta.generation.mode == GenerationMode.NEGATIVE
@@ -627,12 +572,7 @@ def test_content_type_probe_stays_negative_when_a_hook_adds_a_header(json_body_o
 
 
 def test_case_hash_is_case_insensitive_for_headers(ctx):
-    operation = ctx.openapi.load_operation(
-        "GET /users",
-        {
-            "responses": {"200": {"description": "OK"}},
-        },
-    )
+    operation = ctx.openapi.load_operation("GET /users")
 
     lower_case = operation.Case(headers={"x-token": "a"})
     upper_case = operation.Case(headers={"X-Token": "a"})
@@ -645,15 +585,7 @@ def test_path_parameter_modification_revalidates(ctx):
     operation = ctx.openapi.load_operation(
         "GET /users/{user_id}",
         {
-            "parameters": [
-                {
-                    "name": "user_id",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "pattern": "^[0-9]+$"},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "user_id", {"type": "string", "pattern": "^[0-9]+$"})],
         },
     )
 
@@ -673,31 +605,18 @@ def test_multiple_components_modified_all_revalidate(ctx):
     operation = ctx.openapi.load_operation(
         "POST /users/{user_id}",
         {
-            "parameters": [
+            "parameters": [ctx.openapi.parameter("path", "user_id", {"type": "string", "pattern": "^[0-9]+$"})],
+            "requestBody": ctx.openapi.request_body(
                 {
-                    "name": "user_id",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "pattern": "^[0-9]+$"},
+                    "type": "object",
+                    "required": ["email"],
+                    "properties": {
+                        "email": {"type": "string", "format": "email"},
+                        "name": {"type": "string", "minLength": 2},
+                    },
+                    "additionalProperties": False,
                 }
-            ],
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "required": ["email"],
-                            "properties": {
-                                "email": {"type": "string", "format": "email"},
-                                "name": {"type": "string", "minLength": 2},
-                            },
-                            "additionalProperties": False,
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            ),
         },
     )
 
@@ -786,22 +705,16 @@ def test_case_without_metadata_no_crash(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "required": ["id"],
-                            "properties": {
-                                "id": {"type": "string"},
-                                "name": {"type": "string"},
-                            },
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {
+                        "id": {"type": "string"},
+                        "name": {"type": "string"},
+                    },
+                }
+            ),
         },
     )
 
@@ -827,24 +740,18 @@ def test_revalidation_with_openapi_30_boolean_exclusive_minimum(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "Pitch": {
-                                    "type": "number",
-                                    "minimum": 0,
-                                    "exclusiveMinimum": True,
-                                }
-                            },
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "Pitch": {
+                            "type": "number",
+                            "minimum": 0,
+                            "exclusiveMinimum": True,
                         }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+                    },
+                }
+            ),
         },
     )
 

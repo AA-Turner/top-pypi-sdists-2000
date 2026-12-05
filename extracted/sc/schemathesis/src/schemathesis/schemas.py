@@ -20,6 +20,7 @@ from schemathesis import transport
 from schemathesis.config import ConfigError, GenerationConfig, ProjectConfig, SanitizationConfig
 from schemathesis.core import NOT_SET, SCHEMATHESIS_TEST_CASE_HEADER, Body, NotSet, curl, media_types
 from schemathesis.core.adapter import OperationParameter, ResponsesContainer
+from schemathesis.core.behaviors import BehaviorSources
 from schemathesis.core.errors import IncorrectUsage, InvalidSchema, format_app_exception
 from schemathesis.core.failures import FailureGroup, ServerError
 from schemathesis.core.jsonschema.types import JsonSchemaObject
@@ -46,7 +47,7 @@ from schemathesis.generation.feedback import NO_FEEDBACK, FeedbackSources
 from schemathesis.generation.hypothesis.given import GivenInput, given_proxy
 from schemathesis.generation.meta import CaseMetadata, TestPhase
 from schemathesis.generation.suggestions import Suggestions
-from schemathesis.hooks import HookDispatcherMark
+from schemathesis.hooks import HookDispatcherMark, dispatch_classify_call_outcome
 from schemathesis.python.application import application_roots
 from schemathesis.transport.prepare import prepare_path, prepare_request
 
@@ -134,6 +135,7 @@ class BaseSchema(Mapping):
     auth: AuthStorage = field(default_factory=AuthStorage)
     test_function: Callable | None = None
     suggestions: Suggestions = field(default_factory=Suggestions)
+    behavior_sources: BehaviorSources = field(default_factory=BehaviorSources)
     # App identity + registry version the cached pool was built from.
     _constants_pool_cache: tuple[object, int, ConstantsPool] | None = field(
         init=False, default=None, repr=False, compare=False
@@ -201,6 +203,13 @@ class BaseSchema(Mapping):
     def alternative_credentials(self, operation: APIOperation) -> list[tuple[ParameterLocation, str]]:
         # Generated credentials that only some of the accepted security requirements need.
         return []
+
+    def unused_credentials(
+        self, operation: APIOperation, headers: Mapping[str, Any], cookies: Mapping[str, Any]
+    ) -> list[tuple[ParameterLocation, str]]:
+        # Alternative credentials that explicit `headers` and `cookies` make unnecessary.
+        # Only reached for schemas that generate credentials, which override it.
+        raise NotImplementedError
 
     def security_auth_providers(self) -> Iterator[AuthProvider]:
         # Auth providers bound to declared security schemes. Only OpenAPI has them.
@@ -365,6 +374,10 @@ class BaseSchema(Mapping):
         """Whether the schema's filters leave `operation` out."""
         return not self.filter_set.applies_to(operation)
 
+    # Distinguishes operations that share one HTTP location in security reports.
+    def get_location_param(self, operation: APIOperation) -> str:
+        return ""
+
     @property
     def base_path(self) -> str:
         """Path of the configured `base_url`, else the schema's declared base path; always ends with `/`."""
@@ -490,6 +503,7 @@ class BaseSchema(Mapping):
             test_function=_test_function,
             filter_set=_filter_set,
             suggestions=self.suggestions,
+            behavior_sources=self.behavior_sources,
         )
         # Extraction imports the app and walks its modules; a clone shares the app, so it shares the result.
         cloned._constants_pool_cache = self._constants_pool_cache
@@ -810,6 +824,13 @@ class BaseSchema(Mapping):
         return hash((request.method, request.url, headers, request.body))
 
     def classify_call_outcome(self, case: Case, response: Response) -> CallOutcome:
+        """Decide what the API did with a request carrying positive test data."""
+        outcome = dispatch_classify_call_outcome(self, case, response)
+        if outcome is not None:
+            return outcome
+        return self.default_call_outcome(case, response)
+
+    def default_call_outcome(self, case: Case, response: Response) -> CallOutcome:
         """Decide what the API did with a request carrying positive test data, judging by status code.
 
         Specs that answer 200 regardless of the outcome (e.g. GraphQL) override this to read the body.
@@ -1094,6 +1115,10 @@ class APIOperation(Generic[P, R, S, SchemaT]):
     @property
     def full_path(self) -> str:
         return self.schema.get_full_path(self.path)
+
+    @property
+    def location_param(self) -> str:
+        return self.schema.get_location_param(self)
 
     @property
     def tags(self) -> list[str] | None:

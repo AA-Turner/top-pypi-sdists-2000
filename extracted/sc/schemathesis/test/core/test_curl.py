@@ -152,16 +152,24 @@ def test_as_curl_command_sanitizes_string_query_params(curl):
     curl.assert_valid(command)
 
 
-def test_as_curl_command_sanitizes_raw_query_with_empty_segments(ctx):
+@pytest.mark.parametrize(
+    ("name", "raw_query", "expected"),
+    [
+        ("token", "token=se=cret&&flag", "token=%5BFiltered%5D&flag"),
+        ("token", "token=secret&page=2", "token=%5BFiltered%5D&page=2"),
+        ("api key", "api%20key=secret&page=2", "api%20key=%5BFiltered%5D&page=2"),
+    ],
+    ids=["empty-segments", "non-sensitive-pairs", "encoded-sensitive-key"],
+)
+def test_as_curl_command_sanitizes_raw_query(ctx, name, raw_query, expected):
     operation = ctx.openapi.load_operation(
         "GET /q",
         {
-            "parameters": [{"name": "token", "in": "query", "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", name, {"type": "string"}, required=None)],
         },
     )
-    case = operation.Case(query={RAW_QUERY_STRING_KEY: RawQueryString("token=se=cret&&flag")})
-    assert case.as_curl_command() == "curl -X GET 'http://localhost/q?token=%5BFiltered%5D&flag'"
+    case = operation.Case(query={RAW_QUERY_STRING_KEY: RawQueryString(raw_query)})
+    assert case.as_curl_command() == f"curl -X GET 'http://localhost/q?{expected}'"
 
 
 @pytest.mark.parametrize(
@@ -176,8 +184,7 @@ def test_as_curl_command_sanitizes_json_body(ctx, body, expected):
     operation = ctx.openapi.load_operation(
         "POST /sign-in",
         {
-            "requestBody": {"content": {"application/json": {"schema": {}}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({}, required=None),
         },
     )
     case = operation.Case(body=body, media_type="application/json")
@@ -185,18 +192,6 @@ def test_as_curl_command_sanitizes_json_body(ctx, body, expected):
         f"curl -X POST -H 'Content-Type: application/json' -d '{expected}' http://localhost/sign-in"
     )
     assert case.body == body
-
-
-def test_as_curl_command_keeps_non_sensitive_raw_query_pairs(ctx):
-    operation = ctx.openapi.load_operation(
-        "GET /q",
-        {
-            "parameters": [{"name": "token", "in": "query", "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "OK"}},
-        },
-    )
-    case = operation.Case(query={RAW_QUERY_STRING_KEY: RawQueryString("token=secret&page=2")})
-    assert case.as_curl_command() == "curl -X GET 'http://localhost/q?token=%5BFiltered%5D&page=2'"
 
 
 @pytest.mark.parametrize(
@@ -221,10 +216,9 @@ def test_as_curl_command_sanitizes_cookies_by_name(ctx, case_kwargs, headers, sa
         "GET /items",
         {
             "parameters": [
-                {"name": "sessionid", "in": "cookie", "schema": {"type": "string"}},
-                {"name": "lang", "in": "cookie", "schema": {"type": "string"}},
+                ctx.openapi.parameter("cookie", "sessionid", {"type": "string"}, required=None),
+                ctx.openapi.parameter("cookie", "lang", {"type": "string"}, required=None),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         config=schemathesis.Config.from_dict({"output": {"sanitization": sanitization}}),
     )
@@ -291,11 +285,11 @@ def test_reproduce_with_overridden_base_url(ctx, tmp_path, validate):
 
 @pytest.mark.parametrize("validate", [_call_then_validate, _send_then_validate])
 def test_reproduce_after_same_host_redirect(ctx, app_runner, validate):
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items/{item_id}": {
                 "get": {
-                    "parameters": [{"name": "item_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "integer"})],
                     "responses": {"500": {"description": "Error"}},
                 }
             }
@@ -312,7 +306,7 @@ def test_reproduce_after_same_host_redirect(ctx, app_runner, validate):
         raise InternalServerError
 
     base_url = app_runner.openapi_url(app, path="/v1")
-    schema = schemathesis.openapi.from_dict(raw_schema)
+    schema = schemathesis.openapi.from_dict(app.config["spec"])
     case = schema["/items/{item_id}"]["GET"].Case(path_parameters={"item_id": 42})
     with pytest.raises(FailureGroup) as exc_info:
         validate(case, base_url)
@@ -323,7 +317,7 @@ def test_reproduce_after_same_host_redirect(ctx, app_runner, validate):
 
 
 def test_reproduce_when_validated_response_has_no_request_url(ctx, response_factory):
-    operation = ctx.openapi.load_operation("GET /items", {"responses": {"200": {"description": "OK"}}})
+    operation = ctx.openapi.load_operation("GET /items")
     case = operation.Case()
     response = response_factory.requests(status_code=500, content=b"Error", content_type="text/plain", method="GET")
     response.request.url = None
@@ -416,7 +410,7 @@ def test_truncated_printable_body_is_quoted(monkeypatch, shell_type):
     assert command == expected_command
 
 
-def test_multipart_with_array_of_bytes_body(curl):
+def test_multipart_with_array_of_bytes_body(ctx, curl):
     multipart_schema = schemathesis.openapi.from_dict(
         {
             "openapi": "3.0.0",
@@ -424,23 +418,19 @@ def test_multipart_with_array_of_bytes_body(curl):
             "paths": {
                 "/upload": {
                     "post": {
-                        "requestBody": {
-                            "content": {
-                                "multipart/form-data": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                            "files": {
-                                                "type": "array",
-                                                "items": {"type": "string", "format": "binary"},
-                                            }
-                                        },
-                                        "required": ["files"],
+                        "requestBody": ctx.openapi.request_body(
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "files": {
+                                        "type": "array",
+                                        "items": {"type": "string", "format": "binary"},
                                     }
-                                }
+                                },
+                                "required": ["files"],
                             },
-                            "required": True,
-                        },
+                            media_type="multipart/form-data",
+                        ),
                         "responses": {"200": {"description": "OK"}},
                     }
                 }
@@ -537,8 +527,8 @@ BODY_BOUNDARY = re.compile(r"-d \$'--([^\\]+)\\r")
 
 
 @pytest.fixture
-def multipart_schema(ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app(MULTIPART_PATHS)
+def multipart_schema(ctx):
+    app = ctx.openapi.make_flask_app(MULTIPART_PATHS)
 
     @app.route("/upload", methods=["POST"])
     def upload():
@@ -548,7 +538,7 @@ def multipart_schema(ctx, app_runner):
     def raw():
         return jsonify({"success": True})
 
-    return schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    return ctx.openapi.load_app_schema(app)
 
 
 @pytest.mark.parametrize(
@@ -580,15 +570,3 @@ def test_empty_multipart_curl_body_keeps_closing_delimiter(multipart_schema, mon
     command = case.as_curl_command()
     boundary = HEADER_BOUNDARY.search(command)[1]
     assert f"-d $'--{boundary}--\\r\\n'" in command, command
-
-
-def test_as_curl_command_keeps_encoded_sensitive_raw_query_key(ctx):
-    operation = ctx.openapi.load_operation(
-        "GET /q",
-        {
-            "parameters": [{"name": "api key", "in": "query", "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "OK"}},
-        },
-    )
-    case = operation.Case(query={RAW_QUERY_STRING_KEY: RawQueryString("api%20key=secret&page=2")})
-    assert case.as_curl_command() == "curl -X GET 'http://localhost/q?api%20key=%5BFiltered%5D&page=2'"

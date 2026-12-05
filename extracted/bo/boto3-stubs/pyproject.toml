@@ -4,10 +4,10 @@
 
 [project]
 name = "boto3-stubs"
-version = "1.44.18"
+version = "1.44.19"
 license = "MIT"
 authors = [{ name = "Vlad Emelianov", email = "vlad.emelianov.nz@gmail.com" }]
-description = "Type annotations for boto3 1.44.18 generated with mypy-boto3-builder 8.12.0"
+description = "Type annotations for boto3 1.44.19 generated with mypy-boto3-builder 8.12.0"
 readme = "README.md"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -69,7 +69,7 @@ full = [
     "boto3-stubs-full>=1.44.0, <1.45.0",
 ]
 boto3 = [
-    "boto3==1.44.18",
+    "boto3==1.44.19",
 ]
 all = [
     "mypy-boto3-abuse-signal>=1.44.0, <1.45.0",
@@ -384,6 +384,7 @@ all = [
     "mypy-boto3-osis>=1.44.0, <1.45.0",
     "mypy-boto3-outposts>=1.44.0, <1.45.0",
     "mypy-boto3-partnercentral-account>=1.44.0, <1.45.0",
+    "mypy-boto3-partnercentral-analytics>=1.44.0, <1.45.0",
     "mypy-boto3-partnercentral-benefits>=1.44.0, <1.45.0",
     "mypy-boto3-partnercentral-channel>=1.44.0, <1.45.0",
     "mypy-boto3-partnercentral-marketing>=1.44.0, <1.45.0",
@@ -1471,6 +1472,9 @@ outposts = [
 ]
 partnercentral-account = [
     "mypy-boto3-partnercentral-account>=1.44.0, <1.45.0",
+]
+partnercentral-analytics = [
+    "mypy-boto3-partnercentral-analytics>=1.44.0, <1.45.0",
 ]
 partnercentral-benefits = [
     "mypy-boto3-partnercentral-benefits>=1.44.0, <1.45.0",

@@ -27,6 +27,7 @@ from schemathesis.core.media_types import is_json, is_json_sequence
 from schemathesis.core.mutations import MutationMetadata, OperatorKind
 from schemathesis.core.parameters import ParameterLocation
 from schemathesis.core.transforms import deepclone, to_wire_string
+from schemathesis.generation.hypothesis import uniform_randoms
 from schemathesis.generation.jsonschema.builder import build
 from schemathesis.generation.jsonschema.context import Alphabet, FormatLengths
 from schemathesis.generation.jsonschema.strategy import DECLINED
@@ -48,8 +49,8 @@ from schemathesis.specs.openapi.negative.value_channel import (
 from schemathesis.specs.openapi.utils import parameter_types, sent_text_is_valid
 from schemathesis.transport.serialization import Binary, contains_binary, json_sequence_readings
 
-SYNTAX_FUZZING_PROBABILITY = 0.05
-VALUE_CHANNEL_PROBABILITY = 0.15
+SYNTAX_FUZZING_PROBABILITY = 0.25
+VALUE_CHANNEL_PROBABILITY = 0.3
 
 if TYPE_CHECKING:
     from schemathesis.specs.openapi.negative.types import Draw, Schema
@@ -90,15 +91,7 @@ def wrap_map_hook_for_generated_value(hook: Callable, *, prune_constants: bool =
         if not prune_constants:
             return value.map_value(hook)
         previous_constants = _constant_values_at_draws(value.constants_draws, value.value)
-        result = hook(value.value)
-        return GeneratedValue(
-            value=result,
-            meta=value.meta,
-            pool_draws=value.pool_draws,
-            semantic_draws=value.semantic_draws,
-            dictionary_draws=value.dictionary_draws,
-            constants_draws=_prune_modified_constants(value.constants_draws, previous_constants, result),
-        )
+        return _rewrap(value, previous_constants, hook(value.value))
 
     return wrapper
 
@@ -111,25 +104,56 @@ def wrap_flatmap_hook_for_generated_value(hook: Callable) -> Callable:
 
     def wrapper(value: Any) -> st.SearchStrategy:
         if isinstance(value, GeneratedValue):
-            meta = value.meta
-            pool_draws = value.pool_draws
-            semantic_draws = value.semantic_draws
-            dictionary_draws = value.dictionary_draws
-            constants_draws = value.constants_draws
-            previous_constants = _constant_values_at_draws(constants_draws, value.value)
-            return hook(value.value).map(
-                lambda v: GeneratedValue(
-                    value=v,
-                    meta=meta,
-                    pool_draws=pool_draws,
-                    semantic_draws=semantic_draws,
-                    dictionary_draws=dictionary_draws,
-                    constants_draws=_prune_modified_constants(constants_draws, previous_constants, v),
-                )
-            )
+            previous_constants = _constant_values_at_draws(value.constants_draws, value.value)
+            return hook(value.value).map(lambda result: _rewrap(value, previous_constants, result))
         return hook(value)
 
     return wrapper
+
+
+def wrap_before_generate_hook_for_generated_value(hook: Callable) -> Callable:
+    """Adapter so user-supplied `before_generate_*` hooks get a strategy of plain values, not `GeneratedValue` wrappers.
+
+    Each value the hook's strategy yields gets the metadata of the value it last drew from the original strategy.
+    """
+
+    def wrapper(strategy: st.SearchStrategy) -> st.SearchStrategy:
+        drawn: list[tuple[GeneratedValue, tuple[object, ...]]] = []
+
+        def unwrap(value: Any) -> Any:
+            if isinstance(value, GeneratedValue):
+                # Captured now: the hook may modify the value in place before it is re-wrapped.
+                drawn.append((value, _constant_values_at_draws(value.constants_draws, value.value)))
+                return value.value
+            return value
+
+        hooked = hook(strategy.map(unwrap))
+
+        @st.composite
+        def rewrapped(draw: st.DrawFn) -> Any:
+            # An aborted draw leaves its values behind; they must not label the next draw.
+            drawn.clear()
+            value = draw(hooked)
+            if not drawn:
+                return value
+            source, previous_constants = drawn[-1]
+            return _rewrap(source, previous_constants, value)
+
+        return rewrapped()
+
+    return wrapper
+
+
+def _rewrap(source: GeneratedValue, previous_constants: tuple[object, ...], value: Any) -> GeneratedValue:
+    """Wrap `value` with the metadata of `source`, dropping constant draws that `value` no longer holds."""
+    return GeneratedValue(
+        value=value,
+        meta=source.meta,
+        pool_draws=source.pool_draws,
+        semantic_draws=source.semantic_draws,
+        dictionary_draws=source.dictionary_draws,
+        constants_draws=_prune_modified_constants(source.constants_draws, previous_constants, value),
+    )
 
 
 @dataclass(slots=True)
@@ -450,7 +474,7 @@ def _with_value_channel(
 
     @st.composite
     def hybrid(draw: Any) -> GeneratedValue:
-        random = draw(st.randoms())
+        random = draw(uniform_randoms())
         if random.random() < VALUE_CHANNEL_PROBABILITY:
             positive = draw(positive_strategy)
             targets = collect_value_targets(positive, schema, name_to_uri=name_to_uri)
@@ -459,7 +483,7 @@ def _with_value_channel(
             target_path, schema_pointer, _value, keyword, schema_at_path = draw(st.sampled_from(targets))
             # Breaking happens in place, and positive draws can share objects across draws (e.g. `enum` members).
             broken, original_value, new_value = apply_value_channel(
-                cast(JsonValue, deepclone(positive)), target_path, keyword, schema_at_path
+                deepclone(positive), target_path, keyword, schema_at_path
             )
             # A permissive schema may accept the broken value; fall back to schema mutation to avoid a false positive.
             # Binary values validate as "", so structure-level keywords still apply.
@@ -511,7 +535,7 @@ def _with_syntax_fuzzing(mutated_strategy: st.SearchStrategy, location: Paramete
 
     @st.composite
     def with_syntax_fuzzing(draw: Any) -> GeneratedValue:
-        random = draw(st.randoms())
+        random = draw(uniform_randoms())
         if random.random() < SYNTAX_FUZZING_PROBABILITY:
             return draw(syntax_fuzzing_strategy)
         return draw(mutated_strategy)

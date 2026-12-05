@@ -11,31 +11,17 @@ def test_request_pool_captures_path_parameters(cli, snapshot_cli, ctx):
         "/products/{productName}": {
             "post": {
                 "operationId": "createProduct",
-                "parameters": [
-                    {
-                        "name": "productName",
-                        "in": "path",
-                        "required": True,
-                        "schema": {"type": "string"},
-                    }
-                ],
+                "parameters": [ctx.openapi.parameter("path", "productName", {"type": "string"})],
                 "responses": {"201": {"description": "Created"}},
             },
             "get": {
                 "operationId": "getProduct",
-                "parameters": [
-                    {
-                        "name": "productName",
-                        "in": "path",
-                        "required": True,
-                        "schema": {"type": "string"},
-                    }
-                ],
+                "parameters": [ctx.openapi.parameter("path", "productName", {"type": "string"})],
                 "responses": null_name_responses(),
             },
         }
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     products: set[str] = set()
 
@@ -65,46 +51,34 @@ def test_coverage_phase_capture_feeds_fuzzing_pool(cli, snapshot_cli, ctx):
         "/products": {
             "post": {
                 "operationId": "createProduct",
-                "requestBody": {
-                    "required": True,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "required": ["productId"],
-                                "properties": {
-                                    "productId": {
-                                        "type": "string",
-                                        "examples": [
-                                            "alpha-product-7af3",
-                                            "bravo-product-9c11",
-                                            "charlie-product-fe22",
-                                        ],
-                                    },
-                                },
-                            }
-                        }
-                    },
-                },
+                "requestBody": ctx.openapi.request_body(
+                    {
+                        "type": "object",
+                        "required": ["productId"],
+                        "properties": {
+                            "productId": {
+                                "type": "string",
+                                "examples": [
+                                    "alpha-product-7af3",
+                                    "bravo-product-9c11",
+                                    "charlie-product-fe22",
+                                ],
+                            },
+                        },
+                    }
+                ),
                 "responses": {"201": {"description": "Created"}},
             },
         },
         "/products/{productId}": {
             "get": {
                 "operationId": "getProduct",
-                "parameters": [
-                    {
-                        "name": "productId",
-                        "in": "path",
-                        "required": True,
-                        "schema": {"type": "string"},
-                    }
-                ],
+                "parameters": [ctx.openapi.parameter("path", "productId", {"type": "string"})],
                 "responses": null_name_responses(),
             },
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     products: set[str] = set()
 
@@ -152,37 +126,26 @@ def test_request_pool_serializes_array_path_parameters(cli, snapshot_cli, ctx):
             "post": {
                 "operationId": "createItem",
                 "responses": {
-                    "201": {
-                        "description": "Created",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["id"],
-                                    "properties": {"id": {"type": "array", "items": {"type": "string"}}},
-                                }
-                            }
+                    "201": ctx.openapi.response(
+                        {
+                            "type": "object",
+                            "required": ["id"],
+                            "properties": {"id": {"type": "array", "items": {"type": "string"}}},
                         },
-                    }
+                        description="Created",
+                    )
                 },
             }
         },
         "/items/{itemId}": {
             "delete": {
                 "operationId": "deleteItem",
-                "parameters": [
-                    {
-                        "name": "itemId",
-                        "in": "path",
-                        "required": True,
-                        "schema": {"type": "array", "items": {"type": "string"}},
-                    }
-                ],
+                "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "array", "items": {"type": "string"}})],
                 "responses": {"204": {"description": "Deleted"}},
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
     request_paths = []
 
     @app.route("/items", methods=["POST"])
@@ -205,37 +168,25 @@ def test_request_pool_captures_body_fields(cli, snapshot_cli, ctx):
         "/sessions": {
             "post": {
                 "operationId": "createSession",
-                "requestBody": {
-                    "required": True,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "required": ["sessionId"],
-                                "properties": {"sessionId": {"type": "string"}},
-                            }
-                        }
-                    },
-                },
+                "requestBody": ctx.openapi.request_body(
+                    {
+                        "type": "object",
+                        "required": ["sessionId"],
+                        "properties": {"sessionId": {"type": "string"}},
+                    }
+                ),
                 "responses": {"201": {"description": "Created"}},
             }
         },
         "/sessions/{sessionId}": {
             "get": {
                 "operationId": "getSession",
-                "parameters": [
-                    {
-                        "name": "sessionId",
-                        "in": "path",
-                        "required": True,
-                        "schema": {"type": "string"},
-                    }
-                ],
+                "parameters": [ctx.openapi.parameter("path", "sessionId", {"type": "string"})],
                 "responses": null_name_responses(),
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     sessions: set[str] = set()
 
@@ -270,18 +221,13 @@ def test_pool_works_when_no_response_descriptors_exist(cli, snapshot_cli, ctx):
         "/products": {
             "post": {
                 "operationId": "createProduct",
-                "requestBody": {
-                    "required": True,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "required": ["productName"],
-                                "properties": {"productName": {"type": "string", "format": "uuid"}},
-                            }
-                        }
-                    },
-                },
+                "requestBody": ctx.openapi.request_body(
+                    {
+                        "type": "object",
+                        "required": ["productName"],
+                        "properties": {"productName": {"type": "string", "format": "uuid"}},
+                    }
+                ),
                 "responses": {"201": {"description": "Created"}},
             }
         },
@@ -289,18 +235,13 @@ def test_pool_works_when_no_response_descriptors_exist(cli, snapshot_cli, ctx):
             "get": {
                 "operationId": "getProduct",
                 "parameters": [
-                    {
-                        "name": "productName",
-                        "in": "path",
-                        "required": True,
-                        "schema": {"type": "string", "minLength": 36, "maxLength": 36},
-                    }
+                    ctx.openapi.parameter("path", "productName", {"type": "string", "minLength": 36, "maxLength": 36})
                 ],
                 "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
             }
         },
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     products: set[str] = set()
 

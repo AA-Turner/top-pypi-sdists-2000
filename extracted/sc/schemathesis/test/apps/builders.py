@@ -5,8 +5,28 @@ from typing import Any
 
 from flask import Flask, jsonify, request
 
+from schemathesis.core.transport import HTTP_METHODS_SCHEMA
 from schemathesis.engine.run.probes import HEADER_NAME
 from test.apps.runtime import CapturedRequest, OpenAPIApp
+
+
+def with_default_responses(paths: dict[str, Any] | None) -> dict[str, Any] | None:
+    # An operation without `responses` gets a single 200, so a test spells out only the responses it is about.
+    if paths is None:
+        return None
+    return {
+        path: {
+            key: (
+                {**value, "responses": {"200": {"description": "OK"}}}
+                if key in HTTP_METHODS_SCHEMA and isinstance(value, dict) and "responses" not in value
+                else value
+            )
+            for key, value in item.items()
+        }
+        if isinstance(item, dict)
+        else item
+        for path, item in paths.items()
+    }
 
 
 def build_schema(paths: dict[str, Any] | None, *, version: str = "3.0.2", **kwargs: Any) -> dict[str, Any]:
@@ -29,6 +49,7 @@ def make_flask_app_from_schema(schema: dict[str, Any]) -> Flask:
     app = Flask(__name__)
     captured: list[CapturedRequest] = []
     schema_fetches: list[CapturedRequest] = []
+    app.config["spec"] = schema
     app.config["captured_requests"] = captured
     app.config["captured_schema_requests"] = schema_fetches
 
@@ -73,9 +94,8 @@ def make_flask_app_from_schema(schema: dict[str, Any]) -> Flask:
     return app
 
 
-def make_flask_app(paths: dict[str, Any], *, version: str = "3.0.2", **kwargs: Any) -> tuple[Flask, dict[str, Any]]:
-    schema = build_schema(paths, version=version, **kwargs)
-    return make_flask_app_from_schema(schema), schema
+def make_flask_app(paths: dict[str, Any], *, version: str = "3.0.2", **kwargs: Any) -> Flask:
+    return make_flask_app_from_schema(build_schema(paths, version=version, **kwargs))
 
 
 def flask_app(

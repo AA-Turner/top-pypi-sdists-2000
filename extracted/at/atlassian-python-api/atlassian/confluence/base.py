@@ -49,6 +49,20 @@ class ConfluenceBase(AtlassianRestAPI):
         """
         return self.url_joiner(self.url, url)
 
+    @staticmethod
+    def _create_body(body, representation):
+        if representation not in [
+            "atlas_doc_format",
+            "editor",
+            "export_view",
+            "view",
+            "storage",
+            "wiki",
+        ]:
+            raise ValueError("Wrong value for representation, it should be either wiki or storage")
+
+        return {representation: {"value": body, "representation": representation}}
+
     def get_page_id_by_url(self, page_url):
         """Resolve a Confluence page URL to its page ID.
 
@@ -142,6 +156,24 @@ class ConfluenceBase(AtlassianRestAPI):
             return None
         return links[link]["href"]
 
+    _GET_REQUEST_KWARGS = frozenset(
+        ("data", "flags", "params", "headers", "not_json_response", "trailing", "absolute", "advanced_mode")
+    )
+
+    def _get_with_query_kwargs(self, path, **kwargs):
+        """
+        GET ``path``, treating keyword arguments that are not request options as query parameters.
+
+        Lets content helpers accept ``expand="space"``, ``status="current"``, ``limit=25`` and similar
+        alongside request options such as ``params``, ``headers`` or ``advanced_mode``.
+        Query parameters whose value is None are skipped; they extend (and override) an explicit ``params``.
+        """
+        request_kwargs = {key: kwargs.pop(key) for key in self._GET_REQUEST_KWARGS.intersection(kwargs)}
+        query = {key: value for key, value in kwargs.items() if value is not None}
+        if query:
+            request_kwargs["params"] = {**(request_kwargs.get("params") or {}), **query}
+        return self.get(path, **request_kwargs)
+
     def _get_paged(
         self,
         url,
@@ -195,7 +227,14 @@ class ConfluenceBase(AtlassianRestAPI):
             # query.  Reusing the already-resolved endpoint preserves both
             # ``/wiki`` and API-gateway tenant prefixes.
             parsed_next = urlparse(url)
-            if getattr(self, "api_version", None) == 2 and parsed_next.query and not parsed_next.scheme:
+            next_path = parsed_next.path.strip("/")
+            current_path = urlparse(current_url).path.strip("/")
+            if (
+                str(getattr(self, "api_version", "")) == "2"
+                and parsed_next.query
+                and not parsed_next.scheme
+                and (not next_path or next_path == current_path)
+            ):
                 url = current_url
                 params = dict(parse_qsl(parsed_next.query, keep_blank_values=True))
                 trailing = False
@@ -208,7 +247,13 @@ class ConfluenceBase(AtlassianRestAPI):
                 parsed = urlparse(self.url)
                 site_url = f"{parsed.scheme}://{parsed.netloc}"
                 if url.startswith("/") or url.startswith(("rest/", "wiki/")):
-                    url = f"{site_url}/{url.lstrip('/')}"
+                    # On Server, next links are relative to the context path
+                    # (e.g. ``/confluence``) unless they already include it.
+                    path = f"/{url.lstrip('/')}"
+                    context = "" if self.cloud else parsed.path.rstrip("/")
+                    if context and path != context and not path.startswith(f"{context}/"):
+                        path = f"{context}{path}"
+                    url = f"{site_url}{path}"
                 else:
                     url = urljoin(f"{self.url.rstrip('/')}/", url)
 

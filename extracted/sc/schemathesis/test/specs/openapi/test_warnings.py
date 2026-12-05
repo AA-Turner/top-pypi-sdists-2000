@@ -40,12 +40,11 @@ def test_detect_missing_deserializers_with_custom_media_type(ctx):
         "GET /users",
         {
             "responses": {
-                "200": {
-                    "description": "Success",
-                    "content": {
-                        "application/msgpack": {"schema": {"type": "object", "properties": {"id": {"type": "integer"}}}}
-                    },
-                }
+                "200": ctx.openapi.response(
+                    {"type": "object", "properties": {"id": {"type": "integer"}}},
+                    description="Success",
+                    media_type="application/msgpack",
+                )
             }
         },
     )
@@ -63,12 +62,9 @@ def test_detect_missing_deserializers_with_json(ctx):
         "GET /users",
         {
             "responses": {
-                "200": {
-                    "description": "Success",
-                    "content": {
-                        "application/json": {"schema": {"type": "object", "properties": {"id": {"type": "integer"}}}}
-                    },
-                }
+                "200": ctx.openapi.response(
+                    {"type": "object", "properties": {"id": {"type": "integer"}}}, description="Success"
+                )
             }
         },
     )
@@ -100,12 +96,7 @@ def test_detect_missing_deserializers_primitive_type(ctx):
         "GET /users",
         {
             "responses": {
-                "200": {
-                    "description": "Success",
-                    "content": {
-                        "application/msgpack": {"schema": {"type": "string"}},
-                    },
-                }
+                "200": ctx.openapi.response({"type": "string"}, description="Success", media_type="application/msgpack")
             }
         },
     )
@@ -120,12 +111,11 @@ def test_detect_missing_deserializers_with_registered_deserializer(ctx):
         "GET /users",
         {
             "responses": {
-                "200": {
-                    "description": "Success",
-                    "content": {
-                        "application/msgpack": {"schema": {"type": "object", "properties": {"id": {"type": "integer"}}}}
-                    },
-                }
+                "200": ctx.openapi.response(
+                    {"type": "object", "properties": {"id": {"type": "integer"}}},
+                    description="Success",
+                    media_type="application/msgpack",
+                )
             }
         },
     )
@@ -144,17 +134,14 @@ def test_detect_missing_deserializers_array_type(ctx):
         "GET /users",
         {
             "responses": {
-                "200": {
-                    "description": "Success",
-                    "content": {
-                        "application/msgpack": {
-                            "schema": {
-                                "type": "array",
-                                "items": {"type": "object", "properties": {"id": {"type": "integer"}}},
-                            }
-                        }
+                "200": ctx.openapi.response(
+                    {
+                        "type": "array",
+                        "items": {"type": "object", "properties": {"id": {"type": "integer"}}},
                     },
-                }
+                    description="Success",
+                    media_type="application/msgpack",
+                )
             }
         },
     )
@@ -259,7 +246,7 @@ EMBEDDED_RESOURCE = {
     [
         (
             {
-                "parameters": [{"in": "query", "name": "filter", "required": False, "schema": MISSING_SCHEMA}],
+                "parameters": [{"name": "filter", "in": "query", "required": False, "schema": MISSING_SCHEMA}],
                 "responses": {"200": {"description": "Success"}},
             },
             [("`query` parameter `filter`", "#/components/schemas/Missing")],
@@ -456,10 +443,7 @@ def test_unresolvable_reference_behind_a_cycle_is_reported_for_every_response(ct
             "/users": {
                 "get": {
                     "responses": {
-                        status: {
-                            "description": "OK",
-                            "content": {"application/json": {"schema": {"$ref": f"#/components/schemas/{name}"}}},
-                        }
+                        status: ctx.openapi.response({"$ref": f"#/components/schemas/{name}"})
                         for status, name in (("200", first), ("201", second))
                     }
                 }
@@ -502,14 +486,7 @@ def test_detect_unsupported_regex(ctx, pattern, expected):
     operation = ctx.openapi.load_operation(
         "GET /users",
         {
-            "parameters": [
-                {
-                    "in": "query",
-                    "name": "filter",
-                    "required": True,
-                    "schema": {"type": "string", "pattern": pattern},
-                }
-            ],
+            "parameters": [ctx.openapi.parameter("query", "filter", {"type": "string", "pattern": pattern})],
             "responses": {"200": {"description": "Success"}},
         },
     )

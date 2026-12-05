@@ -4,17 +4,23 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import re
 import weakref
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping
+from dataclasses import dataclass
+from datetime import timedelta
+from decimal import Decimal
 from re import Pattern
 from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
+    Literal,
     cast,
 )
 
+from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import exc, schema, types, util
 from sqlalchemy.engine import Engine, reflection
 from sqlalchemy.engine.default import DefaultDialect, DefaultExecutionContext
@@ -27,20 +33,42 @@ from sqlalchemy.sql.compiler import (
 )
 
 import pyathena
+from pyathena.connection import Connection as AthenaConnection
 from pyathena.cursor import Cursor
+from pyathena.engine import ENGINE_DUCKDB, ENGINE_VERSION_3, get_engine_profile
+from pyathena.error import OperationalError
+from pyathena.formatter import (
+    decimal_literal,
+    duckdb_decimal_literal,
+    duckdb_interval_literal,
+    interval_literal,
+    trino_quoted_identifier,
+    trino_string_literal,
+)
+from pyathena.glue import GlueMetadataClient
 from pyathena.sqlalchemy.compiler import (
     AthenaDDLCompiler,
+    AthenaDuckDBDDLCompiler,
+    AthenaDuckDBStatementCompiler,
+    AthenaDuckDBTypeCompiler,
     AthenaStatementCompiler,
     AthenaTypeCompiler,
 )
-from pyathena.sqlalchemy.preparer import AthenaDMLIdentifierPreparer
+from pyathena.sqlalchemy.preparer import (
+    AthenaDMLIdentifierPreparer,
+    AthenaDuckDBIdentifierPreparer,
+)
 from pyathena.sqlalchemy.types import (
     TINYINT,
     AthenaArray,
     AthenaBinary,
     AthenaDate,
+    AthenaDouble,
+    AthenaFloat,
+    AthenaInterval,
     AthenaJSON,
     AthenaMap,
+    AthenaNumeric,
     AthenaStruct,
     AthenaTimestamp,
 )
@@ -84,19 +112,45 @@ ischema_names: dict[str, type[Any]] = {
     "integer": types.INTEGER,
     "int": types.INTEGER,
     "bigint": types.BIGINT,
+    # DuckDB's names of types that Glue stores under another name, which its
+    # information_schema still reports for the columns of a view.
+    "utinyint": TINYINT,
+    "usmallint": types.SMALLINT,
+    "uinteger": types.INTEGER,
+    "ubigint": types.BIGINT,
+    "hugeint": types.DECIMAL,
+    "uhugeint": types.DECIMAL,
+    "timestamp_s": types.TIMESTAMP,
+    "timestamp_ms": types.TIMESTAMP,
+    "timestamp_ns": types.TIMESTAMP,
+    "interval": types.String,
+    "enum": types.String,
+    "bit": types.String,
     "decimal": types.DECIMAL,
     "char": types.CHAR,
     "varchar": types.VARCHAR,
     "string": types.String,
     "date": types.DATE,
+    "time": types.TIME,
     "timestamp": types.TIMESTAMP,
+    # The names of the time zone types of Athena DuckDB, reflected with
+    # timezone=True: Glue's name for a Hive table, and DuckDB's names in its
+    # information_schema.
+    "timestamptz": types.TIMESTAMP,
+    "timestamp with time zone": types.TIMESTAMP,
+    "time with time zone": types.TIME,
     "binary": types.BINARY,
     "varbinary": types.BINARY,
+    # The names of a BLOB column of Athena DuckDB: Glue's for an Iceberg table,
+    # and DuckDB's in its information_schema.
+    "varbyte": types.BINARY,
+    "blob": types.BINARY,
     "array": AthenaArray,
     "map": types.String,
     "struct": AthenaStruct,
     "row": AthenaStruct,
     "json": types.JSON,
+    "uuid": types.String,
 }
 
 
@@ -127,6 +181,85 @@ class _PingConnection:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._connection, name)
+
+
+@dataclass(frozen=True)
+class _EngineSyntax:
+    """How the dialect compiles SQL for, and reflects tables on, one Athena engine.
+
+    Attributes:
+        statement_compiler: The statement compiler class.
+        ddl_compiler: The DDL compiler class.
+        type_compiler_cls: The type compiler class.
+        preparer: The identifier preparer class.
+        supports_views: Whether the engine has views.
+        supports_comments: Whether SQLAlchemy sets comments with separate statements.
+        information_schema_columns: The columns of ``information_schema.columns``
+            that give a column's position, name, type, comment, and whether it
+            is a partition key.
+        view_definitions_from_glue: Whether view definitions are read from AWS
+            Glue instead of with ``SHOW CREATE VIEW``.
+        json_parse_function: The function that makes a JSON value of JSON text,
+            for the JSON elements of ARRAY parameters and literals.
+        decimal_literal: The function that renders a ``Decimal`` inline.
+        interval_literal: The function that renders a ``timedelta`` inline.
+        interval_qualifier: The qualifier that follows the text of an INTERVAL
+            literal of a value that is not a ``timedelta``.
+    """
+
+    statement_compiler: type[SQLCompiler]
+    ddl_compiler: type[DDLCompiler]
+    type_compiler_cls: type[GenericTypeCompiler]
+    preparer: type[IdentifierPreparer]
+    supports_views: bool
+    supports_comments: bool
+    information_schema_columns: str
+    view_definitions_from_glue: bool
+    json_parse_function: Literal["JSON_PARSE", "json"]
+    decimal_literal: Callable[[Decimal], str]
+    interval_literal: Callable[[timedelta], str]
+    interval_qualifier: str
+
+
+# The syntax of each engine, keyed by the name of its EngineProfile.
+_ENGINE_SYNTAXES: dict[str, _EngineSyntax] = {
+    ENGINE_VERSION_3.name: _EngineSyntax(
+        statement_compiler=AthenaStatementCompiler,
+        ddl_compiler=AthenaDDLCompiler,
+        type_compiler_cls=AthenaTypeCompiler,
+        preparer=AthenaDMLIdentifierPreparer,
+        supports_views=True,
+        # The DDL compiler writes comments into CREATE TABLE itself.
+        supports_comments=False,
+        information_schema_columns="ordinal_position, column_name, data_type, comment, extra_info",
+        view_definitions_from_glue=False,
+        json_parse_function="JSON_PARSE",
+        decimal_literal=decimal_literal,
+        interval_literal=interval_literal,
+        interval_qualifier=" DAY TO SECOND",
+    ),
+    ENGINE_DUCKDB.name: _EngineSyntax(
+        statement_compiler=AthenaDuckDBStatementCompiler,
+        ddl_compiler=AthenaDuckDBDDLCompiler,
+        type_compiler_cls=AthenaDuckDBTypeCompiler,
+        preparer=AthenaDuckDBIdentifierPreparer,
+        supports_views=True,
+        supports_comments=True,
+        # DuckDB has no partition information there.
+        information_schema_columns=(
+            "ordinal_position, column_name, data_type, column_comment, NULL AS extra_info"
+        ),
+        # Athena DuckDB has no SHOW CREATE VIEW; Glue keeps the SQL of its views.
+        view_definitions_from_glue=True,
+        # DuckDB has no json_parse(); its json() parses JSON text.
+        json_parse_function="json",
+        # DuckDB reads DECIMAL '...' as DECIMAL(18,3).
+        decimal_literal=duckdb_decimal_literal,
+        # DuckDB rejects DAY TO SECOND.
+        interval_literal=duckdb_interval_literal,
+        interval_qualifier="",
+    ),
+}
 
 
 class AthenaDialect(DefaultDialect):
@@ -170,6 +303,17 @@ class AthenaDialect(DefaultDialect):
             - partition: Mark column as partition key
             - cluster: Mark column as clustering key
 
+    Engines:
+        The dialect compiles SQL for the engine that the connection's queries
+        run on: Athena engine version 3, or Athena DuckDB. The first connection
+        of a SQLAlchemy engine decides it, as ``pyathena.connect()`` resolves
+        the engine of a query: from ``engine_version``, else from the
+        workgroup with ``GetWorkGroup``. With ``engine_version`` in the URL
+        query, statements compiled before any connection use that engine too;
+        otherwise they use Athena engine version 3. A later connection that
+        resolves another engine fails, so a workgroup whose engine changes
+        needs a new SQLAlchemy engine.
+
     See Also:
         SQLAlchemy Dialects:
         https://docs.sqlalchemy.org/en/20/dialects/
@@ -180,7 +324,8 @@ class AthenaDialect(DefaultDialect):
     statement_compiler: type[SQLCompiler] = AthenaStatementCompiler
     ddl_compiler: type[DDLCompiler] = AthenaDDLCompiler
     type_compiler_cls: ClassVar[type[GenericTypeCompiler]] = AthenaTypeCompiler
-    default_paramstyle: str = pyathena.paramstyle
+    # The cursor renders bound values into the statement with its formatter.
+    default_paramstyle: str = "pyformat"
     max_identifier_length: int = 255
     cte_follows_insert: bool = True
     supports_alter: bool = False
@@ -244,10 +389,20 @@ class AthenaDialect(DefaultDialect):
         types.ARRAY: AthenaArray,
         types.Date: AthenaDate,
         types.DateTime: AthenaTimestamp,
+        types.Double: AthenaDouble,
+        types.Float: AthenaFloat,
+        types.Interval: AthenaInterval,
         types.JSON: AthenaJSON,
+        types.Numeric: AthenaNumeric,
     }
 
     ischema_names: dict[str, type[Any]] = ischema_names
+
+    # The engine that the dialect compiles for; see _set_engine().
+    _engine_name: str = ENGINE_VERSION_3.name
+    _engine_syntax: _EngineSyntax = _ENGINE_SYNTAXES[ENGINE_VERSION_3.name]
+    # Whether a connection has decided the engine, in initialize().
+    _engine_connected: bool = False
 
     _connect_options: dict[str, Any] = {}  # type: ignore[override]  # noqa: RUF012
     _pattern_column_type: Pattern[str] = re.compile(r"^([a-zA-Z]+)(?:$|[\(|<](.+)[\)|>]$)")
@@ -271,8 +426,11 @@ class AthenaDialect(DefaultDialect):
                 for the default.
             **kwargs: Keyword arguments forwarded to ``DefaultDialect.__init__``.
                 Those that are URL engine options take precedence over the same
-                options in the connection URL query.
+                options in the connection URL query. The dialect always uses
+                the ``pyformat`` paramstyle, so a ``paramstyle`` given here or
+                set on the DB API module is not used.
         """
+        kwargs["paramstyle"] = self.default_paramstyle
         DefaultDialect.__init__(self, **kwargs)
         self._json_deserializer = json_deserializer
         self._json_serializer = json_serializer
@@ -281,13 +439,74 @@ class AthenaDialect(DefaultDialect):
         self._explicit_engine_options = frozenset(
             name for name in self._URL_ENGINE_OPTIONS if name in kwargs
         )
-        # Whether the connection options are those of the engine's first
-        # connection (see initialize()), and the arguments of the connections
-        # that connect() creates until then, by connection identity. An entry
-        # holds its connection weakly and goes with it, so a dialect that is
-        # never initialized keeps no closed connections.
+        # The cursor options of the connection that initializes the dialect,
+        # read in initialize(), and the arguments of the connections that
+        # connect() creates until then, by connection identity. An entry holds its
+        # connection weakly and goes with it, so a dialect that is never
+        # initialized keeps no closed connections.
         self._connected = False
         self._connection_arguments: dict[int, tuple[weakref.ref[Any], dict[str, Any]]] = {}
+        self._connection_s3_staging_dir: str | None = None
+        self._connection_catalog_name: str | None = None
+
+    def _set_engine(self, name: str) -> None:
+        """Compile SQL for, and reflect tables on, an engine.
+
+        Args:
+            name: The name of the engine's ``EngineProfile``.
+        """
+        syntax = _ENGINE_SYNTAXES[name]
+        self._engine_name = name
+        self._engine_syntax = syntax
+        self.statement_compiler = syntax.statement_compiler
+        self.ddl_compiler = syntax.ddl_compiler
+        self.type_compiler_instance = self.type_compiler = syntax.type_compiler_cls(self)
+        self.preparer = syntax.preparer
+        self.identifier_preparer = syntax.preparer(self)
+        self.supports_views = syntax.supports_views
+        self.supports_comments = syntax.supports_comments
+
+    def _connection_engine_name(self, dbapi_connection: Any) -> str:
+        """Return the engine of the queries of a connection's default cursor.
+
+        Args:
+            dbapi_connection: The PyAthena connection, or the async adapter around one.
+
+        Returns:
+            The name of the engine's ``EngineProfile``.
+
+        Raises:
+            OperationalError: If ``GetWorkGroup`` failed in a way that a later
+                request may not, such as throttling.
+        """
+        # As the cursor does, a query without a workgroup targets primary.
+        work_group = self._cursor_option(dbapi_connection, "work_group") or "primary"
+        profile, final = dbapi_connection._lookup_engine_profile(work_group)
+        if not final:
+            raise OperationalError(
+                f"Failed to get the engine of workgroup {work_group!r}. "
+                "Connect again, or pass engine_version in the connection URL to choose "
+                "the engine without GetWorkGroup."
+            )
+        return cast(str, profile.name)
+
+    @override
+    def on_connect(self) -> Callable[[Any], None] | None:
+        def check_engine(dbapi_connection: Any) -> None:
+            # SQLAlchemy calls this before initialize() on the first connection,
+            # which decides the engine.
+            if not self._engine_connected:
+                return
+            name = self._connection_engine_name(dbapi_connection)
+            if name != self._engine_name:
+                raise OperationalError(
+                    f"The connection runs queries on {name!r}, but this SQLAlchemy engine "
+                    f"compiles them for {self._engine_name!r}, the engine of its first "
+                    "connection. Create a new SQLAlchemy engine after the engine of the "
+                    "workgroup changes."
+                )
+
+        return check_engine
 
     @classmethod
     @override
@@ -372,16 +591,20 @@ class AthenaDialect(DefaultDialect):
             and "use_insertmanyvalues" not in self._explicit_engine_options
         ):
             self.use_insertmanyvalues = strtobool(use_insertmanyvalues)
-        # Store on the dialect so compilers can consult connection options
-        # (e.g. catalog_name for S3 Tables detection). Assigned here rather than
-        # in create_connect_args because subclass dialects call this method
-        # directly and mutate the returned dict afterwards; sharing the same
-        # object keeps _connect_options in sync with their updates, and with
-        # connect_args on SQLAlchemy 2.0.47 and earlier, which update it in
-        # place. Once the engine has connected, the options are those of its
-        # first connection (see initialize()).
+        # The engine of the connections, so that statements compiled before the
+        # first connection use it; an unknown name fails in connect(). Once a
+        # connection has decided the engine, the URL does not change it.
+        profile = get_engine_profile(opts.get("engine_version"))
+        if profile is not None and not self._engine_connected:
+            self._set_engine(profile.name)
+        # The DDL compiler reads the URL's options until the dialect is
+        # initialized, and from then on the arguments of the initializing
+        # connection if the dialect created it (see initialize()). A copy,
+        # so that neither driver dialects, which call this method and then add
+        # to the returned dict, nor SQLAlchemy versions that update it with
+        # connect_args change it.
         if not self._connected:
-            self._connect_options = opts
+            self._connect_options = dict(opts)
         return opts
 
     @override
@@ -397,28 +620,100 @@ class AthenaDialect(DefaultDialect):
             arguments[key] = (weakref.ref(connection, lambda _: arguments.pop(key, None)), cparams)
         return connection
 
+    @staticmethod
+    def _cursor_option(raw_connection: PoolProxiedConnection, name: str) -> Any:
+        """Return a cursor option, letting ``cursor_kwargs`` override the connection default."""
+        return raw_connection.cursor_kwargs.get(name, getattr(raw_connection, name))
+
     @override
     def initialize(self, connection: Connection) -> None:
-        # SQLAlchemy calls this on an engine's first connection. From SQLAlchemy
-        # 2.0.48, create_engine() passes connect_args to the connection without
-        # adding them to the dict that create_connect_args() returned, so the
-        # DDL options are taken from the arguments that connect() created the
-        # initializing connection with. A connection that the dialect did not
-        # create, such as one that creator= returns, leaves the connection
-        # options as they are.
-        created = self._connection_arguments.pop(
-            id(self._raw_connection(connection).dbapi_connection), None
-        )
-        super().initialize(connection)
+        # SQLAlchemy's listener on the pool's connect event calls this for new
+        # connections until a call succeeds. From then on, DDL uses that
+        # connection's staging directory and catalog, which its cursor_kwargs
+        # override, also when creator= or a do_connect handler returns a
+        # connection that differs from the connection options. They
+        # are read first, so that a connection without them changes no dialect
+        # state. The DDL options are the arguments that connect() created the
+        # connection with; one that the dialect did not create, such as one
+        # that creator= returns, leaves the URL's.
+        raw_connection = self._raw_connection(connection)
+        # The connection decides the engine first. A failure here leaves the
+        # engine undecided, and SQLAlchemy initializes the dialect again on the
+        # next connection.
+        self._set_engine(self._connection_engine_name(raw_connection.dbapi_connection))
+        self._engine_connected = True
+        s3_staging_dir = self._cursor_option(raw_connection, "s3_staging_dir") or None
+        catalog_name = self._cursor_option(raw_connection, "catalog_name")
+        created = self._connection_arguments.pop(id(raw_connection.dbapi_connection), None)
+        # super() sets default_schema_name before checks that can raise, such
+        # as the label_length check; a connection that fails them leaves none.
+        default_schema_name = self.default_schema_name
+        try:
+            super().initialize(connection)
+        except BaseException:
+            self.default_schema_name = default_schema_name
+            raise
+        self._connection_s3_staging_dir = s3_staging_dir
+        self._connection_catalog_name = catalog_name
         if created is not None:
             self._connect_options = created[1]
         self._connected = True
         self._connection_arguments.clear()
 
-    @staticmethod
-    def _cursor_option(raw_connection: PoolProxiedConnection, name: str) -> Any:
-        """Return a cursor option, letting ``cursor_kwargs`` override the connection default."""
-        return raw_connection.cursor_kwargs.get(name, getattr(raw_connection, name))
+    @property
+    def default_s3_staging_dir(self) -> str | None:
+        """The S3 staging directory of the cursors that run the engine's statements.
+
+        Once the dialect is initialized, it is the staging directory of the
+        connection that initialized it, normally the engine's first, which
+        ``connect_args`` can set. Before that, it comes from the
+        ``s3_staging_dir`` option of the connection URL, else from the
+        ``AWS_ATHENA_S3_STAGING_DIR`` environment variable, and an empty
+        string, which a ``URL`` object can give, disables it. A dialect without
+        connection options, such as one that no engine created or a mock
+        engine's, has none.
+
+        Returns:
+            The staging directory, or ``None`` when there is none.
+        """
+        if self._connected:
+            return self._connection_s3_staging_dir
+        # A dialect that no engine created has no connection options, and the
+        # environment variable alone does not give it a staging directory.
+        if not self._connect_options:
+            return None
+        s3_staging_dir = self._connect_options.get("s3_staging_dir")
+        if s3_staging_dir is None:
+            s3_staging_dir = os.getenv(AthenaConnection._ENV_S3_STAGING_DIR)
+        return cast(str | None, s3_staging_dir) or None
+
+    @property
+    def default_catalog_name(self) -> str | None:
+        """The catalog of the cursors that run the engine's statements.
+
+        Once the dialect is initialized, it is the catalog of the connection
+        that initialized it, normally the engine's first, which
+        ``connect_args`` can set. Before that, it comes from the
+        ``catalog_name`` option of the connection URL.
+
+        Returns:
+            The catalog name, or ``None`` when none is given, such as before
+            the dialect is initialized when the URL has no ``catalog_name``,
+            or when ``cursor_kwargs`` set it to ``None``.
+        """
+        if self._connected:
+            return self._connection_catalog_name
+        return cast(str | None, self._connect_options.get("catalog_name"))
+
+    @property
+    def _ddl_schema_name(self) -> str:
+        """The schema in the location of a table that DDL leaves without one.
+
+        It is ``default_schema_name`` once the dialect is initialized. Before
+        that, it is the ``schema_name`` that the connection URL gives, or
+        Athena's ``default`` database.
+        """
+        return self.default_schema_name or self._connect_options.get("schema_name") or "default"
 
     @classmethod
     def _reflection_schema(cls, raw_connection: PoolProxiedConnection, schema: str | None) -> str:
@@ -439,16 +734,19 @@ class AthenaDialect(DefaultDialect):
 
     @override
     def _get_default_schema_name(self, connection: Connection) -> str:
-        # SQLAlchemy calls this once per engine, on its first connection. The
-        # default schema is the database that unqualified statements and
-        # reflection without a schema use on that connection; no query is needed
-        # to find it.
+        # DefaultDialect.initialize() calls this before checks that can still
+        # fail, such as the label_length check. The default schema is the
+        # database that unqualified statements and reflection without a schema
+        # use on that connection; no query is needed to find it.
         return self._reflection_schema(self._raw_connection(connection), None)
 
     @staticmethod
     def _fold_table_name(catalog: str | None, name: str) -> str:
-        """Glue lowercases table names, so ``AwsDataCatalog`` lookups fold case."""
-        return name.lower() if (catalog or "").lower() == "awsdatacatalog" else name
+        """Glue lowercases table names, so ``AwsDataCatalog`` lookups fold case.
+
+        Without a catalog, a lookup reads ``AwsDataCatalog``.
+        """
+        return name.lower() if (catalog or "awsdatacatalog").lower() == "awsdatacatalog" else name
 
     @reflection.cache
     def _get_schemas(self, connection, **kw):
@@ -601,7 +899,10 @@ class AthenaDialect(DefaultDialect):
         no such envelope: it reports a missing table in its connector's own
         words, which cannot be recognized at all.
         """
-        return code == "MetadataException" and (catalog or "").lower() != "awsdatacatalog"
+        return (
+            code == "MetadataException"
+            and (catalog or "awsdatacatalog").lower() != "awsdatacatalog"
+        )
 
     @classmethod
     def _without_fallback_retries(cls, retry_config: RetryConfig) -> RetryConfig:
@@ -623,12 +924,13 @@ class AthenaDialect(DefaultDialect):
         """Open an API cursor for the queries this dialect parses itself.
 
         Reflection reads these rows directly, so they must not arrive in the
-        result format chosen for user queries: a DataFrame cursor reports a NULL
-        or blank value as NaN, as an empty string, or as a dropped row depending
-        on its backend and on UNLOAD.
+        result format chosen for user queries: ``ArrowCursor``, ``PandasCursor``,
+        ``PolarsCursor``, and their variants can report a NULL or blank value as
+        NaN, as an empty string, or as a dropped row, depending on the cursor and
+        on UNLOAD.
 
-        The converter is pinned too: a connection-level one chosen for a
-        DataFrame cursor would otherwise be applied to this one.
+        The converter is pinned too: a connection-level one chosen for one of those
+        cursors would otherwise be applied to this one.
 
         The async connection adapter maps ``Cursor`` to its own counterpart and
         returns its wrapper, so this is typed by the interface used here rather
@@ -668,13 +970,13 @@ class AthenaDialect(DefaultDialect):
         # Athena resolves identifiers case-insensitively and information_schema
         # reports lowercase names; plain equality keeps the filter pushed down.
         # The answer must reflect the catalog now, so query result reuse is off.
-        schema = str(schema).lower().replace("'", "''")
-        table_name = table_name.lower().replace("'", "''")
+        schema_literal = trino_string_literal(str(schema).lower())
+        table_literal = trino_string_literal(table_name.lower())
         with self._internal_cursor(raw_connection) as cursor:
             cursor.execute(
-                "SELECT ordinal_position, column_name, data_type, comment, extra_info "
+                f"SELECT {self._engine_syntax.information_schema_columns} "
                 "FROM information_schema.columns "
-                f"WHERE table_schema = '{schema}' AND table_name = '{table_name}'",
+                f"WHERE table_schema = {schema_literal} AND table_name = {table_literal}",
                 result_reuse_enable=False,
             )
             rows = cursor.fetchall()
@@ -683,7 +985,7 @@ class AthenaDialect(DefaultDialect):
             self._column(
                 column_name,
                 # Athena exposes Hive STRING as unbounded VARCHAR in information_schema.
-                "string" if data_type == "varchar" else data_type,
+                "string" if data_type.lower() == "varchar" else data_type,
                 comment,
                 extra_info == "partition key" or None,
             )
@@ -777,7 +1079,12 @@ class AthenaDialect(DefaultDialect):
     ):
         raw_connection = self._raw_connection(connection)
         schema = self._reflection_schema(raw_connection, schema)
-        query = f"""SHOW CREATE VIEW "{schema}"."{view_name}";"""
+        if self._engine_syntax.view_definitions_from_glue:
+            return self._view_definition_from_glue(raw_connection, schema, view_name)
+        query = (
+            f"SHOW CREATE VIEW {trino_quoted_identifier(schema)}."
+            f"{trino_quoted_identifier(view_name)};"
+        )
         with self._internal_cursor(raw_connection) as cursor:
             try:
                 cursor.execute(query)
@@ -797,6 +1104,43 @@ class AthenaDialect(DefaultDialect):
         # Athena returns the definition one line per row and blank lines as
         # empty values, which are part of the definition.
         return "\n".join(row[0] or "" for row in rows)
+
+    def _view_definition_from_glue(
+        self, raw_connection: PoolProxiedConnection, schema: str | None, view_name: str
+    ) -> str:
+        """Read a view's SQL from AWS Glue.
+
+        Args:
+            raw_connection: The pooled connection.
+            schema: The view's schema.
+            view_name: The view name.
+
+        Returns:
+            The SQL that created the view, without ``CREATE VIEW``.
+
+        Raises:
+            NoSuchTableError: If there is no such view.
+            NotImplementedError: If Glue does not hold the catalog.
+            OperationalError: If the Glue request fails otherwise.
+        """
+        # Without a catalog, the view is read from AwsDataCatalog, as other lookups are.
+        catalog = self._cursor_option(raw_connection, "catalog_name") or "AwsDataCatalog"
+        if not GlueMetadataClient.supports(catalog):
+            raise NotImplementedError(
+                f"View definitions are read from AWS Glue, which does not hold {catalog!r}."
+            )
+        name = self._fold_table_name(catalog, view_name)
+        try:
+            text = raw_connection._get_view_text(catalog, schema, name)
+        except ClientError as e:
+            if _get_error_code(e) == "EntityNotFoundException":
+                raise exc.NoSuchTableError(f"{schema}.{view_name}") from e
+            raise OperationalError(*e.args) from e
+        except BotoCoreError as e:
+            raise OperationalError(*e.args) from e
+        if text is None:
+            raise exc.NoSuchTableError(f"{schema}.{view_name}")
+        return cast(str, text)
 
     @override
     @reflection.cache
@@ -833,15 +1177,29 @@ class AthenaDialect(DefaultDialect):
                 arguments than SQLAlchemy's ``DECIMAL`` accepts.
         """
         type_ = type_.strip()
+        # DuckDB writes an ARRAY type as item[], or item[n] with a fixed size.
+        array = re.fullmatch(r"(.+)\[\d*\]", type_, re.DOTALL)
+        if array:
+            try:
+                return AthenaArray(self._get_column_type(array.group(1), _nested=True))
+            except (TypeError, ValueError):
+                util.warn(f"Did not recognize type '{type_}'")
+                return types.NullType()
         match = self._pattern_column_type.match(type_)
         if match:
             name = match.group(1).lower()
             length = match.group(2)
+            # Hive writes struct<name:type>; Trino row(name type) and DuckDB
+            # STRUCT(name type) separate a field's name from its type by a space.
+            hive_syntax = type_[match.end(1)] == "<" if length else False
         else:
             name = type_.lower()
             length = None
+            hive_syntax = False
 
-        if name == "array":
+        # Glue reports the ARRAY columns of Iceberg tables created on Athena
+        # DuckDB as list<item>.
+        if name in ("array", "list"):
             try:
                 return AthenaArray(self._get_column_type(length, _nested=True) if length else None)
             except (TypeError, ValueError):
@@ -864,7 +1222,7 @@ class AthenaDialect(DefaultDialect):
             for field in _split_type_arguments(length):
                 pattern = (
                     r'\s*("(?:[^"]|"")*"|`(?:[^`]|``)*`|[^:]+)\s*:\s*(.+)'
-                    if name == "struct"
+                    if hive_syntax
                     else r'\s*("(?:[^"]|"")*"|`(?:[^`]|``)*`|[^\s:]+)(?:\s*:\s*|\s+)(.+)'
                 )
                 match = re.fullmatch(
@@ -887,6 +1245,8 @@ class AthenaDialect(DefaultDialect):
             util.warn(f"Did not recognize type '{type_}'")
             col_type = types.NullType
 
+        if name in ("timestamptz", "timestamp with time zone", "time with time zone"):
+            return col_type(timezone=True)
         args = []
         if length:
             if col_type is types.DECIMAL:
@@ -932,16 +1292,7 @@ class AthenaDialect(DefaultDialect):
             parameters: The statement parameters.
             context: The SQLAlchemy execution context, if any.
         """
-        on_start_query_execution = None
-        if isinstance(context, ExecutionContext):
-            execution_options = context.execution_options
-            if execution_options is not None:
-                on_start_query_execution = execution_options.get("on_start_query_execution")
-
-        if on_start_query_execution is not None:
-            cursor.execute(statement, parameters, on_start_query_execution=on_start_query_execution)
-        else:
-            cursor.execute(statement, parameters)
+        cursor.execute(statement, parameters, **self._execute_kwargs(context))
 
         # An executemany context reaches do_execute only for insertmanyvalues
         # pages; other executemany statements go through do_executemany.
@@ -952,6 +1303,53 @@ class AthenaDialect(DefaultDialect):
                 context._rowcount = count
             else:
                 context._rowcount = total + count if total >= 0 and count >= 0 else -1
+
+    def _execute_kwargs(self, context: ExecutionContext | None) -> dict[str, Any]:
+        """Build the keyword arguments that every ``do_execute*`` method passes to the cursor.
+
+        The dialect's paramstyle is passed so that the module-level
+        ``pyathena.paramstyle`` does not change how the cursor reads the
+        statement that this dialect compiled.
+
+        Args:
+            context: The SQLAlchemy execution context, if any.
+
+        Returns:
+            The ``paramstyle`` and, when the ``on_start_query_execution``
+            execution option is set, that callback.
+        """
+        kwargs: dict[str, Any] = {"paramstyle": self.paramstyle}
+        if isinstance(context, ExecutionContext) and context.execution_options is not None:
+            callback = context.execution_options.get("on_start_query_execution")
+            if callback is not None:
+                kwargs["on_start_query_execution"] = callback
+        return kwargs
+
+    @override
+    def do_executemany(self, cursor, statement, parameters, context=None):
+        """Execute a statement once for each parameter set with the DB API cursor.
+
+        Args:
+            cursor: The DB API cursor.
+            statement: The SQL statement.
+            parameters: The parameter sets, one per execution.
+            context: The SQLAlchemy execution context, if any.
+        """
+        cursor.executemany(statement, parameters, **self._execute_kwargs(context))
+
+    @override
+    def do_execute_no_params(self, cursor, statement, context=None):
+        """Execute a statement without parameters with the DB API cursor.
+
+        SQLAlchemy calls this for a statement without parameters under the
+        ``no_parameters`` execution option.
+
+        Args:
+            cursor: The DB API cursor.
+            statement: The SQL statement.
+            context: The SQLAlchemy execution context, if any.
+        """
+        cursor.execute(statement, **self._execute_kwargs(context))
 
     @override
     def do_rollback(self, dbapi_connection: PoolProxiedConnection) -> None:

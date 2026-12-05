@@ -7078,7 +7078,7 @@ pub struct PackageBuildIsolationArgs {
     no_build_isolation_package: Vec<PackageName>,
 }
 
-#[derive(Args)]
+#[derive(Args, Default)]
 #[group(skip)]
 pub struct ReinstallArgs {
     /// Reinstall all packages, regardless of whether they're already installed. Implies
@@ -7105,7 +7105,7 @@ pub struct ReinstallArgs {
     reinstall_package: Vec<PackageName>,
 }
 
-#[derive(Args)]
+#[derive(Args, Default)]
 #[group(skip)]
 pub struct CompileBytecodeArgs {
     /// Compile Python files to bytecode after installation.
@@ -7726,36 +7726,25 @@ pub enum BuildBackendCommand {
 #[cfg(test)]
 mod tests {
     use clap::{CommandFactory, Parser};
+    use test_case::test_case;
 
     use super::{AuthCommand, Cli, Commands};
 
-    #[test]
-    fn auth_keyring_provider_hidden_from_help() {
+    #[test_case("login")]
+    #[test_case("logout")]
+    #[test_case("token")]
+    fn auth_keyring_provider_hidden_from_help(subcommand: &str) {
         let mut command = Cli::command();
         let auth = command
             .find_subcommand_mut("auth")
             .expect("auth subcommand should exist");
 
-        let login_help = auth
-            .find_subcommand_mut("login")
-            .expect("auth login subcommand should exist")
+        let help = auth
+            .find_subcommand_mut(subcommand)
+            .expect("auth subcommand should exist")
             .render_help()
             .to_string();
-        assert!(!login_help.contains("--keyring-provider"));
-
-        let logout_help = auth
-            .find_subcommand_mut("logout")
-            .expect("auth logout subcommand should exist")
-            .render_help()
-            .to_string();
-        assert!(!logout_help.contains("--keyring-provider"));
-
-        let token_help = auth
-            .find_subcommand_mut("token")
-            .expect("auth token subcommand should exist")
-            .render_help()
-            .to_string();
-        assert!(!token_help.contains("--keyring-provider"));
+        assert!(!help.contains("--keyring-provider"));
     }
 
     #[test]

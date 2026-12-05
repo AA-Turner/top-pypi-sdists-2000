@@ -5,16 +5,19 @@
 
     A port of Ruby on Rails' inflector to Python.
 
-    :copyright: (c) 2012-2020 by Janne Vanhala
+    :copyright: (c) 2012-2026 by Janne Vanhala
 
     :license: MIT, see LICENSE for more details.
 """
 import re
+import typing
 import unicodedata
 
-__version__ = '0.5.1'
+__version__ = '0.6.0'
 
-PLURALS = [
+RegexReplaceList = typing.List[typing.Tuple[str, str]]
+
+PLURALS: RegexReplaceList = [
     (r"(?i)(quiz)$", r'\1zes'),
     (r"(?i)^(oxen)$", r'\1'),
     (r"(?i)^(ox)$", r'\1en'),
@@ -40,7 +43,7 @@ PLURALS = [
     (r"$", 's'),
 ]
 
-SINGULARS = [
+SINGULARS: RegexReplaceList = [
     (r"(?i)(database)s$", r'\1'),
     (r"(?i)(quiz)zes$", r'\1'),
     (r"(?i)(matr)ices$", r'\1ix'),
@@ -76,7 +79,7 @@ SINGULARS = [
     (r"(?i)s$", ''),
 ]
 
-UNCOUNTABLES = {
+UNCOUNTABLES: typing.Set[str] = {
     'equipment',
     'fish',
     'information',
@@ -410,7 +413,7 @@ def underscore(word: str) -> str:
         'IoError'
 
     """
-    word = re.sub(r"([A-Z]+)([A-Z][a-z])", r'\1_\2', word)
+    word = re.sub(r"([A-Z])(?=[A-Z][a-z])", r'\1_', word)
     word = re.sub(r"([a-z\d])([A-Z])", r'\1_\2', word)
     word = word.replace("-", "_")
     return word.lower()

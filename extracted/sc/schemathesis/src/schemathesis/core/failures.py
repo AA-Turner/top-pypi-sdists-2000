@@ -66,6 +66,9 @@ class Failure(AssertionError):
     kind_title: ClassVar[str] = "Custom check failed"
 
     __slots__ = ("operation", "title", "message", "case_id", "severity")
+    # CWE / OWASP identifiers a security dashboard can group this failure under, as `(type, value)` pairs.
+    # The class default also serves subclasses that never call `Failure.__init__`.
+    weaknesses: tuple[tuple[str, str], ...] = ()
     # Whether rerunning as the identity that sent the request reproduces the failure.
     reproducible_by_identity: ClassVar[bool] = True
 
@@ -77,12 +80,14 @@ class Failure(AssertionError):
         message: str,
         case_id: str | None = None,
         severity: Severity = Severity.MEDIUM,
+        weaknesses: tuple[tuple[str, str], ...] = (),
     ) -> None:
         self.operation = operation
         self.title = title if title is not None else self.kind_title
         self.message = message
         self.case_id = case_id
         self.severity = severity
+        self.weaknesses = weaknesses
 
     def __repr__(self) -> str:
         return (
@@ -97,7 +102,7 @@ class Failure(AssertionError):
 
     def asdict(self) -> dict[str, Any]:
         """Wire representation shared by the NDJSON report and cross-worker transport."""
-        return {
+        data: dict[str, object] = {
             "type": self.__class__.__name__,
             "code": self.code,
             "operation": self.operation,
@@ -106,6 +111,9 @@ class Failure(AssertionError):
             "case_id": self.case_id,
             "severity": self.severity.value,
         }
+        if self.weaknesses:
+            data["weaknesses"] = [list(pair) for pair in self.weaknesses]
+        return data
 
     # The title breaks ties, e.g. two custom checks failing with the same message
     def __lt__(self, other: Failure) -> bool:
@@ -174,7 +182,7 @@ class CustomFailure(Failure):
     checks = ()
     kind_title = "Custom check failed"
 
-    __slots__ = ("exception", "origin")
+    __slots__ = ("exception", "origin", "checked_case_id")
 
     def __init__(
         self,
@@ -185,15 +193,23 @@ class CustomFailure(Failure):
         exception: Exception,
         case_id: str | None = None,
         severity: Severity = Severity.MEDIUM,
+        checked_case_id: str | None = None,
     ) -> None:
         super().__init__(operation=operation, title=title, message=message, case_id=case_id, severity=severity)
         self.exception = exception
         self.origin = get_origin(exception)
+        # Set when the check sent extra requests: the failure belongs to the last one, after the checked request.
+        self.checked_case_id = checked_case_id
 
     @property
     def _unique_key(self) -> str:
         # Include `title` (the check) so distinct checks raising at the same line don't collapse.
         return f"{self.title}|{self.origin}"
+
+    def related_case_ids(self) -> tuple[str, ...]:
+        if self.checked_case_id is None:
+            return ()
+        return (self.checked_case_id,)
 
 
 class ResponseTimeExceeded(Failure):
@@ -279,8 +295,23 @@ class IgnoredAuth(Failure):
         scenario: AuthScenario,
         title: str = "API accepts requests without authentication",
         case_id: str | None = None,
+        accepted: bool = True,
     ) -> None:
-        super().__init__(operation=operation, title=title, message=message, case_id=case_id, severity=Severity.CRITICAL)
+        if not accepted:
+            # An unexpected rejection status shows no authentication weakness.
+            weaknesses: tuple[tuple[str, str], ...] = ()
+        elif scenario is AuthScenario.NO_AUTH:
+            weaknesses = (("cwe", "306"), ("owasp", "API2:2023"))
+        else:
+            weaknesses = (("cwe", "1390"), ("owasp", "API2:2023"))
+        super().__init__(
+            operation=operation,
+            title=title,
+            message=message,
+            case_id=case_id,
+            severity=Severity.CRITICAL,
+            weaknesses=weaknesses,
+        )
         # Which credentials the request carried when the API still let it through.
         self.scenario = scenario
 
@@ -295,6 +326,24 @@ class ContentTypeServerError(ServerError):
     code = "ST102"
     checks = ("not_a_server_error",)
     kind_title = "Server error on undeclared request Content-Type"
+
+    __slots__ = ()
+
+    def __init__(self, *, operation: str, status_code: int, message: str, case_id: str | None = None) -> None:
+        super().__init__(
+            operation=operation,
+            status_code=status_code,
+            message=message,
+            case_id=case_id,
+        )
+
+
+class AcceptServerError(ServerError):
+    """Server failed on a request whose `Accept` header is malformed."""
+
+    code = "ST121"
+    checks = ("not_a_server_error",)
+    kind_title = "Server error on malformed Accept header"
 
     __slots__ = ()
 
@@ -396,6 +445,8 @@ class _ReportedFailureGroup(FailureGroup, AssertionError):
     """FailureGroup that test runners and Hypothesis treat as a failed test, not as an interrupt."""
 
 
+# Shown under the path users import it from
+FailureGroup.__module__ = _ReportedFailureGroup.__module__ = "schemathesis.errors"
 _ReportedFailureGroup.__name__ = _ReportedFailureGroup.__qualname__ = "FailureGroup"
 
 

@@ -1,5 +1,6 @@
 import pytest
 
+from test.apps import builders
 from test.utils import load_yaml_or_fail
 
 RESPONSES = {"responses": {"default": {"description": "OK"}}}
@@ -66,6 +67,31 @@ def test_filters_with_cli_options(ctx, cli, args, expected, cassette_path):
         args=[f"--{key}={value}" for key, value in args.items()],
         kwargs={},
     )
+
+
+@pytest.mark.parametrize(
+    ["args", "expected"],
+    (
+        (
+            ["--exclude-path-regex=^/a$", "--exclude-path-regex=^/b$"],
+            ["GET /c", "GET /d"],
+        ),
+        (
+            ["--include-path-regex=^/a$", "--include-path-regex=^/b$"],
+            ["POST /a", "GET /b"],
+        ),
+        (
+            ["--include-path-regex=^/b$", "--include-path-regex=^/a$", "--include-method-regex=GET"],
+            ["GET /b"],
+        ),
+    ),
+    ids=["exclude", "include", "include-with-another-attribute"],
+)
+def test_repeated_regex_filters_match_any_pattern(ctx, cli, args, expected, cassette_path):
+    api = ctx.openapi.apps.success()
+    schema_path = ctx.openapi.write_schema(SCHEMA)
+
+    assert_filtered(cli, schema_path, cassette_path, f"{api.base_url}/api", expected, args=args, kwargs={})
 
 
 @pytest.mark.parametrize(
@@ -253,7 +279,7 @@ def test_unmatched_filter_suggests_the_operation_it_nearly_names(ctx, cli, snaps
 
 
 def test_combined_regex_filters_are_reported_as_one(ctx, cli, snapshot_cli):
-    # Every `*-regex` option builds a single filter whose criteria must all hold.
+    # Regex options on different attributes form one filter whose criteria must all hold.
     api = ctx.openapi.apps.success()
     assert (
         _run_with_filters(cli, ctx, api, "--include-name-regex=^ZZZ$", "--include-method-regex=^QQQ$") == snapshot_cli
@@ -265,7 +291,7 @@ def test_no_report_when_an_operation_is_skipped_while_walking(ctx, cli, snapshot
     api = ctx.openapi.apps.success()
     assert (
         cli.run(
-            str(ctx.openapi.write_schema({**SCHEMA, "/empty": {"get": {}}})),
+            str(ctx.makefile(builders.build_schema({**SCHEMA, "/empty": {"get": {}}}))),
             "--checks=not_a_server_error",
             "--max-examples=1",
             "--phases=fuzzing",

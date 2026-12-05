@@ -6,11 +6,13 @@ import time
 import warnings
 from urllib.parse import quote
 from .base import ConfluenceCloudBase
-import requests
 from requests import HTTPError
+from atlassian import utils
 from atlassian.errors import (
+    ApiConflictError,
     ApiError,
     ApiNotFoundError,
+    ApiPermissionError,
 )
 from .cloud import ConfluenceCloud  # noqa: F401
 
@@ -39,6 +41,17 @@ class Cloud(ConfluenceCloudBase):
             kwargs["api_root"] = "wiki/api/v2"
         url = url.strip("/")
         super(Cloud, self).__init__(url, *args, **kwargs)
+        # Tenant URLs (e.g. ``https://example.atlassian.net``) serve the REST
+        # API under the ``/wiki`` context path.  API-gateway URLs already
+        # carry their tenant prefix and must not be rewritten.
+        from ...confluence_base import ConfluenceBase as VersionedConfluenceBase
+
+        if (
+            VersionedConfluenceBase._is_cloud_url(self.url)
+            and not VersionedConfluenceBase._is_api_gateway_url(self.url)
+            and "/wiki" not in self.url
+        ):
+            self.url = self.url_joiner(self.url, "wiki")
 
     def _cloud_wiki_url(self, path):
         """Return an absolute Cloud URL under the site's ``/wiki`` context."""
@@ -126,7 +139,9 @@ class Cloud(ConfluenceCloudBase):
         download_url = self.get_pdf_download_url_for_confluence_cloud(export_url)
         if not download_url:
             raise ApiNotFoundError("Failed to export page as PDF", reason="Failed to get download PDF URL")
-        response = requests.get(download_url, timeout=75)
+        response = self.session.get(
+            download_url, timeout=self.timeout, verify=self.verify_ssl, proxies=self.proxies, cert=self.cert
+        )
         response.raise_for_status()
         if not response.content.startswith(b"%PDF-"):
             raise ApiError(
@@ -142,7 +157,7 @@ class Cloud(ConfluenceCloudBase):
     # Content Management
     def get_content(self, content_id, **kwargs):
         """Get content by ID."""
-        return self.get(f"content/{content_id}", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}", **kwargs)
 
     def iter_page_versions(self, page_id, limit=200, expand=None):
         """Yield every version of a legacy Confluence Cloud page lazily."""
@@ -174,81 +189,101 @@ class Cloud(ConfluenceCloudBase):
 
     def get_content_by_type(self, content_type, **kwargs):
         """Get content by type (page, blogpost, etc.)."""
-        return self.get("content", params={"type": content_type, **kwargs})
+        return self.get("rest/api/content", params={"type": content_type, **kwargs})
 
     def get_all_pages_from_space(self, space_key, **kwargs):
-        """Get all pages from space."""
-        return self._get_paged("content", params={"spaceKey": space_key, "type": "page", **kwargs})
+        """
+        Get all pages from space.
+
+        :param space_key: The space key to fetch pages from.
+        :param content_type: OPTIONAL: The content type to return ('page', 'blogpost'). Default: page.
+        :param kwargs: OPTIONAL: Other query parameters, such as start, limit, status and expand.
+                                 Parameters set to None are not sent.
+        :return: Generator yielding pages one by one, following pagination.
+        """
+        params = {"spaceKey": space_key, "type": kwargs.pop("content_type", None) or "page"}
+        params.update({key: value for key, value in kwargs.items() if value is not None})
+        return self._get_paged("rest/api/content", params=params)
 
     def get_all_blog_posts_from_space(self, space_key, **kwargs):
         """Get all blog posts from space."""
-        return self._get_paged("content", params={"spaceKey": space_key, "type": "blogpost", **kwargs})
+        return self._get_paged("rest/api/content", params={"spaceKey": space_key, "type": "blogpost", **kwargs})
 
     def create_content(self, data, **kwargs):
         """Create new content."""
-        return self.post("content", data=data, **kwargs)
+        return self.post("rest/api/content", data=data, **kwargs)
 
     def update_content(self, content_id, data, **kwargs):
         """Update existing content."""
-        return self.put(f"content/{content_id}", data=data, **kwargs)
+        return self.put(f"rest/api/content/{content_id}", data=data, **kwargs)
 
     def delete_content(self, content_id, **kwargs):
         """Delete content."""
-        return self.delete(f"content/{content_id}", **kwargs)
+        return self.delete(f"rest/api/content/{content_id}", **kwargs)
 
     def get_content_children(self, content_id, **kwargs):
         """Get child content."""
-        return self.get(f"content/{content_id}/children", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/child", **kwargs)
 
     def get_content_descendants(self, content_id, **kwargs):
         """Get descendant content."""
-        return self.get(f"content/{content_id}/descendants", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/descendant", **kwargs)
 
     def get_child_pages(self, content_id, **kwargs):
         """Get child pages of a content item."""
-        return self.get(f"content/{content_id}/child/page", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/child/page", **kwargs)
 
     def get_descendant_pages(self, content_id, **kwargs):
         """Get all descendant pages of a content item."""
-        return self.get(f"content/{content_id}/descendant/page", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/descendant/page", **kwargs)
 
     def get_content_ancestors(self, content_id, **kwargs):
-        """Get ancestor content."""
-        return self.get(f"content/{content_id}/ancestors", **kwargs)
+        """Get ancestor content.
+
+        The v1 content API has no ancestors endpoint, so the ancestors are read
+        from the content itself with ``expand=ancestors``.
+
+        :return: list of ancestors, from the top-level page down to the parent
+        """
+        params = {**(kwargs.pop("params", None) or {}), "expand": "ancestors"}
+        content = self._get_with_query_kwargs(f"rest/api/content/{content_id}", params=params, **kwargs)
+        return (content or {}).get("ancestors", [])
 
     def get_page_by_title(self, space_key, title, **kwargs):
         """Get page by title and space key."""
-        return self.get("content", params={"spaceKey": space_key, "title": title, "type": "page", **kwargs})
+        return self.get("rest/api/content", params={"spaceKey": space_key, "title": title, "type": "page", **kwargs})
 
     def get_blog_post_by_title(self, space_key, title, **kwargs):
         """Get blog post by title and space key."""
-        return self.get("content", params={"spaceKey": space_key, "title": title, "type": "blogpost", **kwargs})
+        return self.get(
+            "rest/api/content", params={"spaceKey": space_key, "title": title, "type": "blogpost", **kwargs}
+        )
 
     def blog_post_exists(self, space_key, title, **kwargs):
         """Check if blog post exists."""
         result = self.get_blog_post_by_title(space_key, title, **kwargs)
         return len(result.get("results", [])) > 0
 
-    def page_exists(self, space_key, title, **kwargs):
-        """Check whether a page exists using the Cloud V2 page endpoint.
+    def _get_v2_content_by_title(self, space_key, title, type=None, **kwargs):
+        """Return the V2 pages (or blog posts) matching a space key and title.
 
-        The retired V1 content lookup accepted a space key directly. V2 page
-        queries require a space ID, so resolve the key first and request only
-        one matching page.
+        V2 page queries require a space ID, so resolve the key first and
+        request only one match. Pass type="blogpost" to query the V2 blog post
+        endpoint instead. Returns an empty list when nothing matches.
         """
         try:
-            spaces = self.get("spaces", params={"keys": [space_key], "limit": 1})
+            spaces = self.get("api/v2/spaces", params={"keys": [space_key], "limit": 1})
         except HTTPError as error:
             if error.response is not None and error.response.status_code == 404:
-                return False
+                return []
             raise
         space_results = spaces.get("results", [])
         if not space_results:
-            return False
+            return []
 
         try:
             result = self.get(
-                "pages",
+                "api/v2/blogposts" if type == "blogpost" else "api/v2/pages",
                 params={
                     "space-id": space_results[0]["id"],
                     "title": title,
@@ -260,9 +295,30 @@ class Cloud(ConfluenceCloudBase):
             )
         except HTTPError as error:
             if error.response is not None and error.response.status_code == 404:
-                return False
+                return []
             raise
-        return bool(result.get("results", []))
+        return result.get("results", [])
+
+    def page_exists(self, space_key, title, type=None, **kwargs):
+        """Check whether a page exists using the Cloud V2 page endpoint.
+
+        The retired V1 content lookup accepted a space key directly. V2 page
+        queries require a space ID, so resolve the key first and request only
+        one matching page. Pass type="blogpost" to check the V2 blog post
+        endpoint instead.
+        """
+        return bool(self._get_v2_content_by_title(space_key, title, type=type, **kwargs))
+
+    def get_page_id(self, space, title, type="page"):
+        """Get a page ID by space key and title using the Cloud V2 API.
+
+        Pass type="blogpost" to look up a blog post instead of a page.
+        Returns the ID of the first match, or None if there is none.
+        """
+        results = self._get_v2_content_by_title(space, title, type=type)
+        if results:
+            return str(results[0]["id"])
+        return None
 
     def get_page_child_by_type(self, page_id, type="page", start=None, limit=None, expand=None):
         """
@@ -303,6 +359,205 @@ class Cloud(ConfluenceCloudBase):
                 )
 
             raise
+
+    def get_page_by_id(self, page_id, **kwargs):
+        """Get a page (or other content) by ID from the Cloud V1 content API."""
+        return self._get_with_query_kwargs(f"rest/api/content/{page_id}", **kwargs)
+
+    def get_page_space(self, page_id):
+        """Get the space key of a page (or other content) by ID."""
+        page = self.get(f"rest/api/content/{page_id}", params={"expand": "space"})
+        return page.get("space", {}).get("key")
+
+    def create_page(
+        self,
+        space,
+        title,
+        body,
+        parent_id=None,
+        type="page",
+        representation="storage",
+        editor=None,
+        full_width=False,
+        status="current",
+        version_comment=None,
+    ):
+        """Create a page through the Cloud V1 content API.
+
+        Takes the same arguments as the Server ``create_page``, so ``space``
+        is the space key. ``ConfluenceV2.create_page`` creates pages by space
+        ID through the V2 API instead.
+        """
+        width = "full-width" if full_width else "fixed-width"
+        data = {
+            "type": type,
+            "title": title,
+            "status": status,
+            "space": {"key": space},
+            "body": self._create_body(body, representation),
+            "metadata": {
+                "properties": {
+                    "content-appearance-draft": {"value": width},
+                    "content-appearance-published": {"value": width},
+                }
+            },
+        }
+        if parent_id:
+            data["ancestors"] = [{"type": type, "id": parent_id}]
+        if version_comment is not None:
+            data["version"] = {"message": version_comment}
+        if editor in ("v1", "v2"):
+            data["metadata"]["properties"]["editor"] = {"value": editor}
+        return self.post("rest/api/content", data=data)
+
+    def update_page(
+        self,
+        page_id,
+        title,
+        body=None,
+        parent_id=None,
+        type="page",
+        representation="storage",
+        minor_edit=False,
+        version_comment=None,
+        always_update=False,
+        full_width=False,
+    ):
+        """Update a page through the Cloud V1 content API.
+
+        Takes the same arguments as the Server ``update_page``. The next
+        version number is read from the page. Unless ``always_update`` is set,
+        the page is returned without an update when its title and storage
+        body already match.
+        """
+        page = self.get_page_by_id(page_id, params={"expand": "body.storage,version"})
+        if not always_update and body is not None and page.get("title") == title:
+            current_body = ((page.get("body") or {}).get("storage") or {}).get("value")
+            if (
+                current_body is not None
+                and utils.symbol_normalizer(current_body).strip().lower() == body.strip().lower()
+            ):
+                log.info("Content of %s is exactly the same", page_id)
+                return page
+
+        width = "full-width" if full_width else "fixed-width"
+        data = {
+            "id": page_id,
+            "type": type,
+            "title": title,
+            "version": {"number": page["version"]["number"] + 1, "minorEdit": minor_edit},
+            "metadata": {
+                "properties": {
+                    "content-appearance-draft": {"value": width},
+                    "content-appearance-published": {"value": width},
+                }
+            },
+        }
+        if body is not None:
+            data["body"] = self._create_body(body, representation)
+        if parent_id:
+            data["ancestors"] = [{"type": "page", "id": parent_id}]
+        if version_comment:
+            data["version"]["message"] = version_comment
+        return self.put(f"rest/api/content/{page_id}", data=data, params={"status": "current"})
+
+    def remove_page(self, page_id, status=None, recursive=False):
+        """
+        Remove a page and optionally its child pages.
+
+        :param page_id: page ID
+        :param status: optional content status (for example ``"trashed"``)
+        :param recursive: if True, remove child pages before this page
+        :return: the successful HTTP status code (normally ``204``). When the
+            client has ``advanced_mode=True``, return the raw response instead.
+        """
+        url = f"rest/api/content/{page_id}"
+        if recursive:
+            # List every child before deleting any of them, so offset
+            # pagination cannot skip pages that shift after a delete.
+            children_pages = list(self.get_page_child_by_type(page_id))
+            for children_page in children_pages:
+                self.remove_page(children_page.get("id"), status, recursive)
+        params = {}
+        if status:
+            params["status"] = status
+
+        try:
+            response = self.delete(url, params=params, advanced_mode=True)
+        except HTTPError as e:
+            if e.response.status_code == 403:
+                raise ApiPermissionError(
+                    "The calling user does not have permission to trash or purge the content",
+                    reason=e,
+                )
+            if e.response.status_code == 404:
+                # Raise ApiError as the documented reason is ambiguous
+                raise ApiError(
+                    "There is no content with the given id, or the calling "
+                    "user does not have permission to trash or purge the content",
+                    reason=e,
+                )
+            if e.response.status_code == 409:
+                raise ApiConflictError(
+                    "There is a stale data object conflict when trying to delete a draft",
+                    reason=e,
+                )
+
+            raise
+
+        if self.advanced_mode:
+            return response
+        return response.status_code
+
+    def remove_page_from_trash(self, page_id):
+        """
+        Purge a page that is already in the trash.
+
+        :param page_id: page ID
+        :return: the same value as :meth:`remove_page`
+        """
+        return self.remove_page(page_id=page_id, status="trashed")
+
+    def remove_page_as_draft(self, page_id):
+        """
+        Remove a draft page.
+
+        :param page_id: page ID
+        :return: the same value as :meth:`remove_page`
+        """
+        return self.remove_page(page_id=page_id, status="draft")
+
+    def remove_content(self, content_id):
+        """
+        Remove any content (page, blog post, comment, attachment, ...).
+
+        :param content_id: content ID
+        :return: the response of the DELETE request
+        """
+        try:
+            response = self.delete(f"rest/api/content/{content_id}")
+        except HTTPError as e:
+            if e.response.status_code == 403:
+                raise ApiPermissionError(
+                    "The calling user does not have permission to trash or purge the content",
+                    reason=e,
+                )
+            if e.response.status_code == 404:
+                # Raise ApiError as the documented reason is ambiguous
+                raise ApiError(
+                    "There is no content with the given id, or the calling "
+                    "user does not have permission to trash or purge the content",
+                    reason=e,
+                )
+            if e.response.status_code == 409:
+                raise ApiConflictError(
+                    "There is a stale data object conflict when trying to delete a draft",
+                    reason=e,
+                )
+
+            raise
+
+        return response
 
     def get_page_child_count(self, page_id, type="page"):
         """Return the number of direct children of ``type`` without listing them."""
@@ -351,7 +606,7 @@ class Cloud(ConfluenceCloudBase):
         Calls the Confluence Cloud v2 endpoint ``/wiki/api/v2/spaces``.
         For paginated enumeration of every space, use :meth:`get_all_spaces`.
         """
-        return self.get("spaces", **kwargs)
+        return self._get_with_query_kwargs("api/v2/spaces", **kwargs)
 
     def get_all_spaces(self, **kwargs):
         """
@@ -363,7 +618,7 @@ class Cloud(ConfluenceCloudBase):
         not available on the OAuth API gateway and returns
         ``GoneException: This deprecated endpoint has been removed``.
         """
-        return self._get_paged("spaces", params=kwargs)
+        return self._get_paged("api/v2/spaces", params=kwargs)
 
     def get_space_names(self, **kwargs):
         """Return the names of every space without fetching page content."""
@@ -371,36 +626,67 @@ class Cloud(ConfluenceCloudBase):
 
     def get_space(self, space_id, **kwargs):
         """Get space by ID."""
-        return self.get(f"spaces/{space_id}", **kwargs)
+        return self._get_with_query_kwargs(f"api/v2/spaces/{space_id}", **kwargs)
 
     def create_space(self, data, **kwargs):
         """Create new space."""
-        return self.post("spaces", data=data, **kwargs)
+        return self.post("api/v2/spaces", data=data, **kwargs)
 
     def update_space(self, space_id, data, **kwargs):
         """Update existing space."""
-        return self.put(f"spaces/{space_id}", data=data, **kwargs)
+        return self.put(f"api/v2/spaces/{space_id}", data=data, **kwargs)
 
     def delete_space(self, space_id, **kwargs):
         """Delete space."""
-        return self.delete(f"spaces/{space_id}", **kwargs)
+        return self.delete(f"api/v2/spaces/{space_id}", **kwargs)
 
     def get_space_content(self, space_id, **kwargs):
         """Get space content."""
-        return self.get(f"spaces/{space_id}/content", **kwargs)
+        return self._get_with_query_kwargs(f"api/v2/spaces/{space_id}/content", **kwargs)
 
     # User Management
     def get_users(self, **kwargs):
         """Get all users."""
-        return self.get("user", **kwargs)
+        return self._get_with_query_kwargs("rest/api/user", **kwargs)
 
     def get_user(self, user_id, **kwargs):
-        """Get user by ID."""
-        return self.get(f"user/{user_id}", **kwargs)
+        """Get user by account ID.
+
+        :param user_id: the user's account ID
+        """
+        params = {**(kwargs.pop("params", None) or {}), "accountId": user_id}
+        return self._get_with_query_kwargs("rest/api/user", params=params, **kwargs)
+
+    def get_user_details_by_accountid(self, accountid, expand=None):
+        """
+        Get information about a user through account ID.
+
+        :param accountid: the user's account ID
+        :param expand: OPTIONAL user properties to expand, for example
+                "personalSpace" or "operations"
+        :return: the user details
+        """
+        params = {"expand": expand} if expand else {}
+
+        try:
+            return self.get_user(accountid, params=params)
+        except HTTPError as e:
+            if e.response.status_code == 403:
+                raise ApiPermissionError(
+                    "The calling user does not have permission to view users",
+                    reason=e,
+                )
+            if e.response.status_code == 404:
+                raise ApiNotFoundError(
+                    "The user with the given account does not exist",
+                    reason=e,
+                )
+
+            raise
 
     def get_current_user(self, **kwargs):
         """Get current user."""
-        return self.get("user/current", **kwargs)
+        return self._get_with_query_kwargs("rest/api/user/current", **kwargs)
 
     # Group Management
     def get_groups(self, start=0, limit=1000, **kwargs):
@@ -455,66 +741,122 @@ class Cloud(ConfluenceCloudBase):
     # Label Management
     def get_labels(self, **kwargs):
         """Get all labels."""
-        return self.get("label", **kwargs)
+        return self._get_with_query_kwargs("rest/api/label", **kwargs)
 
     def get_content_labels(self, content_id, **kwargs):
         """Get content labels."""
-        return self.get(f"content/{content_id}/label", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/label", **kwargs)
 
     def add_content_labels(self, content_id, data, **kwargs):
         """Add labels to content."""
-        return self.post(f"content/{content_id}/label", data=data, **kwargs)
+        return self.post(f"rest/api/content/{content_id}/label", data=data, **kwargs)
 
     def remove_content_label(self, content_id, label_id, **kwargs):
         """Remove label from content."""
-        return self.delete(f"content/{content_id}/label/{label_id}", **kwargs)
+        return self.delete(f"rest/api/content/{content_id}/label/{label_id}", **kwargs)
+
+    def set_page_label(self, page_id, label):
+        """
+        Set a label on the page
+        :param page_id: content_id format
+        :param label: label to add
+        :return:
+        """
+        url = f"rest/api/content/{page_id}/label"
+        data = {"prefix": "global", "name": label}
+
+        try:
+            response = self.post(path=url, data=data)
+        except HTTPError as e:
+            if e.response.status_code == 404:
+                # Raise ApiError as the documented reason is ambiguous
+                raise ApiError(
+                    "There is no content with the given id, "
+                    "or the calling user does not have permission to view the content",
+                    reason=e,
+                )
+
+            raise
+
+        return response
+
+    def remove_page_label(self, page_id, label):
+        """
+        Delete Confluence page label
+        :param page_id: content_id format
+        :param label: label name
+        :return:
+        """
+        url = f"rest/api/content/{page_id}/label"
+        # The label goes in the query string so names containing "/" work too
+        params = {"name": label}
+
+        try:
+            response = self.delete(path=url, params=params)
+        except HTTPError as e:
+            if e.response.status_code == 403:
+                raise ApiPermissionError(
+                    "The user has view permission, but no edit permission to the content",
+                    reason=e,
+                )
+            if e.response.status_code == 404:
+                # Raise ApiError as the documented reason is ambiguous
+                raise ApiError(
+                    "The content or label doesn't exist, "
+                    "or the calling user doesn't have view permission to the content",
+                    reason=e,
+                )
+
+            raise
+
+        return response
 
     # Attachment Management
     def get_attachments(self, content_id, **kwargs):
         """Get content attachments."""
-        return self.get(f"content/{content_id}/child/attachment", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/child/attachment", **kwargs)
 
     def get_attachment(self, attachment_id, **kwargs):
         """Get attachment by ID."""
-        return self.get(f"content/{attachment_id}", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{attachment_id}", **kwargs)
 
     def create_attachment(self, content_id, data, **kwargs):
         """Create new attachment."""
-        return self.post(f"content/{content_id}/child/attachment", data=data, **kwargs)
+        return self.post(f"rest/api/content/{content_id}/child/attachment", data=data, **kwargs)
 
     def update_attachment(self, attachment_id, data, **kwargs):
         """Update existing attachment."""
-        return self.put(f"content/{attachment_id}", data=data, **kwargs)
+        return self.put(f"rest/api/content/{attachment_id}", data=data, **kwargs)
 
     def delete_attachment(self, attachment_id, **kwargs):
         """Delete attachment."""
-        return self.delete(f"content/{attachment_id}", **kwargs)
+        return self.delete(f"rest/api/content/{attachment_id}", **kwargs)
 
     # Comment Management
     def get_comments(self, content_id, **kwargs):
         """Get content comments."""
-        return self.get(f"content/{content_id}/child/comment", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/child/comment", **kwargs)
 
     def get_comment(self, comment_id, **kwargs):
         """Get comment by ID."""
-        return self.get(f"content/{comment_id}", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{comment_id}", **kwargs)
 
     def create_comment(self, content_id, data, **kwargs):
         """Create new comment."""
-        return self.post(f"content/{content_id}/child/comment", data=data, **kwargs)
+        return self.post(f"rest/api/content/{content_id}/child/comment", data=data, **kwargs)
 
     def update_comment(self, comment_id, data, **kwargs):
         """Update existing comment."""
-        return self.put(f"content/{comment_id}", data=data, **kwargs)
+        return self.put(f"rest/api/content/{comment_id}", data=data, **kwargs)
 
     def delete_comment(self, comment_id, **kwargs):
         """Delete comment."""
-        return self.delete(f"content/{comment_id}", **kwargs)
+        return self.delete(f"rest/api/content/{comment_id}", **kwargs)
 
     # Search
     def search_content(self, query, **kwargs):
         """Search content."""
-        return self.get("content/search", params={"cql": query, **kwargs})
+        return self.get("rest/api/content/search", params={"cql": query, **kwargs})
 
     def cql(self, cql, **kwargs):
         """Return one page of Cloud CQL search results."""
@@ -522,7 +864,7 @@ class Cloud(ConfluenceCloudBase):
 
     def iter_cql(self, cql, **kwargs):
         """Yield every Cloud CQL result, following pagination links."""
-        return self._get_paged("content/search", params={"cql": cql, **kwargs})
+        return self._get_paged("rest/api/content/search", params={"cql": cql, **kwargs})
 
     def cql_all(self, cql, **kwargs):
         """Return all paginated Cloud CQL results as a list.
@@ -533,61 +875,61 @@ class Cloud(ConfluenceCloudBase):
 
     def search_spaces(self, query, **kwargs):
         """Search spaces."""
-        return self.get("space/search", params={"query": query, **kwargs})
+        return self.get("rest/api/space/search", params={"query": query, **kwargs})
 
     # Page Properties
     def get_content_properties(self, content_id, **kwargs):
         """Get content properties."""
-        return self.get(f"content/{content_id}/property", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/property", **kwargs)
 
     def get_content_property(self, content_id, property_key, **kwargs):
         """Get content property by key."""
-        return self.get(f"content/{content_id}/property/{property_key}", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/property/{property_key}", **kwargs)
 
     def create_content_property(self, content_id, data, **kwargs):
         """Create new content property."""
-        return self.post(f"content/{content_id}/property", data=data, **kwargs)
+        return self.post(f"rest/api/content/{content_id}/property", data=data, **kwargs)
 
     def update_content_property(self, content_id, property_key, data, **kwargs):
         """Update existing content property."""
-        return self.put(f"content/{content_id}/property/{property_key}", data=data, **kwargs)
+        return self.put(f"rest/api/content/{content_id}/property/{property_key}", data=data, **kwargs)
 
     def delete_content_property(self, content_id, property_key, **kwargs):
         """Delete content property."""
-        return self.delete(f"content/{content_id}/property/{property_key}", **kwargs)
+        return self.delete(f"rest/api/content/{content_id}/property/{property_key}", **kwargs)
 
     # Templates
     def get_templates(self, **kwargs):
         """Get all templates."""
-        return self.get("template", **kwargs)
+        return self._get_with_query_kwargs("rest/api/template", **kwargs)
 
     def get_template(self, template_id, **kwargs):
         """Get template by ID."""
-        return self.get(f"template/{template_id}", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/template/{template_id}", **kwargs)
 
     # Analytics
     def get_content_analytics(self, content_id, **kwargs):
         """Get content analytics."""
-        return self.get(f"content/{content_id}/analytics", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/analytics", **kwargs)
 
     def get_space_analytics(self, space_id, **kwargs):
         """Get space analytics."""
-        return self.get(f"space/{space_id}/analytics", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/space/{space_id}/analytics", **kwargs)
 
     # Export
     def export_content(self, content_id, **kwargs):
         """Export content."""
-        return self.get(f"content/{content_id}/export", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/content/{content_id}/export", **kwargs)
 
     def export_space(self, space_id, **kwargs):
         """Export space."""
-        return self.get(f"space/{space_id}/export", **kwargs)
+        return self._get_with_query_kwargs(f"rest/api/space/{space_id}/export", **kwargs)
 
     # Utility Methods
     def get_metadata(self, **kwargs):
         """Get API metadata."""
-        return self.get("metadata", **kwargs)
+        return self._get_with_query_kwargs("rest/api/metadata", **kwargs)
 
     def get_health(self, **kwargs):
         """Get API health status."""
-        return self.get("health", **kwargs)
+        return self._get_with_query_kwargs("rest/api/health", **kwargs)

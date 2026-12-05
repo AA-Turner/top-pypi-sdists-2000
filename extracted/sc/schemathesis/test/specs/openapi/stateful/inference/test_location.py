@@ -9,6 +9,7 @@ from schemathesis.engine.observations import BodyUrlEntry, LocationHeaderEntry, 
 from schemathesis.generation.stateful.state_machine import StepOutput
 from schemathesis.specs.openapi import expressions
 from schemathesis.specs.openapi.stateful.inference import LinkInferencer
+from test.apps import builders
 
 
 def assert_links_work(response_factory, location, results, schema):
@@ -632,30 +633,23 @@ def user_api_schema(ctx):
             "/users": {
                 "post": {
                     "operationId": "create_user",
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
-                        }
-                    },
-                    "responses": {
-                        "201": {
-                            "description": "User created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"id": {"type": "integer"}},
-                                        "required": ["id"],
-                                    }
-                                }
-                            },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
                         },
+                        required=None,
+                    ),
+                    "responses": {
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"id": {"type": "integer"}},
+                                "required": ["id"],
+                            },
+                            description="User created",
+                        ),
                         "default": {"description": "Error"},
                     },
                 }
@@ -663,37 +657,30 @@ def user_api_schema(ctx):
             "/users/{userId}": {
                 "get": {
                     "operationId": "get_user",
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
                     "responses": {
-                        "200": {
-                            "description": "User found",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"id": {"type": "integer"}, "name": {"type": "string"}},
-                                        "required": ["id", "name"],
-                                    }
-                                }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"id": {"type": "integer"}, "name": {"type": "string"}},
+                                "required": ["id", "name"],
                             },
-                        },
+                            description="User found",
+                        ),
                         "default": {"description": "Error"},
                     },
                 },
                 "put": {
                     "operationId": "update_user",
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
-                        }
-                    },
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
+                        },
+                        required=None,
+                    ),
                     "responses": {"204": {"description": "User updated"}, "404": {"description": "User not found"}},
                 },
             },
@@ -807,7 +794,7 @@ def test_inference_disabled_via_config(cli, snapshot_cli, user_api_app):
 
 
 def test_location_points_to_nonexistent_endpoint(cli, snapshot_cli, ctx):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -834,28 +821,23 @@ def test_location_points_to_nonexistent_endpoint(cli, snapshot_cli, ctx):
 
 
 def test_location_link_inferred_when_every_response_has_location(cli, snapshot_cli, ctx):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string", "maxLength": 5}},
-                                    "required": ["name"],
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string", "maxLength": 5}},
+                            "required": ["name"],
+                        }
+                    ),
                     "responses": {"201": {"description": "Created"}},
                 }
             },
             "/users/{user_id}": {
                 "get": {
-                    "parameters": [{"name": "user_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "user_id", {"type": "integer"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
@@ -889,19 +871,21 @@ def test_inferred_link_for_undocumented_response_reaches_state_machine(ctx, resp
     source = {"operationId": "createUser"}
     if responses is not None:
         source["responses"] = responses
-    schema = ctx.openapi.load_schema(
+    # Built as written: the "absent" case needs an operation without `responses`.
+    raw_schema = builders.build_schema(
         {
             "/users": {"post": source},
             "/users/{userId}": {
                 "get": {
                     "operationId": "getUser",
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}},
                 }
             },
         },
         version="3.1.0",
     )
+    schema = schemathesis.openapi.from_dict(raw_schema)
     operation = schema["/users"]["POST"]
     observations = Observations()
     observations.location_headers[operation] = [LocationHeaderEntry(value="/users/123", status_code=201)]
@@ -930,7 +914,7 @@ def test_learned_link_stays_with_operation_sharing_response(ctx, created):
     ctx.makefile({"Created": {"description": "Created"}}, filename="responses")
     item = {
         "get": {
-            "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
+            "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
             "responses": {"200": {"description": "OK"}},
         }
     }
@@ -983,8 +967,7 @@ def test_location_link_inferred_for_referenced_media_type(ctx, version, content,
             "/users": {"post": {"responses": {"201": {"description": "Created", "content": content}}}},
             "/users/{userId}": {
                 "get": {
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "string"})],
                 }
             },
         },
@@ -1003,7 +986,8 @@ def test_location_link_inferred_for_referenced_media_type(ctx, version, content,
     assert (inference.inferred, inference.total) == (1, 1)
 
 
-def test_inject_links_location_normalization_returns_none(ctx):
+@pytest.mark.parametrize("location", ["", "/orders/123"], ids=["empty", "no-matching-operation"])
+def test_inject_links_skips_unusable_location(ctx, location):
     schema = ctx.openapi.load_schema(
         {
             "/users": {
@@ -1020,33 +1004,7 @@ def test_inject_links_location_normalization_returns_none(ctx):
     inferencer = LinkInferencer.from_schema(schema)
     operation = schema["/users"]["post"]
 
-    # An empty Location normalizes to None
-    entries = [LocationHeaderEntry(value="", status_code=201)]
-
-    assert inferencer.inject_links(operation, entries) == 0
-    response = operation.responses.find_by_status_code("201")
-    assert "links" not in response.definition
-
-
-def test_inject_links_no_matches(ctx):
-    schema = ctx.openapi.load_schema(
-        {
-            "/users": {
-                "post": {
-                    "operationId": "createUser",
-                    "responses": {
-                        "201": {},
-                    },
-                }
-            }
-        },
-        version="3.1.0",
-    )
-    inferencer = LinkInferencer.from_schema(schema)
-    operation = schema["/users"]["post"]
-
-    # Location that doesn't match any endpoint
-    entries = [LocationHeaderEntry(value="/orders/123", status_code=201)]
+    entries = [LocationHeaderEntry(value=location, status_code=201)]
 
     assert inferencer.inject_links(operation, entries) == 0
     response = operation.responses.find_by_status_code("201")

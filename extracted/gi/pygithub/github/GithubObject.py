@@ -61,14 +61,16 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from decimal import Decimal
 from operator import itemgetter
-from typing import TYPE_CHECKING, Any, TypeGuard, Union, overload
+from typing import TYPE_CHECKING, Any, ParamSpec, Protocol, TypeAlias, TypeGuard, TypeVar, overload
 
-from typing_extensions import ParamSpec, Protocol, Self, TypeVar
+from github.compat import Self
 
 from . import Consts
 from .GithubException import BadAttributeException, IncompletableObject
 
 if TYPE_CHECKING:
+    from .Rate import Rate
+    from .RateLimitOverview import RateLimitOverview
     from .Requester import Requester
 
 T = typing.TypeVar("T")
@@ -90,7 +92,6 @@ def _datetime_from_http_date(value: str) -> datetime:
     Raises ValueError for invalid dates.
 
     """
-
     dt = email.utils.parsedate_to_datetime(value)
     if dt.tzinfo is None:
         # RFC7231 states that UTC is assumed if no timezone info is present
@@ -105,7 +106,6 @@ def _datetime_from_github_isoformat(value: str) -> datetime:
     Raises ValueError for invalid timestamps.
 
     """
-
     # Github always returns YYYY-MM-DDTHH:MM:SSZ, so we can use the stdlib parser
     # with some minor adjustments for Python < 3.11 which doesn't support "Z"
     # https://docs.github.com/en/rest/overview/resources-in-the-rest-api#schema
@@ -129,7 +129,7 @@ class _NotSetType(Attribute[Any]):
 
 NotSet = _NotSetType()
 
-Opt = Union[T, _NotSetType]
+Opt: TypeAlias = T | _NotSetType
 
 
 def is_defined(v: T | _NotSetType) -> TypeGuard[T]:
@@ -156,13 +156,11 @@ camel_to_snake_case_regexp = re.compile(r"(?<!^)(?=[A-Z])")
 
 
 @overload
-def as_rest_api_attributes(graphql_attributes: dict[str, Any]) -> dict[str, Any]:
-    ...
+def as_rest_api_attributes(graphql_attributes: dict[str, Any]) -> dict[str, Any]: ...
 
 
 @overload
-def as_rest_api_attributes(graphql_attributes: None) -> None:
-    ...
+def as_rest_api_attributes(graphql_attributes: None) -> None: ...
 
 
 def as_rest_api_attributes(graphql_attributes: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -228,6 +226,29 @@ class _BadAttribute(Attribute[T]):
         raise BadAttributeException(self.__value, self.__expectedType, self.__exception)
 
 
+def rate_limit_from_headers(headers: dict[str, Any]) -> dict[str, Any]:
+    """
+    Extract the rate limit from response headers, as attributes of :class:`github.Rate.Rate`.
+
+    :return: attributes, empty if the headers do not provide any rate limit values
+
+    """
+    attributes: dict[str, Any] = {
+        # ints expected but sometimes floats returned: https://github.com/PyGithub/PyGithub/pull/2697
+        attribute: int(float(headers[header]))
+        for attribute, header in (
+            ("limit", Consts.headerRateLimit),
+            ("remaining", Consts.headerRateRemaining),
+            ("reset", Consts.headerRateReset),
+            ("used", Consts.headerRateUsed),
+        )
+        if header in headers
+    }
+    if attributes and Consts.headerRateResource in headers:
+        attributes["resource"] = headers[Consts.headerRateResource]
+    return attributes
+
+
 # v3: add * to edit function of all GithubObject implementations,
 #     this allows to rename attributes and maintain the order of attributes
 class GithubObject(ABC):
@@ -285,6 +306,35 @@ class GithubObject(ABC):
 
         """
         return self._requester
+
+    @property
+    def current_rate_limits(self) -> RateLimitOverview:
+        """
+        Latest rate limits known to the requester of this instance, per resource. This does not send any request.
+
+        Values come from the response headers of requests made through the requester of this instance.
+        Attributes of ``resources`` are ``None`` until values for that resource are known or if the resource is unknown
+        to :class:`github.RateLimit.RateLimit`. Use :meth:`github.RateLimitOverview.RateLimitOverview.update` to fetch latest values.
+
+        """
+        return self._requester.current_rate_limits
+
+    @property
+    def rate_limit(self) -> Rate | None:
+        """
+        Rate limit reported by the response that provided this object, ``None`` if that response did not report any.
+
+        This does not send any request, so it is also ``None`` for a lazy object that has not been completed yet.
+        It does not get updated by later requests, see :attr:`current_rate_limits` for the latest rate limits.
+
+        """
+        # imported here as github.Rate depends on this module
+        import github.Rate
+
+        attributes = rate_limit_from_headers(self._headers)
+        if not attributes:
+            return None
+        return github.Rate.Rate(self._requester, self._headers, attributes)
 
     @property
     def raw_data(self) -> dict[str, Any]:
@@ -702,8 +752,15 @@ class CompletableGithubObject(GithubObject, ABC):
         self, additional_headers: dict[str, Any] | None = None, parameters: dict[str, Any] | None = None
     ) -> bool:
         """
-        Check and update the object with conditional request :rtype: Boolean value indicating whether the object is
-        changed.
+        Refresh this object in place with a conditional GET request.
+
+        The request uses the object's ETag and Last-Modified headers, when available.
+        A ``304 Not Modified`` response leaves the cached attributes unchanged.
+
+        :param additional_headers: Extra request headers, overriding the conditional headers if supplied.
+        :param parameters: Query parameters for the request.
+        :return: ``True`` if the response refreshed the object, or ``False`` for a ``304 Not Modified`` response.
+        :rtype: bool
         """
         conditionalRequestHeader = dict()
         if self.etag is not None:

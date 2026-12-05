@@ -1,12 +1,15 @@
 import sys
+
 try:
     from cffi import FFI  # type: ignore  # noqa
 except ImportError:
     # PyPy includes cffi by default
-    msg = ('To build the CFFI implementation of pyzstd module, need to '
-           'install cffi module like this: "sudo python3 -m pip install '
-           'cffi". On CPython, CFFI implementation is slower than C '
-           'implementation.')
+    msg = (
+        "To build the CFFI implementation of pyzstd module, need to "
+        'install cffi module like this: "sudo python3 -m pip install '
+        'cffi". On CPython, CFFI implementation is slower than C '
+        "implementation."
+    )
     raise ImportError(msg)
 
 
@@ -230,6 +233,7 @@ void Ppmd8T_Free(CPpmd8 *cPpmd8, ppmd_info *args, IAlloc *allocator);
 defs += r"""
 extern "Python" void *raw_alloc(size_t);
 extern "Python" void raw_free(void *);
+extern "Python" int writer_grow(void *);
 
 void Writer(const void *p, Byte b);
 Byte Reader(const void *p);
@@ -239,6 +243,9 @@ typedef struct {
     void (*Write)(void *p, Byte b);
     OutBuffer *outBuffer;
     ppmd_info *t;
+    int (*Grow)(void *p);
+    void *growArg;
+    int error;
 } BufferWriter;
 
 typedef struct {
@@ -248,7 +255,7 @@ typedef struct {
     ppmd_info *t;
 } BufferReader;
 
-void ppmd7_state_init(CPpmd7 *ppmd, unsigned int maxOrder, unsigned int memSize, IAlloc *allocator);
+Bool ppmd7_state_init(CPpmd7 *ppmd, unsigned int maxOrder, unsigned int memSize, IAlloc *allocator);
 void ppmd7_state_close(CPpmd7 *ppmd, IAlloc *allocator);
 
 void ppmd7_compress_init(CPpmd7z_RangeEnc *rc, BufferWriter *write);
@@ -268,7 +275,7 @@ void Ppmd7_EncodeSymbol(CPpmd7 *p, CPpmd7z_RangeEnc *rc, int symbol);
 
 void ppmd8_compress_init(CPpmd8 *ppmd, BufferWriter *writer);
 int ppmd8_compress(CPpmd8 *ppmd, OutBuffer *out_buf, InBuffer *in_buf);
-void ppmd8_decompress_init(CPpmd8 *ppmd, BufferReader *reader, ppmd_info *threadInfo, IAlloc *allocator);
+Bool ppmd8_decompress_init(CPpmd8 *ppmd, BufferReader *reader, ppmd_info *threadInfo, IAlloc *allocator);
 int ppmd8_decompress(CPpmd8 *ppmd, OutBuffer *out_buf, InBuffer *in_buf, int length, ppmd_info *threadInfo);
 
 void Ppmd8_Construct(CPpmd8 *ppmd);
@@ -299,11 +306,14 @@ source = r"""
 #include <pthread.h>
 #endif
 
-void ppmd7_state_init(CPpmd7 *p, unsigned int maxOrder, unsigned int memSize, IAlloc *allocator)
+Bool ppmd7_state_init(CPpmd7 *p, unsigned int maxOrder, unsigned int memSize, IAlloc *allocator)
 {
     Ppmd7_Construct(p);
-    Ppmd7_Alloc(p, memSize, allocator);
+    if (!Ppmd7_Alloc(p, memSize, allocator)) {
+        return False;
+    }
     Ppmd7_Init(p, maxOrder);
+    return True;
 }
 
 void ppmd7_state_close(CPpmd7 *ppmd, IAlloc *allocator)
@@ -325,7 +335,9 @@ int ppmd7_decompress_init(CPpmd7z_RangeDec *rc, BufferReader *reader, ppmd_info 
     reader->Read = (Byte (*)(void *)) Ppmd_thread_Reader;
     reader->t = info;
     info->in = reader->inBuffer;
-    Ppmd_thread_decode_init(info, allocator);
+    if (!Ppmd_thread_decode_init(info, allocator)) {
+        return -1;
+    }
     rc->Stream = (IByteIn *) reader;
     Bool res = Ppmd7z_RangeDec_Init(rc);
     return res;
@@ -334,14 +346,16 @@ int ppmd7_decompress_init(CPpmd7z_RangeDec *rc, BufferReader *reader, ppmd_info 
 int ppmd7_compress(CPpmd7 *p, CPpmd7z_RangeEnc *rc, OutBuffer *out_buf, InBuffer *in_buf) {
     Byte* c = (Byte *) in_buf->src + in_buf->pos;
     const Byte* in_end = (Byte *)in_buf->src + in_buf->size;
+    BufferWriter *writer = (BufferWriter *) rc->Stream;
     while (c < in_end) {
         Ppmd7_EncodeSymbol(p, rc, *c++);
-        if (out_buf->pos >= out_buf->size) {
-            break;
+        if (writer->error) {
+            in_buf->pos = c - (Byte *)in_buf->src;
+            return -1;
         }
     }
     in_buf->pos = c - (Byte *)in_buf->src;
-    return in_buf->size - in_buf->pos;
+    return 0;
 }
 
 void ppmd7_compress_flush(CPpmd7 *p, CPpmd7z_RangeEnc *rc, Bool endmark){
@@ -366,24 +380,26 @@ void ppmd8_compress_init(CPpmd8 *ppmd, BufferWriter *writer)
 int ppmd8_compress(CPpmd8 *ppmd, OutBuffer *out_buf, InBuffer *in_buf) {
     Byte* pos = (Byte *) in_buf->src + in_buf->pos;
     const Byte* in_end = (Byte *)in_buf->src + in_buf->size;
+    BufferWriter *writer = (BufferWriter *) ppmd->Stream.Out;
     while (pos < in_end) {
         Byte c = *pos++;
         Ppmd8_EncodeSymbol(ppmd, c);
-        if (out_buf->pos >= out_buf->size) {
-            break;
+        if (writer->error) {
+            in_buf->pos = pos - (Byte *)in_buf->src;
+            return -1;
         }
     }
     in_buf->pos = pos - (Byte *)in_buf->src;
-    return in_buf->size - in_buf->pos;
+    return 0;
 }
 
-void ppmd8_decompress_init(CPpmd8 *ppmd, BufferReader *reader, ppmd_info *info, IAllocPtr allocator)
+Bool ppmd8_decompress_init(CPpmd8 *ppmd, BufferReader *reader, ppmd_info *info, IAllocPtr allocator)
 {
     reader->Read = (Byte (*)(void *)) Ppmd_thread_Reader;
     ppmd->Stream.In = (IByteIn *) reader;
     reader->t = info;
     info->in = reader->inBuffer;
-    Ppmd_thread_decode_init(info, allocator);
+    return Ppmd_thread_decode_init(info, allocator);
 }
 
 int ppmd8_decompress(CPpmd8 *ppmd, OutBuffer *out_buf, InBuffer *in_buf, int length, ppmd_info *info) {

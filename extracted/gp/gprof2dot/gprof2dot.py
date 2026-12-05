@@ -21,46 +21,55 @@
 __author__ = "Jose Fonseca et al"
 
 
-import sys
+import argparse
+import codecs
+import collections
+import fnmatch
+import hashlib
+import io
+import json
 import math
 import os.path
 import re
+import sys
 import textwrap
-import optparse
-import xml.parsers.expat
-import collections
-import locale
-import json
-import fnmatch
-import codecs
-import io
-import hashlib
+from typing import ClassVar
 
-assert sys.version_info[0] >= 3
+assert sys.version_info >= (3, 10)
+
+# Exit status for input this Python can't read (the automake convention for a
+# skipped test, which the test suite relies on).
+EXIT_UNSUPPORTED = 77
 
 
 ########################################################################
 # Model
 
 
-MULTIPLICATION_SIGN = chr(0xd7)
-timeFormat = "%.7g"
+MULTIPLICATION_SIGN = chr(0xD7)
+DEFAULT_TIME_FORMAT = "%.7g"
+timeFormat = DEFAULT_TIME_FORMAT
 
 
 def times(x):
     return "%u%s" % (x, MULTIPLICATION_SIGN)
 
+
 def percentage(p):
-    return "%.02f%%" % (p*100.0,)
+    return "%.02f%%" % (p * 100.0,)
+
 
 def fmttime(t):
     return timeFormat % t
 
+
 def add(a, b):
     return a + b
 
-def fail(a, b):
+
+def fail(a, b):  # pragma: no cover
     assert False
+
 
 # To enhance readability, labels are rounded to the number of decimal
 # places corresponding to the tolerance value.
@@ -86,21 +95,26 @@ def min_max_difference(profile1, profile2):
     return min(differences), max(differences)
 
 
-tol = 2 ** -23
+tol = 2**-23
+
 
 def ratio(numerator, denominator):
     try:
-        ratio = float(numerator)/float(denominator)
+        ratio = float(numerator) / float(denominator)
     except ZeroDivisionError:
         # 0/0 is undefined, but 1.0 yields more useful results
         return 1.0
     if ratio < 0.0:
-        if ratio < -tol:
-            sys.stderr.write('warning: negative ratio (%s/%s)\n' % (numerator, denominator))
+        if ratio < -tol:  # pragma: no cover
+            sys.stderr.write(
+                'warning: negative ratio (%s/%s)\n' % (numerator, denominator)
+            )
         return 0.0
     if ratio > 1.0:
-        if ratio > 1.0 + tol:
-            sys.stderr.write('warning: ratio greater than one (%s/%s)\n' % (numerator, denominator))
+        if ratio > 1.0 + tol:  # pragma: no cover
+            sys.stderr.write(
+                'warning: ratio greater than one (%s/%s)\n' % (numerator, denominator)
+            )
         return 1.0
     return ratio
 
@@ -112,14 +126,14 @@ class UndefinedEvent(Exception):
         Exception.__init__(self)
         self.event = event
 
-    def __str__(self):
+    def __str__(self):  # pragma: no cover
         return 'unspecified event %s' % self.event.name
 
 
 class Event:
     """Describe a kind of event, and its basic operations."""
 
-    def __init__(self, name, null, aggregator, formatter = str):
+    def __init__(self, name, null, aggregator, formatter=str):
         self.name = name
         self._null = null
         self._aggregator = aggregator
@@ -170,7 +184,8 @@ labels = {
 }
 defaultLabelNames = ['total-time-percentage', 'self-time-percentage']
 
-totalMethod = 'callratios'
+DEFAULT_TOTAL_METHOD = 'callratios'
+totalMethod = DEFAULT_TOTAL_METHOD
 
 
 class Object:
@@ -231,18 +246,12 @@ class Function(Object):
         self.filename = None
 
     def add_call(self, call):
-        if call.callee_id in self.calls:
-            sys.stderr.write('warning: overwriting call from function %s to %s\n' % (str(self.id), str(call.callee_id)))
+        if call.callee_id in self.calls:  # pragma: no cover
+            sys.stderr.write(
+                'warning: overwriting call from function %s to %s\n'
+                % (str(self.id), str(call.callee_id))
+            )
         self.calls[call.callee_id] = call
-
-    def get_call(self, callee_id):
-        if not callee_id in self.calls:
-            call = Call(callee_id)
-            call[SAMPLES] = 0
-            call[SAMPLES2] = 0
-            call[CALLS] = 0
-            self.calls[callee_id] = call
-        return self.calls[callee_id]
 
     _parenthesis_re = re.compile(r'\([^()]*\)')
     _angles_re = re.compile(r'<[^<>]*>')
@@ -276,12 +285,17 @@ class Function(Object):
         return self.name
 
     def dump(self, sep1=",\n\t", sep2=":=", sep3="\n"):
-        """ Returns as a string all information available in this Function object
-            separators sep1:between entries
-                       sep2:between attribute name and value,
-                       sep3: inserted at end
+        """Returns as a string all information available in this Function object
+        separators sep1:between entries
+                   sep2:between attribute name and value,
+                   sep3: inserted at end
         """
-        return sep1.join(sep2.join([k,str(v)]) for (k,v) in sorted(self.__dict__.items())) + sep3
+        return (
+            sep1.join(
+                sep2.join([k, str(v)]) for (k, v) in sorted(self.__dict__.items())
+            )
+            + sep3
+        )
 
 
 class Cycle(Object):
@@ -296,7 +310,7 @@ class Cycle(Object):
         self.functions.add(function)
         if function.cycle is not None:
             for other in function.cycle.functions:
-                if function not in self.functions:
+                if other not in self.functions:
                     self.add_function(other)
         function.cycle = self
 
@@ -310,8 +324,11 @@ class Profile(Object):
         self.cycles = []
 
     def add_function(self, function):
-        if function.id in self.functions:
-            sys.stderr.write('warning: overwriting function %s (id %s)\n' % (function.name, str(function.id)))
+        if function.id in self.functions:  # pragma: no cover
+            sys.stderr.write(
+                'warning: overwriting function %s (id %s)\n'
+                % (function.name, str(function.id))
+            )
         self.functions[function.id] = function
 
     def add_cycle(self, cycle):
@@ -323,8 +340,11 @@ class Profile(Object):
         for function in self.functions.values():
             for callee_id in list(function.calls.keys()):
                 assert function.calls[callee_id].callee_id == callee_id
-                if callee_id not in self.functions:
-                    sys.stderr.write('warning: call to undefined function %s from function %s\n' % (str(callee_id), function.name))
+                if callee_id not in self.functions:  # pragma: no cover
+                    sys.stderr.write(
+                        'warning: call to undefined function %s from function %s\n'
+                        % (str(callee_id), function.name)
+                    )
                     del function.calls[callee_id]
 
     def find_cycles(self):
@@ -349,7 +369,7 @@ class Profile(Object):
 
     def prune_root(self, roots, depth=-1):
         visited = set()
-        frontier = set([(root_node, depth) for root_node in roots])
+        frontier = {(root_node, depth) for root_node in roots}
         while len(frontier) > 0:
             node, node_depth = frontier.pop()
             visited.add(node)
@@ -357,12 +377,14 @@ class Profile(Object):
                 continue
             f = self.functions[node]
             newNodes = set(f.calls.keys()) - visited
-            frontier = frontier.union({(new_node, node_depth - 1) for new_node in newNodes})
+            frontier = frontier.union(
+                {(new_node, node_depth - 1) for new_node in newNodes}
+            )
         subtreeFunctions = {}
         for n in visited:
             f = self.functions[n]
             newCalls = {}
-            for c in f.calls.keys():
+            for c in f.calls:
                 if c in visited:
                     newCalls[c] = f.calls[c]
             f.calls = newCalls
@@ -371,19 +393,21 @@ class Profile(Object):
 
     def prune_leaf(self, leafs, depth=-1):
         edgesUp = collections.defaultdict(set)
-        for f in self.functions.keys():
-            for n in self.functions[f].calls.keys():
+        for f in self.functions:
+            for n in self.functions[f].calls:
                 edgesUp[n].add(f)
         # build the tree up
         visited = set()
-        frontier = set([(leaf_node, depth) for leaf_node in leafs])
+        frontier = {(leaf_node, depth) for leaf_node in leafs}
         while len(frontier) > 0:
             node, node_depth = frontier.pop()
             visited.add(node)
             if node_depth == 0:
                 continue
             newNodes = edgesUp[node] - visited
-            frontier = frontier.union({(new_node, node_depth - 1) for new_node in newNodes})
+            frontier = frontier.union(
+                {(new_node, node_depth - 1) for new_node in newNodes}
+            )
         downTree = set(self.functions.keys())
         upTree = visited
         path = downTree.intersection(upTree)
@@ -391,7 +415,7 @@ class Profile(Object):
         for n in path:
             f = self.functions[n]
             newCalls = {}
-            for c in f.calls.keys():
+            for c in f.calls:
                 if c in path:
                     newCalls[c] = f.calls[c]
             f.calls = newCalls
@@ -399,39 +423,42 @@ class Profile(Object):
         self.functions = pathFunctions
 
     def getFunctionIds(self, funcName):
-        function_names = {v.name: k for (k, v) in self.functions.items()}
-        return [function_names[name] for name in fnmatch.filter(function_names.keys(), funcName)]
+        return [
+            function_id
+            for function_id, function in self.functions.items()
+            if fnmatch.fnmatch(function.name, funcName)
+        ]
 
-    def getFunctionId(self, funcName):
-        for f in self.functions:
-            if self.functions[f].name == funcName:
-                return f
-        return False
-
-    def printFunctionIds(self, selector=None, file=sys.stderr):
-        """ Print to file function entries selected by fnmatch.fnmatch like in
-            method getFunctionIds, with following extensions:
-             - selector starts with "%": dump all information available
-             - selector is '+' or '-': select all function entries
+    def printFunctionIds(self, selector=None, file=None):
+        """Print to file function entries selected by fnmatch.fnmatch like in
+        method getFunctionIds, with following extensions:
+         - selector starts with "%": dump all information available
+         - selector is '+' or '-': select all function entries
         """
+        if file is None:
+            file = sys.stderr
         if selector is None or selector in ("+", "*"):
-            v = ",\n".join(("%s:\t%s" % (kf,self.functions[kf].name)
-                            for kf in self.functions.keys()))
+            v = ",\n".join(
+                "%s:\t%s" % (kf, self.functions[kf].name) for kf in self.functions
+            )
         else:
-            if selector[0]=="%":
-                selector=selector[1:]
-                function_info={k:v for (k,v)
-                               in self.functions.items()
-                               if fnmatch.fnmatch(v.name,selector)}
-                v = ",\n".join( ("%s\t({k})\t(%s)::\n\t%s" % (v.name,type(v),v.dump())
-                                 for (k,v) in function_info.items()
-                                  ))
+            if selector[0] == "%":
+                selector = selector[1:]
+                function_info = {
+                    k: v
+                    for (k, v) in self.functions.items()
+                    if fnmatch.fnmatch(v.name, selector)
+                }
+                v = ",\n".join(
+                    f"{v.name}\t({k})\t({type(v)})::\n\t{v.dump()}"
+                    for (k, v) in function_info.items()
+                )
 
             else:
                 function_names = (v.name for v in self.functions.values())
-                v = ",\n".join( ( nm for nm in fnmatch.filter(function_names,selector )))
+                v = ",\n".join(nm for nm in fnmatch.filter(function_names, selector))
 
-        file.write(v+"\n")
+        file.write(v + "\n")
         file.flush()
 
     class _TarjanData:
@@ -499,10 +526,19 @@ class Profile(Object):
                     callee = self.functions[call.callee_id]
                     if event in call.events:
                         function_totals[callee] += call[event]
-                        if callee.cycle is not None and callee.cycle is not function.cycle:
+                        if (
+                            callee.cycle is not None
+                            and callee.cycle is not function.cycle
+                        ):
                             cycle_totals[callee.cycle] += call[event]
-                    else:
-                        sys.stderr.write("call_ratios: No data for " + function.name + " call to " + callee.name + "\n")
+                    else:  # pragma: no cover
+                        sys.stderr.write(
+                            "call_ratios: No data for "
+                            + function.name
+                            + " call to "
+                            + callee.name
+                            + "\n"
+                        )
 
         # Pass 2:  Compute the ratios.  Each call[event] is scaled by the
         #          function_total of the callee.  Calls into cycles use the
@@ -513,7 +549,10 @@ class Profile(Object):
                 if call.callee_id != function.id:
                     callee = self.functions[call.callee_id]
                     if event in call.events:
-                        if callee.cycle is not None and callee.cycle is not function.cycle:
+                        if (
+                            callee.cycle is not None
+                            and callee.cycle is not function.cycle
+                        ):
                             total = cycle_totals[callee.cycle]
                         else:
                             total = function_totals[callee]
@@ -571,13 +610,12 @@ class Profile(Object):
         assert outevent not in call
         assert call.ratio is not None
         callee = self.functions[call.callee_id]
-        subtotal = call.ratio *self._integrate_function(callee, outevent, inevent)
+        subtotal = call.ratio * self._integrate_function(callee, outevent, inevent)
         call[outevent] = subtotal
         return subtotal
 
     def _integrate_cycle(self, cycle, outevent, inevent):
         if outevent not in cycle:
-
             # Compute the outevent for the whole cycle
             total = inevent.null()
             for member in cycle.functions:
@@ -610,13 +648,22 @@ class Profile(Object):
                 partials = {}
                 self._rank_cycle_function(cycle, callee, ranks)
                 self._call_ratios_cycle(cycle, callee, ranks, call_ratios, set())
-                partial = self._integrate_cycle_function(cycle, callee, call_ratio, partials, ranks, call_ratios, outevent, inevent)
+                partial = self._integrate_cycle_function(
+                    cycle,
+                    callee,
+                    call_ratio,
+                    partials,
+                    ranks,
+                    call_ratios,
+                    outevent,
+                    inevent,
+                )
 
                 # Ensure `partial == max(partials.values())`, but with round-off tolerance
                 max_partial = max(partials.values())
-                assert abs(partial - max_partial) <= 1e-7*max_partial
+                assert abs(partial - max_partial) <= 1e-7 * max_partial
 
-                assert abs(call_ratio*total - partial) <= 0.001*call_ratio*total
+                assert abs(call_ratio * total - partial) <= 0.001 * call_ratio * total
 
         return cycle[outevent]
 
@@ -628,10 +675,11 @@ class Profile(Object):
         """
 
         import heapq
+
         Q = []
         Qd = {}
         p = {}
-        visited = set([function])
+        visited = {function}
 
         ranks[function] = 0
         for call in function.calls.values():
@@ -644,9 +692,9 @@ class Profile(Object):
                     Qd[callee] = item
 
         while Q:
-            cost, parent, member = heapq.heappop(Q)
+            _cost, parent, member = heapq.heappop(Q)
             if member not in visited:
-                p[member]= parent
+                p[member] = parent
                 visited.add(member)
                 for call in member.calls.values():
                     if call.callee_id != member.id:
@@ -675,25 +723,45 @@ class Profile(Object):
             for call in function.calls.values():
                 if call.callee_id != function.id:
                     callee = self.functions[call.callee_id]
-                    if callee.cycle is cycle:
-                        if ranks[callee] > ranks[function]:
-                            call_ratios[callee] = call_ratios.get(callee, 0.0) + call.ratio
-                            self._call_ratios_cycle(cycle, callee, ranks, call_ratios, visited)
+                    if callee.cycle is cycle and ranks[callee] > ranks[function]:
+                        call_ratios[callee] = call_ratios.get(callee, 0.0) + call.ratio
+                        self._call_ratios_cycle(
+                            cycle, callee, ranks, call_ratios, visited
+                        )
 
-    def _integrate_cycle_function(self, cycle, function, partial_ratio, partials, ranks, call_ratios, outevent, inevent):
+    def _integrate_cycle_function(
+        self,
+        cycle,
+        function,
+        partial_ratio,
+        partials,
+        ranks,
+        call_ratios,
+        outevent,
+        inevent,
+    ):
         if function not in partials:
-            partial = partial_ratio*function[inevent]
+            partial = partial_ratio * function[inevent]
             for call in function.calls.values():
                 if call.callee_id != function.id:
                     callee = self.functions[call.callee_id]
                     if callee.cycle is not cycle:
                         assert outevent in call
-                        partial += partial_ratio*call[outevent]
+                        partial += partial_ratio * call[outevent]
                     else:
                         if ranks[callee] > ranks[function]:
-                            callee_partial = self._integrate_cycle_function(cycle, callee, partial_ratio, partials, ranks, call_ratios, outevent, inevent)
+                            callee_partial = self._integrate_cycle_function(
+                                cycle,
+                                callee,
+                                partial_ratio,
+                                partials,
+                                ranks,
+                                call_ratios,
+                                outevent,
+                                inevent,
+                            )
                             call_ratio = ratio(call.ratio, call_ratios[callee])
-                            call_partial = call_ratio*callee_partial
+                            call_partial = call_ratio * callee_partial
                             try:
                                 call[outevent] += call_partial
                             except UndefinedEvent:
@@ -749,30 +817,42 @@ class Profile(Object):
                 else:
                     try:
                         # make a safe estimate
-                        call.weight = min(function[TOTAL_TIME_RATIO], callee[TOTAL_TIME_RATIO])
+                        call.weight = min(
+                            function[TOTAL_TIME_RATIO], callee[TOTAL_TIME_RATIO]
+                        )
                     except UndefinedEvent:
                         pass
 
         # prune the nodes
         for function_id in list(self.functions.keys()):
             function = self.functions[function_id]
-            if function.weight is not None:
-                if function.weight < node_thres:
-                    del self.functions[function_id]
+            if function.weight is not None and function.weight < node_thres:
+                del self.functions[function_id]
 
         # prune file paths
         for function_id in list(self.functions.keys()):
             function = self.functions[function_id]
-            if paths and function.filename and not any(function.filename.startswith(path) for path in paths):
-                del self.functions[function_id]
-            elif paths and function.module and not any((function.module.find(path)>-1) for path in paths):
+            if paths and (
+                (
+                    function.filename
+                    and not any(function.filename.startswith(path) for path in paths)
+                )
+                or (
+                    function.module
+                    and not any(path in function.module for path in paths)
+                )
+            ):
                 del self.functions[function_id]
 
         # prune the edges
         for function in self.functions.values():
             for callee_id in list(function.calls.keys()):
                 call = function.calls[callee_id]
-                if callee_id not in self.functions or call.weight is not None and call.weight < edge_thres:
+                if (
+                    callee_id not in self.functions
+                    or call.weight is not None
+                    and call.weight < edge_thres
+                ):
                     del function.calls[callee_id]
 
         if color_nodes_by_selftime:
@@ -810,7 +890,6 @@ class Profile(Object):
             sys.stderr.write('    %s: %s\n' % (event.name, event.format(value)))
 
 
-
 ########################################################################
 # Parsers
 
@@ -818,7 +897,7 @@ class Profile(Object):
 class Struct:
     """Masquerade a dictionary with a structure-like behavior."""
 
-    def __init__(self, attrs = None):
+    def __init__(self, attrs=None):
         if attrs is None:
             attrs = {}
         self.__dict__['_attrs'] = attrs
@@ -826,7 +905,7 @@ class Struct:
     def __getattr__(self, name):
         try:
             return self._attrs[name]
-        except KeyError:
+        except KeyError:  # pragma: no cover
             raise AttributeError(name)
 
     def __setattr__(self, name, value):
@@ -839,7 +918,7 @@ class Struct:
         return repr(self._attrs)
 
 
-class ParseError(Exception):
+class ParseError(Exception):  # pragma: no cover
     """Raised when parsing to signal mismatches."""
 
     def __init__(self, msg, line):
@@ -861,7 +940,7 @@ class Parser:
     def __init__(self):
         pass
 
-    def parse(self):
+    def parse(self):  # pragma: no cover
         raise NotImplementedError
 
 
@@ -871,14 +950,25 @@ class JsonParser(Parser):
     See schema.json for details.
     """
 
-
     def __init__(self, stream):
         Parser.__init__(self)
         self.stream = stream
 
+    @staticmethod
+    def _reject_constant(token):  # pragma: no cover
+        # NaN/Infinity are not valid JSON (schema.json defines costs as finite
+        # numbers), but Python's json module accepts them as an extension. A
+        # non-finite cost poisons the SAMPLES total and every derived ratio, so
+        # refuse the tokens instead of accepting them.
+        raise ValueError('invalid JSON token %r' % token)
+
     def parse(self):
 
-        obj = json.load(self.stream)
+        try:
+            obj = json.load(self.stream, parse_constant=self._reject_constant)
+        except ValueError as ex:  # pragma: no cover
+            sys.stderr.write('error: %s\n' % ex)
+            sys.exit(1)
 
         assert obj['version'] == 0
 
@@ -979,152 +1069,6 @@ class LineParser(Parser):
         return self.__eof
 
 
-XML_ELEMENT_START, XML_ELEMENT_END, XML_CHARACTER_DATA, XML_EOF = range(4)
-
-
-class XmlToken:
-
-    def __init__(self, type, name_or_data, attrs = None, line = None, column = None):
-        assert type in (XML_ELEMENT_START, XML_ELEMENT_END, XML_CHARACTER_DATA, XML_EOF)
-        self.type = type
-        self.name_or_data = name_or_data
-        self.attrs = attrs
-        self.line = line
-        self.column = column
-
-    def __str__(self):
-        if self.type == XML_ELEMENT_START:
-            return '<' + self.name_or_data + ' ...>'
-        if self.type == XML_ELEMENT_END:
-            return '</' + self.name_or_data + '>'
-        if self.type == XML_CHARACTER_DATA:
-            return self.name_or_data
-        if self.type == XML_EOF:
-            return 'end of file'
-        assert 0
-
-
-class XmlTokenizer:
-    """Expat based XML tokenizer."""
-
-    def __init__(self, fp, skip_ws = True):
-        self.fp = fp
-        self.tokens = []
-        self.index = 0
-        self.final = False
-        self.skip_ws = skip_ws
-
-        self.character_pos = 0, 0
-        self.character_data = ''
-
-        self.parser = xml.parsers.expat.ParserCreate()
-        self.parser.StartElementHandler  = self.handle_element_start
-        self.parser.EndElementHandler    = self.handle_element_end
-        self.parser.CharacterDataHandler = self.handle_character_data
-
-    def handle_element_start(self, name, attributes):
-        self.finish_character_data()
-        line, column = self.pos()
-        token = XmlToken(XML_ELEMENT_START, name, attributes, line, column)
-        self.tokens.append(token)
-
-    def handle_element_end(self, name):
-        self.finish_character_data()
-        line, column = self.pos()
-        token = XmlToken(XML_ELEMENT_END, name, None, line, column)
-        self.tokens.append(token)
-
-    def handle_character_data(self, data):
-        if not self.character_data:
-            self.character_pos = self.pos()
-        self.character_data += data
-
-    def finish_character_data(self):
-        if self.character_data:
-            if not self.skip_ws or not self.character_data.isspace():
-                line, column = self.character_pos
-                token = XmlToken(XML_CHARACTER_DATA, self.character_data, None, line, column)
-                self.tokens.append(token)
-            self.character_data = ''
-
-    def next(self):
-        size = 16*1024
-        while self.index >= len(self.tokens) and not self.final:
-            self.tokens = []
-            self.index = 0
-            data = self.fp.read(size)
-            self.final = len(data) < size
-            self.parser.Parse(data, self.final)
-        if self.index >= len(self.tokens):
-            line, column = self.pos()
-            token = XmlToken(XML_EOF, None, None, line, column)
-        else:
-            token = self.tokens[self.index]
-            self.index += 1
-        return token
-
-    def pos(self):
-        return self.parser.CurrentLineNumber, self.parser.CurrentColumnNumber
-
-
-class XmlTokenMismatch(Exception):
-
-    def __init__(self, expected, found):
-        Exception.__init__(self)
-        self.expected = expected
-        self.found = found
-
-    def __str__(self):
-        return '%u:%u: %s expected, %s found' % (self.found.line, self.found.column, str(self.expected), str(self.found))
-
-
-class XmlParser(Parser):
-    """Base XML document parser."""
-
-    def __init__(self, fp):
-        Parser.__init__(self)
-        self.tokenizer = XmlTokenizer(fp)
-        self.consume()
-
-    def consume(self):
-        self.token = self.tokenizer.next()
-
-    def match_element_start(self, name):
-        return self.token.type == XML_ELEMENT_START and self.token.name_or_data == name
-
-    def match_element_end(self, name):
-        return self.token.type == XML_ELEMENT_END and self.token.name_or_data == name
-
-    def element_start(self, name):
-        while self.token.type == XML_CHARACTER_DATA:
-            self.consume()
-        if self.token.type != XML_ELEMENT_START:
-            raise XmlTokenMismatch(XmlToken(XML_ELEMENT_START, name), self.token)
-        if self.token.name_or_data != name:
-            raise XmlTokenMismatch(XmlToken(XML_ELEMENT_START, name), self.token)
-        attrs = self.token.attrs
-        self.consume()
-        return attrs
-
-    def element_end(self, name):
-        while self.token.type == XML_CHARACTER_DATA:
-            self.consume()
-        if self.token.type != XML_ELEMENT_END:
-            raise XmlTokenMismatch(XmlToken(XML_ELEMENT_END, name), self.token)
-        if self.token.name_or_data != name:
-            raise XmlTokenMismatch(XmlToken(XML_ELEMENT_END, name), self.token)
-        self.consume()
-
-    def character_data(self, strip = True):
-        data = ''
-        while self.token.type == XML_CHARACTER_DATA:
-            data += self.token.name_or_data
-            self.consume()
-        if strip:
-            data = data.strip()
-        return data
-
-
 class GprofParser(Parser):
     """Parser for GNU gprof output.
 
@@ -1143,7 +1087,7 @@ class GprofParser(Parser):
 
     def readline(self):
         line = self.fp.readline()
-        if not line:
+        if not line:  # pragma: no cover
             sys.stderr.write('error: unexpected end of file\n')
             sys.exit(1)
         line = line.rstrip('\r\n')
@@ -1163,14 +1107,15 @@ class GprofParser(Parser):
                 value = int(value)
             elif self._float_re.match(value):
                 value = float(value)
-            attrs[name] = (value)
+            attrs[name] = value
         return Struct(attrs)
 
     _cg_header_re = re.compile(
         # original gprof header
-        r'^\s+called/total\s+parents\s*$|' +
-        r'^index\s+%time\s+self\s+descendents\s+called\+self\s+name\s+index\s*$|' +
-        r'^\s+called/total\s+children\s*$|' +
+        r'^\s+called/total\s+parents\s*$|'
+        + r'^index\s+%time\s+self\s+descendents\s+called\+self\s+name\s+index\s*$|'
+        + r'^\s+called/total\s+children\s*$|'
+        +
         # GNU gprof header
         r'^index\s+%\s+(time\s+)?self\s+children\s+called\s+name\s*$'
     )
@@ -1183,44 +1128,44 @@ class GprofParser(Parser):
     )
 
     _cg_primary_re = re.compile(
-        r'^\[(?P<index>\d+)\]?' +
-        r'\s+(?P<percentage_time>\d+\.\d+)' +
-        r'\s+(?P<self>\d+\.\d+)' +
-        r'\s+(?P<descendants>\d+\.\d+)' +
-        r'\s+(?:(?P<called>\d+)(?:\+(?P<called_self>\d+))?)?' +
-        r'\s+(?P<name>\S.*?)' +
-        r'(?:\s+<cycle\s(?P<cycle>\d+)>)?' +
-        r'\s\[(\d+)\]$'
+        r'^\[(?P<index>\d+)\]?'
+        + r'\s+(?P<percentage_time>\d+\.\d+)'
+        + r'\s+(?P<self>\d+\.\d+)'
+        + r'\s+(?P<descendants>\d+\.\d+)'
+        + r'\s+(?:(?P<called>\d+)(?:\+(?P<called_self>\d+))?)?'
+        + r'\s+(?P<name>\S.*?)'
+        + r'(?:\s+<cycle\s(?P<cycle>\d+)>)?'
+        + r'\s\[(\d+)\]$'
     )
 
     _cg_parent_re = re.compile(
-        r'^\s+(?P<self>\d+\.\d+)?' +
-        r'\s+(?P<descendants>\d+\.\d+)?' +
-        r'\s+(?P<called>\d+)(?:/(?P<called_total>\d+))?' +
-        r'\s+(?P<name>\S.*?)' +
-        r'(?:\s+<cycle\s(?P<cycle>\d+)>)?' +
-        r'\s\[(?P<index>\d+)\]$'
+        r'^\s+(?P<self>\d+\.\d+)?'
+        + r'\s+(?P<descendants>\d+\.\d+)?'
+        + r'\s+(?P<called>\d+)(?:/(?P<called_total>\d+))?'
+        + r'\s+(?P<name>\S.*?)'
+        + r'(?:\s+<cycle\s(?P<cycle>\d+)>)?'
+        + r'\s\[(?P<index>\d+)\]$'
     )
 
     _cg_child_re = _cg_parent_re
 
     _cg_cycle_header_re = re.compile(
-        r'^\[(?P<index>\d+)\]?' +
-        r'\s+(?P<percentage_time>\d+\.\d+)' +
-        r'\s+(?P<self>\d+\.\d+)' +
-        r'\s+(?P<descendants>\d+\.\d+)' +
-        r'\s+(?:(?P<called>\d+)(?:\+(?P<called_self>\d+))?)?' +
-        r'\s+<cycle\s(?P<cycle>\d+)\sas\sa\swhole>' +
-        r'\s\[(\d+)\]$'
+        r'^\[(?P<index>\d+)\]?'
+        + r'\s+(?P<percentage_time>\d+\.\d+)'
+        + r'\s+(?P<self>\d+\.\d+)'
+        + r'\s+(?P<descendants>\d+\.\d+)'
+        + r'\s+(?:(?P<called>\d+)(?:\+(?P<called_self>\d+))?)?'
+        + r'\s+<cycle\s(?P<cycle>\d+)\sas\sa\swhole>'
+        + r'\s\[(\d+)\]$'
     )
 
     _cg_cycle_member_re = re.compile(
-        r'^\s+(?P<self>\d+\.\d+)?' +
-        r'\s+(?P<descendants>\d+\.\d+)?' +
-        r'\s+(?P<called>\d+)(?:\+(?P<called_self>\d+))?' +
-        r'\s+(?P<name>\S.*?)' +
-        r'(?:\s+<cycle\s(?P<cycle>\d+)>)?' +
-        r'\s\[(?P<index>\d+)\]$'
+        r'^\s+(?P<self>\d+\.\d+)?'
+        + r'\s+(?P<descendants>\d+\.\d+)?'
+        + r'\s+(?P<called>\d+)(?:\+(?P<called_self>\d+))?'
+        + r'\s+(?P<name>\S.*?)'
+        + r'(?:\s+<cycle\s(?P<cycle>\d+)>)?'
+        + r'\s\[(?P<index>\d+)\]$'
     )
 
     _cg_sep_re = re.compile(r'^--+$')
@@ -1230,7 +1175,7 @@ class GprofParser(Parser):
         children = []
 
         while True:
-            if not lines:
+            if not lines:  # pragma: no cover
                 sys.stderr.write('warning: unexpected end of entry\n')
             line = lines.pop(0)
             if line.startswith('['):
@@ -1248,7 +1193,7 @@ class GprofParser(Parser):
 
         # read primary line
         mo = self._cg_primary_re.match(line)
-        if not mo:
+        if not mo:  # pragma: no cover
             sys.stderr.write('warning: unrecognized call graph entry: %r\n' % line)
             return
         else:
@@ -1262,7 +1207,9 @@ class GprofParser(Parser):
             if not mo:
                 if self._cg_ignore_re.match(line):
                     continue
-                sys.stderr.write('warning: unrecognized call graph entry: %r\n' % line)
+                sys.stderr.write(
+                    'warning: unrecognized call graph entry: %r\n' % line
+                )  # pragma: no cover
             else:
                 child = self.translate(mo)
                 children.append(child)
@@ -1277,7 +1224,7 @@ class GprofParser(Parser):
         # read cycle header line
         line = lines[0]
         mo = self._cg_cycle_header_re.match(line)
-        if not mo:
+        if not mo:  # pragma: no cover
             sys.stderr.write('warning: unrecognized call graph entry: %r\n' % line)
             return
         cycle = self.translate(mo)
@@ -1286,7 +1233,7 @@ class GprofParser(Parser):
         cycle.functions = []
         for line in lines[1:]:
             mo = self._cg_cycle_member_re.match(line)
-            if not mo:
+            if not mo:  # pragma: no cover
                 sys.stderr.write('warning: unrecognized call graph entry: %r\n' % line)
                 continue
             call = self.translate(mo)
@@ -1312,7 +1259,7 @@ class GprofParser(Parser):
 
         # process call graph entries
         entry_lines = []
-        while line != '\014': # form feed
+        while line != '\014':  # form feed
             if line and not line.isspace():
                 if self._cg_sep_re.match(line):
                     self.parse_cg_entry(entry_lines)
@@ -1355,8 +1302,8 @@ class GprofParser(Parser):
                     # static call graph analysis dont have a call graph entry so we need
                     # to add them here
                     missing = Function(child.index, child.name)
-                    function[TIME] = 0.0
-                    function.called = 0
+                    missing[TIME] = 0.0
+                    missing.called = 0
                     profile.add_function(missing)
 
                 function.add_call(call)
@@ -1367,7 +1314,9 @@ class GprofParser(Parser):
                 try:
                     cycle = cycles[entry.cycle]
                 except KeyError:
-                    sys.stderr.write('warning: <cycle %u as a whole> entry missing\n' % entry.cycle)
+                    sys.stderr.write(
+                        'warning: <cycle %u as a whole> entry missing\n' % entry.cycle
+                    )
                     cycle = Cycle()
                     cycles[entry.cycle] = cycle
                 cycle.add_function(function)
@@ -1406,7 +1355,7 @@ class GprofParser(Parser):
 #       -knob enable-call-counts=true (no call counts, ever), or
 #       -show-as=samples (results are quoted in seconds regardless).
 class AXEParser(Parser):
-    "Parser for VTune Amplifier XE 2013 gprof-cc report output."
+    "Parser for Intel VTune gprof-cc report output (`vtune -report gprof-cc`)."
 
     def __init__(self, fp):
         Parser.__init__(self)
@@ -1416,7 +1365,7 @@ class AXEParser(Parser):
 
     def readline(self):
         line = self.fp.readline()
-        if not line:
+        if not line:  # pragma: no cover
             sys.stderr.write('error: unexpected end of file\n')
             sys.exit(1)
         line = line.rstrip('\r\n')
@@ -1436,55 +1385,52 @@ class AXEParser(Parser):
                 value = int(value)
             elif self._float_re.match(value):
                 value = float(value)
-            attrs[name] = (value)
+            attrs[name] = value
         return Struct(attrs)
 
-    _cg_header_re = re.compile(
-        '^Index |'
-        '^-----+ '
-    )
+    _cg_header_re = re.compile('^Index |^-----+ ')
 
     _cg_footer_re = re.compile(r'^Index\s+Function\s*$')
 
     _cg_primary_re = re.compile(
-        r'^\[(?P<index>\d+)\]?' +
-        r'\s+(?P<percentage_time>\d+\.\d+)' +
-        r'\s+(?P<self>\d+\.\d+)' +
-        r'\s+(?P<descendants>\d+\.\d+)' +
-        r'\s+(?P<name>\S.*?)' +
-        r'(?:\s+<cycle\s(?P<cycle>\d+)>)?' +
-        r'\s+\[(\d+)\]' +
-        r'\s*$'
+        r'^\[(?P<index>\d+)\]?'
+        + r'\s+(?P<percentage_time>\d+\.\d+)'
+        + r'\s+(?P<self>\d+\.\d+)'
+        + r'\s+(?P<descendants>\d+\.\d+)'
+        + r'\s+(?P<name>\S.*?)'
+        + r'(?:\s+<cycle\s(?P<cycle>\d+)>)?'
+        + r'\s+\[(\d+)\]'
+        + r'\s*$'
     )
 
     _cg_parent_re = re.compile(
-        r'^\s+(?P<self>\d+\.\d+)?' +
-        r'\s+(?P<descendants>\d+\.\d+)?' +
-        r'\s+(?P<name>\S.*?)' +
-        r'(?:\s+<cycle\s(?P<cycle>\d+)>)?' +
-        r'(?:\s+\[(?P<index>\d+)\]\s*)?' +
-        r'\s*$'
+        r'^\s+(?P<self>\d+\.\d+)?'
+        + r'\s+(?P<descendants>\d+\.\d+)?'
+        + r'\s+(?P<name>\S.*?)'
+        + r'(?:\s+<cycle\s(?P<cycle>\d+)>)?'
+        + r'(?:\s+\[(?P<index>\d+)\]\s*)?'
+        + r'\s*$'
     )
 
     _cg_child_re = _cg_parent_re
 
     _cg_cycle_header_re = re.compile(
-        r'^\[(?P<index>\d+)\]?' +
-        r'\s+(?P<percentage_time>\d+\.\d+)' +
-        r'\s+(?P<self>\d+\.\d+)' +
-        r'\s+(?P<descendants>\d+\.\d+)' +
-        r'\s+<cycle\s(?P<cycle>\d+)\sas\sa\swhole>' +
-        r'\s+\[(\d+)\]' +
-        r'\s*$'
+        r'^\[(?P<index>\d+)\]?'
+        + r'\s+(?P<percentage_time>\d+\.\d+)'
+        + r'\s+(?P<self>\d+\.\d+)'
+        + r'\s+(?P<descendants>\d+\.\d+)'
+        + r'\s+<cycle\s(?P<cycle>\d+)\sas\sa\swhole>'
+        + r'\s+\[(\d+)\]'
+        + r'\s*$'
     )
 
     _cg_cycle_member_re = re.compile(
-        r'^\s+(?P<self>\d+\.\d+)?' +
-        r'\s+(?P<descendants>\d+\.\d+)?' +
-        r'\s+(?P<name>\S.*?)' +
-        r'(?:\s+<cycle\s(?P<cycle>\d+)>)?' +
-        r'\s+\[(?P<index>\d+)\]' +
-        r'\s*$'
+        r'^\s+(?P<self>\d+\.\d+)?'
+        + r'\s+(?P<descendants>\d+\.\d+)?'
+        + r'\s+(?P<name>\S.*?)'
+        + r'(?:\s+<cycle\s(?P<cycle>\d+)>)?'
+        + r'\s+\[(?P<index>\d+)\]'
+        + r'\s*$'
     )
 
     def parse_function_entry(self, lines):
@@ -1492,7 +1438,7 @@ class AXEParser(Parser):
         children = []
 
         while True:
-            if not lines:
+            if not lines:  # pragma: no cover
                 sys.stderr.write('warning: unexpected end of entry\n')
                 return
             line = lines.pop(0)
@@ -1501,8 +1447,10 @@ class AXEParser(Parser):
 
             # read function parent line
             mo = self._cg_parent_re.match(line)
-            if not mo:
-                sys.stderr.write('warning: unrecognized call graph entry (1): %r\n' % line)
+            if not mo:  # pragma: no cover
+                sys.stderr.write(
+                    'warning: unrecognized call graph entry (1): %r\n' % line
+                )
             else:
                 parent = self.translate(mo)
                 if parent.name != '<spontaneous>':
@@ -1510,7 +1458,7 @@ class AXEParser(Parser):
 
         # read primary line
         mo = self._cg_primary_re.match(line)
-        if not mo:
+        if not mo:  # pragma: no cover
             sys.stderr.write('warning: unrecognized call graph entry (2): %r\n' % line)
             return
         else:
@@ -1521,8 +1469,10 @@ class AXEParser(Parser):
 
             # read function subroutine line
             mo = self._cg_child_re.match(line)
-            if not mo:
-                sys.stderr.write('warning: unrecognized call graph entry (3): %r\n' % line)
+            if not mo:  # pragma: no cover
+                sys.stderr.write(
+                    'warning: unrecognized call graph entry (3): %r\n' % line
+                )
             else:
                 child = self.translate(mo)
                 if child.name != '<spontaneous>':
@@ -1539,15 +1489,17 @@ class AXEParser(Parser):
         # Process the parents that were not there in gprof format.
         parents = []
         while True:
-            if not lines:
+            if not lines:  # pragma: no cover
                 sys.stderr.write('warning: unexpected end of cycle entry\n')
                 return
             line = lines.pop(0)
             if line.startswith('['):
                 break
             mo = self._cg_parent_re.match(line)
-            if not mo:
-                sys.stderr.write('warning: unrecognized call graph entry (6): %r\n' % line)
+            if not mo:  # pragma: no cover
+                sys.stderr.write(
+                    'warning: unrecognized call graph entry (6): %r\n' % line
+                )
             else:
                 parent = self.translate(mo)
                 if parent.name != '<spontaneous>':
@@ -1555,7 +1507,7 @@ class AXEParser(Parser):
 
         # read cycle header line
         mo = self._cg_cycle_header_re.match(line)
-        if not mo:
+        if not mo:  # pragma: no cover
             sys.stderr.write('warning: unrecognized call graph entry (4): %r\n' % line)
             return
         cycle = self.translate(mo)
@@ -1564,8 +1516,10 @@ class AXEParser(Parser):
         cycle.functions = []
         for line in lines[1:]:
             mo = self._cg_cycle_member_re.match(line)
-            if not mo:
-                sys.stderr.write('warning: unrecognized call graph entry (5): %r\n' % line)
+            if not mo:  # pragma: no cover
+                sys.stderr.write(
+                    'warning: unrecognized call graph entry (5): %r\n' % line
+                )
                 continue
             call = self.translate(mo)
             cycle.functions.append(call)
@@ -1599,7 +1553,9 @@ class AXEParser(Parser):
             line = self.readline()
 
     def parse(self):
-        sys.stderr.write('warning: for axe format, edge weights are unreliable estimates derived from function total times.\n')
+        sys.stderr.write(
+            'warning: for axe format, edge weights are unreliable estimates derived from function total times.\n'
+        )
         self.parse_cg()
         self.fp.close()
 
@@ -1629,7 +1585,8 @@ class AXEParser(Parser):
                     # to add them here
                     # FIXME: Is this applicable?
                     missing = Function(child.index, child.name)
-                    function[TIME] = 0.0
+                    missing[TIME] = 0.0
+                    missing[TOTAL_TIME_RATIO] = 0.0
                     profile.add_function(missing)
 
                 function.add_call(call)
@@ -1639,8 +1596,10 @@ class AXEParser(Parser):
             if entry.cycle is not None:
                 try:
                     cycle = cycles[entry.cycle]
-                except KeyError:
-                    sys.stderr.write('warning: <cycle %u as a whole> entry missing\n' % entry.cycle)
+                except KeyError:  # pragma: no cover
+                    sys.stderr.write(
+                        'warning: <cycle %u as a whole> entry missing\n' % entry.cycle
+                    )
                     cycle = Cycle()
                     cycles[entry.cycle] = cycle
                 cycle.add_function(function)
@@ -1702,7 +1661,7 @@ class CallgrindParser(LineParser):
         self.parse_key('creator')
         while self.parse_part():
             pass
-        if not self.eof():
+        if not self.eof():  # pragma: no cover
             sys.stderr.write('warning: line %u: unexpected line\n' % self.line_no)
             sys.stderr.write('%s\n' % self.lookahead())
 
@@ -1727,16 +1686,16 @@ class CallgrindParser(LineParser):
         return True
 
     def parse_header_line(self):
-        return \
-            self.parse_empty() or \
-            self.parse_comment() or \
-            self.parse_part_detail() or \
-            self.parse_description() or \
-            self.parse_event_specification() or \
-            self.parse_cost_line_def() or \
-            self.parse_cost_summary()
+        return (
+            self.parse_empty()
+            or self.parse_part_detail()
+            or self.parse_description()
+            or self.parse_event_specification()
+            or self.parse_cost_line_def()
+            or self.parse_cost_summary()
+        )
 
-    _detail_keys = set(('cmd', 'pid', 'thread', 'part'))
+    _detail_keys = frozenset(('cmd', 'pid', 'thread', 'part'))
 
     def parse_part_detail(self):
         return self.parse_keys(self._detail_keys)
@@ -1746,9 +1705,7 @@ class CallgrindParser(LineParser):
 
     def parse_event_specification(self):
         event = self.parse_key('event')
-        if event is None:
-            return False
-        return True
+        return event is not None
 
     def parse_cost_line_def(self):
         pair = self.parse_keys(('events', 'positions'))
@@ -1762,28 +1719,25 @@ class CallgrindParser(LineParser):
         if key == 'positions':
             self.num_positions = len(items)
             self.cost_positions = items
-            self.last_positions = [0]*self.num_positions
+            self.last_positions = [0] * self.num_positions
         return True
 
     def parse_cost_summary(self):
         pair = self.parse_keys(('summary', 'totals'))
-        if pair is None:
-            return False
-        return True
+        return pair is not None
 
     def parse_body_line(self):
-        return \
-            self.parse_empty() or \
-            self.parse_comment() or \
-            self.parse_cost_line() or \
-            self.parse_position_spec() or \
-            self.parse_association_spec()
+        return (
+            self.parse_empty()
+            or self.parse_cost_line()
+            or self.parse_position_spec()
+            or self.parse_association_spec()
+        )
 
     __subpos_re = r'(0x[0-9a-fA-F]+|\d+|\+\d+|-\d+|\*)'
-    _cost_re = re.compile(r'^' +
-        __subpos_re + r'( +' + __subpos_re + r')*' +
-        r'( +\d+)*' +
-    '$')
+    _cost_re = re.compile(
+        r'^' + __subpos_re + r'( +' + __subpos_re + r')*' + r'( +\d+)*' + '$'
+    )
 
     def parse_cost_line(self, calls=None):
         line = self.lookahead().rstrip()
@@ -1806,8 +1760,8 @@ class CallgrindParser(LineParser):
         assert len(values) <= self.num_positions + self.num_events
 
         positions = values[0 : self.num_positions]
-        events = values[self.num_positions : ]
-        events += ['0']*(self.num_events - len(events))
+        events = values[self.num_positions :]
+        events += ['0'] * (self.num_events - len(events))
 
         for i in range(self.num_positions):
             position = positions[i]
@@ -1852,16 +1806,17 @@ class CallgrindParser(LineParser):
         _, values = line.split('=', 1)
         values = values.strip().split()
         calls = int(values[0])
-        call_position = values[1:]
         self.consume()
 
         self.parse_cost_line(calls)
 
         return True
 
-    _position_re = re.compile(r'^(?P<position>[cj]?(?:ob|fl|fi|fe|fn))=\s*(?:\((?P<id>\d+)\))?(?:\s*(?P<name>.+))?')
+    _position_re = re.compile(
+        r'^(?P<position>[cj]?(?:ob|fl|fi|fe|fn))=\s*(?:\((?P<id>\d+)\))?(?:\s*(?P<name>.+))?'
+    )
 
-    _position_table_map = {
+    _position_table_map: ClassVar[dict[str, str]] = {
         'ob': 'ob',
         'fl': 'fl',
         'fi': 'fl',
@@ -1875,7 +1830,7 @@ class CallgrindParser(LineParser):
         'jfi': 'fl',
     }
 
-    _position_map = {
+    _position_map: ClassVar[dict[str, str]] = {
         'ob': 'ob',
         'fl': 'fl',
         'fi': 'fl',
@@ -1892,7 +1847,7 @@ class CallgrindParser(LineParser):
     def parse_position_spec(self):
         line = self.lookahead()
 
-        if line.startswith('jump=') or line.startswith('jcnd='):
+        if line.startswith(('jump=', 'jcnd=')):
             self.consume()
             return True
 
@@ -1921,13 +1876,6 @@ class CallgrindParser(LineParser):
         self.consume()
         return True
 
-    def parse_comment(self):
-        line = self.lookahead()
-        if not line.startswith('#'):
-            return False
-        self.consume()
-        return True
-
     _key_re = re.compile(r'^(\w+):')
 
     def parse_key(self, key):
@@ -1951,7 +1899,7 @@ class CallgrindParser(LineParser):
 
     def make_function(self, module, filename, name):
         # FIXME: module and filename are not being tracked reliably
-        #id = '|'.join((module, filename, name))
+        # id = '|'.join((module, filename, name))
         id = name
         try:
             function = self.profile.functions[id]
@@ -2031,7 +1979,7 @@ class PerfParser(LineParser):
                     if call.ratio is not None:
                         callee = profile.functions[call.callee_id]
                         call[TOTAL_TIME_RATIO] = call.ratio * callee[TOTAL_TIME_RATIO]
-        else:
+        else:  # pragma: no cover
             assert False
 
         return profile
@@ -2069,25 +2017,49 @@ class PerfParser(LineParser):
             function[TOTAL_SAMPLES] += 1
 
     def parse_callchain(self):
-        callchain = []
+        frames = []
         while self.lookahead():
-            function = self.parse_call()
-            if function is None:
-                break
-            callchain.append(function)
+            frames.append(self.parse_call())
         if self.lookahead() == '':
             self.consume()
+
+        # perf prints inlined frames as "addr func+off (inlined)".  The frame
+        # they were inlined into isn't always next, nor at the same address,
+        # so attribute each one to the module of the real frame in this call
+        # chain with the nearest address, as modules are mapped far apart.
+        real_frames = [
+            (int(address, 16), module)
+            for address, _, module in frames
+            if module != 'inlined'
+        ]
+        callchain = []
+        for address, function_name, module in frames:
+            if module == 'inlined':
+                if real_frames:
+                    address = int(address, 16)
+                    module = min(
+                        real_frames, key=lambda frame: abs(frame[0] - address)
+                    )[1]
+                else:
+                    module = None
+            callchain.append(self.get_function(function_name, module))
         return callchain
 
-    call_re = re.compile(r'^\s+(?P<address>[0-9a-fA-F]+)\s+(?P<symbol>.*)\s+\((?P<module>.*)\)$')
+    call_re = re.compile(
+        r'^\s+(?P<address>[0-9a-fA-F]+)\s+(?P<symbol>.*)\s+\((?P<module>.*)\)$'
+    )
     addr2_re = re.compile(r'\+0x[0-9a-fA-F]+$')
 
     def parse_call(self):
+        """Parse one call chain line into an (address, function name, module) tuple."""
         line = self.consume()
         mo = self.call_re.match(line)
-        assert mo
         if not mo:
-            return None
+            sys.stderr.write('error: unexpected perf script line: %r\n' % line)
+            sys.stderr.write(
+                'note: gprof2dot needs call chains; record with `perf record -g`\n'
+            )
+            sys.exit(1)
 
         function_name = mo.group('symbol')
 
@@ -2098,15 +2070,17 @@ class PerfParser(LineParser):
         if not function_name or function_name == '[unknown]':
             function_name = mo.group('address')
 
-        module = mo.group('module')
+        return mo.group('address'), function_name, mo.group('module')
 
-        function_id = function_name + ':' + module
+    def get_function(self, function_name, module):
+        function_id = function_name + ':' + (module or '')
 
         try:
             function = self.profile.functions[function_id]
         except KeyError:
             function = Function(function_id, function_name)
-            function.module = os.path.basename(module)
+            if module is not None:
+                function.module = os.path.basename(module)
             function[SAMPLES] = 0
             function[TOTAL_SAMPLES] = 0
             self.profile.add_function(function)
@@ -2114,504 +2088,12 @@ class PerfParser(LineParser):
         return function
 
 
-class OprofileParser(LineParser):
-    """Parser for oprofile callgraph output.
-
-    See also:
-    - http://oprofile.sourceforge.net/doc/opreport.html#opreport-callgraph
-    """
-
-    _fields_re = {
-        'samples': r'(\d+)',
-        '%': r'(\S+)',
-        'linenr info': r'(?P<source>\(no location information\)|\S+:\d+)',
-        'image name': r'(?P<image>\S+(?:\s\(tgid:[^)]*\))?)',
-        'app name': r'(?P<application>\S+)',
-        'symbol name': r'(?P<symbol>\(no symbols\)|.+?)',
-    }
-
-    def __init__(self, infile):
-        LineParser.__init__(self, infile)
-        self.entries = {}
-        self.entry_re = None
-
-    def add_entry(self, callers, function, callees):
-        try:
-            entry = self.entries[function.id]
-        except KeyError:
-            self.entries[function.id] = (callers, function, callees)
-        else:
-            callers_total, function_total, callees_total = entry
-            self.update_subentries_dict(callers_total, callers)
-            function_total.samples += function.samples
-            self.update_subentries_dict(callees_total, callees)
-
-    def update_subentries_dict(self, totals, partials):
-        for partial in partials.values():
-            try:
-                total = totals[partial.id]
-            except KeyError:
-                totals[partial.id] = partial
-            else:
-                total.samples += partial.samples
-
-    def parse(self):
-        # read lookahead
-        self.readline()
-
-        self.parse_header()
-        while self.lookahead():
-            self.parse_entry()
-
-        profile = Profile()
-
-        reverse_call_samples = {}
-
-        # populate the profile
-        profile[SAMPLES] = 0
-        for _callers, _function, _callees in self.entries.values():
-            function = Function(_function.id, _function.name)
-            function[SAMPLES] = _function.samples
-            profile.add_function(function)
-            profile[SAMPLES] += _function.samples
-
-            if _function.application:
-                function.process = os.path.basename(_function.application)
-            if _function.image:
-                function.module = os.path.basename(_function.image)
-
-            total_callee_samples = 0
-            for _callee in _callees.values():
-                total_callee_samples += _callee.samples
-
-            for _callee in _callees.values():
-                if not _callee.self:
-                    call = Call(_callee.id)
-                    call[SAMPLES2] = _callee.samples
-                    function.add_call(call)
-
-        # compute derived data
-        profile.validate()
-        profile.find_cycles()
-        profile.ratio(TIME_RATIO, SAMPLES)
-        profile.call_ratios(SAMPLES2)
-        profile.integrate(TOTAL_TIME_RATIO, TIME_RATIO)
-
-        return profile
-
-    def parse_header(self):
-        while not self.match_header():
-            self.consume()
-        line = self.lookahead()
-        fields = re.split(r'\s\s+', line)
-        entry_re = r'^\s*' + r'\s+'.join([self._fields_re[field] for field in fields]) + r'(?P<self>\s+\[self\])?$'
-        self.entry_re = re.compile(entry_re)
-        self.skip_separator()
-
-    def parse_entry(self):
-        callers = self.parse_subentries()
-        if self.match_primary():
-            function = self.parse_subentry()
-            if function is not None:
-                callees = self.parse_subentries()
-                self.add_entry(callers, function, callees)
-        self.skip_separator()
-
-    def parse_subentries(self):
-        subentries = {}
-        while self.match_secondary():
-            subentry = self.parse_subentry()
-            subentries[subentry.id] = subentry
-        return subentries
-
-    def parse_subentry(self):
-        entry = Struct()
-        line = self.consume()
-        mo = self.entry_re.match(line)
-        if not mo:
-            raise ParseError('failed to parse', line)
-        fields = mo.groupdict()
-        entry.samples = int(mo.group(1))
-        if 'source' in fields and fields['source'] != '(no location information)':
-            source = fields['source']
-            filename, lineno = source.split(':')
-            entry.filename = filename
-            entry.lineno = int(lineno)
-        else:
-            source = ''
-            entry.filename = None
-            entry.lineno = None
-        entry.image = fields.get('image', '')
-        entry.application = fields.get('application', '')
-        if 'symbol' in fields and fields['symbol'] != '(no symbols)':
-            entry.symbol = fields['symbol']
-        else:
-            entry.symbol = ''
-        if entry.symbol.startswith('"') and entry.symbol.endswith('"'):
-            entry.symbol = entry.symbol[1:-1]
-        entry.id = ':'.join((entry.application, entry.image, source, entry.symbol))
-        entry.self = fields.get('self', None) != None
-        if entry.self:
-            entry.id += ':self'
-        if entry.symbol:
-            entry.name = entry.symbol
-        else:
-            entry.name = entry.image
-        return entry
-
-    def skip_separator(self):
-        while not self.match_separator():
-            self.consume()
-        self.consume()
-
-    def match_header(self):
-        line = self.lookahead()
-        return line.startswith('samples')
-
-    def match_separator(self):
-        line = self.lookahead()
-        return line == '-'*len(line)
-
-    def match_primary(self):
-        line = self.lookahead()
-        return not line[:1].isspace()
-
-    def match_secondary(self):
-        line = self.lookahead()
-        return line[:1].isspace()
-
-
-class HProfParser(LineParser):
-    """Parser for java hprof output
-
-    See also:
-    - http://java.sun.com/developer/technicalArticles/Programming/HPROF.html
-    """
-
-    trace_re = re.compile(r'\t(.*)\((.*):(.*)\)')
-    trace_id_re = re.compile(r'^TRACE (\d+):$')
-
-    def __init__(self, infile):
-        LineParser.__init__(self, infile)
-        self.traces = {}
-        self.samples = {}
-
-    def parse(self):
-        # read lookahead
-        self.readline()
-
-        while not self.lookahead().startswith('------'): self.consume()
-        while not self.lookahead().startswith('TRACE '): self.consume()
-
-        self.parse_traces()
-
-        while not self.lookahead().startswith('CPU'):
-            self.consume()
-
-        self.parse_samples()
-
-        # populate the profile
-        profile = Profile()
-        profile[SAMPLES] = 0
-
-        functions = {}
-
-        # build up callgraph
-        for id, trace in self.traces.items():
-            if not id in self.samples: continue
-            mtime = self.samples[id][0]
-            last = None
-
-            for func, file, line in trace:
-                if not func in functions:
-                    function = Function(func, func)
-                    function[SAMPLES] = 0
-                    profile.add_function(function)
-                    functions[func] = function
-
-                function = functions[func]
-                # allocate time to the deepest method in the trace
-                if not last:
-                    function[SAMPLES] += mtime
-                    profile[SAMPLES] += mtime
-                else:
-                    c = function.get_call(last)
-                    c[SAMPLES2] += mtime
-
-                last = func
-
-        # compute derived data
-        profile.validate()
-        profile.find_cycles()
-        profile.ratio(TIME_RATIO, SAMPLES)
-        profile.call_ratios(SAMPLES2)
-        profile.integrate(TOTAL_TIME_RATIO, TIME_RATIO)
-
-        return profile
-
-    def parse_traces(self):
-        while self.lookahead().startswith('TRACE '):
-            self.parse_trace()
-
-    def parse_trace(self):
-        l = self.consume()
-        mo = self.trace_id_re.match(l)
-        tid = mo.group(1)
-        last = None
-        trace = []
-
-        while self.lookahead().startswith('\t'):
-            l = self.consume()
-            match = self.trace_re.search(l)
-            if not match:
-                #sys.stderr.write('Invalid line: %s\n' % l)
-                break
-            else:
-                function_name, file, line = match.groups()
-                trace += [(function_name, file, line)]
-
-        self.traces[int(tid)] = trace
-
-    def parse_samples(self):
-        self.consume()
-        self.consume()
-
-        while not self.lookahead().startswith('CPU'):
-            rank, percent_self, percent_accum, count, traceid, method = self.lookahead().split()
-            self.samples[int(traceid)] = (int(count), method)
-            self.consume()
-
-
-class SysprofParser(XmlParser):
-
-    def __init__(self, stream):
-        XmlParser.__init__(self, stream)
-
-    def parse(self):
-        objects = {}
-        nodes = {}
-
-        self.element_start('profile')
-        while self.token.type == XML_ELEMENT_START:
-            if self.token.name_or_data == 'objects':
-                assert not objects
-                objects = self.parse_items('objects')
-            elif self.token.name_or_data == 'nodes':
-                assert not nodes
-                nodes = self.parse_items('nodes')
-            else:
-                self.parse_value(self.token.name_or_data)
-        self.element_end('profile')
-
-        return self.build_profile(objects, nodes)
-
-    def parse_items(self, name):
-        assert name[-1] == 's'
-        items = {}
-        self.element_start(name)
-        while self.token.type == XML_ELEMENT_START:
-            id, values = self.parse_item(name[:-1])
-            assert id not in items
-            items[id] = values
-        self.element_end(name)
-        return items
-
-    def parse_item(self, name):
-        attrs = self.element_start(name)
-        id = int(attrs['id'])
-        values = self.parse_values()
-        self.element_end(name)
-        return id, values
-
-    def parse_values(self):
-        values = {}
-        while self.token.type == XML_ELEMENT_START:
-            name = self.token.name_or_data
-            value = self.parse_value(name)
-            assert name not in values
-            values[name] = value
-        return values
-
-    def parse_value(self, tag):
-        self.element_start(tag)
-        value = self.character_data()
-        self.element_end(tag)
-        if value.isdigit():
-            return int(value)
-        if value.startswith('"') and value.endswith('"'):
-            return value[1:-1]
-        return value
-
-    def build_profile(self, objects, nodes):
-        profile = Profile()
-
-        profile[SAMPLES] = 0
-        for id, object in objects.items():
-            # Ignore fake objects (process names, modules, "Everything", "kernel", etc.)
-            if object['self'] == 0:
-                continue
-
-            function = Function(id, object['name'])
-            function[SAMPLES] = object['self']
-            profile.add_function(function)
-            profile[SAMPLES] += function[SAMPLES]
-
-        for id, node in nodes.items():
-            # Ignore fake calls
-            if node['self'] == 0:
-                continue
-
-            # Find a non-ignored parent
-            parent_id = node['parent']
-            while parent_id != 0:
-                parent = nodes[parent_id]
-                caller_id = parent['object']
-                if objects[caller_id]['self'] != 0:
-                    break
-                parent_id = parent['parent']
-            if parent_id == 0:
-                continue
-
-            callee_id = node['object']
-
-            assert objects[caller_id]['self']
-            assert objects[callee_id]['self']
-
-            function = profile.functions[caller_id]
-
-            samples = node['self']
-            try:
-                call = function.calls[callee_id]
-            except KeyError:
-                call = Call(callee_id)
-                call[SAMPLES2] = samples
-                function.add_call(call)
-            else:
-                call[SAMPLES2] += samples
-
-        # Compute derived events
-        profile.validate()
-        profile.find_cycles()
-        profile.ratio(TIME_RATIO, SAMPLES)
-        profile.call_ratios(SAMPLES2)
-        profile.integrate(TOTAL_TIME_RATIO, TIME_RATIO)
-
-        return profile
-
-
-class XPerfParser(Parser):
-    """Parser for CSVs generated by XPerf, from Microsoft Windows Performance Tools.
-    """
-
-    def __init__(self, stream):
-        Parser.__init__(self)
-        self.stream = stream
-        self.profile = Profile()
-        self.profile[SAMPLES] = 0
-        self.column = {}
-
-    def parse(self):
-        import csv
-        reader = csv.reader(
-            self.stream,
-            delimiter = ',',
-            quotechar = None,
-            escapechar = None,
-            doublequote = False,
-            skipinitialspace = True,
-            lineterminator = '\r\n',
-            quoting = csv.QUOTE_NONE)
-        header = True
-        for row in reader:
-            if header:
-                self.parse_header(row)
-                header = False
-            else:
-                self.parse_row(row)
-
-        # compute derived data
-        self.profile.validate()
-        self.profile.find_cycles()
-        self.profile.ratio(TIME_RATIO, SAMPLES)
-        self.profile.call_ratios(SAMPLES2)
-        self.profile.integrate(TOTAL_TIME_RATIO, TIME_RATIO)
-
-        return self.profile
-
-    def parse_header(self, row):
-        for column in range(len(row)):
-            name = row[column]
-            assert name not in self.column
-            self.column[name] = column
-
-    def parse_row(self, row):
-        fields = {}
-        for name, column in self.column.items():
-            value = row[column]
-            for factory in int, float:
-                try:
-                    value = factory(value)
-                except ValueError:
-                    pass
-                else:
-                    break
-            fields[name] = value
-
-        process = fields['Process Name']
-        symbol = fields['Module'] + '!' + fields['Function']
-        weight = fields['Weight']
-        count = fields['Count']
-
-        if process == 'Idle':
-            return
-
-        function = self.get_function(process, symbol)
-        function[SAMPLES] += weight * count
-        self.profile[SAMPLES] += weight * count
-
-        stack = fields['Stack']
-        if stack != '?':
-            stack = stack.split('/')
-            assert stack[0] == '[Root]'
-            if stack[-1] != symbol:
-                # XXX: some cases the sampled function does not appear in the stack
-                stack.append(symbol)
-            caller = None
-            for symbol in stack[1:]:
-                callee = self.get_function(process, symbol)
-                if caller is not None:
-                    try:
-                        call = caller.calls[callee.id]
-                    except KeyError:
-                        call = Call(callee.id)
-                        call[SAMPLES2] = count
-                        caller.add_call(call)
-                    else:
-                        call[SAMPLES2] += count
-                caller = callee
-
-    def get_function(self, process, symbol):
-        function_id = process + '!' + symbol
-
-        try:
-            function = self.profile.functions[function_id]
-        except KeyError:
-            module, name = symbol.split('!', 1)
-            function = Function(function_id, name)
-            function.process = process
-            function.module = module
-            function[SAMPLES] = 0
-            self.profile.add_function(function)
-
-        return function
-
-
 class SleepyParser(Parser):
-    """Parser for GNU gprof output.
+    """Parser for Very Sleepy profile output (.sleepy capture files).
 
     See also:
     - http://www.codersnotes.com/sleepy/
-    - http://sleepygraph.sourceforge.net/
+    - https://github.com/VerySleepy/verysleepy
     """
 
     stdinInput = False
@@ -2629,11 +2111,11 @@ class SleepyParser(Parser):
         self.profile = Profile()
 
     _symbol_re = re.compile(
-        r'^(?P<id>\w+)' +
-        r'\s+"(?P<module>[^"]*)"' +
-        r'\s+"(?P<procname>[^"]*)"' +
-        r'\s+"(?P<sourcefile>[^"]*)"' +
-        r'\s+(?P<sourceline>\d+)$'
+        r'^(?P<id>\w+)'
+        + r'\s+"(?P<module>[^"]*)"'
+        + r'\s+"(?P<procname>[^"]*)"'
+        + r'\s+"(?P<sourcefile>[^"]*)"'
+        + r'\s+(?P<sourceline>\d+)$'
     )
 
     def openEntry(self, name):
@@ -2651,9 +2133,9 @@ class SleepyParser(Parser):
 
             mo = self._symbol_re.match(line)
             if mo:
-                symbol_id, module, procname, sourcefile, sourceline = mo.groups()
+                symbol_id, module, procname, _sourcefile, _sourceline = mo.groups()
 
-                function_id = ':'.join([module, procname])
+                function_id = f"{module}:{procname}"
 
                 try:
                     function = self.profile.functions[function_id]
@@ -2710,18 +2192,38 @@ class SleepyParser(Parser):
 
 
 class PstatsParser:
-    """Parser python profiling statistics saved with te pstats module."""
+    """Parser python profiling statistics saved with the pstats module."""
 
     stdinInput = False
     multipleInput = True
 
     def __init__(self, *filename):
         import pstats
+
         try:
-            self.stats = pstats.Stats(*filename)
-        except ValueError:
-            sys.stderr.write('error: failed to load %s, maybe they are generated by different python version?\n' % ', '.join(filename))
+            # Discard the messages pstats prints on failure, as stdout may be
+            # our output.
+            self.stats = pstats.Stats(*filename, stream=io.StringIO())
+        except ValueError:  # pragma: no cover
+            sys.stderr.write(
+                'error: failed to load %s, maybe they are generated by different python version?\n'
+                % ', '.join(filename)
+            )
             sys.exit(1)
+        except TypeError:
+            # pstats before 3.15 can't read the files written by Python 3.15's
+            # sampling profiler (`python -m profiling.sampling --pstats`).
+            if sys.version_info >= (3, 15):  # pragma: no cover
+                raise
+            sys.stderr.write(
+                'error: failed to load %s, maybe written by a newer Python, such as 3.15\'s sampling profiler?\n'
+                % ', '.join(filename)
+            )
+            sys.stderr.write(
+                'note: run gprof2dot with that Python version instead (this is Python %u.%u)\n'
+                % sys.version_info[:2]
+            )
+            sys.exit(EXIT_UNSUPPORTED)
         self.profile = Profile()
         self.function_ids = {}
 
@@ -2760,7 +2262,7 @@ class PstatsParser:
                 call = Call(callee.id)
                 if isinstance(value, tuple):
                     for i in range(0, len(value), 4):
-                        nc, cc, tt, ct = value[i:i+4]
+                        nc, cc, tt, ct = value[i : i + 4]
                         if CALLS in call:
                             call[CALLS] += cc
                         else:
@@ -2773,7 +2275,7 @@ class PstatsParser:
 
                 else:
                     call[CALLS] = value
-                    call[TOTAL_TIME] = ratio(value, nc)*ct
+                    call[TOTAL_TIME] = ratio(value, nc) * ct
 
                 caller.add_call(call)
 
@@ -2788,8 +2290,9 @@ class PstatsParser:
 
         return self.profile
 
+
 class DtraceParser(LineParser):
-    """Parser for linux perf callgraph output.
+    """Parser for DTrace aggregated ustack() output.
 
     It expects output generated with
 
@@ -2824,9 +2327,8 @@ class DtraceParser(LineParser):
                 #   1  29684                        :tick-60s
                 # Skip next line
                 LineParser.readline(self)
-            elif not line == '':
+            elif line != '':
                 break
-
 
     def parse(self):
         # read lookahead
@@ -2855,7 +2357,7 @@ class DtraceParser(LineParser):
                     if call.ratio is not None:
                         callee = profile.functions[call.callee_id]
                         call[TOTAL_TIME_RATIO] = call.ratio * callee[TOTAL_TIME_RATIO]
-        else:
+        else:  # pragma: no cover
             assert False
 
         return profile
@@ -2888,7 +2390,6 @@ class DtraceParser(LineParser):
         stack = set(callchain)
         for function in stack:
             function[TOTAL_SAMPLES] += count
-
 
     def parse_callchain(self):
         callchain = []
@@ -2966,12 +2467,12 @@ class CollapseParser(LineParser):
             profile[TOTAL_SAMPLES] = profile[SAMPLES]
             profile.ratio(TOTAL_TIME_RATIO, TOTAL_SAMPLES)
             # Then propagate that total time to the calls.
-            for function in compat_itervalues(profile.functions):
-                for call in compat_itervalues(function.calls):
+            for function in profile.functions.values():
+                for call in function.calls.values():
                     if call.ratio is not None:
                         callee = profile.functions[call.callee_id]
                         call[TOTAL_TIME_RATIO] = call.ratio * callee[TOTAL_TIME_RATIO]
-        else:
+        else:  # pragma: no cover
             assert False
 
         return profile
@@ -2979,8 +2480,8 @@ class CollapseParser(LineParser):
     def parse_event(self):
         line = self.consume()
 
-        stack, count = line.rsplit(' ',maxsplit=1)
-        count=int(count)
+        stack, count = line.rsplit(' ', maxsplit=1)
+        count = int(count)
         self.profile[SAMPLES] += count
 
         calls = stack.split(';')
@@ -3013,7 +2514,7 @@ class CollapseParser(LineParser):
         """
         mo = self.call_re.match(call)
         if mo:
-            name, module, line = mo.groups()
+            name, module, _line = mo.groups()
             func_id = "%s:%s" % (module, name)
         else:
             name = func_id = call
@@ -3033,15 +2534,11 @@ formats = {
     "axe": AXEParser,
     "callgrind": CallgrindParser,
     "collapse": CollapseParser,
-    "hprof": HProfParser,
     "json": JsonParser,
-    "oprofile": OprofileParser,
     "perf": PerfParser,
     "prof": GprofParser,
     "pstats": PstatsParser,
     "sleepy": SleepyParser,
-    "sysprof": SysprofParser,
-    "xperf": XPerfParser,
     "dtrace": DtraceParser,
 }
 
@@ -3051,20 +2548,21 @@ formats = {
 
 
 class Theme:
-
-    def __init__(self,
-            bgcolor = (0.0, 0.0, 1.0),
-            mincolor = (0.0, 0.0, 0.0),
-            maxcolor = (0.0, 0.0, 1.0),
-            fontname = "Arial",
-            fontcolor = "white",
-            nodestyle = "filled",
-            minfontsize = 10.0,
-            maxfontsize = 10.0,
-            minpenwidth = 0.5,
-            maxpenwidth = 4.0,
-            gamma = 2.2,
-            skew = 1.0):
+    def __init__(
+        self,
+        bgcolor=(0.0, 0.0, 1.0),
+        mincolor=(0.0, 0.0, 0.0),
+        maxcolor=(0.0, 0.0, 1.0),
+        fontname="Arial",
+        fontcolor="white",
+        nodestyle="filled",
+        minfontsize=10.0,
+        maxfontsize=10.0,
+        minpenwidth=0.5,
+        maxpenwidth=4.0,
+        gamma=2.2,
+        skew=1.0,
+    ):
         self.bgcolor = bgcolor
         self.mincolor = mincolor
         self.maxcolor = maxcolor
@@ -3109,7 +2607,7 @@ class Theme:
         return self.fontsize(weight)
 
     def edge_penwidth(self, weight):
-        return max(weight*self.maxpenwidth, self.minpenwidth)
+        return max(weight * self.maxpenwidth, self.minpenwidth)
 
     def edge_arrowsize(self, weight):
         return 0.5 * math.sqrt(self.edge_penwidth(weight))
@@ -3123,17 +2621,16 @@ class Theme:
         hmin, smin, lmin = self.mincolor
         hmax, smax, lmax = self.maxcolor
 
-        if self.skew < 0:
-            raise ValueError("Skew must be greater than 0")
-        elif self.skew == 1.0:
-            h = hmin + weight*(hmax - hmin)
-            s = smin + weight*(smax - smin)
-            l = lmin + weight*(lmax - lmin)
+        assert self.skew >= 0.0
+        if self.skew == 1.0:
+            h = hmin + weight * (hmax - hmin)
+            s = smin + weight * (smax - smin)
+            l = lmin + weight * (lmax - lmin)
         else:
             base = self.skew
-            h = hmin + ((hmax-hmin)*(-1.0 + (base ** weight)) / (base - 1.0))
-            s = smin + ((smax-smin)*(-1.0 + (base ** weight)) / (base - 1.0))
-            l = lmin + ((lmax-lmin)*(-1.0 + (base ** weight)) / (base - 1.0))
+            h = hmin + ((hmax - hmin) * (-1.0 + (base**weight)) / (base - 1.0))
+            s = smin + ((smax - smin) * (-1.0 + (base**weight)) / (base - 1.0))
+            l = lmin + ((lmax - lmin) * (-1.0 + (base**weight)) / (base - 1.0))
 
         return self.hsl_to_rgb(h, s, l)
 
@@ -3149,13 +2646,13 @@ class Theme:
         l = min(max(l, 0.0), 1.0)
 
         if l <= 0.5:
-            m2 = l*(s + 1.0)
+            m2 = l * (s + 1.0)
         else:
-            m2 = l + s - l*s
-        m1 = l*2.0 - m2
-        r = self._hue_to_rgb(m1, m2, h + 1.0/3.0)
+            m2 = l + s - l * s
+        m1 = l * 2.0 - m2
+        r = self._hue_to_rgb(m1, m2, h + 1.0 / 3.0)
         g = self._hue_to_rgb(m1, m2, h)
-        b = self._hue_to_rgb(m1, m2, h - 1.0/3.0)
+        b = self._hue_to_rgb(m1, m2, h - 1.0 / 3.0)
 
         # Apply gamma correction
         r **= self.gamma
@@ -3169,50 +2666,50 @@ class Theme:
             h += 1.0
         elif h > 1.0:
             h -= 1.0
-        if h*6 < 1.0:
-            return m1 + (m2 - m1)*h*6.0
-        elif h*2 < 1.0:
+        if h * 6 < 1.0:
+            return m1 + (m2 - m1) * h * 6.0
+        elif h * 2 < 1.0:
             return m2
-        elif h*3 < 2.0:
-            return m1 + (m2 - m1)*(2.0/3.0 - h)*6.0
+        elif h * 3 < 2.0:
+            return m1 + (m2 - m1) * (2.0 / 3.0 - h) * 6.0
         else:
             return m1
 
 
 TEMPERATURE_COLORMAP = Theme(
-    mincolor = (2.0/3.0, 0.80, 0.25), # dark blue
-    maxcolor = (0.0, 1.0, 0.5), # satured red
-    gamma = 1.0
+    mincolor=(2.0 / 3.0, 0.80, 0.25),  # dark blue
+    maxcolor=(0.0, 1.0, 0.5),  # satured red
+    gamma=1.0,
 )
 
 PINK_COLORMAP = Theme(
-    mincolor = (0.0, 1.0, 0.90), # pink
-    maxcolor = (0.0, 1.0, 0.5), # satured red
+    mincolor=(0.0, 1.0, 0.90),  # pink
+    maxcolor=(0.0, 1.0, 0.5),  # satured red
 )
 
 GRAY_COLORMAP = Theme(
-    mincolor = (0.0, 0.0, 0.85), # light gray
-    maxcolor = (0.0, 0.0, 0.0), # black
+    mincolor=(0.0, 0.0, 0.85),  # light gray
+    maxcolor=(0.0, 0.0, 0.0),  # black
 )
 
 BW_COLORMAP = Theme(
-    minfontsize = 8.0,
-    maxfontsize = 24.0,
-    mincolor = (0.0, 0.0, 0.0), # black
-    maxcolor = (0.0, 0.0, 0.0), # black
-    minpenwidth = 0.1,
-    maxpenwidth = 8.0,
+    minfontsize=8.0,
+    maxfontsize=24.0,
+    mincolor=(0.0, 0.0, 0.0),  # black
+    maxcolor=(0.0, 0.0, 0.0),  # black
+    minpenwidth=0.1,
+    maxpenwidth=8.0,
 )
 
 PRINT_COLORMAP = Theme(
-    minfontsize = 18.0,
-    maxfontsize = 30.0,
-    fontcolor = "black",
-    nodestyle = "solid",
-    mincolor = (0.0, 0.0, 0.0), # black
-    maxcolor = (0.0, 0.0, 0.0), # black
-    minpenwidth = 0.1,
-    maxpenwidth = 8.0,
+    minfontsize=18.0,
+    maxfontsize=30.0,
+    fontcolor="black",
+    nodestyle="solid",
+    mincolor=(0.0, 0.0, 0.0),  # black
+    maxcolor=(0.0, 0.0, 0.0),  # black
+    minpenwidth=0.1,
+    maxpenwidth=8.0,
 )
 
 
@@ -3252,21 +2749,47 @@ class DotWriter:
         """Split the function name on multiple lines."""
 
         if len(name) > 32:
-            ratio = 2.0/3.0
-            height = max(int(len(name)/(1.0 - ratio) + 0.5), 1)
-            width = max(len(name)/height, 32)
+            ratio = 2.0 / 3.0
+            height = max(int(len(name) / (1.0 - ratio) + 0.5), 1)
+            width = max(len(name) / height, 32)
             # TODO: break lines in symbols
             name = textwrap.fill(name, width, break_long_words=False)
 
         # Take away spaces
         name = name.replace(", ", ",")
         name = name.replace("> >", ">>")
-        name = name.replace("> >", ">>") # catch consecutive
+        name = name.replace("> >", ">>")  # catch consecutive
 
         return name
 
-    show_function_events = [TOTAL_TIME_RATIO, TIME_RATIO]
-    show_edge_events = [TOTAL_TIME_RATIO, CALLS]
+    # dot can't parse quoted strings longer than YY_BUF_SIZE, which defaults
+    # to 16K. But some annotated C++ functions (e.g., boost,
+    # https://github.com/jrfonseca/gprof2dot/issues/30) can exceed that.
+    MAX_FUNCTION_NAME = 4096
+
+    def function_name_label(self, function):
+        """Function name as shown in its node: stripped, truncated, and wrapped
+        as requested."""
+
+        if self.strip:
+            name = function.stripped_name()
+        else:
+            name = function.name
+
+        if len(name) >= self.MAX_FUNCTION_NAME:
+            sys.stderr.write(
+                'warning: truncating function name with %u chars (%s)\n'
+                % (len(name), name[:32] + '...')
+            )
+            name = name[: self.MAX_FUNCTION_NAME - 1] + chr(0x2026)
+
+        if self.wrap:
+            name = self.wrap_function_name(name)
+
+        return name
+
+    show_function_events: ClassVar[list[Event]] = [TOTAL_TIME_RATIO, TIME_RATIO]
+    show_edge_events: ClassVar[list[Event]] = [TOTAL_TIME_RATIO, CALLS]
 
     def graphs_compare(self, profile1, profile2, theme, options):
         self.begin_graph()
@@ -3276,24 +2799,54 @@ class DotWriter:
         nodestyle = theme.node_style()
 
         tolerance, only_slower, only_faster, color_by_difference = (
-            options.tolerance, options.only_slower, options.only_faster, options.color_by_difference)
+            options.tolerance,
+            options.only_slower,
+            options.only_faster,
+            options.color_by_difference,
+        )
         self.attr('graph', fontname=fontname, ranksep=0.25, nodesep=0.125)
-        self.attr('node', fontname=fontname, style=nodestyle, fontcolor=fontcolor, width=0, height=0)
+        self.attr(
+            'node',
+            fontname=fontname,
+            style=nodestyle,
+            fontcolor=fontcolor,
+            width=0,
+            height=0,
+        )
         self.attr('edge', fontname=fontname)
 
-        functions2 = {function.name: function for _, function in sorted_iteritems(profile2.functions)}
+        # Match functions across profiles by name, since ids are not stable
+        # between profiles.  Names shared by several functions (e.g., static
+        # functions in different modules) are told apart by module too.  The
+        # module is not used otherwise, as some parsers (e.g., callgrind) don't
+        # report it consistently between profiles.
+        duplicate_names = set()
+        for profile in (profile1, profile2):
+            names = set()
+            for function in profile.functions.values():
+                if function.name in names:
+                    duplicate_names.add(function.name)
+                names.add(function.name)
+
+        def function_key(function):
+            if function.name in duplicate_names:
+                return function.module, function.name
+            return function.name
+
+        functions2 = {
+            function_key(function): function
+            for _, function in sorted_iteritems(profile2.functions)
+        }
 
         for _, function1 in sorted_iteritems(profile1.functions):
             labels = []
+            function2 = None
 
-            name = function1.name
             try:
-                function2 = functions2[name]
-                if self.wrap:
-                    name = self.wrap_function_name(name)
+                function2 = functions2[function_key(function1)]
                 if color_by_difference:
                     min_diff, max_diff = min_max_difference(profile1, profile2)
-                labels.append(name)
+                labels.append(self.function_name_label(function1))
                 weight_difference = 0
                 shape = 'box'
                 orientation = '0'
@@ -3309,13 +2862,17 @@ class DotWriter:
                             if difference >= tolerance:
                                 if event2 > event1 and not only_faster:
                                     shape = 'cds'
-                                    label = (f'{event.format(event1)} +'
-                                             f' {round_difference(difference, tolerance)}%')
+                                    label = (
+                                        f'{event.format(event1)} +'
+                                        f' {round_difference(difference, tolerance)}%'
+                                    )
                                 elif event2 < event1 and not only_slower:
                                     orientation = "90"
                                     shape = 'cds'
-                                    label = (f'{event.format(event1)} - '
-                                             f'{round_difference(difference, tolerance)}%')
+                                    label = (
+                                        f'{event.format(event1)} - '
+                                        f'{round_difference(difference, tolerance)}%'
+                                    )
                                 else:
                                     # protection to not color by difference if we choose to show only_faster/only_slower
                                     weight_difference = 0
@@ -3326,17 +2883,23 @@ class DotWriter:
                         else:
                             if difference >= tolerance:
                                 if event2 > event1:
-                                    label = (f'{event.format(event1)} +'
-                                             f' {round_difference(difference, tolerance)}%')
+                                    label = (
+                                        f'{event.format(event1)} +'
+                                        f' {round_difference(difference, tolerance)}%'
+                                    )
                                 elif event2 < event1:
-                                    label = (f'{event.format(event1)} - '
-                                             f'{round_difference(difference, tolerance)}%')
+                                    label = (
+                                        f'{event.format(event1)} - '
+                                        f'{round_difference(difference, tolerance)}%'
+                                    )
                             else:
                                 label = event.format(function1[event])
 
                         labels.append(label)
                         if function1.called is not None:
-                            labels.append(f"{function1.called} {MULTIPLICATION_SIGN}/ {function2.called} {MULTIPLICATION_SIGN}")
+                            labels.append(
+                                f"{function1.called} {MULTIPLICATION_SIGN}/ {function2.called} {MULTIPLICATION_SIGN}"
+                            )
 
             except KeyError:
                 shape = 'box'
@@ -3347,24 +2910,9 @@ class DotWriter:
                 if function1.module is not None:
                     labels.append(function1.module)
 
-                if self.strip:
-                    function_name = function1.stripped_name()
-                else:
-                    function_name = function1.name
                 if color_by_difference:
                     min_diff, max_diff = 0, 0
-
-                # dot can't parse quoted strings longer than YY_BUF_SIZE, which
-                # defaults to 16K. But some annotated C++ functions (e.g., boost,
-                # https://github.com/jrfonseca/gprof2dot/issues/30) can exceed that
-                MAX_FUNCTION_NAME = 4096
-                if len(function_name) >= MAX_FUNCTION_NAME:
-                    sys.stderr.write('warning: truncating function name with %u chars (%s)\n' % (len(function_name), function_name[:32] + '...'))
-                    function_name = function_name[:MAX_FUNCTION_NAME - 1] + chr(0x2026)
-
-                if self.wrap:
-                    function_name = self.wrap_function_name(function_name)
-                labels.append(function_name)
+                labels.append(self.function_name_label(function1))
 
                 for event in self.show_function_events:
                     if event in function1.events:
@@ -3374,7 +2922,7 @@ class DotWriter:
                     labels.append("%u%s" % (function1.called, MULTIPLICATION_SIGN))
 
             if color_by_difference and weight_difference:
-                # min and max is calculated whe color_by_difference is true
+                # min and max is calculated when color_by_difference is true
                 weight = rescale_difference(weight_difference, min_diff, max_diff)
 
             elif function1.weight is not None and not color_by_difference:
@@ -3384,26 +2932,36 @@ class DotWriter:
 
             label = '\n'.join(labels)
 
-            self.node(function1.id,
-                      label=label,
-                      orientation=orientation,
-                      color=self.color(theme.node_bgcolor(weight)),
-                      shape=shape,
-                      fontcolor=self.color(theme.node_fgcolor(weight)),
-                      fontsize="%f" % theme.node_fontsize(weight),
-                      tooltip=function1.filename,
-                      )
+            self.node(
+                function1.id,
+                label=label,
+                orientation=orientation,
+                color=self.color(theme.node_bgcolor(weight)),
+                shape=shape,
+                fontcolor=self.color(theme.node_fgcolor(weight)),
+                fontsize="%f" % theme.node_fontsize(weight),
+                tooltip=function1.filename,
+            )
 
-            calls2 = {call.callee_id: call for _, call in sorted_iteritems(function2.calls)}
-            functions_by_id1 = {function.id: function for _, function in sorted_iteritems(profile1.functions)}
+            if function2 is not None:
+                calls2 = {
+                    call.callee_id: call
+                    for _, call in sorted_iteritems(function2.calls)
+                }
+            else:
+                calls2 = {}
+            functions_by_id1 = {
+                function.id: function
+                for _, function in sorted_iteritems(profile1.functions)
+            }
 
             for _, call1 in sorted_iteritems(function1.calls):
                 labels = []
                 try:
                     # if profiles do not have identical setups, callee_id will not be identical either
                     call_id1 = call1.callee_id
-                    call_name = functions_by_id1[call_id1].name
-                    call_id2 = functions2[call_name].id
+                    call_key = function_key(functions_by_id1[call_id1])
+                    call_id2 = functions2[call_key].id
                     call2 = calls2[call_id2]
                     for event in self.show_edge_events:
                         if event in call1.events:
@@ -3417,15 +2975,17 @@ class DotWriter:
 
                 weight = 0 if color_by_difference else call1.weight
                 label = '\n'.join(labels)
-                self.edge(function1.id, call1.callee_id,
-                          label=label,
-                          color=self.color(theme.edge_color(weight)),
-                          fontcolor=self.color(theme.edge_color(weight)),
-                          fontsize="%.2f" % theme.edge_fontsize(weight),
-                          penwidth="%.2f" % theme.edge_penwidth(weight),
-                          labeldistance="%.2f" % theme.edge_penwidth(weight),
-                          arrowsize="%.2f" % theme.edge_arrowsize(weight),
-                          )
+                self.edge(
+                    function1.id,
+                    call1.callee_id,
+                    label=label,
+                    color=self.color(theme.edge_color(weight)),
+                    fontcolor=self.color(theme.edge_color(weight)),
+                    fontsize="%.2f" % theme.edge_fontsize(weight),
+                    penwidth="%.2f" % theme.edge_penwidth(weight),
+                    labeldistance="%.2f" % theme.edge_penwidth(weight),
+                    arrowsize="%.2f" % theme.edge_arrowsize(weight),
+                )
         self.end_graph()
 
     def graph(self, profile, theme):
@@ -3436,7 +2996,15 @@ class DotWriter:
         nodestyle = theme.node_style()
 
         self.attr('graph', fontname=fontname, ranksep=0.25, nodesep=0.125)
-        self.attr('node', fontname=fontname, shape="box", style=nodestyle, fontcolor=fontcolor, width=0, height=0)
+        self.attr(
+            'node',
+            fontname=fontname,
+            shape="box",
+            style=nodestyle,
+            fontcolor=fontcolor,
+            width=0,
+            height=0,
+        )
         self.attr('edge', fontname=fontname)
 
         for _, function in sorted_iteritems(profile.functions):
@@ -3446,22 +3014,7 @@ class DotWriter:
             if function.module is not None:
                 labels.append(function.module)
 
-            if self.strip:
-                function_name = function.stripped_name()
-            else:
-                function_name = function.name
-
-            # dot can't parse quoted strings longer than YY_BUF_SIZE, which
-            # defaults to 16K. But some annotated C++ functions (e.g., boost,
-            # https://github.com/jrfonseca/gprof2dot/issues/30) can exceed that
-            MAX_FUNCTION_NAME = 4096
-            if len(function_name) >= MAX_FUNCTION_NAME:
-                sys.stderr.write('warning: truncating function name with %u chars (%s)\n' % (len(function_name), function_name[:32] + '...'))
-                function_name = function_name[:MAX_FUNCTION_NAME - 1] + chr(0x2026)
-
-            if self.wrap:
-                function_name = self.wrap_function_name(function_name)
-            labels.append(function_name)
+            labels.append(self.function_name_label(function))
 
             for event in self.show_function_events:
                 if event in function.events:
@@ -3476,12 +3029,13 @@ class DotWriter:
                 weight = 0.0
 
             label = '\n'.join(labels)
-            self.node(function.id,
-                label = label,
-                color = self.color(theme.node_bgcolor(weight)),
-                fontcolor = self.color(theme.node_fgcolor(weight)),
-                fontsize = "%.2f" % theme.node_fontsize(weight),
-                tooltip = function.filename,
+            self.node(
+                function.id,
+                label=label,
+                color=self.color(theme.node_bgcolor(weight)),
+                fontcolor=self.color(theme.node_fgcolor(weight)),
+                fontsize="%.2f" % theme.node_fontsize(weight),
+                tooltip=function.filename,
             )
 
             for _, call in sorted_iteritems(function.calls):
@@ -3502,14 +3056,16 @@ class DotWriter:
 
                 label = '\n'.join(labels)
 
-                self.edge(function.id, call.callee_id,
-                    label = label,
-                    color = self.color(theme.edge_color(weight)),
-                    fontcolor = self.color(theme.edge_color(weight)),
-                    fontsize = "%.2f" % theme.edge_fontsize(weight),
-                    penwidth = "%.2f" % theme.edge_penwidth(weight),
-                    labeldistance = "%.2f" % theme.edge_penwidth(weight),
-                    arrowsize = "%.2f" % theme.edge_arrowsize(weight),
+                self.edge(
+                    function.id,
+                    call.callee_id,
+                    label=label,
+                    color=self.color(theme.edge_color(weight)),
+                    fontcolor=self.color(theme.edge_color(weight)),
+                    fontsize="%.2f" % theme.edge_fontsize(weight),
+                    penwidth="%.2f" % theme.edge_penwidth(weight),
+                    labeldistance="%.2f" % theme.edge_penwidth(weight),
+                    arrowsize="%.2f" % theme.edge_arrowsize(weight),
                 )
 
         self.end_graph()
@@ -3570,18 +3126,27 @@ class DotWriter:
         # C++ symbols that can arise, as seen in
         # https://github.com/jrfonseca/gprof2dot/issues/99
         if isinstance(id, str) and len(id) > 1024:
-            id = '_' + hashlib.sha1(id.encode('utf-8'), usedforsecurity=False).hexdigest()
+            data = id.encode('utf-8')
+            digest = hashlib.sha1(data, usedforsecurity=False)
+            id = '_' + digest.hexdigest()
         self.id(id)
+
+    # dot keywords, which must be quoted when used as ordinary identifiers.
+    _keywords = frozenset(('node', 'edge', 'graph', 'digraph', 'subgraph', 'strict'))
 
     def id(self, id):
         if isinstance(id, (int, float)):
             s = str(id)
         elif isinstance(id, str):
-            if id.isalnum() and not id.startswith('0x'):
+            if (
+                id.isalnum()
+                and not id[0].isdigit()
+                and id.lower() not in self._keywords
+            ):
                 s = id
             else:
                 s = self.escape(id)
-        else:
+        else:  # pragma: no cover
             raise TypeError
         self.write(s)
 
@@ -3593,7 +3158,7 @@ class DotWriter:
                 return 0
             if f >= 1.0:
                 return 255
-            return int(255.0*f + 0.5)
+            return int(255.0 * f + 0.5)
 
         return "#" + "".join(["%02x" % float2int(c) for c in (r, g, b)])
 
@@ -3608,7 +3173,6 @@ class DotWriter:
         self.fp.write(s)
 
 
-
 ########################################################################
 # Main program
 
@@ -3619,6 +3183,20 @@ def naturalJoin(values):
 
     else:
         return ''.join(values)
+
+
+def openInput(path):
+    """Open a text profile, consuming the byte order mark when there is one."""
+
+    fp = open(path, 'rb')  # noqa: SIM115 (returned to the caller, wrapped)
+    bom = fp.read(2)
+    if bom in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+        # Default on Windows PowerShell (https://github.com/jrfonseca/gprof2dot/issues/88)
+        encoding = 'utf-16'
+    else:
+        encoding = 'utf-8-sig'
+    fp.seek(0)
+    return io.TextIOWrapper(fp, encoding=encoding)
 
 
 def main(argv=sys.argv[1:]):
@@ -3635,190 +3213,249 @@ def main(argv=sys.argv[1:]):
     labelNames = list(labels.keys())
     labelNames.sort()
 
-    optparser = optparse.OptionParser(
-        usage="\n\t%prog [options] [file] ...")
-    optparser.add_option(
-        '-o', '--output', metavar='FILE',
-        type="string", dest="output",
-        help="output filename [stdout]")
-    optparser.add_option(
-        '-n', '--node-thres', metavar='PERCENTAGE',
-        type="float", dest="node_thres", default=0.5,
-        help="eliminate nodes below this threshold [default: %default]")
-    optparser.add_option(
-        '-e', '--edge-thres', metavar='PERCENTAGE',
-        type="float", dest="edge_thres", default=0.1,
-        help="eliminate edges below this threshold [default: %default]")
-    optparser.add_option(
-        '-f', '--format',
-        type="choice", choices=formatNames,
-        dest="format", default="prof",
-        help="profile format: %s [default: %%default]" % naturalJoin(formatNames))
-    optparser.add_option(
+    argparser = argparse.ArgumentParser(usage="\n  %(prog)s [options] [INPUT] ...")
+    argparser.add_argument(
+        '-o',
+        '--output',
+        metavar='OUTPUT',
+        dest="output",
+        help="output filename [stdout]",
+    )
+    argparser.add_argument(
+        '-n',
+        '--node-thres',
+        metavar='PERCENTAGE',
+        type=float,
+        dest="node_thres",
+        default=0.5,
+        help="eliminate nodes below this threshold [default: %(default)s]",
+    )
+    argparser.add_argument(
+        '-e',
+        '--edge-thres',
+        metavar='PERCENTAGE',
+        type=float,
+        dest="edge_thres",
+        default=0.1,
+        help="eliminate edges below this threshold [default: %(default)s]",
+    )
+    argparser.add_argument(
+        '-f',
+        '--format',
+        choices=formatNames,
+        dest="format",
+        default="prof",
+        help="profile format: %s [default: %%(default)s]" % naturalJoin(formatNames),
+    )
+    argparser.add_argument(
         '--total',
-        type="choice", choices=('callratios', 'callstacks'),
-        dest="totalMethod", default=totalMethod,
-        help="preferred method of calculating total time: callratios or callstacks (currently affects only perf format) [default: %default]")
-    optparser.add_option(
-        '-c', '--colormap',
-        type="choice", choices=themeNames,
-        dest="theme", default="color",
-        help="color map: %s [default: %%default]" % naturalJoin(themeNames))
-    optparser.add_option(
-        '-s', '--strip',
+        choices=('callratios', 'callstacks'),
+        dest="totalMethod",
+        default=DEFAULT_TOTAL_METHOD,
+        help="preferred method of calculating total time: callratios or callstacks (affects only perf, dtrace and collapse formats) [default: %(default)s]",
+    )
+    argparser.add_argument(
+        '-c',
+        '--colormap',
+        choices=themeNames,
+        dest="theme",
+        default="color",
+        help="color map: %s [default: %%(default)s]" % naturalJoin(themeNames),
+    )
+    argparser.add_argument(
+        '-s',
+        '--strip',
         action="store_true",
-        dest="strip", default=False,
-        help="strip function parameters, template parameters, and const modifiers from demangled C++ function names")
-    optparser.add_option(
+        dest="strip",
+        default=False,
+        help="strip function parameters, template parameters, and const modifiers from demangled C++ function names",
+    )
+    argparser.add_argument(
         '--color-nodes-by-selftime',
         action="store_true",
-        dest="color_nodes_by_selftime", default=False,
-        help="color nodes by self time, rather than by total time (sum of self and descendants)")
-    optparser.add_option(
+        dest="color_nodes_by_selftime",
+        default=False,
+        help="color nodes by self time, rather than by total time (sum of self and descendants)",
+    )
+    argparser.add_argument(
         '--colour-nodes-by-selftime',
         action="store_true",
         dest="color_nodes_by_selftime",
-        help=optparse.SUPPRESS_HELP)
-    optparser.add_option(
-        '-w', '--wrap',
+        help=argparse.SUPPRESS,
+    )
+    argparser.add_argument(
+        '-w',
+        '--wrap',
         action="store_true",
-        dest="wrap", default=False,
-        help="wrap function names")
-    optparser.add_option(
+        dest="wrap",
+        default=False,
+        help="wrap function names",
+    )
+    argparser.add_argument(
         '--show-samples',
         action="store_true",
-        dest="show_samples", default=False,
-        help="show function samples")
-    optparser.add_option(
+        dest="show_samples",
+        default=False,
+        help="show function samples",
+    )
+    argparser.add_argument(
         '--time-format',
-        default=timeFormat,
-        help="format to use for showing time values [default: %default]")
-    optparser.add_option(
-        '--node-label', metavar='MEASURE',
-        type='choice', choices=labelNames,
+        default=DEFAULT_TIME_FORMAT,
+        help="format to use for showing time values [default: %(default)s]",
+    )
+    argparser.add_argument(
+        '--node-label',
+        metavar='MEASURE',
+        choices=labelNames,
         action='append',
         dest='node_labels',
-        help="measurements to on show the node (can be specified multiple times): %s [default: %s]" % (
-            naturalJoin(labelNames), ', '.join(defaultLabelNames)))
+        help="measurements to on show the node (can be specified multiple times): %s [default: %s]"
+        % (naturalJoin(labelNames), ', '.join(defaultLabelNames)),
+    )
     # add option to show information on available entries ()
-    optparser.add_option(
+    argparser.add_argument(
         '--list-functions',
-        type="string",
-        dest="list_functions", default=None,
+        dest="list_functions",
+        default=None,
         help="""\
 list functions available for selection in -z or -l, requires selector argument
 ( use '+' to select all).
 Recall that the selector argument is used with Unix/Bash globbing/pattern matching,
 and that entries are formatted '<pkg>:<linenum>:<function>'. When argument starts
-with '%', a dump of all available information is performed for selected entries,
- after removal of leading '%'.
-""")
+with '%%', a dump of all available information is performed for selected entries,
+ after removal of leading '%%'.
+""",
+    )
     # add option to create subtree or show paths
-    optparser.add_option(
-        '-z', '--root',
-        type="string",
-        dest="root", default="",
-        help="prune call graph to show only descendants of specified root function")
-    optparser.add_option(
-        '-l', '--leaf',
-        type="string",
-        dest="leaf", default="",
-        help="prune call graph to show only ancestors of specified leaf function")
-    optparser.add_option(
+    argparser.add_argument(
+        '-z',
+        '--root',
+        dest="root",
+        default="",
+        help="prune call graph to show only descendants of specified root function",
+    )
+    argparser.add_argument(
+        '-l',
+        '--leaf',
+        dest="leaf",
+        default="",
+        help="prune call graph to show only ancestors of specified leaf function",
+    )
+    argparser.add_argument(
         '--depth',
-        type="int",
-        dest="depth", default=-1,
-        help="prune call graph to show only descendants or ancestors until specified depth")
+        type=int,
+        dest="depth",
+        default=-1,
+        help="prune call graph to show only descendants or ancestors until specified depth",
+    )
     # add a new option to control skew of the colorization curve
-    optparser.add_option(
+    argparser.add_argument(
         '--skew',
-        type="float", dest="theme_skew", default=1.0,
-        help="skew the colorization curve.  Values < 1.0 give more variety to lower percentages.  Values > 1.0 give less variety to lower percentages")
+        type=float,
+        dest="theme_skew",
+        default=1.0,
+        help="skew the colorization curve.  Values < 1.0 give more variety to lower percentages.  Values > 1.0 give less variety to lower percentages",
+    )
     # add option for filtering by file path
-    optparser.add_option(
-        '-p', '--path', action="append",
-        type="string", dest="filter_paths",
-        help="Filter all modules not in a specified path")
-    optparser.add_option(
+    argparser.add_argument(
+        '-p',
+        '--path',
+        action="append",
+        dest="filter_paths",
+        help="filter all modules not in a specified path",
+    )
+    argparser.add_argument(
         '--compare',
         action="store_true",
-        dest="compare", default=False,
-        help="Compare two graphs with almost identical structure. With this option two files should be provided."
-             "gprof2dot.py [options] --compare [file1] [file2] ...")
-    optparser.add_option(
+        dest="compare",
+        default=False,
+        help="compare two graphs with almost identical structure. With this option two files should be provided."
+        "gprof2dot.py [options] --compare [file1] [file2] ...",
+    )
+    argparser.add_argument(
         '--compare-tolerance',
-        type="float", dest="tolerance", default=0.001,
-        help="Tolerance threshold for node difference (default=0.001%)."
-             "If the difference is below this value the nodes are considered identical.")
-    optparser.add_option(
+        type=float,
+        dest="tolerance",
+        default=0.001,
+        help="tolerance threshold for node difference (default=0.001%%)."
+        "If the difference is below this value the nodes are considered identical.",
+    )
+    argparser.add_argument(
         '--compare-only-slower',
         action="store_true",
-        dest="only_slower", default=False,
-        help="Display comparison only for function which are slower in second graph.")
-    optparser.add_option(
+        dest="only_slower",
+        default=False,
+        help="display comparison only for function which are slower in second graph.",
+    )
+    argparser.add_argument(
         '--compare-only-faster',
         action="store_true",
-        dest="only_faster", default=False,
-        help="Display comparison only for function which are faster in second graph.")
-    optparser.add_option(
+        dest="only_faster",
+        default=False,
+        help="display comparison only for function which are faster in second graph.",
+    )
+    argparser.add_argument(
         '--compare-color-by-difference',
         action="store_true",
-        dest="color_by_difference", default=False,
-        help="Color nodes based on the value of the difference. "
-             "Nodes with the largest differences represent the hot spots.")
-    (options, args) = optparser.parse_args(argv)
+        dest="color_by_difference",
+        default=False,
+        help="color nodes based on the value of the difference. "
+        "Nodes with the largest differences represent the hot spots.",
+    )
+    argparser.add_argument('input', nargs='*', metavar='INPUT', help='input stats')
+    options = argparser.parse_args(argv)
+    args = options.input
 
-    if len(args) > 1 and options.format != 'pstats' and not options.compare:
-        optparser.error('incorrect number of arguments')
+    if (
+        len(args) > 1 and options.format != 'pstats' and not options.compare
+    ):  # pragma: no cover
+        argparser.error('incorrect number of arguments')
 
     try:
         theme = themes[options.theme]
-    except KeyError:
-        optparser.error('invalid colormap \'%s\'' % options.theme)
+    except KeyError:  # pragma: no cover
+        argparser.error('invalid colormap \'%s\'' % options.theme)
 
     # set skew on the theme now that it has been picked.
-    if options.theme_skew:
-        theme.skew = options.theme_skew
+    if not options.theme_skew >= 0.0:  # pragma: no cover
+        argparser.error('skew must be non-negative')
+    theme.skew = options.theme_skew
 
     totalMethod = options.totalMethod
     timeFormat = options.time_format
 
     try:
         Format = formats[options.format]
-    except KeyError:
-        optparser.error('invalid format \'%s\'' % options.format)
+    except KeyError:  # pragma: no cover
+        argparser.error('invalid format \'%s\'' % options.format)
 
     if Format.stdinInput:
         if not args:
             fp = sys.stdin
             parser = Format(fp)
         elif options.compare:
-            fp1 = open(args[0], 'rt', encoding='UTF-8')
-            fp2 = open(args[1], 'rt', encoding='UTF-8')
+            fp1 = openInput(args[0])
+            fp2 = openInput(args[1])
             parser1 = Format(fp1)
             parser2 = Format(fp2)
         else:
-            fp = open(args[0], 'rb')
-            bom = fp.read(2)
-            if bom == codecs.BOM_UTF16_LE:
-                # Default on Windows PowerShell (https://github.com/jrfonseca/gprof2dot/issues/88)
-                encoding = 'utf-16le'
-            else:
-                encoding = 'utf-8'
-            fp.seek(0)
-            fp = io.TextIOWrapper(fp, encoding=encoding)
+            fp = openInput(args[0])
             parser = Format(fp)
     elif Format.multipleInput:
-        if not args:
-            optparser.error('at least a file must be specified for %s input' % options.format)
+        if not args:  # pragma: no cover
+            argparser.error(
+                'at least a file must be specified for %s input' % options.format
+            )
         if options.compare:
             parser1 = Format(args[-2])
             parser2 = Format(args[-1])
         else:
             parser = Format(*args)
     else:
-        if len(args) != 1:
-            optparser.error('exactly one file must be specified for %s input' % options.format)
+        if len(args) != 1:  # pragma: no cover
+            argparser.error(
+                'exactly one file must be specified for %s input' % options.format
+            )
         parser = Format(args[0])
 
     if options.compare:
@@ -3828,9 +3465,13 @@ with '%', a dump of all available information is performed for selected entries,
         profile = parser.parse()
 
     if options.output is None:
-        output = open(sys.stdout.fileno(), mode='wt', encoding='UTF-8', closefd=False)
+        output = open(  # noqa: SIM115 (closed at the end of main)
+            sys.stdout.fileno(), mode='wt', encoding='UTF-8', closefd=False
+        )
     else:
-        output = open(options.output, 'wt', encoding='UTF-8')
+        output = open(  # noqa: SIM115 (closed at the end of main)
+            options.output, 'wt', encoding='UTF-8'
+        )
 
     dot = DotWriter(output)
     dot.strip = options.strip
@@ -3842,21 +3483,37 @@ with '%', a dump of all available information is performed for selected entries,
         dot.show_function_events.append(SAMPLES)
 
     if options.compare:
-        profile1.prune(options.node_thres/100.0, options.edge_thres/100.0, options.filter_paths,
-                       options.color_nodes_by_selftime)
-        profile2.prune(options.node_thres/100.0, options.edge_thres/100.0, options.filter_paths,
-                       options.color_nodes_by_selftime)
+        profile1.prune(
+            options.node_thres / 100.0,
+            options.edge_thres / 100.0,
+            options.filter_paths,
+            options.color_nodes_by_selftime,
+        )
+        profile2.prune(
+            options.node_thres / 100.0,
+            options.edge_thres / 100.0,
+            options.filter_paths,
+            options.color_nodes_by_selftime,
+        )
 
         if options.root:
             profile1.prune_root(profile1.getFunctionIds(options.root), options.depth)
             profile2.prune_root(profile2.getFunctionIds(options.root), options.depth)
     else:
-        profile.prune(options.node_thres/100.0, options.edge_thres/100.0, options.filter_paths,
-                      options.color_nodes_by_selftime)
+        profile.prune(
+            options.node_thres / 100.0,
+            options.edge_thres / 100.0,
+            options.filter_paths,
+            options.color_nodes_by_selftime,
+        )
         if options.root:
             rootIds = profile.getFunctionIds(options.root)
-            if not rootIds:
-                sys.stderr.write('root node ' + options.root + ' not found (might already be pruned : try -e0 -n0 flags)\n')
+            if not rootIds:  # pragma: no cover
+                sys.stderr.write(
+                    'root node '
+                    + options.root
+                    + ' not found (might already be pruned : try -e0 -n0 flags)\n'
+                )
                 sys.exit(1)
             profile.prune_root(rootIds, options.depth)
 
@@ -3866,8 +3523,12 @@ with '%', a dump of all available information is performed for selected entries,
 
     if options.leaf:
         leafIds = profile.getFunctionIds(options.leaf)
-        if not leafIds:
-            sys.stderr.write('leaf node ' + options.leaf + ' not found (maybe already pruned : try -e0 -n0 flags)\n')
+        if not leafIds:  # pragma: no cover
+            sys.stderr.write(
+                'leaf node '
+                + options.leaf
+                + ' not found (maybe already pruned : try -e0 -n0 flags)\n'
+            )
             sys.exit(1)
         profile.prune_leaf(leafIds, options.depth)
 
@@ -3876,6 +3537,8 @@ with '%', a dump of all available information is performed for selected entries,
     else:
         dot.graph(profile, theme)
 
+    output.close()
 
-if __name__ == '__main__':
+
+if __name__ == '__main__':  # pragma: no cover
     main()

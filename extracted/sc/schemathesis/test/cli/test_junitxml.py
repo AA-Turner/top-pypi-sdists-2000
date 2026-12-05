@@ -113,7 +113,6 @@ def _read(name):
     }
 
 
-@pytest.mark.snapshot(replace_reproduce_with=True)
 @pytest.mark.parametrize(
     ("mode", "version", "body", "expected"),
     [
@@ -126,7 +125,7 @@ def _read(name):
 def test_operation_error_reported_once_across_phases(ctx, cli, tmp_path, snapshot_cli, mode, version, body, expected):
     xml_path = tmp_path / "junit.xml"
     html_dir = tmp_path / "report"
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": _create({"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}),
             "/users/{userId}": _read("userId"),
@@ -188,7 +187,7 @@ def test_operation_error_reported_once_across_phases(ctx, cli, tmp_path, snapsho
 def test_error_with_traceback(ctx, cli, tmp_path, hooks, args, name, text):
     api = ctx.openapi.apps.success()
     xml_path = tmp_path / "junit.xml"
-    cli.main("run", api.schema_url, *args, f"--report-junit-path={xml_path}", hooks=ctx.write_pymodule(hooks))
+    cli.run(api.schema_url, *args, f"--report-junit-path={xml_path}", hooks=ctx.write_pymodule(hooks))
     testsuite = ElementTree.parse(xml_path).getroot()[0]
     testcase = testsuite[0]
     assert (testsuite.attrib["errors"], testcase.attrib["name"], testcase[0].tag) == ("1", name, "error")
@@ -201,7 +200,7 @@ def test_internal_error(ctx, cli, tmp_path, monkeypatch):
 
     monkeypatch.setattr(executor, "from_schema", crash)
     xml_path = tmp_path / "junit.xml"
-    cli.main("run", ctx.openapi.apps.success().schema_url, f"--report-junit-path={xml_path}")
+    cli.run(ctx.openapi.apps.success().schema_url, f"--report-junit-path={xml_path}")
     testsuite = ElementTree.parse(xml_path).getroot()[0]
     testcase = testsuite[0]
     assert (testsuite.attrib["errors"], testcase.attrib["name"], testcase[0].tag) == (
@@ -220,7 +219,7 @@ def test_internal_error(ctx, cli, tmp_path, monkeypatch):
         (
             "{malformed}",
             "API schema does not appear syntactically valid\n\n"
-            "    Expecting property name enclosed in double quotes: line 1 column 31 (char 30)",
+            "    Unterminated string starting at: line 1 column 30 (char 29)",
         ),
         (
             "{base_url}/missing.json",
@@ -233,7 +232,7 @@ def test_internal_error(ctx, cli, tmp_path, monkeypatch):
 def test_schema_loading_error(ctx, cli, tmp_path, command, location, error):
     api = ctx.openapi.apps.success()
     malformed = tmp_path / "broken.json"
-    malformed.write_text('{"openapi": "3.0.0", "info": {', encoding="utf-8")
+    malformed.write_text('{"openapi": "3.0.0", "info": "', encoding="utf-8")
     xml_path = tmp_path / "junit.xml"
     location = location.format(malformed=malformed, base_url=api.base_url)
     cli.main(command, location, f"--report-junit-path={xml_path}")
@@ -260,15 +259,16 @@ def extract_message(testcase, server_host):
 
 def test_binary_response(ctx, cli, app_runner, tmp_path):
     xml_path = tmp_path / "junit.xml"
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/binary": {
                 "get": {
                     "responses": {
-                        "default": {
-                            "description": "text",
-                            "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
-                        }
+                        "default": ctx.openapi.response(
+                            {"type": "string", "format": "binary"},
+                            description="text",
+                            media_type="application/octet-stream",
+                        )
                     }
                 },
             },
@@ -307,7 +307,7 @@ def test_binary_response(ctx, cli, app_runner, tmp_path):
 @pytest.mark.parametrize("charset", ["bogus-xyz", "undefined"], ids=["unknown-charset", "undefined-codec"])
 def test_bad_charset_response(ctx, cli, app_runner, tmp_path, charset):
     xml_path = tmp_path / "junit.xml"
-    app, _ = ctx.openapi.make_flask_app({"/boom": {"get": {"responses": {"500": {"description": "Error"}}}}})
+    app = ctx.openapi.make_flask_app({"/boom": {"get": {"responses": {"500": {"description": "Error"}}}}})
 
     @app.route("/api/boom")
     def boom():
@@ -333,7 +333,7 @@ def test_bad_charset_response(ctx, cli, app_runner, tmp_path, charset):
 
 def test_control_characters_in_failure_message(ctx, cli, app_runner, tmp_path):
     xml_path = tmp_path / "junit.xml"
-    app, _ = ctx.openapi.make_flask_app({"/boom": {"get": {"responses": {"500": {"description": "Error"}}}}})
+    app = ctx.openapi.make_flask_app({"/boom": {"get": {"responses": {"500": {"description": "Error"}}}}})
 
     @app.route("/api/boom")
     def boom():
@@ -441,8 +441,7 @@ def test_report_write_error(ctx, cli, snapshot_cli):
 def test_after_run_failure_in_junit(ctx, cli, ensure_reachability_module, tmp_path):
     api = ctx.openapi.apps.success_and_failure()
     xml_path = tmp_path / "junit.xml"
-    cli.main(
-        "run",
+    cli.run(
         api.schema_url,
         "-c",
         "EnsureReachability",
@@ -499,8 +498,7 @@ def test_after_run_failures_in_reports_are_sorted_and_deduplicated(
     api = ctx.openapi.apps.success()
     xml_path = tmp_path / "junit.xml"
     allure_dir = tmp_path / "allure-results"
-    cli.main(
-        "run",
+    cli.run(
         api.schema_url,
         "-c",
         "ZRunCheck,ARunCheck",

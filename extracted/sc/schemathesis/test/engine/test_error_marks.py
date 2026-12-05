@@ -22,14 +22,7 @@ from test.utils import EventStream
 
 def _schema_with_query_and_body_example(ctx, *, query_schema=None, extra_operation=None):
     operation = {
-        "parameters": [
-            {
-                "name": "key",
-                "in": "query",
-                "required": True,
-                "schema": query_schema or {"type": "string"},
-            }
-        ],
+        "parameters": [ctx.openapi.parameter("query", "key", query_schema or {"type": "string"})],
         "requestBody": {
             "content": {
                 "application/json": {
@@ -69,7 +62,6 @@ def test_create_test_auth_provider_failure_surfaces_as_non_fatal_error(ctx):
                             }
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -124,7 +116,6 @@ def test_invalid_headers_example_mark(ctx):
                             "example": "bad\nvalue",
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }

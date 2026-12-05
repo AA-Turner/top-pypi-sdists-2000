@@ -13,7 +13,11 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.sql.compiler import ILLEGAL_INITIAL_CHARACTERS, IdentifierPreparer
 
-from pyathena.sqlalchemy.constants import DDL_RESERVED_WORDS, SELECT_STATEMENT_RESERVED_WORDS
+from pyathena.sqlalchemy.constants import (
+    DDL_RESERVED_WORDS,
+    DUCKDB_RESERVED_WORDS,
+    SELECT_STATEMENT_RESERVED_WORDS,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy import Dialect
@@ -26,8 +30,9 @@ class AthenaDMLIdentifierPreparer(IdentifierPreparer):
     It uses double quotes for identifiers and recognizes Athena's SELECT
     statement reserved words to determine when quoting is necessary.
 
-    Athena's DML syntax follows Presto/Trino conventions, which differ from
-    DDL syntax (which uses Hive conventions with backticks).
+    Athena parses DML with Trino, which differs from the Hive syntax of most
+    DDL (backticks). ``AthenaDDLCompiler`` also uses this preparer for the DDL
+    statements that Athena parses with Trino.
 
     See Also:
         :class:`AthenaDDLIdentifierPreparer`: Preparer for DDL statements.
@@ -39,9 +44,10 @@ class AthenaDMLIdentifierPreparer(IdentifierPreparer):
 
 
 class AthenaDDLIdentifierPreparer(IdentifierPreparer):
-    """Identifier preparer for Athena DDL (CREATE, ALTER, DROP) statements.
+    """Identifier preparer for the Athena DDL statements that Hive parses.
 
-    This preparer handles quoting and escaping of identifiers in DDL statements.
+    This preparer handles quoting and escaping of identifiers in DDL statements
+    such as ``CREATE TABLE``, ``ALTER TABLE``, and ``DROP TABLE``.
     It uses backticks for identifiers (Hive convention) rather than double
     quotes (Presto/Trino convention used in DML).
 
@@ -87,3 +93,18 @@ class AthenaDDLIdentifierPreparer(IdentifierPreparer):
             quote_case_sensitive_collations=quote_case_sensitive_collations,
             omit_schema=omit_schema,
         )
+
+
+class AthenaDuckDBIdentifierPreparer(IdentifierPreparer):
+    """Identifier preparer for the statements of Athena DuckDB.
+
+    DuckDB quotes identifiers with double quotes in DDL and DML statements
+    alike, so this preparer serves both. It quotes the keywords that DuckDB
+    does not accept as table or column names.
+
+    See Also:
+        :class:`AthenaDMLIdentifierPreparer`: Preparer for Athena engine version 3 DML.
+        :class:`AthenaDDLIdentifierPreparer`: Preparer for Athena engine version 3 DDL.
+    """
+
+    reserved_words: set[str] = DUCKDB_RESERVED_WORDS

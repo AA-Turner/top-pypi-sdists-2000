@@ -14,7 +14,7 @@ from pathlib import Path
 import jsonschema_rs
 import pytest
 from flask import jsonify, request
-from hypothesis import HealthCheck, Phase, assume, find, given, seed, settings
+from hypothesis import HealthCheck, Phase, assume, find, given, settings
 from hypothesis import strategies as st
 from hypothesis.database import InMemoryExampleDatabase
 from hypothesis.errors import FailedHealthCheck, NoSuchExample, Unsatisfiable
@@ -50,17 +50,13 @@ def operation(ctx):
     return ctx.openapi.load_operation(
         "POST /users",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": "string"}}},
-            },
+            "requestBody": ctx.openapi.request_body({"type": "string"}),
             "parameters": [
-                {"in": "path", "name": "p1", "required": True, "schema": {"type": "string", "enum": ["FOO"]}},
-                {"in": "header", "name": "h1", "required": True, "schema": {"type": "string", "enum": ["FOO"]}},
-                {"in": "cookie", "name": "c1", "required": True, "schema": {"type": "string", "enum": ["FOO"]}},
-                {"in": "query", "name": "q1", "required": True, "schema": {"type": "string", "enum": ["FOO"]}},
+                {"name": "p1", "in": "path", "required": True, "schema": {"type": "string", "enum": ["FOO"]}},
+                {"name": "h1", "in": "header", "required": True, "schema": {"type": "string", "enum": ["FOO"]}},
+                {"name": "c1", "in": "cookie", "required": True, "schema": {"type": "string", "enum": ["FOO"]}},
+                {"name": "q1", "in": "query", "required": True, "schema": {"type": "string", "enum": ["FOO"]}},
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -98,17 +94,15 @@ def deeply_nested_schema(ctx):
             "/data": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "key",
-                            "in": "query",
-                            "required": True,
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "query",
+                            "key",
+                            {
                                 # Resolves to `#/components/schemas/bar`
                                 "$ref": "#/components/schemas/foo1"
                             },
-                        }
+                        )
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -146,15 +140,7 @@ def test_required_array_parameter_is_non_empty(ctx, location):
     operation = ctx.openapi.load_operation(
         "GET /data",
         {
-            "parameters": [
-                {
-                    "in": location,
-                    "name": "ids",
-                    "required": True,
-                    "schema": {"type": "array", "items": {"type": "integer"}},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter(location, "ids", {"type": "array", "items": {"type": "integer"}})],
         },
     )
     container = {"query": "query", "header": "headers"}[location]
@@ -171,14 +157,13 @@ def test_allow_empty_value_false_excludes_empty_string(ctx):
         {
             "parameters": [
                 {
-                    "in": "query",
                     "name": "name",
+                    "in": "query",
                     "required": True,
                     "allowEmptyValue": False,
                     "schema": {"type": "string"},
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -197,8 +182,7 @@ def test_optional_null_query_parameter_is_omitted(ctx, parameter_schema):
     operation = ctx.openapi.load_operation(
         "GET /data",
         {
-            "parameters": [{"in": "query", "name": "limit", "required": False, "schema": parameter_schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "limit", parameter_schema, required=False)],
         },
         version="3.1.0",
     )
@@ -212,8 +196,7 @@ def test_required_null_query_parameter_is_sent(ctx):
     operation = ctx.openapi.load_operation(
         "GET /data",
         {
-            "parameters": [{"in": "query", "name": "limit", "required": True, "schema": {"type": "null"}}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "limit", {"type": "null"})],
         },
         version="3.1.0",
     )
@@ -239,7 +222,6 @@ def test_optional_query_parameter_is_sent(ctx, parameter, expected):
         "GET /data",
         {
             "parameters": [{"in": "query", "required": False, **parameter}],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -258,8 +240,7 @@ def test_null_path_parameter_is_sent(ctx):
     operation = ctx.openapi.load_operation(
         "GET /data/{key}",
         {
-            "parameters": [{"in": "path", "name": "key", "required": True, "schema": {"type": "null"}}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "key", {"type": "null"})],
         },
         version="3.1.0",
     )
@@ -286,11 +267,7 @@ def test_nullable_recursive_reference(ctx):
     operation = ctx.openapi.load_operation(
         "POST /nodes",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Node", "nullable": True}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Node", "nullable": True}),
         },
         components={
             "schemas": {"Node": {"type": "object", "properties": {"child": {"$ref": "#/components/schemas/Node"}}}}
@@ -307,8 +284,7 @@ def _tags_body_schema(ctx, body):
         {
             "/tags": {
                 "post": {
-                    "requestBody": {"required": True, "content": {"application/json": {"schema": body}}},
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(body),
                 }
             }
         },
@@ -363,8 +339,7 @@ def test_contains_over_recursive_reference_keeps_items_valid(ctx):
     operation = ctx.openapi.load_operation(
         "POST /tags",
         {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": body}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body),
         },
         version="3.1.0",
         components=components,
@@ -404,15 +379,9 @@ def test_header_schema_dedupes_case_insensitive_duplicates(ctx, spec_required):
         "POST /v2/",
         {
             "parameters": [
-                {
-                    "name": "authorization",
-                    "in": "header",
-                    "required": spec_required,
-                    "schema": {"type": "string"},
-                }
+                ctx.openapi.parameter("header", "authorization", {"type": "string"}, required=spec_required)
             ],
             "security": [{"Bearer": []}],
-            "responses": {"200": {"description": "OK"}},
         },
         components={
             "securitySchemes": {"Bearer": {"type": "http", "scheme": "bearer"}},
@@ -478,20 +447,14 @@ def test_seed_generates_same_cases_whatever_local_modules_are_imported(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": properties,
-                            "required": list(properties),
-                            "additionalProperties": False,
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": properties,
+                    "required": list(properties),
+                    "additionalProperties": False,
+                }
+            ),
         },
     )
     before = [case.body for case in generate_many(operation.as_strategy(), 10)]
@@ -542,20 +505,14 @@ def test_literals_cached_before_generation_are_not_drawn(tmp_path):
 
 
 def test_as_strategy_keeps_passed_containers_unchanged(ctx):
-    schema = ctx.openapi.load_schema(
-        {
-            "/x": {
-                "get": {
-                    "parameters": [{"name": "tenant", "in": "query", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
-                }
-            }
-        },
+    operation = ctx.openapi.load_operation(
+        "GET /x",
+        {"parameters": [ctx.openapi.parameter("query", "tenant", {"type": "string"})]},
         config=SchemathesisConfig.from_str('headers = { "X-Configured" = "global" }\n[parameters]\ntenant = "acme"'),
     )
     headers = {"X-Caller": "local"}
     query = {"tenant": "caller", "page": "1"}
-    strategy = schema["/x"]["GET"].as_strategy(headers=headers, query=query)
+    strategy = operation.as_strategy(headers=headers, query=query)
     assert (headers, query) == ({"X-Caller": "local"}, {"tenant": "caller", "page": "1"})
 
     @run_given(strategy, max_examples=1)
@@ -617,31 +574,15 @@ def test_as_strategy_applies_configured_parameters_and_operation_headers(ctx, pa
             "/items/{id}": {
                 "get": {
                     "parameters": [
-                        {"name": "id", "in": "path", "required": True, "schema": {"type": "integer", "enum": [1, 2]}},
-                        {
-                            "name": "tenant",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "string", "enum": ["acme", "other"]},
-                        },
-                        {
-                            "name": "X-Tenant",
-                            "in": "header",
-                            "required": True,
-                            "schema": {"type": "string", "enum": ["a", "b"]},
-                        },
-                        {
-                            "name": "session",
-                            "in": "cookie",
-                            "required": True,
-                            "schema": {"type": "string", "enum": ["a", "b"]},
-                        },
+                        ctx.openapi.parameter("path", "id", {"type": "integer", "enum": [1, 2]}),
+                        ctx.openapi.parameter("query", "tenant", {"type": "string", "enum": ["acme", "other"]}),
+                        ctx.openapi.parameter("header", "X-Tenant", {"type": "string", "enum": ["a", "b"]}),
+                        ctx.openapi.parameter("cookie", "session", {"type": "string", "enum": ["a", "b"]}),
                         OPTIONAL_OPERATION_HEADER,
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
-            "/other": {"get": {"parameters": [OPTIONAL_OPERATION_HEADER], "responses": {"200": {"description": "OK"}}}},
+            "/other": {"get": {"parameters": [OPTIONAL_OPERATION_HEADER]}},
         },
         config=SchemathesisConfig.from_str(CONFIGURED_OVERRIDES),
     )
@@ -740,8 +681,7 @@ def test_positive_header_values_never_end_with_whitespace(ctx, schema):
     operation = ctx.openapi.load_operation(
         "GET /h",
         {
-            "parameters": [{"name": "X-A", "in": "header", "required": True, "schema": schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("header", "X-A", schema)],
         },
     )
     with pytest.raises(NoSuchExample):
@@ -766,8 +706,7 @@ def test_cookie_values_use_cookie_octets(ctx, schema):
     operation = ctx.openapi.load_operation(
         "GET /c",
         {
-            "parameters": [{"name": "c", "in": "cookie", "required": True, "schema": schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("cookie", "c", schema)],
         },
     )
 
@@ -782,10 +721,7 @@ def test_negative_cookie_values_use_cookie_octets(ctx):
     operation = ctx.openapi.load_operation(
         "GET /c",
         {
-            "parameters": [
-                {"name": "c", "in": "cookie", "required": True, "schema": {"type": "string", "maxLength": 2}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("cookie", "c", {"type": "string", "maxLength": 2})],
         },
     )
 
@@ -806,8 +742,7 @@ def test_cookie_values_keep_declared_literals(ctx, schema, expected):
     operation = ctx.openapi.load_operation(
         "GET /c",
         {
-            "parameters": [{"name": "c", "in": "cookie", "required": True, "schema": schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("cookie", "c", schema)],
         },
         version="3.1.0",
     )
@@ -935,8 +870,7 @@ def test_boolean_header_schema(ctx, subschema):
     operation = ctx.openapi.load_operation(
         "GET /data",
         {
-            "parameters": [{"name": "key", "in": "header", "schema": subschema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("header", "key", subschema, required=None)],
         },
         version="3.1.0",
     )
@@ -952,20 +886,9 @@ def test_missing_header_filter(ctx):
         "GET /data",
         {
             "parameters": [
-                {
-                    "name": "key1",
-                    "in": "header",
-                    "required": True,
-                    "schema": {"type": "string", "format": "uuid"},
-                },
-                {
-                    "name": "key2",
-                    "in": "header",
-                    "required": True,
-                    "schema": {"type": "string"},
-                },
+                ctx.openapi.parameter("header", "key1", {"type": "string", "format": "uuid"}),
+                ctx.openapi.parameter("header", "key2", {"type": "string"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -1011,16 +934,13 @@ FORM_BODY = {
     ],
     ids=["json-and-text", "urlencoded", "multipart"],
 )
-def test_declared_content_type_header_matches_the_sent_body(ctx, app_runner, content):
-    app, _ = ctx.openapi.make_flask_app(
+def test_declared_content_type_header_matches_the_sent_body(ctx, content):
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
-                    "parameters": [
-                        {"in": "header", "name": "Content-Type", "required": True, "schema": {"type": "string"}}
-                    ],
+                    "parameters": [ctx.openapi.parameter("header", "Content-Type", {"type": "string"})],
                     "requestBody": {"required": True, "content": content},
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -1030,7 +950,7 @@ def test_declared_content_type_header_matches_the_sent_body(ctx, app_runner, con
     def items():
         return jsonify({"mimetype": request.mimetype, "form": request.form.to_dict()})
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
 
     @run_given(case=schema["/items"]["POST"].as_strategy(generation_mode=GenerationMode.POSITIVE), max_examples=10)
     def test(case):
@@ -1050,7 +970,7 @@ def test_declared_content_type_header_keeps_values_its_schema_admits(ctx, header
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "parameters": [{"in": "header", "name": "Content-Type", "required": True, "schema": header_schema}],
+            "parameters": [ctx.openapi.parameter("header", "Content-Type", header_schema)],
             "requestBody": {
                 "required": True,
                 "content": {
@@ -1058,7 +978,6 @@ def test_declared_content_type_header_keeps_values_its_schema_admits(ctx, header
                     "text/plain": {"schema": {"type": "string"}},
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
     seen = set()
@@ -1076,30 +995,25 @@ def test_filter_urlencoded(ctx):
     operation = ctx.openapi.load_operation(
         "POST /test",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/x-www-form-urlencoded": {
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "properties": {
-                                    "value": {
-                                        "enum": ["A"],
-                                    },
-                                    "key": {
-                                        "enum": ["B"],
-                                    },
-                                },
-                                "required": ["key", "value"],
-                                # Additional properties are allowed
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "array",
+                    "items": {
+                        "properties": {
+                            "value": {
+                                "enum": ["A"],
                             },
-                            "maxItems": 3,
-                        }
-                    }
+                            "key": {
+                                "enum": ["B"],
+                            },
+                        },
+                        "required": ["key", "value"],
+                        # Additional properties are allowed
+                    },
+                    "maxItems": 3,
                 },
-            },
-            "responses": {"200": {"description": "OK"}},
+                media_type="application/x-www-form-urlencoded",
+            ),
         },
     )
 
@@ -1138,29 +1052,20 @@ def test_email_format_passes_jsonschema_rs_validation(ctx):
     operation = ctx.openapi.load_operation(
         "POST /users",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {"email": {"type": "string", "format": "email"}},
-                            "required": ["email"],
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {"email": {"type": "string", "format": "email"}},
+                    "required": ["email"],
+                }
+            ),
         },
     )
     validator = Draft4Validator({"type": "string", "format": "email"})
 
-    @given(case=operation.as_strategy())
-    @settings(deadline=None, suppress_health_check=list(HealthCheck))
+    @run_given(case=operation.as_strategy(), max_examples=100)
     def inner(case):
         assert validator.is_valid(case.body["email"])
-
-    inner()
 
 
 @pytest.mark.hypothesis_nested
@@ -1171,26 +1076,16 @@ def test_builtin_format_override(ctx):
     operation = ctx.openapi.load_operation(
         "GET /events",
         {
-            "parameters": [
-                {
-                    "name": "start_date",
-                    "in": "query",
-                    "required": True,
-                    "schema": {"type": "string", "format": "date"},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "start_date", {"type": "string", "format": "date"})],
         },
     )
 
-    @given(case=operation.as_strategy())
-    @settings(max_examples=20, deadline=None)
-    def inner(case):
-        assert date.fromisoformat(case.query["start_date"]) <= today
-
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        inner()
+
+        @run_given(case=operation.as_strategy(), max_examples=20)
+        def inner(case):
+            assert date.fromisoformat(case.query["start_date"]) <= today
 
 
 @pytest.mark.hypothesis_nested
@@ -1201,15 +1096,7 @@ def test_custom_format_path_value_with_slash_is_accepted_when_explicit(ctx):
     operation = ctx.openapi.load_operation(
         "GET /blocks/{block}",
         {
-            "parameters": [
-                {
-                    "name": "block",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "format": format_name},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "block", {"type": "string", "format": format_name})],
         },
     )
 
@@ -1235,15 +1122,7 @@ def test_generated_path_value_with_percent_escape_keeps_literal_percent(ctx, val
     operation = ctx.openapi.load_operation(
         "GET /accounts/{email}",
         {
-            "parameters": [
-                {
-                    "name": "email",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "format": format_name},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "email", {"type": "string", "format": format_name})],
         },
     )
 
@@ -1270,7 +1149,6 @@ def test_listed_path_value_sent_as_written(ctx, schema, extra):
         "GET /accounts/{email}",
         {
             "parameters": [{"name": "email", "in": "path", "required": True, "schema": schema, **extra}],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
         components={"schemas": {"Email": {"type": "string", "enum": ["user%40example"]}}},
@@ -1292,25 +1170,15 @@ def test_custom_format_path_value_that_cannot_be_url_encoded_is_rejected(ctx):
     operation = ctx.openapi.load_operation(
         "GET /blocks/{block}",
         {
-            "parameters": [
-                {
-                    "name": "block",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "format": format_name},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "block", {"type": "string", "format": format_name})],
         },
     )
 
-    @given(case=operation.as_strategy())
-    @settings(max_examples=1, deadline=None)
-    def inner(case):
-        pass
-
     with pytest.raises(Unsatisfiable):
-        inner()
+
+        @run_given(case=operation.as_strategy(), max_examples=1)
+        def inner(case):
+            pass
 
 
 @pytest.mark.hypothesis_nested
@@ -1328,7 +1196,6 @@ def test_referenced_parameter_example_mixed_into_strategy(ctx, version):
                     "examples": {"first": {"$ref": "#/components/examples/Special"}},
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version=version,
         components={"examples": {"Special": {"value": "special-ref"}}},
@@ -1353,7 +1220,6 @@ def test_path_parameter_values_needing_encoded_characters_are_filtered(ctx, para
         "GET /blocks/{block}",
         {
             "parameters": [{"name": "block", "in": "path", "required": True, **parameter}],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     strategy = _hypothesis.get_parameters_strategy(
@@ -1364,13 +1230,11 @@ def test_path_parameter_values_needing_encoded_characters_are_filtered(ctx, para
         mix_examples=False,
     )
 
-    @given(value=strategy)
-    @settings(max_examples=1, deadline=None)
-    def inner(value):
-        pass
-
     with pytest.raises((FailedHealthCheck, Unsatisfiable)):
-        inner()
+
+        @run_given(value=strategy, max_examples=1)
+        def inner(value):
+            pass
 
 
 @pytest.mark.hypothesis_nested
@@ -1388,7 +1252,6 @@ def test_path_example_with_slash_allows_encoded_slash(ctx, version, schema, exam
         "GET /blocks/{block}",
         {
             "parameters": [{"name": "block", "in": "path", "required": True, "schema": schema, **example}],
-            "responses": {"200": {"description": "OK"}},
         },
         version=version,
     )
@@ -1419,8 +1282,7 @@ def test_positive_bias_keeps_path_integer_within_bounds(ctx, item_schema):
     operation = ctx.openapi.load_operation(
         "GET /items/{item_id}",
         {
-            "parameters": [{"name": "item_id", "in": "path", "required": True, "schema": item_schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "item_id", item_schema)],
         },
         version="3.1.0",
     )
@@ -1445,8 +1307,7 @@ def test_positive_bias_keeps_path_integer_schema_valid(ctx, item_schema):
     operation = ctx.openapi.load_operation(
         "GET /items/{item_id}",
         {
-            "parameters": [{"name": "item_id", "in": "path", "required": True, "schema": item_schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "item_id", item_schema)],
         },
     )
     validator = Draft4Validator(item_schema)
@@ -1462,10 +1323,7 @@ def test_positive_bias_turns_non_positive_path_integers_positive(ctx):
     operation = ctx.openapi.load_operation(
         "GET /items/{item_id}",
         {
-            "parameters": [
-                {"name": "item_id", "in": "path", "required": True, "schema": {"type": "integer", "enum": [-1, 0, 1]}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "integer", "enum": [-1, 0, 1]})],
         },
     )
     values = [
@@ -1486,10 +1344,7 @@ def test_positive_bias_keeps_non_integer_and_out_of_schema_path_values(ctx):
     operation = ctx.openapi.load_operation(
         "GET /items/{id}/{zero}/{flag}/{bounded}/{amount}",
         {
-            "parameters": [
-                {"name": name, "in": "path", "required": True, "schema": schema} for name, schema in schemas.items()
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", name, schema) for name, schema in schemas.items()],
         },
     )
     cases = generate_many(operation.as_strategy(generation_mode=GenerationMode.POSITIVE), 20)
@@ -1580,10 +1435,7 @@ def test_path_string_sanitized_when_decoder_strict(ctx):
         {
             "/products/{productName}": {
                 "get": {
-                    "parameters": [
-                        {"name": "productName", "in": "path", "required": True, "schema": {"type": "string"}}
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "productName", {"type": "string"})],
                 }
             }
         }
@@ -1607,11 +1459,7 @@ def test_float_format_snapping_preserves_literal_const(ctx):
     operation = ctx.openapi.load_operation(
         "POST /route",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"const": literal}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"const": literal}),
         },
         version="3.1.0",
     )
@@ -1629,13 +1477,10 @@ def test_float_format_bound_outside_single_precision_range(ctx, bound):
         "GET /route",
         {
             "parameters": [
-                {
-                    "name": "f",
-                    "in": "query",
-                    "schema": {"type": "number", "format": "float", "exclusiveMaximum": bound},
-                }
+                ctx.openapi.parameter(
+                    "query", "f", {"type": "number", "format": "float", "exclusiveMaximum": bound}, required=None
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -1713,8 +1558,7 @@ def test_float_format_openapi_30_boolean_exclusive_bounds(ctx, schema, sign):
     operation = ctx.openapi.load_operation(
         "GET /route",
         {
-            "parameters": [{"name": "f", "in": "query", "required": True, "schema": schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "f", schema)],
         },
     )
     produced = []
@@ -1742,14 +1586,8 @@ def test_float_format_on_integer_type_keeps_bound(ctx):
         "GET /route",
         {
             "parameters": [
-                {
-                    "name": "f",
-                    "in": "query",
-                    "required": True,
-                    "schema": {"type": "integer", "format": "float", "exclusiveMinimum": 1000},
-                }
+                ctx.openapi.parameter("query", "f", {"type": "integer", "format": "float", "exclusiveMinimum": 1000})
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -1770,14 +1608,10 @@ def test_float_format_collapsing_example_not_mixed_into_strategy(ctx, key):
         "GET /route",
         {
             "parameters": [
-                {
-                    "name": "f",
-                    "in": "query",
-                    "required": True,
-                    "schema": {"type": "number", "format": "float", "exclusiveMinimum": 0, key: value},
-                }
+                ctx.openapi.parameter(
+                    "query", "f", {"type": "number", "format": "float", "exclusiveMinimum": 0, key: value}
+                )
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -1870,25 +1704,18 @@ def test_unsatisfiable_parameter_is_the_one_the_engine_cannot_draw(ctx):
         "GET /data",
         {
             "parameters": [
-                {
-                    "in": "query",
-                    "name": "choice",
-                    "required": True,
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "choice",
+                    {
                         "oneOf": [
                             {"type": "object", "properties": {"a": {"type": "string"}}},
                             {"type": "object", "properties": {"b": {"type": "string"}}},
                         ]
                     },
-                },
-                {
-                    "in": "query",
-                    "name": "impossible",
-                    "required": True,
-                    "schema": {"type": "string", "minLength": 5, "maxLength": 2},
-                },
+                ),
+                ctx.openapi.parameter("query", "impossible", {"type": "string", "minLength": 5, "maxLength": 2}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -1908,20 +1735,14 @@ def test_probe_survives_a_parameter_that_cannot_build(ctx, probe):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "array",
-                            "items": {"type": "integer"},
-                            "contains": {"const": 7},
-                            "minContains": 5000000,
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "contains": {"const": 7},
+                    "minContains": 5000000,
+                }
+            ),
         },
         version="3.1.0",
     )
@@ -1937,11 +1758,7 @@ def test_fuzzing_phase_uses_its_generation_config(ctx):
         {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"type": "integer"}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body({"type": "integer"}),
                 }
             }
         }
@@ -2011,14 +1828,10 @@ def test_phase_generation_config_applies_after_another_phase_generated(ctx, gene
         "POST /items",
         {
             "parameters": [
-                {"name": "q", "in": "query", "required": True, "schema": {"type": "string", "minLength": 10}},
-                {"name": "X-Token", "in": "header", "required": True, "schema": {"type": "string", "minLength": 10}},
+                ctx.openapi.parameter("query", "q", {"type": "string", "minLength": 10}),
+                ctx.openapi.parameter("header", "X-Token", {"type": "string", "minLength": 10}),
             ],
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": "string", "minLength": 10}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "string", "minLength": 10}),
         },
         config=config,
     )
@@ -2034,16 +1847,8 @@ def test_negative_case_can_negate_the_body_alone(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items/{kind}",
         {
-            "parameters": [
-                {
-                    "name": "kind",
-                    "in": "path",
-                    "required": True,
-                    "schema": {"type": "string", "enum": ["a", "b"]},
-                }
-            ],
-            "requestBody": {"required": True, "content": {"application/json": {"schema": {"type": "string"}}}},
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "kind", {"type": "string", "enum": ["a", "b"]})],
+            "requestBody": ctx.openapi.request_body({"type": "string"}),
         },
     )
     strategy = operation.as_strategy(generation_mode=GenerationMode.NEGATIVE)
@@ -2076,10 +1881,8 @@ def test_negative_case_can_negate_the_body_alone(ctx):
 )
 def test_explicit_value_differing_in_case_leaves_location_negatable(ctx, parameters, location, explicit):
     # Only header names are case-insensitive, so `LIMIT` does not cover `limit`.
-    header = {"name": "X-Id", "in": "header", "required": True, "schema": {"type": "integer"}}
-    operation = ctx.openapi.load_operation(
-        "GET /items", {"parameters": [*parameters, header], "responses": {"200": {"description": "OK"}}}
-    )
+    header = ctx.openapi.parameter("header", "X-Id", {"type": "integer"})
+    operation = ctx.openapi.load_operation("GET /items", {"parameters": [*parameters, header]})
     strategy = operation.as_strategy(generation_mode=GenerationMode.NEGATIVE, **explicit)
 
     find_first(
@@ -2099,7 +1902,7 @@ def test_positive_bodies_ignore_keywords_next_to_root_ref(ctx, version):
         {
             "/data": {
                 "post": {
-                    "parameters": [{"in": "body", "name": "body", "required": True, "schema": body}],
+                    "parameters": [ctx.openapi.parameter("body", "body", body)],
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -2108,10 +1911,7 @@ def test_positive_bodies_ignore_keywords_next_to_root_ref(ctx, version):
         else {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": body}},
-                    },
+                    "requestBody": ctx.openapi.request_body(body),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -2155,22 +1955,15 @@ def test_ref_with_sibling_anyof_against_anyof_target(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": body}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body),
         },
         components=components,
     )
     validator = jsonschema_rs.validator_for({**body, "components": components})
 
-    @given(operation.as_strategy())
-    @settings(max_examples=1, deadline=None, database=InMemoryExampleDatabase())
+    @run_given(operation.as_strategy(), max_examples=1)
     def test(case):
         validator.validate(case.body)
-
-    test()
 
 
 def test_draft4_typed_integer_enum_stays_in_enum(ctx):
@@ -2178,20 +1971,13 @@ def test_draft4_typed_integer_enum_stays_in_enum(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": "integer", "enum": [1, 2]}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "integer", "enum": [1, 2]}),
         },
     )
 
-    @given(operation.as_strategy())
-    @settings(max_examples=10, deadline=None, database=InMemoryExampleDatabase())
+    @run_given(operation.as_strategy(), max_examples=10)
     def test(case):
         assert case.body in (1, 2), case.body
-
-    test()
 
 
 def test_empty_enum_body_is_omitted(ctx):
@@ -2199,40 +1985,26 @@ def test_empty_enum_body_is_omitted(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": False,
-                "content": {"application/json": {"schema": {"enum": []}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"enum": []}, required=False),
         },
     )
 
-    @given(operation.as_strategy())
-    @settings(max_examples=5, deadline=None, database=InMemoryExampleDatabase())
+    @run_given(operation.as_strategy(), max_examples=5)
     def test(case):
         assert case.body is NOT_SET
-
-    test()
 
 
 def test_enum_with_repeated_members_body(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"enum": ["a", "a", 1, 1.0]}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"enum": ["a", "a", 1, 1.0]}),
         },
     )
 
-    @given(operation.as_strategy())
-    @settings(max_examples=5, deadline=None, database=InMemoryExampleDatabase())
+    @run_given(operation.as_strategy(), max_examples=5)
     def test(case):
         assert case.body in ("a", 1)
-
-    test()
 
 
 def test_multitype_null_boolean_body(ctx):
@@ -2240,21 +2012,14 @@ def test_multitype_null_boolean_body(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": ["null", "boolean"]}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": ["null", "boolean"]}),
         },
         version="3.1.0",
     )
 
-    @given(operation.as_strategy())
-    @settings(max_examples=10, deadline=None, database=InMemoryExampleDatabase())
+    @run_given(operation.as_strategy(), max_examples=10)
     def test(case):
         assert case.body is None or isinstance(case.body, bool), case.body
-
-    test()
 
 
 @pytest.mark.parametrize(
@@ -2269,11 +2034,7 @@ def test_string_body_respects_alphabet(ctx, codec, allow_x00, body_schema):
         {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": body_schema}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(body_schema),
                 }
             }
         }
@@ -2281,16 +2042,13 @@ def test_string_body_respects_alphabet(ctx, codec, allow_x00, body_schema):
     schema.config.generation.allow_x00 = allow_x00
     schema.config.generation.codec = codec
 
-    @given(schema["/data"]["POST"].as_strategy())
-    @settings(max_examples=10, deadline=None, database=InMemoryExampleDatabase())
+    @run_given(schema["/data"]["POST"].as_strategy(), max_examples=10)
     def test(case):
         assert isinstance(case.body, str)
         if not allow_x00:
             assert "\x00" not in case.body
         if codec is not None:
             case.body.encode(codec)
-
-    test()
 
 
 @pytest.mark.parametrize(
@@ -2304,11 +2062,7 @@ def test_string_body_without_codec_has_no_lone_surrogates(ctx, body_schema):
         {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": body_schema}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(body_schema),
                 }
             }
         }
@@ -2329,21 +2083,14 @@ def test_anyof_disjoint_branches_body(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"anyOf": [{"type": "integer"}, {"type": "null"}]}),
         },
         version="3.1.0",
     )
 
-    @given(operation.as_strategy())
-    @settings(max_examples=10, deadline=None, database=InMemoryExampleDatabase())
+    @run_given(operation.as_strategy(), max_examples=10)
     def test(case):
         assert case.body is None or isinstance(case.body, int), case.body
-
-    test()
 
 
 @pytest.mark.parametrize("location", sorted(set(ParameterLocation) - {ParameterLocation.UNKNOWN}))
@@ -2354,8 +2101,8 @@ def test_get_examples(ctx, location):
         example = expected = {"name": "John"}
         media_type = "application/json"
         definition = {
-            "in": location,
             "name": "name",
+            "in": location,
             "required": True,
             "schema": {"type": "object", "properties": {"name": {"type": "string"}}},
             "x-example": example,
@@ -2365,17 +2112,15 @@ def test_get_examples(ctx, location):
         expected = {"name": example}
         media_type = None
         definition = {
-            "in": location,
             "name": "name",
+            "in": location,
             "required": True,
             "type": "string",
             "x-example": example,
         }
     container = location.container_name
     path = "/users/{name}" if location == ParameterLocation.PATH else "/users"
-    operation = ctx.openapi.load_operation(
-        f"POST {path}", {"parameters": [definition], "responses": {"200": {"description": "OK"}}}, version="2.0"
-    )
+    operation = ctx.openapi.load_operation(f"POST {path}", {"parameters": [definition]}, version="2.0")
     strategies = operation.get_strategies_from_examples()
     assert len(strategies) == 1
     assert strategies[0].example() == operation.Case(
@@ -2402,8 +2147,7 @@ def test_no_body_in_get(ctx):
     operation = ctx.openapi.load_operation(
         "GET /api/success",
         {
-            "parameters": [{"required": True, "in": "query", "type": "string", "name": "key", "x-example": "John"}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [{"required": True, "name": "key", "in": "query", "type": "string", "x-example": "John"}],
         },
         version="2.0",
     )
@@ -2421,7 +2165,6 @@ def test_custom_strategies(ctx):
             "parameters": [
                 {"name": "id", "in": "query", "required": True, "type": "string", "format": "even_4_digits"}
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="2.0",
     )
@@ -2436,7 +2179,6 @@ def test_default_strategies_binary(ctx):
         {
             "consumes": ["multipart/form-data"],
             "parameters": [{"name": "upfile", "in": "formData", "type": "file", "required": True}],
-            "responses": {"200": {"description": "OK"}},
         },
         version="2.0",
     )
@@ -2450,21 +2192,15 @@ def test_merge_length_into_pattern(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "string",
-                            # Unlikely to generate a string of this length from a pattern
-                            "minLength": 460,
-                            "maxLength": 465,
-                            "pattern": "^[a-z]+$",
-                        },
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "string",
+                    # Unlikely to generate a string of this length from a pattern
+                    "minLength": 460,
+                    "maxLength": 465,
+                    "pattern": "^[a-z]+$",
+                }
+            ),
         },
     )
 
@@ -2482,11 +2218,7 @@ def test_end_anchored_patterns_do_not_exhaust_generation(ctx):
     operation = ctx.openapi.load_operation(
         "POST /d",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Bulk"}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Bulk"}),
         },
         components={
             "schemas": {
@@ -2514,13 +2246,14 @@ def test_end_anchored_patterns_do_not_exhaust_generation(ctx):
     )
 
     # Four end-anchored fields per item: any draw wasted on a trailing newline exhausts the filter budget.
-    @seed(14)
-    @settings(max_examples=15, deadline=None, database=None, phases=[Phase.generate])
-    @given(case=operation.as_strategy(generation_mode=GenerationMode.POSITIVE))
+    @run_given(
+        case=operation.as_strategy(generation_mode=GenerationMode.POSITIVE),
+        max_examples=15,
+        phases=[Phase.generate],
+        seed=14,
+    )
     def test(case):
         pass
-
-    test()
 
 
 @pytest.mark.parametrize(
@@ -2538,65 +2271,54 @@ def test_pattern_stricter_than_format_does_not_exhaust_generation(ctx, version):
     operation = ctx.openapi.load_operation(
         "POST /d",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "required": ["a", "b", "items", "ids"],
-                            "additionalProperties": False,
-                            "properties": {
-                                "a": reference,
-                                "b": reference,
-                                "items": {
-                                    "type": "array",
-                                    "minItems": 1,
-                                    "items": {
-                                        "type": "object",
-                                        "required": ["c", "d"],
-                                        "additionalProperties": False,
-                                        "properties": {"c": reference, "d": reference},
-                                    },
-                                },
-                                "ids": {"type": "array", "minItems": 1, "items": reference},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["a", "b", "items", "ids"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "a": reference,
+                        "b": reference,
+                        "items": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "object",
+                                "required": ["c", "d"],
+                                "additionalProperties": False,
+                                "properties": {"c": reference, "d": reference},
                             },
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+                        },
+                        "ids": {"type": "array", "minItems": 1, "items": reference},
+                    },
+                }
+            ),
         },
         components={"schemas": {"Id": identifier}},
     )
 
     # The format generator draws few values this pattern admits, so the pattern has to drive generation too.
-    @seed(0)
-    @settings(max_examples=15, deadline=None, database=None, phases=[Phase.generate])
-    @given(case=operation.as_strategy(generation_mode=GenerationMode.POSITIVE))
+    @run_given(
+        case=operation.as_strategy(generation_mode=GenerationMode.POSITIVE),
+        max_examples=15,
+        phases=[Phase.generate],
+        seed=0,
+    )
     def test(case):
         pass
-
-    test()
 
 
 def test_required_without_properties(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "additionalProperties": False,
-                            "type": "object",
-                            "required": ["A"],
-                        },
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "additionalProperties": False,
+                    "type": "object",
+                    "required": ["A"],
+                }
+            ),
         },
     )
 
@@ -2609,21 +2331,15 @@ def test_non_schema_property_value(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "name": {"type": "string"},
-                                "maxItems": 0,
-                            },
-                        },
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "maxItems": 0,
+                    },
+                }
+            ),
         },
     )
 
@@ -2691,19 +2407,13 @@ def test_malformed_annotation_behind_a_reference_still_generates(ctx):
     operation = ctx.openapi.load_operation(
         "POST /probe",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {"field": {"$ref": "#/components/schemas/Annotated"}},
-                            "required": ["field"],
-                        },
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {"field": {"$ref": "#/components/schemas/Annotated"}},
+                    "required": ["field"],
+                }
+            ),
         },
         components={"schemas": {"Annotated": {"type": "string", "description": None}}},
     )
@@ -2720,30 +2430,24 @@ def test_array_with_allof_of_multiple_contains(ctx, version):
     operation = ctx.openapi.load_operation(
         "POST /probe",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "required": ["type"],
-                            "properties": {
-                                "type": {
-                                    "type": "array",
-                                    "minItems": 1,
-                                    "uniqueItems": True,
-                                    "items": {"type": "string"},
-                                    "allOf": [
-                                        {"contains": {"const": "VerifiablePresentation"}},
-                                        {"contains": {"const": "KyaManifest"}},
-                                    ],
-                                }
-                            },
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "required": ["type"],
+                    "properties": {
+                        "type": {
+                            "type": "array",
+                            "minItems": 1,
+                            "uniqueItems": True,
+                            "items": {"type": "string"},
+                            "allOf": [
+                                {"contains": {"const": "VerifiablePresentation"}},
+                                {"contains": {"const": "KyaManifest"}},
+                            ],
                         }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+                    },
+                }
+            ),
         },
         version=version,
     )
@@ -2760,27 +2464,20 @@ def test_string_with_allof_of_formats_and_patterns(ctx):
         "POST /probe",
         {
             "parameters": [
-                {
-                    "in": "query",
-                    "name": "host",
-                    "required": True,
-                    "schema": {
+                ctx.openapi.parameter(
+                    "query",
+                    "host",
+                    {
                         "allOf": [
                             {"type": "string", "format": "hostname"},
                             {"type": "string", "format": "ipv4"},
                         ]
                     },
-                }
+                )
             ],
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {"type": "string", "allOf": [{"pattern": "^[a-z]+$"}, {"pattern": "a"}]}
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {"type": "string", "allOf": [{"pattern": "^[a-z]+$"}, {"pattern": "a"}]}
+            ),
         },
         version="3.1.0",
     )
@@ -2798,11 +2495,7 @@ def test_binary_is_serializable(ctx, media_type):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {media_type: {"schema": {"type": "string", "format": "binary"}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "string", "format": "binary"}, media_type=media_type),
         },
     )
 
@@ -2818,10 +2511,7 @@ def test_default_strategies_bytes(ctx):
         "POST /users",
         {
             "consumes": ["text/plain"],
-            "parameters": [
-                {"in": "body", "name": "byte", "required": True, "schema": {"type": "string", "format": "byte"}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("body", "byte", {"type": "string", "format": "byte"})],
         },
         version="2.0",
     )
@@ -2922,16 +2612,13 @@ def test_optional_form_data(ctx):
         {
             "/form": {
                 "post": {
-                    "requestBody": {
-                        "content": {
-                            "multipart/form-data": {
-                                "schema": {
-                                    "type": "string",
-                                },
-                            }
-                        }
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "string",
+                        },
+                        media_type="multipart/form-data",
+                        required=None,
+                    ),
                 }
             }
         }
@@ -2944,10 +2631,67 @@ def test_optional_form_data(ctx):
         case.call()
 
 
+@pytest.mark.parametrize("media_type", ["application/x-www-form-urlencoded", "multipart/form-data"])
+@pytest.mark.parametrize(
+    ("version", "body"),
+    [
+        ("3.1.0", {"type": "object", "properties": {"a": {"anyOf": [{"type": "string"}, {"type": "null"}]}}}),
+        ("3.1.0", {"type": "object", "properties": {"a": {"type": ["integer", "null"]}}}),
+        ("3.0.2", {"type": "object", "properties": {"a": {"type": "boolean", "nullable": True}}}),
+        ("3.1.0", {"type": "object", "properties": {"a": {"enum": ["x", None]}}}),
+        ("3.1.0", {"$ref": "#/components/schemas/Form"}),
+        ("3.1.0", {"type": "object", "properties": {"a": {"type": ["string", "null"]}, "b": True}}),
+    ],
+    ids=["any-of", "type-list", "nullable", "enum", "ref", "boolean-sibling"],
+)
+def test_positive_form_fields_are_never_null(ctx, media_type, version, body):
+    # A form field has no spelling for null: the text "null" is a string.
+    operation = ctx.openapi.load_operation(
+        "POST /form",
+        {
+            "requestBody": ctx.openapi.request_body(body, media_type=media_type),
+        },
+        version=version,
+        components={
+            "schemas": {
+                "Form": {"type": "object", "properties": {"a": {"anyOf": [{"type": "string"}, {"type": "null"}]}}}
+            }
+        },
+    )
+    bodies = [case.body for case in generate_many(operation.as_strategy(), 10)]
+    assert [body for body in bodies if "a" in body and body["a"] is None] == []
+    assert any("a" in body for body in bodies)
+
+
+@pytest.mark.parametrize(
+    ("version", "schema"),
+    [
+        ("3.1.0", {"anyOf": [{"type": "integer"}, {"type": "null"}]}),
+        ("3.1.0", {"type": ["integer", "null"]}),
+        ("3.0.2", {"type": "boolean", "nullable": True}),
+        ("3.1.0", {"enum": ["x", None]}),
+        ("3.1.0", {"$ref": "#/components/schemas/Nullable"}),
+    ],
+    ids=["any-of", "type-list", "nullable", "enum", "ref"],
+)
+def test_positive_path_parameters_are_never_null(ctx, version, schema):
+    # A path segment has no spelling for null: the text "null" is a string.
+    operation = ctx.openapi.load_operation(
+        "GET /items/{a}",
+        {
+            "parameters": [ctx.openapi.parameter("path", "a", schema)],
+        },
+        version=version,
+        components={"schemas": {"Nullable": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}},
+    )
+    values = [case.path_parameters["a"] for case in generate_many(operation.as_strategy(), 10)]
+    assert [value for value in values if value in (None, "null")] == []
+
+
 def test_path_parameter_space_encoded_in_url(ctx):
     # GH-4252: a space in a path segment must reach the wire as "%20", never "+"
     schema = ctx.openapi.load_schema(
-        {"/forecast/{level}": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        {"/forecast/{level}": {"get": {}}},
         version="3.1.0",
     )
     operation = schema["/forecast/{level}"]["GET"]
@@ -2958,7 +2702,7 @@ def test_path_parameter_space_encoded_in_url(ctx):
 def test_percent_encoded_base_url_reserved_char_preserved(ctx):
     # A percent-encoded `?` in the base path must stay `%3F`; decoding it turns a path segment into a query.
     schema = ctx.openapi.load_schema(
-        {"/current-Movie-Data.csv&imdb_id={IMDBid}": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        {"/current-Movie-Data.csv&imdb_id={IMDBid}": {"get": {}}},
         version="2.0",
     )
     operation = schema["/current-Movie-Data.csv&imdb_id={IMDBid}"]["GET"]
@@ -2967,22 +2711,20 @@ def test_percent_encoded_base_url_reserved_char_preserved(ctx):
     assert url == "http://localhost/api-v2/%3Fsource=http:/hydramovies.com/api-v2/current-Movie-Data.csv&imdb_id=0"
 
 
-@pytest.mark.parametrize("expected", ["null", "true", "false"])
-def test_parameters_jsonified(ctx, expected):
-    # GH-1166: `None`, `True` and `False` in path or query serialize as JSON literals.
+@pytest.mark.parametrize(
+    ("expected", "locations"),
+    [("null", ["query"]), ("true", ["path", "query"]), ("false", ["path", "query"])],
+    ids=["null", "true", "false"],
+)
+def test_parameters_jsonified(ctx, expected, locations):
+    # GH-1166: `None`, `True` and `False` serialize as JSON literals; positive path segments are never `None`.
     operation = ctx.openapi.load_operation(
         "GET /foo/{param_path}",
         {
             "parameters": [
-                {
-                    "name": f"param_{location}",
-                    "in": location,
-                    "required": True,
-                    "schema": {"type": "boolean", "nullable": True},
-                }
+                ctx.openapi.parameter(location, f"param_{location}", {"type": "boolean", "nullable": True})
                 for location in ("path", "query")
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
@@ -2990,17 +2732,19 @@ def test_parameters_jsonified(ctx, expected):
 
     @run_given(case=strategy, max_examples=1)
     def test(case):
-        assume(case.path_parameters["param_path"] == expected)
-        assume(case.query["param_query"] == expected)
+        values = {"path": case.path_parameters["param_path"], "query": case.query["param_query"]}
+        assume(all(values[location] == expected for location in locations))
 
 
 @pytest.mark.parametrize("version", ["2.0", "3.0.2"])
 def test_optional_payload(ctx, version):
     paths = {"/users": {"post": {"responses": {"200": {"description": "OK"}}}}}
     if version == "2.0":
-        paths["/users"]["post"]["parameters"] = [{"in": "body", "name": "body", "schema": {"type": "string"}}]
+        paths["/users"]["post"]["parameters"] = [
+            ctx.openapi.parameter("body", "body", {"type": "string"}, required=None)
+        ]
     else:
-        paths["/users"]["post"]["requestBody"] = {"content": {"application/json": {"schema": {"type": "string"}}}}
+        paths["/users"]["post"]["requestBody"] = ctx.openapi.request_body({"type": "string"}, required=None)
     schema = ctx.openapi.load_schema(paths, version=version)
     strategy = schema["/users"]["post"].as_strategy()
     assert find_first(strategy, lambda x: x.body is NOT_SET, max_examples=2000).body is NOT_SET
@@ -3047,15 +2791,9 @@ def test_large_minimum_array_size(ctx, cli, snapshot_cli, min_items):
         {
             "/data": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {"type": "array", "items": {"type": "integer"}, "minItems": min_items}
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"type": "array", "items": {"type": "integer"}, "minItems": min_items}
+                    ),
                 },
             },
         }
@@ -3093,21 +2831,15 @@ def test_discriminator_property_pinned_in_generation(ctx, cat_name, discriminato
     operation = ctx.openapi.load_operation(
         "POST /pets",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "oneOf": [
-                                {"$ref": f"#/components/schemas/{cat_name}"},
-                                {"$ref": "#/components/schemas/Dog"},
-                            ],
-                            "discriminator": discriminator,
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "oneOf": [
+                        {"$ref": f"#/components/schemas/{cat_name}"},
+                        {"$ref": "#/components/schemas/Dog"},
+                    ],
+                    "discriminator": discriminator,
+                }
+            ),
         },
         components={
             "schemas": {
@@ -3126,25 +2858,19 @@ def _pets_with_default_mapping(ctx, default_mapping, other_pet_tag):
     return ctx.openapi.load_operation(
         "POST /pets",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "oneOf": [
-                                {"$ref": "#/components/schemas/Cat"},
-                                {"$ref": "#/components/schemas/OtherPet"},
-                            ],
-                            "discriminator": {
-                                "propertyName": "petType",
-                                "mapping": {"cat": "#/components/schemas/Cat"},
-                                "defaultMapping": default_mapping,
-                            },
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "oneOf": [
+                        {"$ref": "#/components/schemas/Cat"},
+                        {"$ref": "#/components/schemas/OtherPet"},
+                    ],
+                    "discriminator": {
+                        "propertyName": "petType",
+                        "mapping": {"cat": "#/components/schemas/Cat"},
+                        "defaultMapping": default_mapping,
+                    },
+                }
+            ),
         },
         version="3.2.0",
         components={
@@ -3188,15 +2914,13 @@ def test_discriminator_default_mapping_unrouted_values_not_negative(ctx):
 
 def test_hypothesis_observability_serialization(ctx):
     # Hypothesis observability serializes all dataclass fields on generated values
-    operation = ctx.openapi.load_operation("GET /test", {"responses": {"200": {"description": "OK"}}})
-
-    @given(case=operation.as_strategy())
-    @settings(max_examples=1, database=None, phases=[Phase.generate])
-    def test(case):
-        pass
+    operation = ctx.openapi.load_operation("GET /test")
 
     with with_observability_callback(lambda _: None):
-        test()
+
+        @run_given(case=operation.as_strategy(), max_examples=1, phases=[Phase.generate])
+        def test(case):
+            pass
 
 
 @pytest.mark.parametrize("location", [ParameterLocation.QUERY, ParameterLocation.HEADER])
@@ -3219,8 +2943,8 @@ def test_apply_exclusions_reachable_via_auth_supplied_required_header():
         [
             OpenApiParameter.from_definition(
                 definition={
-                    "in": "header",
                     "name": "Authorization",
+                    "in": "header",
                     "required": True,
                     "type": "string",
                 },
@@ -3241,10 +2965,9 @@ def test_exclusions_ignore_case_only_for_headers(ctx):
         "GET /items",
         {
             "parameters": [
-                {"name": "X-Token", "in": "header", "required": True, "schema": {"type": "string"}},
-                {"name": "Token", "in": "query", "required": True, "schema": {"type": "string"}},
+                ctx.openapi.parameter("header", "X-Token", {"type": "string"}),
+                ctx.openapi.parameter("query", "Token", {"type": "string"}),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert [
@@ -3266,19 +2989,13 @@ def test_positive_integers_stay_within_format_range(ctx, format, minimum, maximu
     operation = ctx.openapi.load_operation(
         "POST /x",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {"value": {"type": "integer", "format": format}},
-                            "required": ["value"],
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {"value": {"type": "integer", "format": format}},
+                    "required": ["value"],
+                }
+            ),
         },
         version="3.1.0",
     )
@@ -3293,11 +3010,7 @@ def test_integer_multiple_of_body(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"type": "integer", "multipleOf": 3, "minimum": 1}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "integer", "multipleOf": 3, "minimum": 1}),
         },
     )
 
@@ -3323,11 +3036,7 @@ def test_format_constrained_string_body(ctx, version, body_schema, extract):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": body_schema}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
         version=version,
     )
@@ -3348,21 +3057,15 @@ def test_schema_with_a_non_json_value_is_reported(ctx, value, count):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "count": count,
-                                "when": {"type": "string", "default": value},
-                            },
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "object",
+                    "properties": {
+                        "count": count,
+                        "when": {"type": "string", "default": value},
+                    },
+                }
+            ),
         },
     )
     with pytest.raises(InvalidSchema, match="Unsupported type"):
@@ -3374,11 +3077,7 @@ def test_recursion_next_to_a_schema_that_declines_canonicalization(ctx):
     operation = ctx.openapi.load_operation(
         "POST /orders",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Order"}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Order"}),
         },
         components={
             "schemas": {
@@ -3418,15 +3117,7 @@ def test_header_pattern_needing_only_excluded_characters_is_unsatisfiable(ctx):
         {
             "/data": {
                 "get": {
-                    "parameters": [
-                        {
-                            "name": "X-Token",
-                            "in": "header",
-                            "required": True,
-                            "schema": {"type": "string", "pattern": "^\\w$"},
-                        }
-                    ],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("header", "X-Token", {"type": "string", "pattern": "^\\w$"})],
                 }
             }
         }
@@ -3475,15 +3166,7 @@ def test_canonical_number_generation_respects_original_schema(ctx, body_schema):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": body_schema,
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
         version="3.1.0",
     )
@@ -3500,11 +3183,7 @@ def test_positive_generation_respects_not_with_unicode_property_pattern(ctx, ver
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": body_schema}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
         version=version,
     )
@@ -3519,15 +3198,7 @@ def test_cookie_value_barred_from_every_printable_character_is_empty(ctx):
     operation = ctx.openapi.load_operation(
         "GET /data",
         {
-            "parameters": [
-                {
-                    "name": "session",
-                    "in": "cookie",
-                    "required": True,
-                    "schema": {"type": "string", "not": {"pattern": "[ -~]"}},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("cookie", "session", {"type": "string", "not": {"pattern": "[ -~]"}})],
         },
     )
 
@@ -3546,8 +3217,7 @@ def test_canonical_object_property_formats(ctx, version):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
         version=version,
     )
@@ -3564,20 +3234,14 @@ def test_canonical_contains_demand_behind_a_branch_pointer(ctx):
     operation = ctx.openapi.load_operation(
         "POST /data",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "array",
-                            "items": {"type": ["integer", "string"]},
-                            "contains": {"anyOf": [{"$ref": "#/components/schemas/Big"}, {"type": "string"}]},
-                            "minItems": 1,
-                        }
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {
+                    "type": "array",
+                    "items": {"type": ["integer", "string"]},
+                    "contains": {"anyOf": [{"$ref": "#/components/schemas/Big"}, {"type": "string"}]},
+                    "minItems": 1,
+                }
+            ),
         },
         version="3.1.0",
         components={"schemas": {"Big": big}},
@@ -3674,8 +3338,7 @@ def _body_operation(ctx, body_schema):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
         version="3.1.0",
     )
@@ -3722,21 +3385,18 @@ def test_body_draws_satisfy_schema(ctx, body_schema):
 def test_body_nothing_can_be_drawn_for(ctx, body_schema):
     operation = _body_operation(ctx, body_schema)
 
-    @given(case=operation.as_strategy())
-    @settings(max_examples=10, database=None, suppress_health_check=list(HealthCheck))
-    def check(case):
-        pass
-
     with pytest.raises(Unsatisfiable):
-        check()
+
+        @run_given(case=operation.as_strategy(), max_examples=10)
+        def check(case):
+            pass
 
 
 def _query_operation(ctx, parameter_schema, config):
     return ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [{"name": "q", "in": "query", "required": True, "schema": parameter_schema}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "q", parameter_schema)],
         },
         config=SchemathesisConfig.from_dict(config),
     )
@@ -3784,11 +3444,7 @@ def test_body_dictionary_binding_through_recursive_reference(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/A"}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/A"}),
         },
         components={"schemas": {"A": node}},
         config=config,
@@ -3817,8 +3473,7 @@ def test_body_dictionary_binding_on_unknown_item_field_is_ignored(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
         config=config,
     )

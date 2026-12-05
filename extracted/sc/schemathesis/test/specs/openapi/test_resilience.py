@@ -179,7 +179,7 @@ def test_boolean_body_schema_v2(ctx, body_schema):
         {
             "/things": {
                 "post": {
-                    "parameters": [{"in": "body", "name": "body", "required": True, "schema": body_schema}],
+                    "parameters": [ctx.openapi.parameter("body", "body", body_schema)],
                     **_OK_RESPONSES,
                 }
             }
@@ -390,15 +390,14 @@ def test_non_object_response_content_v3(ctx, content):
 
 @pytest.mark.parametrize("required", [None, False, True], ids=["unspecified", "optional", "required"])
 def test_body_parameter_with_unresolvable_ref_v2(ctx, required):
-    body = {"in": "body", "name": "payload", "schema": {"$ref": "#/definitions/Missing"}}
+    body = ctx.openapi.parameter("body", "payload", {"$ref": "#/definitions/Missing"}, required=None)
     if required is not None:
         body["required"] = required
     schema = ctx.openapi.load_schema(
         {
             "/things": {
                 "get": {
-                    "parameters": [body, {"in": "query", "name": "page", "type": "integer"}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [body, {"name": "page", "in": "query", "type": "integer"}],
                 }
             }
         },
@@ -420,8 +419,7 @@ def test_parameter_ref_that_names_no_file_v3(ctx, reference):
         {
             "/things": {
                 "get": {
-                    "parameters": [{"in": "query", "name": "q", "required": True, "schema": {"$ref": reference}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "q", {"$ref": reference})],
                 }
             }
         }
@@ -433,15 +431,17 @@ def test_parameter_ref_that_names_no_file_v3(ctx, reference):
 
 @pytest.mark.parametrize("required", [None, False, True], ids=["unspecified", "optional", "required"])
 def test_query_parameter_with_unresolvable_ref_v3(ctx, required):
-    parameter = {"in": "query", "name": "filter", "schema": {"$ref": "#/components/schemas/Missing"}}
+    parameter = ctx.openapi.parameter("query", "filter", {"$ref": "#/components/schemas/Missing"}, required=None)
     if required is not None:
         parameter["required"] = required
     schema = ctx.openapi.load_schema(
         {
             "/things": {
                 "get": {
-                    "parameters": [parameter, {"in": "query", "name": "page", "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [
+                        parameter,
+                        ctx.openapi.parameter("query", "page", {"type": "integer"}, required=None),
+                    ],
                 }
             }
         }
@@ -468,7 +468,6 @@ def test_request_body_with_unresolvable_ref_v3(ctx, required):
                             "application/xml": {"schema": {"type": "object"}},
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -488,17 +487,16 @@ def test_nested_unresolvable_ref_in_optional_parameter_v3(ctx):
             "/things": {
                 "get": {
                     "parameters": [
-                        {
-                            "in": "query",
-                            "name": "filter",
-                            "required": False,
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "query",
+                            "filter",
+                            {
                                 "type": "object",
                                 "properties": {"nested": {"items": {"$ref": "#/components/schemas/Missing"}}},
                             },
-                        }
+                            required=False,
+                        )
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -516,18 +514,14 @@ def test_referenced_parameter_with_unresolvable_ref_v3(ctx, required):
             "/things": {
                 "get": {
                     "parameters": [{"$ref": "#/components/parameters/Filter"}],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
         components={
             "parameters": {
-                "Filter": {
-                    "in": "query",
-                    "name": "filter",
-                    "required": required,
-                    "schema": {"$ref": "#/components/schemas/Missing"},
-                }
+                "Filter": ctx.openapi.parameter(
+                    "query", "filter", {"$ref": "#/components/schemas/Missing"}, required=required
+                )
             }
         },
     )
@@ -547,11 +541,10 @@ def test_response_schema_with_unresolvable_ref_is_unvalidatable(ctx):
         "GET /things",
         {
             "responses": {
-                "200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}},
-                "404": {
-                    "description": "Not Found",
-                    "content": {"*/*": {"schema": {"$ref": "#/components/schemas/Missing"}}},
-                },
+                "200": ctx.openapi.response({"type": "object"}),
+                "404": ctx.openapi.response(
+                    {"$ref": "#/components/schemas/Missing"}, description="Not Found", media_type="*/*"
+                ),
             }
         },
     )

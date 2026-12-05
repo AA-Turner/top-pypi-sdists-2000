@@ -126,17 +126,14 @@ def test_named_scalar_not_bound_when_operation_produces_the_resource(ctx):
                 },
                 "put": {
                     "operationId": "replaceCountries",
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"country": {"type": "string"}},
-                                    "required": ["country"],
-                                }
-                            }
-                        }
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"country": {"type": "string"}},
+                            "required": ["country"],
+                        },
+                        required=None,
+                    ),
                     "responses": _json_response("201", {"type": "string"}),
                 },
             }
@@ -166,13 +163,12 @@ def test_inject_links_suffixes_name_past_existing_collisions(ctx):
                         }
                     },
                 },
-                "get": {"operationId": "listUsers", "responses": {"200": {"description": "OK"}}},
+                "get": {"operationId": "listUsers"},
             },
             "/users/{id}": {
                 "get": {
                     "operationId": "getUser",
                     "parameters": _path_param("id"),
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -296,7 +292,6 @@ def test_inject_links_keeps_links_off_operations_sharing_a_response(
             "/brokers/{broker_id}/configs/{name}": {
                 "get": {
                     "parameters": _path_param("broker_id") + _path_param("name"),
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         },
@@ -338,11 +333,10 @@ def test_inject_links_copies_path_parameters_every_operation_sharing_a_response_
         {
             "/brokers/{broker_id}/configs": list_configs,
             "/brokers/{broker_id}/archived-configs": list_configs,
-            "/brokers/-/configs": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/brokers/-/configs": {"get": {}},
             "/brokers/{broker_id}/configs/{name}": {
                 "get": {
                     "parameters": _path_param("broker_id") + _path_param("name"),
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         },
@@ -403,7 +397,7 @@ def test_state_machine_keeps_links_inferred_for_responses_with_references(ctx, c
 
 
 # A response living in the root document keeps resolving there when its operations come from another file.
-def test_inject_links_keeps_response_references_of_external_operations(tmp_path):
+def test_inject_links_keeps_response_references_of_external_operations(ctx, tmp_path):
     config = {"$ref": "#/components/schemas/Config"}
     (tmp_path / "ops.json").write_text(
         json.dumps(
@@ -429,12 +423,7 @@ def test_inject_links_keeps_response_references_of_external_operations(tmp_path)
                     },
                 },
                 "components": {
-                    "responses": {
-                        "ListConfigs": {
-                            "description": "OK",
-                            "content": {"application/json": {"schema": {"type": "array", "items": config}}},
-                        }
-                    },
+                    "responses": {"ListConfigs": ctx.openapi.response({"type": "array", "items": config})},
                     "schemas": {
                         "Config": {
                             "type": "object",

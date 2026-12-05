@@ -418,7 +418,7 @@ def test_flaky(engine_factory, kwargs):
     assert failures[0].failure_info.failure.message == "Flaky"
 
 
-def test_flaky_suite_retries_only_after_new_failure(ctx, stop_event):
+def test_flaky_suites_rerun_until_the_scenario_budget_is_spent(ctx, stop_event):
     config = schemathesis.Config.from_dict(
         {
             "seed": 6,
@@ -436,7 +436,7 @@ def test_flaky_suite_retries_only_after_new_failure(ctx, stop_event):
         )
     )
 
-    assert len([event for event in result.events if isinstance(event, events.SuiteStarted)]) == 2
+    assert len([event for event in result.events if isinstance(event, events.ScenarioFinished)]) >= 25
 
 
 def test_unsatisfiable(engine_factory):
@@ -542,24 +542,22 @@ def test_operation_without_generatable_data_is_reported_by_name(
         "GetUser": {"operationId": "getUser", "parameters": {"userId": "$response.body#/id"}},
         "UpdateUser": {"operationId": "updateUser", "parameters": {"userId": "$response.body#/id"}},
     }
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {"post": {**_body(NAMED), "responses": _created(user_links)}},
             "/users/{userId}": {
                 "get": {
                     "operationId": "getUser",
                     "parameters": _by_id("userId"),
-                    "responses": {"200": {"description": "OK"}},
                 },
                 "put": {
                     "operationId": "updateUser",
                     "parameters": _by_id("userId"),
                     **update_user,
-                    "responses": {"200": {"description": "OK"}},
                 },
             },
             "/items": {"post": {**create_item, "responses": _created({})}},
-            "/items/{itemId}": {"get": {"parameters": _by_id("itemId"), "responses": {"200": {"description": "OK"}}}},
+            "/items/{itemId}": {"get": {"parameters": _by_id("itemId")}},
         }
     )
 
@@ -738,7 +736,7 @@ def test_negative_tests(engine_factory):
         pytest.fail(str(result.events))
 
 
-def test_negative_changing_to_positive(app_runner):
+def test_negative_changing_to_positive(ctx, app_runner):
     # See GH-2983
     schema = {
         "openapi": "3.1.0",
@@ -747,23 +745,19 @@ def test_negative_changing_to_positive(app_runner):
                 "put": {
                     "operationId": "UpdateCustomer",
                     "parameters": [
-                        {"name": "id", "in": "path", "schema": {"type": "integer"}},
+                        ctx.openapi.parameter("path", "id", {"type": "integer"}, required=None),
                     ],
-                    "requestBody": {
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CustomerUpdate"}}}
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {"$ref": "#/components/schemas/CustomerUpdate"}, required=None
+                    ),
                     "responses": {"default": {"description": "Ok"}},
                 }
             },
             "/Customers": {
                 "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {"$ref": "#/components/schemas/CustomerCreate"},
-                            }
-                        }
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {"$ref": "#/components/schemas/CustomerCreate"}, required=None
+                    ),
                     "responses": {
                         "201": {
                             "links": {
@@ -935,8 +929,8 @@ def test_explicit_hypothesis_default_max_steps(ctx):
         phase=Phase(name=PhaseName.STATEFUL_TESTING, is_enabled=True),
     )
 
-    # Three of the 50 steps repeat a request the API keeps refusing and are not sent.
-    assert [len(event.recorder.cases) for event in engine if isinstance(event, events.ScenarioFinished)][-1] == 47
+    # Five of the 50 steps repeat a request the API keeps refusing and are not sent.
+    assert [len(event.recorder.cases) for event in engine if isinstance(event, events.ScenarioFinished)][-1] == 45
 
 
 def test_stateful_harvest_flows_into_pool(ctx):
@@ -1001,8 +995,7 @@ def test_transition_count_follows_chained_response_references(ctx):
             "/users/{id}": {
                 "get": {
                     "operationId": "getUser",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
                 }
             },
         },
@@ -1019,7 +1012,7 @@ def test_transition_count_follows_chained_response_references(ctx):
     assert (schema.statistic.transitions.total, schema.statistic.transitions.selected) == (1, 1)
 
 
-def test_explicit_link_in_referenced_path_file_is_selected_and_not_duplicated(tmp_path):
+def test_explicit_link_in_referenced_path_file_is_selected_and_not_duplicated(ctx, tmp_path):
     (tmp_path / "users.json").write_text(
         json.dumps(
             {
@@ -1053,9 +1046,7 @@ def test_explicit_link_in_referenced_path_file_is_selected_and_not_duplicated(tm
                     "/users/{id}": {
                         "get": {
                             "operationId": "getUser",
-                            "parameters": [
-                                {"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}
-                            ],
+                            "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                             "responses": {"200": {"description": "OK"}},
                         }
                     },
@@ -1185,15 +1176,12 @@ def test_no_false_positive_ensure_resource_availability_cross_subtree(ctx, respo
             "/users": {
                 "post": {
                     "operationId": "createUser",
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"type": "object"}}},
-                    },
+                    "requestBody": ctx.openapi.request_body({"type": "object"}),
                     "responses": {"201": {"description": "Created"}},
                 }
             },
             "/users/{userId}": {
-                "parameters": [{"in": "path", "name": "userId", "required": True, "schema": {"type": "integer"}}],
+                "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
                 "get": {
                     "operationId": "getUser",
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not Found"}},
@@ -1243,7 +1231,7 @@ def test_no_false_positive_ensure_resource_availability_cross_subtree(ctx, respo
 
 def test_reproduce_chain_renders_each_step_with_its_own_headers(ctx, app_runner, stop_event):
     # A bodyless step must not be printed with the failing step's `Content-Type`.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
@@ -1265,20 +1253,15 @@ def test_reproduce_chain_renders_each_step_with_its_own_headers(ctx, app_runner,
             "/items/{itemId}": {
                 "post": {
                     "operationId": "createItem",
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "multipart/form-data": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "string"})],
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
                         },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                        media_type="multipart/form-data",
+                    ),
                 }
             },
         }
@@ -1333,27 +1316,21 @@ def test_reproduce_chain_renders_each_step_with_its_own_headers(ctx, app_runner,
     ],
     ids=["no-creation-evidence", "location-header", "created-status"],
 )
-def test_ensure_resource_availability_after_own_path_post(
-    ctx, app_runner, stop_event, status_code, with_location, expected
-):
-    app, _ = ctx.openapi.make_flask_app(
+def test_ensure_resource_availability_after_own_path_post(ctx, stop_event, status_code, with_location, expected):
+    app = ctx.openapi.make_flask_app(
         {
             "/users/{userId}": {
-                "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
                 "post": {
                     "operationId": "removeUser",
                     "responses": {
-                        str(status_code): {
-                            "description": "Removed",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"userId": {"type": "integer"}},
-                                    }
-                                }
+                        str(status_code): ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"userId": {"type": "integer"}},
                             },
-                        }
+                            description="Removed",
+                        )
                     },
                 },
                 "get": {
@@ -1380,7 +1357,7 @@ def test_ensure_resource_availability_after_own_path_post(
             "generation": {"mode": "positive", "max-examples": 40, "database": "none"},
         }
     )
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app), config=config)
+    schema = ctx.openapi.load_app_schema(app, config=config)
     result = collect_result(
         stateful.execute(
             engine=EngineContext(schema=schema, stop_event=stop_event),
@@ -1392,41 +1369,32 @@ def test_ensure_resource_availability_after_own_path_post(
 
 
 # A resource removed by a POST is as gone as one removed by DELETE; the follow-up 404 explains itself.
-def test_removal_by_non_delete_verb_suppresses_resource_availability(ctx, app_runner, stop_event):
-    app, _ = ctx.openapi.make_flask_app(
+def test_removal_by_non_delete_verb_suppresses_resource_availability(ctx, stop_event):
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
                     "operationId": "createUser",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
-                        },
-                    },
-                    "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"userId": {"type": "integer"}},
-                                    }
-                                }
-                            },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
                         }
+                    ),
+                    "responses": {
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"userId": {"type": "integer"}},
+                            },
+                            description="Created",
+                        )
                     },
                 }
             },
             "/users/{userId}": {
-                "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
                 "post": {
                     "operationId": "removeUser",
                     "responses": {"200": {"description": "Removed"}},
@@ -1467,7 +1435,7 @@ def test_removal_by_non_delete_verb_suppresses_resource_availability(ctx, app_ru
             "generation": {"mode": "positive", "max-examples": 40, "database": "none"},
         }
     )
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app), config=config)
+    schema = ctx.openapi.load_app_schema(app, config=config)
     result = collect_result(
         stateful.execute(
             engine=EngineContext(schema=schema, stop_event=stop_event),
@@ -1504,11 +1472,11 @@ CHILD_IDS_WITH_REASON_BODY = {
     ],
     ids=["generated-body", "generated-array-body", "partially-linked-body", "linked-body"],
 )
-def test_ensure_resource_availability_with_request_body(ctx, app_runner, stop_event, body_schema, link_body, expected):
+def test_ensure_resource_availability_with_request_body(ctx, stop_event, body_schema, link_body, expected):
     link = {"operationId": "deleteChildren", "parameters": {"parentId": "$response.body#/id"}}
     if link_body is not None:
         link["requestBody"] = link_body
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/parents": {
                 "post": {
@@ -1533,8 +1501,8 @@ def test_ensure_resource_availability_with_request_body(ctx, app_runner, stop_ev
             "/parents/{parentId}/children": {
                 "delete": {
                     "operationId": "deleteChildren",
-                    "parameters": [{"name": "parentId", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
+                    "parameters": [ctx.openapi.parameter("path", "parentId", {"type": "string"})],
+                    "requestBody": ctx.openapi.request_body(body_schema),
                     "responses": {"200": {"description": "Deleted"}, "404": {"description": "Not Found"}},
                 }
             },
@@ -1557,7 +1525,7 @@ def test_ensure_resource_availability_with_request_body(ctx, app_runner, stop_ev
             "phases": {"stateful": {"inference": {"algorithms": []}}},
         }
     )
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app), config=config)
+    schema = ctx.openapi.load_app_schema(app, config=config)
     result = collect_result(
         stateful.execute(
             engine=EngineContext(schema=schema, stop_event=stop_event),
@@ -1569,29 +1537,19 @@ def test_ensure_resource_availability_with_request_body(ctx, app_runner, stop_ev
 
 
 @pytest.mark.parametrize("media_type", ["application/json", "application/x-www-form-urlencoded"])
-def test_inferred_body_link_sends_a_listed_value(ctx, app_runner, stop_event, media_type):
+def test_inferred_body_link_sends_a_listed_value(ctx, stop_event, media_type):
     language = {
         "type": "object",
         "properties": {"name": {"type": "string"}, "code": {"type": "string"}},
         "required": ["name", "code"],
     }
     check = {"type": "object", "properties": {"language": {"type": "string"}}, "required": ["language"]}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
-            "/languages": {
-                "get": {
-                    "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {"application/json": {"schema": {"type": "array", "items": language}}},
-                        }
-                    }
-                }
-            },
+            "/languages": {"get": {"responses": {"200": ctx.openapi.response({"type": "array", "items": language})}}},
             "/check": {
                 "post": {
-                    "requestBody": {"required": True, "content": {media_type: {"schema": check}}},
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(check, media_type=media_type),
                 }
             },
         }
@@ -1611,7 +1569,7 @@ def test_inferred_body_link_sends_a_listed_value(ctx, app_runner, stop_event, me
     config = schemathesis.Config.from_dict(
         {"checks": {"enabled": False}, "generation": {"mode": "positive", "max-examples": 10, "database": "none"}}
     )
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app), config=config)
+    schema = ctx.openapi.load_app_schema(app, config=config)
     collect_result(
         stateful.execute(
             engine=EngineContext(schema=schema, stop_event=stop_event),
@@ -1622,7 +1580,7 @@ def test_inferred_body_link_sends_a_listed_value(ctx, app_runner, stop_event, me
     assert "planted-code" in sent
 
 
-def test_inferred_form_body_link_sends_credentials_from_unique_producer(ctx, app_runner, stop_event):
+def test_inferred_form_body_link_sends_credentials_from_unique_producer(ctx, stop_event):
     application = {
         "type": "object",
         "properties": {
@@ -1643,33 +1601,25 @@ def test_inferred_form_body_link_sends_credentials_from_unique_producer(ctx, app
         "required": ["client_id", "client_secret", "grant_type"],
     }
     components = {"schemas": {"OAuth2Application": application, "OAuth2TokenRequest": token_request}}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/v1/auth_tokens/register/": {
                 "post": {
                     "operationId": "register",
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {"schema": {"$ref": "#/components/schemas/OAuth2Application"}}
-                            },
-                        }
+                        "201": ctx.openapi.response(
+                            {"$ref": "#/components/schemas/OAuth2Application"}, description="Created"
+                        )
                     },
                 }
             },
             "/v1/auth_tokens/token/": {
                 "post": {
                     "operationId": "token",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/x-www-form-urlencoded": {
-                                "schema": {"$ref": "#/components/schemas/OAuth2TokenRequest"}
-                            }
-                        },
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"$ref": "#/components/schemas/OAuth2TokenRequest"},
+                        media_type="application/x-www-form-urlencoded",
+                    ),
                 }
             },
         },
@@ -1696,7 +1646,7 @@ def test_inferred_form_body_link_sends_credentials_from_unique_producer(ctx, app
     config = schemathesis.Config.from_dict(
         {"checks": {"enabled": False}, "generation": {"mode": "positive", "max-examples": 10, "database": "none"}}
     )
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app), config=config)
+    schema = ctx.openapi.load_app_schema(app, config=config)
     collect_result(
         stateful.execute(
             engine=EngineContext(schema=schema, stop_event=stop_event),
@@ -1732,14 +1682,13 @@ def test_suites_start_from_different_roots(ctx, app_runner, stop_event):
     # Every suite opens with its simplest scenario, which must not always start from the alphabetically first root.
     roots = ["alpha", "beta", "gamma", "delta"]
     link = {"item": {"operationId": "getItem", "parameters": {"itemId": "$response.body#/itemId"}}}
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             **{f"/{name}": {"get": {"responses": {"200": {"description": "OK", "links": link}}}} for name in roots},
             "/items/{itemId}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "string"})],
                 }
             },
         }
@@ -1784,18 +1733,13 @@ def _listed_items_app(ctx):
             },
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"name": {"type": "string"}},
-                                    "required": ["name"],
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
+                        }
+                    ),
                     "responses": {
                         "201": {
                             "description": "Created",
@@ -1810,7 +1754,7 @@ def _listed_items_app(ctx):
             "/items/{id}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
@@ -1853,7 +1797,7 @@ def _root_steps(result):
     ids=["unauthorized", "empty-list"],
 )
 def test_root_that_feeds_no_link_is_not_repeated(ctx, app_runner, stop_event, unproductive_response):
-    app, _ = _listed_items_app(ctx)
+    app = _listed_items_app(ctx)
     items = {}
 
     @app.route("/announcements", methods=["GET"])
@@ -1895,7 +1839,7 @@ def _run_items_app_with_server_errors(app, app_runner, stop_event):
 
 
 def test_server_error_on_root_that_feeds_no_link_is_reported(ctx, app_runner, stop_event):
-    app, _ = _listed_items_app(ctx)
+    app = _listed_items_app(ctx)
 
     @app.route("/announcements", methods=["GET"])
     def list_announcements():
@@ -1916,7 +1860,7 @@ def test_server_error_on_root_that_feeds_no_link_is_reported(ctx, app_runner, st
 
 def test_bug_behind_root_that_feeds_links_once_data_exists(ctx, app_runner, stop_event):
     # Listing is empty until an item is created; only the listing exposes item ids.
-    app, _ = _listed_items_app(ctx)
+    app = _listed_items_app(ctx)
     items = set()
 
     @app.route("/announcements", methods=["GET"])

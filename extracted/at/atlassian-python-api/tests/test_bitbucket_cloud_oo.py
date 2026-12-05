@@ -10,6 +10,7 @@ from atlassian.bitbucket.cloud.common.users import User
 from atlassian.bitbucket.cloud.repositories import WorkspaceRepositories
 from atlassian.bitbucket.cloud.repositories.commits import Commit as RepositoryCommit
 from atlassian.bitbucket.cloud.repositories.pipelines import Pipeline
+from atlassian.bitbucket.cloud.repositories.refs import Branch, Tag
 from atlassian.bitbucket.cloud.repositories.pullRequests import (
     Build,
     Comment,
@@ -118,6 +119,37 @@ class TestBasic:
 
     def test_exists_repository(self):
         assert CLOUD.workspaces.get("TestWorkspace1").repositories.exists("testrepository1"), "Exists repository"
+
+    def test_exists_branch(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        assert repository.branches.exists("master"), "Exists branch"
+
+    def test_not_exists_branch(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        assert not repository.branches.exists("masterxxx"), "Not exists branch"
+
+    @pytest.mark.parametrize("refs_name, ref_type, ref_class", [("branches", "branch", Branch), ("tags", "tag", Tag)])
+    def test_repository_refs_each_uses_paged_ref_data(self, monkeypatch, refs_name, ref_type, ref_class):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        refs = getattr(repository, refs_name)
+        ref_data = {
+            "type": ref_type,
+            "name": "fix#123",
+            "target": {"type": "commit", "hash": "1fbd047cd99a"},
+        }
+
+        monkeypatch.setattr(refs, "_get_paged", lambda *args, **kwargs: iter([ref_data]))
+
+        def fail_get(*args, **kwargs):
+            raise AssertionError("repository refs should not be fetched again by name")
+
+        monkeypatch.setattr("atlassian.bitbucket.base.BitbucketBase.get", fail_get)
+
+        ref = list(refs.each())[0]
+
+        assert isinstance(ref, ref_class)
+        assert ref.name == "fix#123"
+        assert ref.hash == "1fbd047cd99a"
 
     def test_repository_commits_each_uses_paged_commit_data(self, monkeypatch):
         repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
@@ -287,6 +319,57 @@ class TestBasic:
     def test_delete_branch_restriction(self):
         result = BITBUCKET.delete_branch_restriction("TestWorkspace1", "testrepository1", 17203842)["pattern"]
         assert result == "deleted_branch", "Result of [update_branch_restrictions(...)]"
+
+    def test_each_user_permissions(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        result = [(p.user.nickname, p.permission) for p in repository.user_permissions.each()]
+        assert result == [("Colin Cameron", "write")], "Result of [user_permissions.each()]"
+
+    def test_get_user_permission(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        permission = repository.user_permissions.get("557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a")
+        assert permission.permission == "write", "Result of [user_permissions.get(...)]"
+        assert permission.user.account_id == "557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a"
+
+    def test_grant_user_permission(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        permission = repository.user_permissions.grant("557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a", "admin")
+        assert permission.permission == "admin", "Result of [user_permissions.grant(...)]"
+
+    def test_grant_user_permission_rejects_invalid_level(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        with pytest.raises(ValueError, match="Invalid permission"):
+            repository.user_permissions.grant("557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a", "PROJECT_WRITE")
+
+    def test_revoke_user_permission(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        assert repository.user_permissions.revoke("557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a") == {}
+
+    def test_grant_group_permission(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        permission = repository.group_permissions.grant("developers", "write")
+        assert permission.permission == "write", "Result of [group_permissions.grant(...)]"
+
+    def test_revoke_group_permission(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        assert repository.group_permissions.revoke("developers") == {}
+
+    def test_legacy_repo_grant_user_permissions_cloud(self):
+        result = BITBUCKET.repo_grant_user_permissions(
+            "TestWorkspace1",
+            "testrepository1",
+            "557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a",
+            "admin",
+        )
+        assert result["permission"] == "admin", "Result of [repo_grant_user_permissions(...)]"
+
+    def test_legacy_repo_remove_user_permissions_cloud(self):
+        result = BITBUCKET.repo_remove_user_permissions(
+            "TestWorkspace1",
+            "testrepository1",
+            "557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a",
+        )
+        assert result == {}, "Result of [repo_remove_user_permissions(...)]"
 
     def test_get_default_reviewers(self):
         result = [x["display_name"] for x in BITBUCKET.get_default_reviewers("TestWorkspace1", "testrepository1")]
@@ -503,6 +586,24 @@ class TestPullRequests:
         assert merge["state"] == PullRequest.STATE_MERGED
         assert merge["closed_by"]["uuid"] == "{User04UUID}"
         assert merge["merge_commit"]["hash"] == "36bb9607a8c9e0c6222342486e3393ae154b46c0"
+
+    @pytest.mark.parametrize("merge_strategy", ["squash_fast_forward", "rebase_fast_forward", "rebase_merge"])
+    def test_merge_accepts_merge_strategy(self, tc1, monkeypatch, merge_strategy):
+        posts = []
+        monkeypatch.setattr(tc1, "post", lambda path, data: posts.append((path, data)))
+
+        tc1.merge(merge_strategy=merge_strategy)
+
+        assert posts == [("merge", {"close_source_branch": True, "merge_strategy": merge_strategy})]
+
+    def test_merge_keeps_source_branch_when_close_source_branch_is_false(self, tc1, monkeypatch):
+        assert tc1.close_source_branch is True
+        posts = []
+        monkeypatch.setattr(tc1, "post", lambda path, data: posts.append((path, data)))
+
+        tc1.merge(close_source_branch=False)
+
+        assert posts == [("merge", {"close_source_branch": False, "merge_strategy": None})]
 
     def test_each(self, tc2):
         prs = list(tc2.each())

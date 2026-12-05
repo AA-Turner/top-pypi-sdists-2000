@@ -107,19 +107,14 @@ impl ValidatedLock {
         // Stored cutoffs can belong to packages considered during backtracking. New cutoffs for
         // packages outside the lock take effect when another change triggers resolution.
         let exclude_newer = lock.filter_exclude_newer(options.exclude_newer.clone());
-        if let Some(change) = lock.exclude_newer().compare(&exclude_newer) {
-            // If a relative value is used, we won't invalidate on every tick of the clock unless
-            // the span duration changed or some other operation causes a new resolution
-            if !change.is_relative_timestamp_change() {
-                let _ = writeln!(
-                    printer.stderr(),
-                    "Resolving despite existing lockfile: {change}",
-                );
-                return Ok(Self::Preferable(
-                    lock,
-                    LockMismatchReason::ExcludeNewer(change),
-                ));
-            }
+        let exclude_newer_change = lock
+            .exclude_newer()
+            .compare(&exclude_newer, index_locations);
+        if let Some(change) = &exclude_newer_change {
+            let _ = writeln!(
+                printer.stderr(),
+                "Resolving despite existing lockfile: {change}",
+            );
         }
 
         if upgrade.is_all() {
@@ -248,6 +243,13 @@ impl ValidatedLock {
             };
         }
 
+        if let Some(change) = exclude_newer_change {
+            return Ok(Self::Preferable(
+                lock,
+                LockMismatchReason::ExcludeNewer(change),
+            ));
+        }
+
         // If the pre-release mode has changed, we have to re-resolve, but can retain the existing
         // versions and forks.
         if lock.prerelease() != &options.prerelease {
@@ -286,18 +288,11 @@ impl ValidatedLock {
             return Ok(Self::Preferable(lock, LockMismatchReason::Refresh));
         }
 
-        // If the user provided at least one index URL (from the command line, or from a configuration
-        // file), don't use the existing lockfile if it references any registries that are no longer
-        // included in the current configuration.
-        //
-        // However, if _no_ indexes were provided, we assume that the user wants to reuse the existing
-        // distributions, even though a failure to reuse the lockfile will result in re-resolving
-        // against PyPI by default.
-        let indexes = if index_locations.is_none() {
-            None
-        } else {
-            Some(index_locations)
-        };
+        // Only check locked registries against the configured sources if the user specified any.
+        // Otherwise, reuse the locked distributions even if a fresh resolution would use PyPI.
+        let indexes = index_locations
+            .has_configured_sources()
+            .then_some(index_locations);
 
         // Determine whether the lockfile satisfies the workspace requirements.
         match Box::pin(lock.satisfies(

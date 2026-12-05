@@ -46,14 +46,13 @@ def _example_schema(ctx):
                             }
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
     )
 
 
-def _items_with_query_example(ctx, app_runner, *, status_code: int = 200):
+def _items_with_query_example(ctx, *, status_code: int = 200):
     paths = {
         "/items": {
             "get": {
@@ -70,13 +69,13 @@ def _items_with_query_example(ctx, app_runner, *, status_code: int = 200):
             }
         }
     }
-    app, _ = ctx.openapi.make_flask_app(paths)
+    app = ctx.openapi.make_flask_app(paths)
 
     @app.route("/items", methods=["GET"])
     def items():
         return ("", status_code)
 
-    return app, schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    return app, ctx.openapi.load_app_schema(app)
 
 
 def _hooked_examples_stream(ctx, raise_naturally: Callable[[], None]) -> EventStream:
@@ -92,7 +91,7 @@ def _hooked_examples_stream(ctx, raise_naturally: Callable[[], None]) -> EventSt
 
 
 def test_examples_phase_skip_when_no_examples_defined(ctx):
-    schema = ctx.openapi.load_schema({"/items": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/items": {"get": {}}})
 
     stream = examples_only(schema)
 
@@ -102,8 +101,8 @@ def test_examples_phase_skip_when_no_examples_defined(ctx):
     assert all(event.skip_reason == "No examples in schema" for event in finished)
 
 
-def test_examples_phase_success_runs_through_iteration(ctx, app_runner):
-    app, schema = _items_with_query_example(ctx, app_runner)
+def test_examples_phase_success_runs_through_iteration(ctx):
+    app, schema = _items_with_query_example(ctx)
     stream = examples_only(schema)
 
     finished = stream.find_all(events.ScenarioFinished, phase=PhaseName.EXAMPLES)
@@ -113,16 +112,16 @@ def test_examples_phase_success_runs_through_iteration(ctx, app_runner):
     assert any(request.query.get("kind") == "alpha" for request in calls), [r.query for r in calls]
 
 
-def test_examples_phase_failure_status_for_check_failure(ctx, app_runner):
-    _, schema = _items_with_query_example(ctx, app_runner, status_code=500)
+def test_examples_phase_failure_status_for_check_failure(ctx):
+    _, schema = _items_with_query_example(ctx, status_code=500)
     stream = examples_only(schema)
 
     finished = stream.find_all(events.ScenarioFinished, phase=PhaseName.EXAMPLES)
     assert any(event.status == Status.FAILURE for event in finished), [event.status for event in finished]
 
 
-def test_examples_phase_promotes_success_to_failure_on_continue_on_failure(ctx, app_runner):
-    _, schema = _items_with_query_example(ctx, app_runner, status_code=500)
+def test_examples_phase_promotes_success_to_failure_on_continue_on_failure(ctx):
+    _, schema = _items_with_query_example(ctx, status_code=500)
     schema.config.continue_on_failure = True
 
     stream = examples_only(schema)
@@ -191,14 +190,8 @@ def test_examples_phase_unsatisfiable_names_the_offending_parameter(ctx):
                             "schema": {"type": "string"},
                             "example": "alpha",
                         },
-                        {
-                            "name": "key",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 5, "maximum": 4},
-                        },
+                        ctx.openapi.parameter("query", "key", {"type": "integer", "minimum": 5, "maximum": 4}),
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -265,14 +258,8 @@ def test_examples_phase_fill_missing_fallback_defers_unsatisfiable(ctx):
             "/items": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "key",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 5, "maximum": 4},
-                        }
+                        ctx.openapi.parameter("query", "key", {"type": "integer", "minimum": 5, "maximum": 4})
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -300,8 +287,7 @@ def test_examples_phase_fill_missing_does_not_draw_constants(ctx):
         {
             "/items": {
                 "get": {
-                    "parameters": [{"name": "code", "in": "query", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "code", {"type": "string"})],
                 }
             }
         }
@@ -331,14 +317,9 @@ def test_examples_phase_serialization_not_possible_wraps_message(ctx):
                             "example": 42,
                         }
                     ],
-                    "requestBody": {
-                        "content": {
-                            "video/mp4": {
-                                "schema": {"format": "base64", "type": "string"},
-                            }
-                        }
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"format": "base64", "type": "string"}, media_type="video/mp4", required=None
+                    ),
                 }
             }
         }
@@ -354,8 +335,8 @@ def test_examples_phase_serialization_not_possible_wraps_message(ctx):
     ), [type(e.value).__name__ for e in errors]
 
 
-def test_examples_phase_runs_when_error_feedback_disabled(ctx, app_runner):
-    _, schema = _items_with_query_example(ctx, app_runner)
+def test_examples_phase_runs_when_error_feedback_disabled(ctx):
+    _, schema = _items_with_query_example(ctx)
     schema.config.phases.fuzzing.error_feedback.is_enabled = False
 
     stream = examples_only(schema)

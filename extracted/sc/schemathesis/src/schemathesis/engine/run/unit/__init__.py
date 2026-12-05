@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 import warnings
+from contextlib import closing
 from functools import partial
 from queue import Queue
 from typing import TYPE_CHECKING
@@ -38,6 +39,7 @@ from schemathesis.generation.drivers import CaseGenerator, build_coverage_genera
 from schemathesis.generation.feedback import FeedbackSources
 from schemathesis.generation.hypothesis.builder import HypothesisTestConfig, HypothesisTestMode
 from schemathesis.generation.hypothesis.reporting import ignore_hypothesis_output
+from schemathesis.generation.modes import GenerationMode
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -165,21 +167,22 @@ def _consume_worker_events(
 ) -> events.EventGenerator:
     """Forward worker events until every worker finishes, the run stops, or the failure limit is reached."""
     finished = 0
-    for event in relay_events(pool.events_queue, pool.workers, timeout=WORKER_TIMEOUT):
-        if event is WORKER_FINISHED:
-            finished += 1
-            if finished == len(pool.workers):
+    with closing(relay_events(pool.events_queue, pool.workers, timeout=WORKER_TIMEOUT)) as worker_events:
+        for event in worker_events:
+            if event is WORKER_FINISHED:
+                finished += 1
+                if finished == len(pool.workers):
+                    break
+                continue
+            progress.is_executed = True
+            if engine.is_interrupted:
+                raise KeyboardInterrupt
+            yield event
+            _fold_event(engine, phase, event, progress)
+            # A reached failure limit stops at N by design. A spent budget has no cap to
+            # keep, so let the workers wind down and hand over what they already produced.
+            if engine.has_reached_the_failure_limit:
                 break
-            continue
-        progress.is_executed = True
-        if engine.is_interrupted:
-            raise KeyboardInterrupt
-        yield event
-        _fold_event(engine, phase, event, progress)
-        # A reached failure limit stops at N by design. A spent budget has no cap to
-        # keep, so let the workers wind down and hand over what they already produced.
-        if engine.has_reached_the_failure_limit:
-            break
 
 
 def _fold_event(engine: EngineContext, phase: PhaseName, event: events.EngineEvent, progress: PhaseProgress) -> None:
@@ -204,6 +207,11 @@ def _record_scenario_outcome(
     if phase == PhaseName.FUZZING and event.status == Status.FAILURE:
         assert event.label is not None
         engine.failed_operations.add(event.label)
+    if phase == PhaseName.FUZZING and event.label is not None and event.recorder.interactions:
+        known = engine.behaviors.distinct(event.label)
+        grew = known > engine.known_behaviors.get(event.label, 0)
+        engine.known_behaviors[event.label] = known
+        engine.stale_passes[event.label] = 0 if grew else engine.stale_passes.get(event.label, 0) + 1
     engine.record_observations(event.recorder)
     return status
 
@@ -280,13 +288,30 @@ def _run_operation(
 
 
 _DISABLED_VERDICT = Verdict(directive=SchedulingDirective.SKIP, reason="Disabled for this operation")
+_STALE_VERDICT = Verdict(directive=SchedulingDirective.SKIP, reason="No new behavior in recent passes")
+# An operation is held back after this many fuzzing passes in a row without a new behavior.
+_STALE_AFTER = 2
 
 
 def _scheduling_verdict(ctx: EngineContext, operation: APIOperation, phase: PhaseName) -> Verdict:
     phases = ctx.config.phases_for(operation=operation)
     if _is_phase_disabled(phases, phase):
         return _DISABLED_VERDICT
+    if phase == PhaseName.FUZZING and _is_held_back(ctx, operation.label):
+        ctx.held_back_stale = True
+        return _STALE_VERDICT
     return ctx.supervisor.verdict(operation.label)
+
+
+def _is_held_back(ctx: EngineContext, label: str) -> bool:
+    stale = ctx.stale_passes.get(label, 0)
+    if stale < _STALE_AFTER:
+        return False
+    # Every 2nd, 4th, then 8th cycle, so a late discovery is still possible.
+    if ctx.cycle_index % (2 ** min(stale - _STALE_AFTER + 1, 3)) == 0:
+        return False
+    # An operation still waiting for its first accepted request keeps its turns.
+    return ctx.behaviors.was_accepted(label)
 
 
 def _run_scenario(
@@ -369,9 +394,11 @@ def _run_hypothesis_test(
                 explicit_setting_names=ctx.config.explicit_hypothesis_settings(operation=operation, phase=phase.value),
                 apply_ci_profile=False,
                 seed=ctx.operation_seed(operation),
+                repeat_seed=ctx.repeat_seed(operation),
                 project=ctx.config,
                 override=override,
                 feedback=feedback,
+                generation_modes=[GenerationMode.POSITIVE] if ctx.valid_only else None,
             ),
         )
     except (InvalidSchema, InvalidArgument, AuthenticationError, ValidationError) as exc:

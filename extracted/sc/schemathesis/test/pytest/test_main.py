@@ -100,29 +100,24 @@ def test_api(case):
             {
                 "/users": {
                     "post": {
-                        "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"address": {"$ref": "#/components/schemas/Address"}},
-                                    }
-                                }
-                            }
-                        },
-                        "responses": {"200": {"description": "OK"}},
+                        "requestBody": ctx.openapi.request_body(
+                            {
+                                "type": "object",
+                                "properties": {"address": {"$ref": "#/components/schemas/Address"}},
+                            },
+                            required=None,
+                        ),
                     }
                 },
                 "/items": {
                     "get": {
                         "parameters": [
-                            {"name": "q", "in": "query", "schema": {"type": "string", "pattern": "(?<=a)+b"}}
+                            ctx.openapi.parameter(
+                                "query", "q", {"type": "string", "pattern": "(?<=a)+b"}, required=None
+                            )
                         ],
                         "responses": {
-                            "200": {
-                                "description": "OK",
-                                "content": {"application/msgpack": {"schema": {"type": "object"}}},
-                            }
+                            "200": ctx.openapi.response({"type": "object"}, media_type="application/msgpack")
                         },
                     }
                 },
@@ -188,8 +183,8 @@ def teardown_module(module):
     """,
         paths={
             "/users": {
-                "get": {"responses": {"200": {"description": "OK"}}},
-                "post": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
+                "post": {},
             }
         },
     )
@@ -214,7 +209,7 @@ def test(case):
 def test_given_with_explicit_examples(testdir):
     testdir.make_test(
         """
-@schema.include(method="GET").parametrize()
+@schema.parametrize()
 @schema.given(data=st.data())
 def test(case, data):
     pass
@@ -231,7 +226,6 @@ def test(case, data):
                             "example": "header0",
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -268,10 +262,9 @@ def test_dangling_example_reference_fails_only_its_operation(testdir, test_sourc
                             "examples": {"a": {"$ref": "#/components/examples/Nope"}},
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
-            "/health": {"get": {"responses": {"200": {"description": "OK"}}}},
+            "/health": {"get": {}},
         },
         schema_name="simple_openapi.yaml",
     )
@@ -462,12 +455,12 @@ from schemathesis.specs.openapi.checks import status_code_conformance, positive_
 
 schema.config.update(base_url="{api.base_url}/api")
 
-@schema.include(path_regex="failure").parametrize()
+@schema.parametrize()
 def test(case):
     response = case.call()
     case.validate_response(response, excluded_checks=(status_code_conformance, not_a_server_error, positive_data_acceptance))
 """,
-        paths={"/failure": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        paths={"/failure": {"get": {}}},
     )
     result = testdir.runpytest()
     result.assert_outcomes(passed=1)
@@ -560,9 +553,7 @@ def test_skip_impossible_to_negate(testdir, content):
     # See GH-1463
     testdir.make_test(
         """
-schema = schemathesis.openapi.from_dict(
-    raw_schema
-).include(method="POST")
+schema = schemathesis.openapi.from_dict(raw_schema)
 schema.config.generation.update(modes=[GenerationMode.NEGATIVE])
 
 @schema.parametrize()
@@ -574,7 +565,6 @@ def test_(case):
             "/pets": {
                 "post": {
                     "requestBody": {"content": content, "required": True},
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -585,13 +575,11 @@ def test_(case):
     result.stdout.re_match_lines([r".*Impossible to generate negative test cases.*"])
 
 
-def test_do_not_skip_partially_negated(testdir):
+def test_do_not_skip_partially_negated(ctx, testdir):
     # The body schema can't be negated, but the query parameter can.
     testdir.make_test(
         """
-schema = schemathesis.openapi.from_dict(
-    raw_schema
-).include(method="POST")
+schema = schemathesis.openapi.from_dict(raw_schema)
 schema.config.generation.update(modes=[GenerationMode.NEGATIVE])
 
 @schema.parametrize()
@@ -602,16 +590,8 @@ def test_(request, case):
         paths={
             "/pets": {
                 "post": {
-                    "parameters": [{"in": "query", "name": "key", "required": True, "schema": {"type": "integer"}}],
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {},
-                            }
-                        },
-                        "required": True,
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "integer"})],
+                    "requestBody": ctx.openapi.request_body({}),
                 }
             }
         },
@@ -626,9 +606,7 @@ def test_(request, case):
 def test_path_parameters_allow_partial_negation(testdir, location):
     testdir.make_test(
         """
-schema = schemathesis.openapi.from_dict(
-    raw_schema
-).include(method="GET", path_regex="/pets/{key}/")
+schema = schemathesis.openapi.from_dict(raw_schema)
 schema.config.generation.update(modes=[GenerationMode.NEGATIVE])
 
 @schema.parametrize()
@@ -640,10 +618,9 @@ def test_(request, case):
             "/pets/{key}/": {
                 "get": {
                     "parameters": [
-                        {"in": "path", "name": "key", "required": True, "schema": {}},
-                        {"in": location, "name": "foo", "required": True, "schema": {"type": "integer"}},
+                        {"name": "key", "in": "path", "required": True, "schema": {}},
+                        {"name": "foo", "in": location, "required": True, "schema": {"type": "integer"}},
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -658,12 +635,7 @@ def test_(request, case):
 def test_many_path_parameters_allow_partial_negation(testdir):
     testdir.make_test(
         """
-schema = schemathesis.openapi.from_dict(
-    raw_schema
-).include(
-    method="GET",
-    path_regex="/pets/{key}/{value}/",
-)
+schema = schemathesis.openapi.from_dict(raw_schema)
 schema.config.generation.update(modes=[GenerationMode.NEGATIVE])
 
 @schema.parametrize()
@@ -675,11 +647,10 @@ def test_(request, case):
             "/pets/{key}/{value}/": {
                 "get": {
                     "parameters": [
-                        {"in": "path", "name": "key", "required": True, "schema": {}},
-                        {"in": "path", "name": "value", "required": True, "schema": {"type": "integer"}},
-                        {"in": "query", "name": "foo", "required": True, "schema": {"type": "integer"}},
+                        {"name": "key", "in": "path", "required": True, "schema": {}},
+                        {"name": "value", "in": "path", "required": True, "schema": {"type": "integer"}},
+                        {"name": "foo", "in": "query", "required": True, "schema": {"type": "integer"}},
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -688,7 +659,7 @@ def test_(request, case):
     # The path parameter `key` stays positive while the others are negated.
     result = testdir.runpytest("-v", "-s")
     result.assert_outcomes(passed=1)
-    result.stdout.re_match_lines([r"Hypothesis calls: 20$"])
+    result.stdout.re_match_lines([r"Hypothesis calls: 22$"])
 
 
 def test_output_trimmed_only_for_schemathesis_tests(testdir, ctx):
@@ -769,15 +740,7 @@ def state_machine(api_schema):
 def test_statefully(state_machine):
     state_machine.run()
 """,
-        paths={
-            "/users": {
-                "get": {
-                    "responses": {
-                        "200": {"description": "OK"},
-                    }
-                }
-            }
-        },
+        paths={"/users": {"get": {}}},
         schema_name="simple_openapi.yaml",
     )
     result = testdir.runpytest("-k", "test_statefully")
@@ -809,11 +772,11 @@ def test_output_sanitization(testdir, ctx, value):
         f"""
 schema.config.update(base_url="{base_url}")
 
-@schema.include(path_regex="failure").parametrize()
+@schema.parametrize()
 def test(case):
     case.call_and_validate(headers={{'Authorization': '{auth}'}})
 """,
-        paths={"/failure": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        paths={"/failure": {"get": {}}},
         sanitize_output=value,
     )
     result = testdir.runpytest()
@@ -827,35 +790,20 @@ def test(case):
     assert "Undocumented status code" in result.stdout.str()
 
 
-def test_content_type_probe_control_request_keeps_call_auth(testdir, ctx, app_runner):
+@pytest.mark.parametrize(
+    ("schema_auth", "call"),
+    [
+        ("", 'case.call_and_validate(auth=("test", "test"), checks=[not_a_server_error])'),
+        (
+            'schema.auth.set_from_requests(HTTPBasicAuth("test", "test"))',
+            "case.call_and_validate(checks=[not_a_server_error])",
+        ),
+    ],
+    ids=["call-auth", "requests-auth"],
+)
+def test_content_type_probe_control_request_keeps_auth(testdir, ctx, app_runner, schema_auth, call):
     # A server that fails every authenticated request fails the probe for reasons other than its Content-Type.
-    app, _ = ctx.openapi.make_flask_app({"/items": {"get": {"responses": {"200": {"description": "OK"}}}}})
-
-    @app.route("/items")
-    def items():
-        if "Authorization" not in request.headers:
-            return "", 401
-        return "", 500
-
-    testdir.make_test(
-        f"""
-from schemathesis.checks import not_a_server_error
-from schemathesis.generation.meta import CONTENT_TYPE_PROBES, coverage_scenario
-
-schema.config.update(base_url="{app_runner.openapi_url(app, path="")}")
-
-@schema.parametrize()
-def test(case):
-    if coverage_scenario(case) in CONTENT_TYPE_PROBES:
-        case.call_and_validate(auth=("test", "test"), checks=[not_a_server_error])
-""",
-        paths={"/items": {"get": {"responses": {"200": {"description": "OK"}}}}},
-    )
-    testdir.runpytest().assert_outcomes(passed=2)
-
-
-def test_content_type_probe_control_request_keeps_requests_auth(testdir, ctx, app_runner):
-    app, _ = ctx.openapi.make_flask_app({"/items": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/items": {"get": {}}})
 
     @app.route("/items")
     def items():
@@ -867,19 +815,19 @@ def test_content_type_probe_control_request_keeps_requests_auth(testdir, ctx, ap
         f"""
 from requests.auth import HTTPBasicAuth
 from schemathesis.checks import not_a_server_error
-from schemathesis.generation.meta import CONTENT_TYPE_PROBES, coverage_scenario
+from schemathesis.generation.meta import MEDIA_TYPE_PROBES, coverage_scenario
 
 schema.config.update(base_url="{app_runner.openapi_url(app, path="")}")
-schema.auth.set_from_requests(HTTPBasicAuth("test", "test"))
+{schema_auth}
 
 @schema.parametrize()
 def test(case):
-    if coverage_scenario(case) in CONTENT_TYPE_PROBES:
-        case.call_and_validate(checks=[not_a_server_error])
+    if coverage_scenario(case) in MEDIA_TYPE_PROBES:
+        {call}
 """,
-        paths={"/items": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        paths={"/items": {"get": {}}},
     )
-    testdir.runpytest().assert_outcomes(passed=2)
+    testdir.runpytest().assert_outcomes(passed=1)
 
 
 @pytest.mark.parametrize("enabled", [True, False])
@@ -972,12 +920,7 @@ def test_health_check_failure(ctx, testdir, snapshot):
     schema_path = ctx.openapi.write_schema(
         {
             "/items/{item_id}/": {
-                "patch": {
-                    "requestBody": {
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
-                        "required": True,
-                    }
-                }
+                "patch": {"requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Item"})}
             }
         },
         components={
@@ -1015,7 +958,7 @@ schema.config.update(base_url="{api.base_url}/api")
 schema.config.phases.coverage.enabled = False
 schema.config.phases.fuzzing.enabled = False
 
-@schema.include(path_regex="success").parametrize()
+@schema.parametrize()
 @settings(phases=[Phase.explicit])
 def test(case):
     pass
@@ -1024,26 +967,17 @@ def test(case):
             "/success": {
                 "post": {
                     "parameters": [
-                        {
-                            "name": "key",
-                            "in": "query",
-                            "required": True,
-                            "schema": {"type": "integer", "minimum": 5, "maximum": 4},
-                        }
+                        ctx.openapi.parameter("query", "key", {"type": "integer", "minimum": 5, "maximum": 4})
                     ],
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "foo": {"type": "string", "example": "foo example string"},
-                                    },
-                                },
-                            }
-                        }
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "foo": {"type": "string", "example": "foo example string"},
+                            },
+                        },
+                        required=None,
+                    ),
                 }
             }
         },
@@ -1066,7 +1000,7 @@ def test_unsupported_regex_pattern_removed(testdir, ctx):
         f"""
 schema.config.update(base_url="{api.base_url}/api")
 
-@schema.include(path_regex="success").parametrize()
+@schema.parametrize()
 @settings(phases=[Phase.explicit, Phase.generate])
 def test(case):
     pass
@@ -1077,25 +1011,19 @@ def test(case):
                     "parameters": [
                         {"name": "key", "in": "query", "required": True, "schema": {"type": "integer"}, "example": 42}
                     ],
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "region": {
-                                            "nullable": True,
-                                            "pattern": "^[\\w\\s\\-\\/\\p{Tibetan},.#;:()']+$",
-                                            "type": "string",
-                                        },
-                                    },
-                                    "required": ["region"],
-                                    "type": "object",
-                                }
-                            }
-                        },
-                        "required": True,
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "properties": {
+                                "region": {
+                                    "nullable": True,
+                                    "pattern": "^[\\w\\s\\-\\/\\p{Tibetan},.#;:()']+$",
+                                    "type": "string",
+                                },
+                            },
+                            "required": ["region"],
+                            "type": "object",
+                        }
+                    ),
                 }
             }
         },
@@ -1116,7 +1044,7 @@ def test_invalid_header_in_example(testdir, ctx, phases):
         f"""
 schema.config.update(base_url="{api.base_url}/api")
 
-@schema.include(path_regex="success").parametrize()
+@schema.parametrize()
 @settings(phases=[{phases}])
 def test(case):
     pass
@@ -1133,7 +1061,6 @@ def test(case):
                             "example": "test\ntest",
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -1153,7 +1080,7 @@ schema.config.update(base_url="{api.base_url}/api")
 schema.config.phases.examples.enabled = False
 schema.config.phases.fuzzing.enabled = False
 
-@schema.include(path_regex="success").parametrize()
+@schema.parametrize()
 def test(case):
     case.call()
 """,
@@ -1163,14 +1090,9 @@ def test(case):
                     "parameters": [
                         {"name": "key", "in": "query", "required": True, "schema": {"type": "integer"}, "example": 42}
                     ],
-                    "requestBody": {
-                        "content": {
-                            "image/jpeg": {
-                                "schema": {"format": "base64", "type": "string"},
-                            }
-                        }
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"format": "base64", "type": "string"}, media_type="image/jpeg", required=None
+                    ),
                 }
             }
         },
@@ -1190,11 +1112,11 @@ def test(case):
 )
 def test_required_body_phases(testdir, ctx, app_runner, tmp_path, body_schema, expected):
     # Without a usable body schema, every request is body-less; only the coverage case omitting the body is fair.
-    app, raw_schema = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/things": {
                 "post": {
-                    "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
+                    "requestBody": ctx.openapi.request_body(body_schema),
                     "responses": {"200": {"description": "OK"}, "400": {"description": "Bad Request"}},
                 }
             }
@@ -1219,7 +1141,7 @@ def test(case):
         f.write(f"{{case.meta.phase.name.value}}\\n")
     case.call_and_validate()
 """,
-        schema=raw_schema,
+        schema=app.config["spec"],
     )
     result = testdir.runpytest()
     result.assert_outcomes(passed=1)
@@ -1232,7 +1154,7 @@ def test_non_serializable_example(testdir, ctx):
         f"""
 schema.config.update(base_url="{api.base_url}/api")
 
-@schema.include(path_regex="success").parametrize()
+@schema.parametrize()
 @settings(phases=[Phase.explicit])
 def test(case):
     case.call()
@@ -1243,14 +1165,9 @@ def test(case):
                     "parameters": [
                         {"name": "key", "in": "query", "required": True, "schema": {"type": "integer"}, "example": 42}
                     ],
-                    "requestBody": {
-                        "content": {
-                            "video/mp4": {
-                                "schema": {"format": "base64", "type": "string"},
-                            }
-                        }
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(
+                        {"format": "base64", "type": "string"}, media_type="video/mp4", required=None
+                    ),
                 }
             }
         },
@@ -1372,7 +1289,7 @@ def test_api(case):
 
 
 def test_transport_kwargs_from_config(ctx, testdir, app_runner, tmp_path):
-    app, _ = ctx.openapi.make_flask_app({"/api/success": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/api/success": {"get": {}}})
     received = []
 
     # Records what arrived, then outlasts the configured timeout.
@@ -1550,7 +1467,7 @@ from schemathesis.specs.openapi.checks import response_schema_conformance
 schema.config.update(base_url="{api.base_url}/api")
 schema.config.generation.update(modes=[GenerationMode.POSITIVE])
 
-@schema.include(name="GET /success").parametrize()
+@schema.parametrize()
 def test_csv_validation(case):
     request = requests.Request('GET', "http://127.0.0.1/api/success").prepare()
 
@@ -1568,19 +1485,9 @@ def test_csv_validation(case):
             "/success": {
                 "get": {
                     "parameters": [
-                        {
-                            "name": "format",
-                            "in": "query",
-                            "schema": {"type": "string", "enum": ["json", "csv"]},
-                            "required": True,
-                        }
+                        ctx.openapi.parameter("query", "format", {"type": "string", "enum": ["json", "csv"]})
                     ],
-                    "responses": {
-                        "default": {
-                            "description": "Data response",
-                            "content": {"application/json": {"schema": {"type": "object"}}},
-                        }
-                    },
+                    "responses": {"default": ctx.openapi.response({"type": "object"}, description="Data response")},
                 }
             }
         },
@@ -1638,9 +1545,9 @@ def test(case):
 """,
         paths={
             "/users": {
-                "get": {"responses": {"200": {"description": "OK"}}},
-                "post": {"responses": {"200": {"description": "OK"}}},
-                "put": {"responses": {"200": {"description": "OK"}}},
+                "get": {},
+                "post": {},
+                "put": {},
             }
         },
     )
@@ -1762,8 +1669,7 @@ def test_range_strategy_discovers_server_bug(testdir, ctx):
         {
             "/files": {
                 "get": {
-                    "parameters": [{"name": "Range", "in": "header", "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("header", "Range", {"type": "string"}, required=None)],
                 }
             }
         }
@@ -1812,7 +1718,7 @@ schema2 = schemathesis.openapi.from_dict(raw_schema)
 test_a = schema.parametrize()(_test_body)
 test_b = schema2.parametrize()(_test_body)
 """,
-        paths={"/users": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        paths={"/users": {"get": {}}},
     )
     result = testdir.runpytest("-v")
     result.assert_outcomes(passed=2)
@@ -1903,7 +1809,7 @@ def test(case):
     [("@pytest.mark.skip", False), ("", True)],
     ids=["skipped", "running"],
 )
-def test_coverage_cases_generated_only_when_the_test_runs(testdir, tmp_path, marker, expected_generated):
+def test_coverage_cases_generated_only_when_the_test_runs(ctx, testdir, tmp_path, marker, expected_generated):
     log_path = tmp_path / "coverage_cases.log"
     testdir.make_test(
         f"""
@@ -1924,8 +1830,7 @@ def test(case):
         paths={
             "/items": {
                 "get": {
-                    "parameters": [{"name": "key", "in": "query", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "key", {"type": "integer"})],
                 }
             }
         },
@@ -1961,7 +1866,7 @@ import hypothesis
 
 schema.config.phases.coverage.enabled = False
 
-@schema.include(path_regex="items").parametrize()
+@schema.parametrize()
 @settings(max_examples=100, derandomize=True)
 def test_api(case):
     value = case.query["value"]
@@ -1981,7 +1886,6 @@ def test_api(case):
                             "maximum": 1_000_000,
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -2010,7 +1914,7 @@ schemathesis.openapi.media_type("text/csv", st.just(b"a,b"))
 schema.config.phases.fuzzing.enabled = False
 schema.config.phases.coverage.enabled = False
 
-@schema.include(path="/csv").parametrize()
+@schema.parametrize()
 def test_api(case):
     pass
 """,
@@ -2021,7 +1925,6 @@ def test_api(case):
                         "required": True,
                         "content": {"text/csv": {"schema": {"type": "array"}, "example": [{"a": 1}]}},
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -2038,7 +1941,7 @@ def test_examples_only_with_invalid_header_example(testdir):
 schema.config.phases.fuzzing.enabled = False
 schema.config.phases.coverage.enabled = False
 
-@schema.include(path="/items").parametrize()
+@schema.parametrize()
 def test_api(case):
     pass
 """,
@@ -2054,7 +1957,6 @@ def test_api(case):
                             "example": "a\nb",
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -2078,7 +1980,7 @@ def before_generate_query(context, strategy):
     jsonschema_rs.validator_for({"type": "string", "pattern": "[invalid"})
     return strategy
 
-@schema.include(path="/items").parametrize()
+@schema.parametrize()
 def test_api(case):
     pass
 """,
@@ -2088,7 +1990,6 @@ def test_api(case):
                     "parameters": [
                         {"name": "key", "in": "query", "required": True, "schema": {"type": "string"}, "example": "a"}
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -2106,11 +2007,11 @@ def test_api(case):
 def test_undeclared_path_parameter(testdir):
     testdir.make_test(
         """
-@schema.include(path="/items/{item_id}").parametrize()
+@schema.parametrize()
 def test_api(case):
     pass
 """,
-        paths={"/items/{item_id}": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        paths={"/items/{item_id}": {"get": {}}},
         schema_name="simple_openapi.yaml",
     )
     result = testdir.runpytest()

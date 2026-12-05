@@ -183,13 +183,13 @@ def test_whole_float_constants_skip_optional_integers(ctx, location, limit):
     # A whole float is a valid integer, but it goes out as `100.0`, which servers expecting integers reject.
     optional_limit = {"anyOf": [limit, {"type": "null"}]}
     if location == "query":
-        definition = {"parameters": [{"name": "limit", "in": "query", "schema": optional_limit}]}
+        definition = {"parameters": [ctx.openapi.parameter("query", "limit", optional_limit, required=None)]}
     else:
         body = {"type": "object", "properties": {"limit": optional_limit}, "required": ["limit"]}
-        definition = {"requestBody": {"required": True, "content": {"application/json": {"schema": body}}}}
+        definition = {"requestBody": ctx.openapi.request_body(body)}
     operation = ctx.openapi.load_operation(
         "POST /items",
-        {**definition, "responses": {"200": {"description": "OK"}}},
+        definition,
         version="3.1.0",
         components={"schemas": {"Limit": {"type": "integer"}}},
     )
@@ -257,8 +257,7 @@ def _unlock_schema(ctx, body_schema, version="3.0.2"):
         {
             "/unlock": {
                 "post": {
-                    "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
-                    "responses": {"200": {"description": "OK"}},
+                    "requestBody": ctx.openapi.request_body(body_schema),
                 }
             }
         },
@@ -317,7 +316,7 @@ def test_constants_not_substituted_into_security_parameters(ctx):
     # A harvested key makes "generated" auth valid, so `ignored_auth` reports the API accepting it.
     operation = ctx.openapi.load_operation(
         "GET /data",
-        {"security": [{"ApiKeyQuery": []}], "responses": {"200": {"description": "OK"}}},
+        {"security": [{"ApiKeyQuery": []}]},
         components={"securitySchemes": {"ApiKeyQuery": {"type": "apiKey", "in": "query", "name": "api_key"}}},
     )
     with pytest.raises(NoSuchExample):
@@ -355,7 +354,6 @@ def test_constant_keeps_its_provenance_after_path_serialization(ctx, style, sent
         "GET /items/{name}",
         {
             "parameters": [{"name": "name", "in": "path", "required": True, "schema": {"type": "string"}, **style}],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     case = find_first(
@@ -376,8 +374,7 @@ def test_constants_reach_a_parameter_whose_strategy_was_built_without_them(ctx):
     operation = ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [{"name": "code", "in": "query", "required": True, "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "code", {"type": "string"})],
         },
     )
     generate_many(operation.as_strategy(generation_mode=GenerationMode.POSITIVE), 1)
@@ -395,10 +392,7 @@ def test_constant_substituted_into_referenced_query_parameter(ctx):
     operation = ctx.openapi.load_operation(
         "GET /items",
         {
-            "parameters": [
-                {"name": "code", "in": "query", "required": True, "schema": {"$ref": "#/components/schemas/Code"}}
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("query", "code", {"$ref": "#/components/schemas/Code"})],
         },
         components={
             "schemas": {"Code": {"allOf": [{"$ref": "#/components/schemas/Text"}]}, "Text": {"type": "string"}}
@@ -1415,10 +1409,7 @@ def test_constant_substituted_into_composed_or_nested_body(ctx, body_schema, bod
         "paths": {
             "/items": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": body_schema}},
-                    },
+                    "requestBody": ctx.openapi.request_body(body_schema),
                     "responses": {"200": {"description": "OK"}},
                 }
             }
@@ -1449,8 +1440,7 @@ def _nested_body_operation(ctx, body_schema):
     return ctx.openapi.load_operation(
         "POST /unlock",
         {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": body_schema}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(body_schema),
         },
         version="3.1.0",
     )
@@ -1505,11 +1495,7 @@ def test_constant_substituted_into_referencing_body(ctx, node):
     operation = ctx.openapi.load_operation(
         "POST /nodes",
         {
-            "requestBody": {
-                "required": True,
-                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Node"}}},
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Node"}),
         },
         version="3.1.0",
         components={"schemas": {"Node": node, "Name": {"type": "string"}}},
@@ -1534,15 +1520,9 @@ def test_constant_substituted_into_nested_body_property(ctx, outer):
     operation = ctx.openapi.load_operation(
         "POST /nodes",
         {
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "application/json": {
-                        "schema": {"type": "object", "properties": {"outer": outer}, "required": ["outer"]}
-                    }
-                },
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {"type": "object", "properties": {"outer": outer}, "required": ["outer"]}
+            ),
         },
         version="3.1.0",
         components={

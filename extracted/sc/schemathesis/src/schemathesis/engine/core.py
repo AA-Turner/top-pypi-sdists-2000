@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import threading
+from contextlib import closing
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,7 @@ from schemathesis.core.errors import (
     InvalidSchema,
     format_app_exception,
 )
+from schemathesis.core.result import Ok
 from schemathesis.engine import Status, StopReason, events, run
 from schemathesis.engine._check_context import run_after_run_checks
 from schemathesis.engine.context import EngineContext
@@ -22,6 +24,7 @@ from schemathesis.engine.events import EventGenerator, StatefulPhasePayload
 from schemathesis.engine.observations import Observations
 from schemathesis.engine.run import ELASTIC_PHASES, TESTING_PHASES, Phase, PhaseName, PhaseSkipReason
 from schemathesis.engine.run.outcomes import OperationRequests
+from schemathesis.generation.modes import GenerationMode
 from schemathesis.hooks import defines_teardown
 from schemathesis.python.application import application_roots
 
@@ -244,15 +247,19 @@ class ExecutionPlan:
         cycle = 0
         while not engine.is_interrupted:
             engine.cycle_index = cycle
+            engine.held_back_stale = False
             sent = yield from self._run_cycle(engine)
             # A cycle that sent nothing, e.g. because every input was sent before, will send nothing next time either.
-            if engine.has_to_stop or engine.control.max_time is None or not sent:
+            # Operations held back for a cycle get their turn in a later one.
+            if engine.has_to_stop or engine.control.max_time is None or not (sent or engine.held_back_stale):
                 break
             cycle += 1
 
     def _run_cycle(self, engine: EngineContext) -> Generator[events.EngineEvent, None, bool]:
         """Give each elastic phase one turn; whether any of them sent a request."""
         before = self.requests.total(ELASTIC_PHASES)
+        if engine.cycle_index > 0:
+            yield from self._retry_unaccepted(engine)
         idle = []
         for phase in self.elastic:
             if engine.is_interrupted:
@@ -260,19 +267,43 @@ class ExecutionPlan:
             if (yield from self._take_turn(engine, phase)):
                 idle.append(phase)
         # A phase that skipped has nothing to run; holding budget back for it starves the rest.
-        self.elastic = [phase for phase in self.elastic if phase not in idle]
+        # A phase whose operations were only held back for this cycle still has work.
+        if not engine.held_back_stale:
+            self.elastic = [phase for phase in self.elastic if phase not in idle]
         return self.requests.total(ELASTIC_PHASES) > before
 
     def _take_turn(self, engine: EngineContext, phase: Phase) -> Generator[events.EngineEvent, None, bool]:
         """Run an elastic phase, then catch coverage up; whether the phase proved idle."""
         idle = False
-        for event in self._run_phase(engine, phase):
-            idle = idle or _is_idle(phase, event)
-            yield event
+        with closing(self._run_phase(engine, phase)) as phase_events:
+            for event in phase_events:
+                idle = idle or _is_idle(phase, event)
+                yield event
         if not engine.is_interrupted:
             yield from self._coverage_catchup(engine)
             yield from self._send_held_back(engine)
         return idle
+
+    def _retry_unaccepted(self, engine: EngineContext) -> EventGenerator:
+        """Fuzz the operations that have not accepted a request yet with valid requests only."""
+        fuzzing = next((item for item in self.elastic if item.name == PhaseName.FUZZING), None)
+        if fuzzing is None or engine.has_to_stop:
+            return
+        unaccepted = frozenset(
+            result.ok().label
+            for result in engine.schema.get_all_operations()
+            if isinstance(result, Ok)
+            and not engine.behaviors.was_accepted(result.ok().label)
+            and GenerationMode.POSITIVE
+            in engine.config.generation_for(operation=result.ok(), phase=PhaseName.FUZZING.value).modes
+        )
+        if not unaccepted:
+            return
+        engine.valid_only = True
+        try:
+            yield from self._run_phase(engine, fuzzing, only=unaccepted)
+        finally:
+            engine.valid_only = False
 
     def _coverage_catchup(self, engine: EngineContext) -> EventGenerator:
         """Regenerate coverage for operations that have started explaining their rejections."""
@@ -312,6 +343,9 @@ class ExecutionPlan:
         only: frozenset[str] | None = None,
         held_back: Mapping[str, list[Case]] | None = None,
     ) -> EventGenerator:
+        # A pass in which no check ran says nothing about the next one
+        if phase.skip_reason is PhaseSkipReason.NO_CHECKS_RAN:
+            phase.skip_reason = None
         try:
             payload = self._adapt_execution(engine, phase)
         except HookExecutionError as exc:
@@ -323,19 +357,20 @@ class ExecutionPlan:
         yield started
         engine.reserve_time(self._time_to_reserve_after(phase, engine))
         if phase.should_execute(engine):
-            # Never bind this generator to a local: an error thrown at the yield must close it and stop its workers
-            for event in run.execute(engine, phase, only=only, held_back=held_back):
-                if isinstance(event, events.NonFatalError):
-                    key = (event.info.title, event.info.message)
-                    if event.related_to_operation:
-                        self.operation_errors.add(key)
-                    # Skip run-level errors already shown on an operation.
-                    elif key in self.operation_errors:
-                        continue
-                self.requests.fold(event)
-                if isinstance(event, events.PhaseFinished):
-                    self.unfinished = None
-                yield event
+            # Without reference counting, an abandoned generator closes only when collected and its workers keep running
+            with closing(run.execute(engine, phase, only=only, held_back=held_back)) as phase_events:
+                for event in phase_events:
+                    if isinstance(event, events.NonFatalError):
+                        key = (event.info.title, event.info.message)
+                        if event.related_to_operation:
+                            self.operation_errors.add(key)
+                        # Skip run-level errors already shown on an operation.
+                        elif key in self.operation_errors:
+                            continue
+                    self.requests.fold(event)
+                    if isinstance(event, events.PhaseFinished):
+                        self.unfinished = None
+                    yield event
         else:
             if engine.has_reached_the_failure_limit:
                 phase.skip_reason = PhaseSkipReason.FAILURE_LIMIT_REACHED
@@ -392,6 +427,7 @@ class ExecutionPlan:
             ),
             reauth_count=ctx.reauth.reauth_count,
             reauth_broke=ctx.reauth.broke,
+            behaviors=ctx.behaviors.counts(),
         )
         # Skip after_run on a partial run (interrupt/abort). Spending the whole time budget is a planned finish,
         # and continuous fuzzing has no natural end, so stopping it is how every such run finishes.

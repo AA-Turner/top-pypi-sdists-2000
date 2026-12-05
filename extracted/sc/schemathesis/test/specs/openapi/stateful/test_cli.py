@@ -1,5 +1,6 @@
 import json
 import platform
+import re
 import uuid
 from xml.etree import ElementTree
 
@@ -15,7 +16,6 @@ from test.apps.catalog.openapi.modifiers.stateful import (
     Slowdown,
     SlowOperations,
 )
-from test.apps.runtime import OpenAPIApp
 from test.utils import load_yaml_or_fail, refusing_url
 
 
@@ -224,8 +224,9 @@ def test_operations_that_keep_hanging_are_dropped_while_others_respond(ctx, cli)
     assert len(hanging_requests) < 100, len(hanging_requests)
 
 
-# Nothing answers, so the phase aborts once the API stays silent for a whole window.
-def test_phase_aborts_when_all_ops_fail_transport(ctx, cli):
+# Nothing answers, so the phase aborts once the API stays silent for a whole window, shrunk to keep the test short.
+def test_phase_aborts_when_all_ops_fail_transport(ctx, cli, monkeypatch):
+    monkeypatch.setattr("schemathesis.engine.health.PHASE_FATAL_WINDOW_SECONDS", 3.0)
     api = ctx.openapi.apps.stateful_users(Slowdown(seconds=2.0))
     result = cli.run(
         api.schema_url,
@@ -235,9 +236,11 @@ def test_phase_aborts_when_all_ops_fail_transport(ctx, cli):
         "-c",
         "not_a_server_error",
     )
-    assert "API stopped responding" in result.stdout
     assert "/users (" in result.stdout
     assert result.exit_code != 0
+    failed = int(re.search(r"API stopped responding: .*, (\d+) requests failed", result.stdout).group(1))
+    # Only the earliest timeouts age out of the window; no request follows the abort.
+    assert len(api.requests) - failed <= 2, (len(api.requests), failed)
 
 
 def test_stateful_only_without_links(ctx, cli, snapshot_cli):
@@ -262,23 +265,18 @@ def test_missing_link(ctx, cli, snapshot_cli):
     ids=["unknown-operation-id", "unknown-operation-ref", "external-operation-ref", "unknown-ref", "no-target"],
 )
 def test_dangling_link_with_inferred_links(ctx, cli, snapshot_cli, link):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/u": {
                 "post": {
                     "operationId": "create",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {"n": {"type": "string"}},
-                                    "required": ["n"],
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"n": {"type": "string"}},
+                            "required": ["n"],
+                        }
+                    ),
                     "responses": {
                         "201": {
                             "description": "Created",
@@ -295,8 +293,7 @@ def test_dangling_link_with_inferred_links(ctx, cli, snapshot_cli, link):
             "/u/{id}": {
                 "get": {
                     "operationId": "get",
-                    "parameters": [{"in": "path", "name": "id", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
                 }
             },
         }
@@ -310,14 +307,11 @@ def test_not_enough_links(ctx, cli, snapshot_cli):
 
 
 def test_links_from_operation_with_unusable_body(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Missing"}}},
-                    },
+                    "requestBody": ctx.openapi.request_body({"$ref": "#/components/schemas/Missing"}),
                     "responses": {
                         "201": {
                             "description": "Created",
@@ -331,8 +325,7 @@ def test_links_from_operation_with_unusable_body(ctx, cli, snapshot_cli):
             "/users/{id}": {
                 "get": {
                     "operationId": "getUser",
-                    "parameters": [{"in": "path", "name": "id", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "string"})],
                 }
             },
         }
@@ -369,7 +362,7 @@ def test_extraction_failures_order_is_stable(ctx, cli):
         name: {"operationId": "getUser", "parameters": {"userId": "$response.body#/id"}}
         for name in EXTRACTION_FAILURE_LINKS
     }
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
@@ -380,7 +373,7 @@ def test_extraction_failures_order_is_stable(ctx, cli):
             "/users/{userId}": {
                 "get": {
                     "operationId": "getUser",
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
                     "responses": {"404": {"description": "Not found"}},
                 }
             },
@@ -407,7 +400,7 @@ def test_extraction_failures_order_is_stable(ctx, cli):
 
 
 def test_link_with_multiple_failing_parameters(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -430,10 +423,9 @@ def test_link_with_multiple_failing_parameters(ctx, cli, snapshot_cli):
                 "get": {
                     "operationId": "getItem",
                     "parameters": [
-                        {"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}},
-                        {"name": "owner", "in": "query", "required": True, "schema": {"type": "string"}},
+                        ctx.openapi.parameter("path", "id", {"type": "integer"}),
+                        ctx.openapi.parameter("query", "owner", {"type": "string"}),
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             },
         }
@@ -467,20 +459,17 @@ def test_link_requestbody_extraction_fails_when_producer_missing_id(ctx, cli, sn
             "/products": {
                 "post": {
                     "operationId": "createProduct",
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "name": {"type": "string", "enum": ["Product"]},
-                                        "price": {"type": "number", "enum": [9.99]},
-                                    },
-                                    "required": ["name", "price"],
-                                }
-                            }
-                        }
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string", "enum": ["Product"]},
+                                "price": {"type": "number", "enum": [9.99]},
+                            },
+                            "required": ["name", "price"],
+                        },
+                        required=None,
+                    ),
                     "responses": {
                         "201": {
                             "description": "Created product",
@@ -511,33 +500,26 @@ def test_link_requestbody_extraction_fails_when_producer_missing_id(ctx, cli, sn
             "/orders": {
                 "post": {
                     "operationId": "createOrder",
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "product_id": {"type": "string"},
-                                        "quantity": {"type": "integer"},
-                                    },
-                                    "required": ["product_id", "quantity"],
-                                }
-                            }
-                        }
-                    },
-                    "responses": {
-                        "201": {
-                            "description": "Order created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {"id": {"type": "string"}},
-                                        "required": ["id"],
-                                    }
-                                }
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {
+                                "product_id": {"type": "string"},
+                                "quantity": {"type": "integer"},
                             },
-                        }
+                            "required": ["product_id", "quantity"],
+                        },
+                        required=None,
+                    ),
+                    "responses": {
+                        "201": ctx.openapi.response(
+                            {
+                                "type": "object",
+                                "properties": {"id": {"type": "string"}},
+                                "required": ["id"],
+                            },
+                            description="Order created",
+                        )
                     },
                 }
             },
@@ -672,7 +654,7 @@ def test_stateful_link_coverage_with_no_parameters_or_body(cli, snapshot_cli, ct
         "required": ["sessions"],
     }
 
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/sessions": {
                 "post": {
@@ -691,12 +673,7 @@ def test_stateful_link_coverage_with_no_parameters_or_body(cli, snapshot_cli, ct
                 },
                 "get": {
                     "operationId": "getSessions",
-                    "responses": {
-                        "200": {
-                            "description": "List of sessions",
-                            "content": {"application/json": {"schema": sessions_list_schema}},
-                        }
-                    },
+                    "responses": {"200": ctx.openapi.response(sessions_list_schema, description="List of sessions")},
                 },
             },
         }
@@ -734,7 +711,7 @@ def test_stateful_link_coverage_with_no_parameters_or_body(cli, snapshot_cli, ct
     ids=["percent-encoded", "unencoded"],
 )
 def test_link_operation_ref_with_path_template(ctx, cli, operation_ref):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -758,7 +735,7 @@ def test_link_operation_ref_with_path_template(ctx, cli, operation_ref):
             },
             "/items/{item_id}": {
                 "get": {
-                    "parameters": [{"name": "item_id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
@@ -793,7 +770,7 @@ def test_link_operation_ref_with_path_template(ctx, cli, operation_ref):
 
 def test_nested_link_refs(cli, snapshot_cli, ctx):
     # GH-3394: Links with nested $refs should be fully resolved
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/foo": {
                 "get": {
@@ -817,10 +794,9 @@ def test_nested_link_refs(cli, snapshot_cli, ctx):
                 }
             },
             "/foo/{id}": {
-                "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                 "get": {
                     "operationId": "get-by-id",
-                    "responses": {"200": {"description": "OK"}},
                 },
             },
         },
@@ -862,72 +838,51 @@ def test_nested_link_refs(cli, snapshot_cli, ctx):
 
 @pytest.mark.parametrize("phase", ["stateful", "fuzzing"])
 def test_nested_path_shared_parameter_propagation(cli, ctx, snapshot_cli, phase):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
                     "operationId": "createUser",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["name"],
-                                    "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 20}},
-                                    "additionalProperties": False,
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["name"],
+                            "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 20}},
+                            "additionalProperties": False,
+                        }
+                    ),
                     "responses": {
-                        "201": {
-                            "description": "User created",
-                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
-                        },
+                        "201": ctx.openapi.response({"$ref": "#/components/schemas/User"}, description="User created"),
                     },
                 },
             },
             "/users/{userId}/posts": {
-                "parameters": [
-                    {"in": "path", "name": "userId", "required": True, "schema": {"type": "string", "format": "uuid"}}
-                ],
+                "parameters": [ctx.openapi.parameter("path", "userId", {"type": "string", "format": "uuid"})],
                 "post": {
                     "operationId": "createPost",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["content"],
-                                    "properties": {"content": {"type": "string", "minLength": 11, "maxLength": 100}},
-                                    "additionalProperties": False,
-                                }
-                            }
-                        },
-                    },
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "required": ["content"],
+                            "properties": {"content": {"type": "string", "minLength": 11, "maxLength": 100}},
+                            "additionalProperties": False,
+                        }
+                    ),
                     "responses": {
-                        "201": {
-                            "description": "Post created",
-                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Post"}}},
-                        },
+                        "201": ctx.openapi.response({"$ref": "#/components/schemas/Post"}, description="Post created"),
                         "404": {"description": "User not found"},
                     },
                 },
             },
             "/users/{userId}/posts/{postId}": {
                 "parameters": [
-                    {"in": "path", "name": "userId", "required": True, "schema": {"type": "string", "format": "uuid"}},
-                    {"in": "path", "name": "postId", "required": True, "schema": {"type": "string", "format": "uuid"}},
+                    ctx.openapi.parameter("path", "userId", {"type": "string", "format": "uuid"}),
+                    ctx.openapi.parameter("path", "postId", {"type": "string", "format": "uuid"}),
                 ],
                 "get": {
                     "operationId": "getPost",
                     "responses": {
-                        "200": {
-                            "description": "Post found",
-                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Post"}}},
-                        },
+                        "200": ctx.openapi.response({"$ref": "#/components/schemas/Post"}, description="Post found"),
                         "404": {"description": "Post not found"},
                         "500": {"description": "Server error"},
                     },
@@ -1022,7 +977,7 @@ def test_without_error_feedback_and_link_calibration(ctx, cli, snapshot_cli):
 
 
 def test_links_between_error_responses_only(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/first": {
                 "post": {
@@ -1037,7 +992,7 @@ def test_links_between_error_responses_only(ctx, cli, snapshot_cli):
             "/second": {
                 "get": {
                     "operationId": "second",
-                    "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"}, required=None)],
                     "responses": {"409": {"description": "Conflict"}},
                 }
             },
@@ -1056,7 +1011,7 @@ def test_links_between_error_responses_only(ctx, cli, snapshot_cli):
 
 
 def test_links_from_operations_that_produce_no_resources(ctx, cli, snapshot_cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/first": {
                 "post": {
@@ -1071,21 +1026,16 @@ def test_links_from_operations_that_produce_no_resources(ctx, cli, snapshot_cli)
             "/second": {
                 "get": {
                     "operationId": "second",
-                    "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"}, required=None)],
                     "responses": {"409": {"description": "Conflict"}},
                 }
             },
             "/users": {
                 "post": {
                     "responses": {
-                        "201": {
-                            "description": "Created",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"type": "object", "properties": {"id": {"type": "integer"}}}
-                                }
-                            },
-                        }
+                        "201": ctx.openapi.response(
+                            {"type": "object", "properties": {"id": {"type": "integer"}}}, description="Created"
+                        )
                     }
                 }
             },
@@ -1108,7 +1058,7 @@ def test_links_from_operations_that_produce_no_resources(ctx, cli, snapshot_cli)
 
 
 def test_known_stateful_failure_does_not_fail_the_run(ctx, cli, snapshot_cli, tmp_path):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/users": {
                 "post": {
@@ -1130,8 +1080,7 @@ def test_known_stateful_failure_does_not_fail_the_run(ctx, cli, snapshot_cli, tm
             "/users/{id}": {
                 "get": {
                     "operationId": "getUser",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                 }
             },
         }
@@ -1175,7 +1124,7 @@ def test_known_stateful_failure_does_not_fail_the_run(ctx, cli, snapshot_cli, tm
 
 
 def test_before_call_body_mutation_does_not_leak_into_later_links(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/catalogs": {
                 "post": {
@@ -1211,18 +1160,14 @@ def test_before_call_body_mutation_does_not_leak_into_later_links(ctx, cli):
             "/items/{name}": {
                 "put": {
                     "operationId": "replaceItem",
-                    "parameters": [{"name": "name", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"type": "object"}}},
-                    },
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "name", {"type": "string"})],
+                    "requestBody": ctx.openapi.request_body({"type": "object"}),
                 }
             },
             "/catalogs/{name}/status": {
                 "get": {
                     "operationId": "getStatus",
-                    "parameters": [{"name": "name", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "parameters": [ctx.openapi.parameter("path", "name", {"type": "string"})],
                     "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
@@ -1268,39 +1213,32 @@ def before_call(context, case, kwargs):
 
 def test_inferred_link_to_templated_path_is_not_reported_as_schema_error(cli, ctx):
     # A time budget infers links before fuzzing, so a failing operation is explained against the schema with them.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
                     "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {"item_id": {"type": "string"}},
-                                            "required": ["item_id"],
-                                        },
-                                    }
-                                }
-                            },
-                        }
+                        "200": ctx.openapi.response(
+                            {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {"item_id": {"type": "string"}},
+                                    "required": ["item_id"],
+                                },
+                            }
+                        )
                     }
                 }
             },
             "/items/{item_id}": {
                 "get": {
-                    "parameters": [{"name": "item_id", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "item_id", {"type": "string"})],
                 }
             },
             "/upload": {
                 "post": {
-                    "parameters": [{"name": "q", "in": "query", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("query", "q", {"type": "string"})],
                 }
             },
         },
@@ -1337,7 +1275,7 @@ def map_query(context, query):
 # An exception leaking out of the stateful thread is printed as a traceback.
 @pytest.mark.filterwarnings("error::pytest.PytestUnhandledThreadExceptionWarning")
 def test_negative_only_steps_without_negatable_parameters_still_run(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -1355,8 +1293,7 @@ def test_negative_only_steps_without_negatable_parameters_still_run(ctx, cli):
             "/items/{itemId}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "integer"})],
                 }
             },
         }
@@ -1385,7 +1322,7 @@ def test_negative_only_steps_without_negatable_parameters_still_run(ctx, cli):
 
 @pytest.mark.filterwarnings("error::pytest.PytestUnhandledThreadExceptionWarning")
 def test_skip_raised_during_stateful_skips_the_suite(ctx, cli):
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -1403,8 +1340,7 @@ def test_skip_raised_during_stateful_skips_the_suite(ctx, cli):
             "/items/{itemId}": {
                 "get": {
                     "operationId": "getItem",
-                    "parameters": [{"name": "itemId", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "itemId", {"type": "integer"})],
                 }
             },
         }
@@ -1435,7 +1371,7 @@ def before_call(context, case, **kwargs):
     ("status_code", "exit_code"), [(403, ExitCode.OK), (500, ExitCode.TESTS_FAILED)], ids=["refused", "server-error"]
 )
 def test_request_the_api_keeps_refusing_is_not_repeated(ctx, cli, status_code, exit_code):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -1461,7 +1397,7 @@ def test_request_the_api_keeps_refusing_is_not_repeated(ctx, cli, status_code, e
             "/items/{id}": {
                 "delete": {
                     "operationId": "deleteItem",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                     "responses": {
                         "204": {"description": "Deleted"},
                         "403": {"description": "Forbidden"},
@@ -1480,7 +1416,7 @@ def test_request_the_api_keeps_refusing_is_not_repeated(ctx, cli, status_code, e
     def delete_item(item_id):
         return jsonify({"error": "Refused"}), status_code
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
 
     result = cli.run(api.schema_url, "--phases=stateful", "--max-examples=30", "-c", "not_a_server_error")
 
@@ -1492,7 +1428,7 @@ def test_request_the_api_keeps_refusing_is_not_repeated(ctx, cli, status_code, e
 
 @pytest.mark.parametrize("status_code", [429, 503], ids=["rate-limited", "unavailable"])
 def test_request_refused_by_a_temporary_condition_is_sent_again(ctx, cli, status_code):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "post": {
@@ -1518,7 +1454,7 @@ def test_request_refused_by_a_temporary_condition_is_sent_again(ctx, cli, status
             "/items/{id}": {
                 "delete": {
                     "operationId": "deleteItem",
-                    "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
                     "responses": {
                         "204": {"description": "Deleted"},
                         "403": {"description": "Forbidden"},
@@ -1544,7 +1480,7 @@ def test_request_refused_by_a_temporary_condition_is_sent_again(ctx, cli, status
         return "", 204
 
     deletions = []
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
 
     cli.run(api.schema_url, "--phases=stateful", "--max-examples=30", "-c", "not_a_server_error")
 

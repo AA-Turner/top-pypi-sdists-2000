@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: PyAthena
-Version: 4.4.0
+Version: 5.0.0
 Summary: Python DB API 2.0 (PEP 249) client for Amazon Athena
 Project-URL: homepage, https://pyathena.dev/
 Project-URL: repository, https://github.com/pyathena-dev/PyAthena/
@@ -28,13 +28,13 @@ Classifier: Topic :: Database
 Classifier: Topic :: Database :: Front-Ends
 Classifier: Typing :: Typed
 Requires-Python: >=3.11
-Requires-Dist: boto3>=1.43.31
-Requires-Dist: botocore>=1.43.31
+Requires-Dist: boto3>=1.44.17
+Requires-Dist: botocore>=1.44.17
 Requires-Dist: fsspec>=2026.9.0
 Requires-Dist: tenacity>=8.0.1
 Requires-Dist: tzdata>=2024.2
 Provides-Extra: aiosqlalchemy
-Requires-Dist: sqlalchemy[asyncio]>=2.0.44; extra == 'aiosqlalchemy'
+Requires-Dist: sqlalchemy[asyncio]>=2.0.52; extra == 'aiosqlalchemy'
 Provides-Extra: arrow
 Requires-Dist: pyarrow>=22.0.0; extra == 'arrow'
 Provides-Extra: pandas
@@ -42,7 +42,7 @@ Requires-Dist: pandas>=3.0.0; extra == 'pandas'
 Provides-Extra: polars
 Requires-Dist: polars>=1.39.0; extra == 'polars'
 Provides-Extra: sqlalchemy
-Requires-Dist: sqlalchemy>=2.0.44; extra == 'sqlalchemy'
+Requires-Dist: sqlalchemy>=2.0.52; extra == 'sqlalchemy'
 Description-Content-Type: text/markdown
 
 <!--
@@ -72,6 +72,7 @@ SPDX-License-Identifier: MIT
 </div>
 
 PyAthena is a Python [DB API 2.0 (PEP 249)](https://www.python.org/dev/peps/pep-0249/) client for [Amazon Athena](https://docs.aws.amazon.com/athena/latest/APIReference/Welcome.html).
+It runs queries on Athena engine version 3 and on Athena DuckDB.
 
 -----
 
@@ -91,8 +92,8 @@ Extra packages:
 
 | Package       | Install command                         | Version  |
 |---------------|-----------------------------------------|----------|
-| SQLAlchemy    | `pip install PyAthena[SQLAlchemy]`      | >=2.0.44 |
-| AioSQLAlchemy | `pip install PyAthena[AioSQLAlchemy]`   | >=2.0.44 |
+| SQLAlchemy    | `pip install PyAthena[SQLAlchemy]`      | >=2.0.52 |
+| AioSQLAlchemy | `pip install PyAthena[AioSQLAlchemy]`   | >=2.0.52 |
 | pandas        | `pip install PyAthena[Pandas]`          | >=3.0.0  |
 | Arrow         | `pip install PyAthena[Arrow]`           | >=22.0.0 |
 | Polars        | `pip install PyAthena[Polars]`          | >=1.39.0 |

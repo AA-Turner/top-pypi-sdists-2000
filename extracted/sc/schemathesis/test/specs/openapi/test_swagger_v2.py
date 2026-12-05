@@ -13,7 +13,6 @@ from schemathesis.specs.openapi.checks import (
     response_headers_conformance,
     response_schema_conformance,
 )
-from test.apps.runtime import OpenAPIApp
 from test.utils import EventStream
 
 SECURITY_DEFINITIONS = {
@@ -24,7 +23,7 @@ OK_RESPONSE = {"200": {"description": "OK"}}
 
 
 def test_baseline_e2e(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/baseline": {
                 "get": {
@@ -49,7 +48,7 @@ def test_baseline_e2e(ctx):
     def baseline():
         return jsonify({"ok": True})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, checks=[response_schema_conformance], max_examples=3).execute()
 
@@ -59,7 +58,7 @@ def test_baseline_e2e(ctx):
 
 
 def test_formdata_serialised_as_multipart(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/upload": {
                 "post": {
@@ -80,7 +79,7 @@ def test_formdata_serialised_as_multipart(ctx):
     def upload():
         return jsonify({"title": request.form.get("title"), "files": list(request.files.keys())})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3, modes=[schemathesis.GenerationMode.POSITIVE]).execute()
 
@@ -92,7 +91,7 @@ def test_formdata_serialised_as_multipart(ctx):
 
 def test_collection_format_serialization(ctx):
     delimiters = {"csv": ",", "ssv": " ", "tsv": "\t", "pipes": "|"}
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/search": {
                 "get": {
@@ -126,7 +125,7 @@ def test_collection_format_serialization(ctx):
             }
         )
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=20, modes=[schemathesis.GenerationMode.POSITIVE]).execute()
 
@@ -146,7 +145,7 @@ def test_collection_format_serialization(ctx):
 
 
 def test_security_credentials_propagate(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/private/api-key": {
                 "get": {"security": [{"api_key": []}], "produces": ["application/json"], "responses": OK_RESPONSE}
@@ -167,7 +166,7 @@ def test_security_credentials_propagate(ctx):
     def basic():
         return jsonify({"auth": request.headers.get("Authorization", "")})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3, headers={"X-API-Key": "secret"}, auth=("user", "pass")).execute()
 
@@ -177,7 +176,7 @@ def test_security_credentials_propagate(ctx):
 
 
 def test_oauth2_definition_loads(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/oauth-protected": {
                 "get": {
@@ -202,15 +201,14 @@ def test_oauth2_definition_loads(ctx):
     def oauth_protected():
         return jsonify({})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
-    schema = schemathesis.openapi.from_url(api.schema_url)
+    schema = ctx.openapi.load_app_schema(app)
     operations = list(schema.get_all_operations())
     assert all(not isinstance(op, Err) for op in operations)
     EventStream(schema, max_examples=2).execute()
 
 
 def test_nullable_response_passes_validation(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/nullable/{id}": {
                 "get": {
@@ -239,31 +237,29 @@ def test_nullable_response_passes_validation(ctx):
     def nullable(id):
         return jsonify({"name": id, "tag": None})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
-    schema = schemathesis.openapi.from_url(api.schema_url)
+    schema = ctx.openapi.load_app_schema(app)
     stream = EventStream(schema, checks=[response_schema_conformance], max_examples=3).execute()
     stream.assert_no_failures()
 
 
 def test_examples_phase_uses_x_example(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/examples": {
                 "post": {
                     "consumes": ["application/json"],
                     "produces": ["application/json"],
                     "parameters": [
-                        {
-                            "name": "body",
-                            "in": "body",
-                            "required": True,
-                            "schema": {
+                        ctx.openapi.parameter(
+                            "body",
+                            "body",
+                            {
                                 "type": "object",
                                 "properties": {"name": {"type": "string"}},
                                 "required": ["name"],
                                 "x-example": {"name": "from-x-example"},
                             },
-                        }
+                        )
                     ],
                     "responses": {
                         "200": {
@@ -282,7 +278,7 @@ def test_examples_phase_uses_x_example(ctx):
     def examples():
         return jsonify({"echo": "hi"})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, phases=[PhaseName.EXAMPLES]).execute()
 
@@ -292,9 +288,9 @@ def test_examples_phase_uses_x_example(ctx):
     assert {"name": "from-x-example"} in bodies
 
 
-def test_response_header_validation_only_complains_about_headers(ctx, app_runner):
+def test_response_header_validation_only_complains_about_headers(ctx):
     # A header that breaks its schema must fail with a header message, not body-schema errors against it.
-    app, _ = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/headers": {
                 "get": {
@@ -318,7 +314,7 @@ def test_response_header_validation_only_complains_about_headers(ctx, app_runner
         response.headers["X-Total-Count"] = "not-a-number"
         return response
 
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(app))
+    schema = ctx.openapi.load_app_schema(app)
     stream = EventStream(schema, checks=[response_headers_conformance], max_examples=1).execute()
     failures = {
         str(check.failure_info.failure)
@@ -334,7 +330,7 @@ def test_response_header_validation_only_complains_about_headers(ctx, app_runner
 
 
 def test_default_response_used_when_status_undocumented(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/errors": {
                 "get": {
@@ -359,8 +355,7 @@ def test_default_response_used_when_status_undocumented(ctx):
     def errors():
         return Response('{"code": 418, "message": "I am a teapot"}', status=418, content_type="application/json")
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
-    schema = schemathesis.openapi.from_url(api.schema_url)
+    schema = ctx.openapi.load_app_schema(app)
     stream = EventStream(schema, checks=[response_schema_conformance], max_examples=3).execute()
     stream.assert_no_failures()
     interactions = list(stream.find(events.ScenarioFinished, status=Status.SUCCESS).recorder.interactions.values())
@@ -398,10 +393,10 @@ PATH_PARAMETER_CASES = [
 
 @pytest.mark.parametrize(("paths", "path_prefix"), PATH_PARAMETER_CASES)
 def test_path_parameter_reaches_endpoint(ctx, paths, path_prefix):
-    app, spec = ctx.openapi.make_flask_app(paths, version="2.0")
+    app = ctx.openapi.make_flask_app(paths, version="2.0")
     app.add_url_rule(f"{path_prefix}<value>", view_func=lambda value: jsonify({"value": value}))
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3, modes=[schemathesis.GenerationMode.POSITIVE]).execute()
     assert api.calls_under(path_prefix)
@@ -409,7 +404,7 @@ def test_path_parameter_reaches_endpoint(ctx, paths, path_prefix):
 
 def test_all_parameter_locations_resolve(ctx):
     # Path + query + header + body ($ref'd) must all generate and reach the server in one shot.
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/all/{path_param}": {
                 "post": {
@@ -419,7 +414,7 @@ def test_all_parameter_locations_resolve(ctx):
                         {"name": "path_param", "in": "path", "type": "string", "required": True},
                         {"name": "query_param", "in": "query", "type": "integer", "required": True},
                         {"name": "X-Header-Param", "in": "header", "type": "string", "required": True, "minLength": 1},
-                        {"name": "body", "in": "body", "required": True, "schema": {"$ref": "#/definitions/Payload"}},
+                        ctx.openapi.parameter("body", "body", {"$ref": "#/definitions/Payload"}),
                     ],
                     "responses": OK_RESPONSE,
                 }
@@ -442,7 +437,7 @@ def test_all_parameter_locations_resolve(ctx):
             }
         )
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3, modes=[schemathesis.GenerationMode.POSITIVE]).execute()
 
@@ -487,7 +482,7 @@ def test_invalid_schema_surfaces_invalid_schema_error(ctx, raw):
 
 
 def test_no_response_body_validation_passes(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/no-content": {
                 "delete": {"produces": ["application/json"], "responses": {"204": {"description": "No Content"}}}
@@ -500,7 +495,7 @@ def test_no_response_body_validation_passes(ctx):
     def no_content():
         return Response(status=204)
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     stream = EventStream(schema, checks=[response_schema_conformance], max_examples=3).execute()
     stream.assert_no_failures()
@@ -508,7 +503,7 @@ def test_no_response_body_validation_passes(ctx):
 
 
 def test_native_examples_phase_loads(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/items": {
                 "get": {
@@ -533,14 +528,14 @@ def test_native_examples_phase_loads(ctx):
     def items():
         return jsonify([{"id": 1}, {"id": 2}])
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, phases=[PhaseName.EXAMPLES, PhaseName.FUZZING], max_examples=3).execute()
     assert api.calls_to("/api/items")
 
 
 def test_optional_security_does_not_require_credentials(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {"/private/optional": {"get": {"security": [], "produces": ["application/json"], "responses": OK_RESPONSE}}},
         version="2.0",
         securityDefinitions=SECURITY_DEFINITIONS,
@@ -550,7 +545,7 @@ def test_optional_security_does_not_require_credentials(ctx):
     def optional():
         return jsonify({"auth": request.headers.get("Authorization", "")})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3).execute()
 
@@ -560,7 +555,7 @@ def test_optional_security_does_not_require_credentials(ctx):
 
 
 def test_parameter_ref_resolves(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/listing": {
                 "get": {
@@ -578,7 +573,7 @@ def test_parameter_ref_resolves(ctx):
     def listing():
         return jsonify({"page": request.args.get("page")})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3, modes=[schemathesis.GenerationMode.POSITIVE]).execute()
 
@@ -589,7 +584,7 @@ def test_parameter_ref_resolves(ctx):
 
 def test_path_level_parameters_apply_to_each_operation(ctx):
     # Path-item-level `parameters` are inherited by every operation under the path.
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/path-shared/{token}": {
                 "parameters": [
@@ -607,7 +602,7 @@ def test_path_level_parameters_apply_to_each_operation(ctx):
     def path_shared(token):
         return jsonify({"token": token, "trace": request.args.get("trace")})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3, modes=[schemathesis.GenerationMode.POSITIVE]).execute()
 
@@ -618,7 +613,7 @@ def test_path_level_parameters_apply_to_each_operation(ctx):
 
 
 def test_form_urlencoded_body_uses_urlencoding(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/form-urlencoded": {
                 "post": {
@@ -639,7 +634,7 @@ def test_form_urlencoded_body_uses_urlencoding(ctx):
     def form_urlencoded():
         return jsonify({"field_a": request.form.get("field_a"), "field_b": request.form.get("field_b")})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3, modes=[schemathesis.GenerationMode.POSITIVE]).execute()
 
@@ -650,7 +645,7 @@ def test_form_urlencoded_body_uses_urlencoding(ctx):
 
 
 def test_multiple_path_parameters_resolve(ctx):
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/orgs/{org_id}/users/{user_id}": {
                 "get": {
@@ -670,7 +665,7 @@ def test_multiple_path_parameters_resolve(ctx):
     def org_user(org_id, user_id):
         return jsonify({"org_id": org_id, "user_id": user_id})
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, max_examples=3, modes=[schemathesis.GenerationMode.POSITIVE]).execute()
 
@@ -685,7 +680,7 @@ def test_multiple_path_parameters_resolve(ctx):
 
 def test_diverse_response_headers_accepted(ctx):
     # Integer / boolean / date-time string headers all validate cleanly.
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/diverse-headers": {
                 "get": {
@@ -715,15 +710,14 @@ def test_diverse_response_headers_accepted(ctx):
         response.headers["X-Timestamp"] = "2026-01-01T00:00:00Z"
         return response
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
-    schema = schemathesis.openapi.from_url(api.schema_url)
+    schema = ctx.openapi.load_app_schema(app)
     stream = EventStream(schema, checks=[response_headers_conformance], max_examples=3).execute()
     stream.assert_no_failures()
 
 
 def test_array_response_header_with_collection_format(ctx):
     # Swagger 2.0 sends a `csv` array header joined; the validator must split it before checking `type: array`.
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/array-header": {
                 "get": {
@@ -749,8 +743,7 @@ def test_array_response_header_with_collection_format(ctx):
         response.headers["X-Tags"] = "alpha,beta"
         return response
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
-    schema = schemathesis.openapi.from_url(api.schema_url)
+    schema = ctx.openapi.load_app_schema(app)
     stream = EventStream(schema, checks=[response_headers_conformance], max_examples=3).execute()
     stream.assert_no_failures()
 
@@ -779,7 +772,7 @@ def test_array_response_header_unknown_collection_format_passthrough():
 
 def test_and_security_carries_both_credentials(ctx):
     # `security: [{api_key: [], basic_auth: []}]` requires both schemes on a single request.
-    app, spec = ctx.openapi.make_flask_app(
+    app = ctx.openapi.make_flask_app(
         {
             "/private/and": {
                 "get": {
@@ -799,7 +792,7 @@ def test_and_security_carries_both_credentials(ctx):
             {"api_key": request.headers.get("X-API-Key", ""), "auth": request.headers.get("Authorization", "")}
         )
 
-    api = ctx.openapi.serve(OpenAPIApp(spec=spec, server=app))
+    api = ctx.openapi.serve(app)
     schema = schemathesis.openapi.from_url(api.schema_url)
     EventStream(schema, headers={"X-API-Key": "k"}, auth=("u", "p"), max_examples=3).execute()
 

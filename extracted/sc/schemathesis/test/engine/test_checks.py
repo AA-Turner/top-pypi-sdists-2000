@@ -4,7 +4,7 @@ from schemathesis.core.failures import FailureGroup
 from schemathesis.core.transport import Response
 from schemathesis.engine._validate import validate_response
 from schemathesis.engine.recorder import ScenarioRecorder
-from test.utils import check_context, oas3_response
+from test.utils import check_context
 
 
 def test_deduplication(ctx, response_factory):
@@ -12,7 +12,7 @@ def test_deduplication(ctx, response_factory):
     operation = ctx.openapi.load_operation(
         "GET /data",
         {
-            "responses": {"200": oas3_response({"type": "integer"}, description="OK")},
+            "responses": {"200": ctx.openapi.response({"type": "integer"})},
         },
     )
     case = operation.Case()
@@ -40,17 +40,16 @@ def test_iter_chain_cases_includes_earlier_sibling(ctx, referenced):
         {
             "/users": {
                 "post": {
-                    "requestBody": {"content": {"application/json": {"schema": {"type": "object"}}}},
+                    "requestBody": ctx.openapi.request_body({"type": "object"}, required=None),
                     "responses": {"201": {"description": "Created"}},
                 },
             },
             "/users/{userId}": {
                 "get": {
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                    "responses": {"200": {"description": "OK"}},
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
                 },
                 "delete": {
-                    "parameters": [{"name": "userId", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                    "parameters": [ctx.openapi.parameter("path", "userId", {"type": "integer"})],
                     "responses": {"204": {"description": "No Content"}},
                 },
             },

@@ -84,6 +84,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     SecretStr,
+    field_validator,
     model_validator,
 )
 from typing_extensions import TypedDict
@@ -100,6 +101,13 @@ from langchain_anthropic._compat import (
 from langchain_anthropic._sdk_compat import (
     _aparse,
     _route_unsupported_sampling_params,
+)
+from langchain_anthropic._stream_timeout import (
+    _astream_with_chunk_timeout,
+    _await_stream_open,
+    _default_stream_chunk_timeout,
+    _track_sse_activity,
+    _validate_stream_chunk_timeout,
 )
 from langchain_anthropic.data._profiles import _PROFILES
 from langchain_anthropic.output_parsers import extract_tool_calls
@@ -1293,10 +1301,11 @@ def _raise_if_authentication_error(e: TypeError) -> None:
         msg = (
             "Anthropic authentication failed: no API key or authorization "
             "credentials were provided. Set the ANTHROPIC_API_KEY environment "
-            "variable, pass api_key=... to ChatAnthropic, or provide "
-            'credentials via default_headers={"Authorization": ...}. If you '
-            "are routing through the LangSmith gateway, set LANGSMITH_GATEWAY "
-            "and LANGSMITH_GATEWAY_API_KEY."
+            "variable, pass api_key=..., auth_token=..., or credentials=... to "
+            "ChatAnthropic, or configure the anthropic SDK's own credential "
+            "resolution (a profile, or the workload identity federation "
+            "environment variables). If you are routing through the LangSmith "
+            "gateway, set LANGSMITH_GATEWAY and LANGSMITH_GATEWAY_API_KEY."
         )
         raise TypeError(msg) from e
 
@@ -1466,8 +1475,15 @@ class ChatAnthropic(BaseChatModel):
     top_p: float | None = None
     """Total probability mass of tokens to consider at each step."""
 
-    default_request_timeout: float | None = Field(None, alias="timeout")
-    """Timeout for requests to Claude API."""
+    default_request_timeout: float | anthropic.Timeout | None = Field(
+        None, alias="timeout"
+    )
+    """Timeout for requests to Claude API, in seconds or as an `anthropic.Timeout`.
+
+    `None` (the default) means no timeout. When left unset and `http_client` /
+    `http_async_client` is passed with its own non-default timeout, that client's
+    timeout applies. Values `<= 0` are ignored, leaving the SDK default (10 minutes).
+    """
 
     # sdk default = 2: https://github.com/anthropics/anthropic-sdk-python?tab=readme-ov-file#retries
     max_retries: int = 2
@@ -1490,6 +1506,34 @@ class ChatAnthropic(BaseChatModel):
 
     If `LANGSMITH_GATEWAY` is enabled and the base URL points at the gateway,
     `LANGSMITH_GATEWAY_API_KEY` is used instead.
+    """
+
+    anthropic_auth_token: SecretStr | None = Field(default=None, alias="auth_token")
+    """Bearer token, forwarded to the anthropic client as `auth_token`.
+
+    For deployments that authenticate with an `Authorization: Bearer`
+    credential instead of an API key. Not read from the environment here: when
+    no explicit credential is configured on this model, the anthropic SDK's own
+    resolution reads `ANTHROPIC_AUTH_TOKEN` (see `credentials`).
+    """
+
+    credentials: Any | None = Field(default=None, exclude=True)
+    """An anthropic SDK credentials provider (`anthropic.lib.credentials`
+    `AccessTokenProvider`), forwarded verbatim to the client.
+
+    Enables authentication modes where no static API key exists, such as
+    workload identity federation, where the provider mints short-lived access
+    tokens on demand.
+
+    When none of `api_key`, `auth_token`, or `credentials` is set, client
+    construction defers to the anthropic SDK's own credential resolution:
+    `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` environment variables,
+    profiles, and workload identity federation environment variables. If a
+    static credential is supplied alongside a provider, the SDK logs a warning
+    and the static credential wins.
+
+    Not serialized: a model saved with `dumpd` or `dumps` and loaded again has
+    no provider, so pass `credentials` again after loading.
     """
 
     anthropic_proxy: str | None = Field(
@@ -1600,6 +1644,22 @@ class ChatAnthropic(BaseChatModel):
 
     If `True`, additional message chunks will be generated during the stream including
     usage metadata.
+    """
+
+    stream_chunk_timeout: float | None = Field(
+        default_factory=_default_stream_chunk_timeout, exclude=True
+    )
+    """Deadline in seconds for opening an async stream or waiting for an event.
+
+    The opening deadline includes SDK retries and backoff. Once open, the timer
+    runs only while waiting for the next event. Keepalive pings reset it so Claude
+    can keep thinking without sending text.
+
+    Defaults to 120 seconds. Set `LANGCHAIN_ANTHROPIC_STREAM_CHUNK_TIMEOUT_S`
+    to override the default or use `None` or `0` to disable the timeout. Negative
+    values fall back to the default with a warning. If the deadline expires,
+    raises `StreamChunkTimeoutError` and logs a warning. Sync streaming and
+    non-streaming calls are unchanged.
     """
 
     thinking: dict[str, Any] | None = Field(default=None)
@@ -1759,6 +1819,7 @@ class ChatAnthropic(BaseChatModel):
         """Return a mapping of secret keys to environment variables."""
         return {
             "anthropic_api_key": "ANTHROPIC_API_KEY",
+            "anthropic_auth_token": "ANTHROPIC_AUTH_TOKEN",
             "mcp_servers": "ANTHROPIC_MCP_SERVERS",
         }
 
@@ -1791,7 +1852,11 @@ class ChatAnthropic(BaseChatModel):
             "model_kwargs": self.model_kwargs,
             "streaming": self.streaming,
             "max_retries": self.max_retries,
-            "default_request_timeout": self.default_request_timeout,
+            "default_request_timeout": (
+                self.default_request_timeout.as_dict()
+                if isinstance(self.default_request_timeout, anthropic.Timeout)
+                else self.default_request_timeout
+            ),
             "thinking": self.thinking,
             "output_config": output_config or self.output_config,
         }
@@ -1826,6 +1891,12 @@ class ChatAnthropic(BaseChatModel):
                 "max_output_tokens", _FALLBACK_MAX_OUTPUT_TOKENS
             )
         return values
+
+    @field_validator("stream_chunk_timeout", mode="after")
+    @classmethod
+    def _check_stream_chunk_timeout(cls, value: float | None) -> float | None:
+        """Fall back to the default for negative values instead of disabling."""
+        return _validate_stream_chunk_timeout(value)
 
     @model_validator(mode="before")
     @classmethod
@@ -1922,18 +1993,48 @@ class ChatAnthropic(BaseChatModel):
         )
 
         client_params: dict[str, Any] = {
-            "api_key": self.anthropic_api_key.get_secret_value(),
             "base_url": self.anthropic_api_url,
             "max_retries": self.max_retries,
             "default_headers": default_headers,
         }
+        # Forward credentials only when set. An unset api_key must not reach
+        # the client as an empty string: the SDK treats any non-None credential
+        # argument as explicit, which disables its own resolution (environment
+        # variables, profiles, workload identity federation) and shadows a
+        # `credentials` provider.
+        if api_key := self.anthropic_api_key.get_secret_value():
+            client_params["api_key"] = api_key
+        if self.anthropic_auth_token is not None:
+            client_params["auth_token"] = self.anthropic_auth_token.get_secret_value()
+        if self.credentials is not None:
+            client_params["credentials"] = self.credentials
         # value <= 0 indicates the param should be ignored. None is a meaningful value
         # for Anthropic client and treated differently than not specifying the param at
         # all.
-        if self.default_request_timeout is None or self.default_request_timeout > 0:
-            client_params["timeout"] = self.default_request_timeout
+        timeout = self.default_request_timeout
+        if isinstance(timeout, anthropic.Timeout) or timeout is None or timeout > 0:
+            client_params["timeout"] = timeout
 
         return client_params
+
+    def _custom_http_client_params(self, http_client: Any) -> dict[str, Any]:
+        """Client params for a user-supplied http client.
+
+        With `timeout` unset, defer to the custom client's own timeout rather than
+        overriding it with `None`. Only when that timeout is non-default, though: the
+        SDK maps httpx's default to its own `DEFAULT_TIMEOUT`, which turns on its
+        "streaming is required" guard for large `max_tokens` on non-streaming calls.
+        """
+        client_params = self._client_params
+        if "default_request_timeout" in self.model_fields_set:
+            return client_params
+        client_timeout = getattr(http_client, "timeout", None)
+        if client_timeout is None or client_timeout in (
+            anthropic.Timeout(5.0),  # httpx's default
+            anthropic.DEFAULT_TIMEOUT,
+        ):
+            return client_params
+        return {k: v for k, v in client_params.items() if k != "timeout"}
 
     @cached_property
     def _client(self) -> anthropic.Client:
@@ -1941,7 +2042,10 @@ class ChatAnthropic(BaseChatModel):
             return self.client
         client_params = self._client_params
         if self.http_client is not None:
-            return anthropic.Client(**client_params, http_client=self.http_client)
+            return anthropic.Client(
+                **self._custom_http_client_params(self.http_client),
+                http_client=self.http_client,
+            )
         http_client_params = {"base_url": client_params["base_url"]}
         if "timeout" in client_params:
             http_client_params["timeout"] = client_params["timeout"]
@@ -1961,7 +2065,8 @@ class ChatAnthropic(BaseChatModel):
         client_params = self._client_params
         if self.http_async_client is not None:
             return anthropic.AsyncClient(
-                **client_params, http_client=self.http_async_client
+                **self._custom_http_client_params(self.http_async_client),
+                http_client=self.http_async_client,
             )
         http_client_params = {"base_url": client_params["base_url"]}
         if "timeout" in client_params:
@@ -2456,11 +2561,22 @@ class ChatAnthropic(BaseChatModel):
         kwargs["stream"] = True
         payload = self._get_request_payload(messages, stop=stop, **kwargs)
         try:
-            raw_response = await self._acreate(payload)
+            raw_response = await _await_stream_open(
+                self._acreate(payload),
+                self.stream_chunk_timeout,
+                model_name=self.model,
+            )
             base_generation_info: dict[str, Any] = {}
             if self._uses_gateway:
                 _add_gateway_metadata(base_generation_info, raw_response)
             stream = await _aparse(raw_response)
+            if self.stream_chunk_timeout:
+                stream = _astream_with_chunk_timeout(
+                    stream,
+                    self.stream_chunk_timeout,
+                    model_name=self.model,
+                    last_activity=_track_sse_activity(stream),
+                )
             coerce_content_to_string = (
                 not _tools_in_params(payload)
                 and not _documents_in_params(payload)

@@ -1,7 +1,7 @@
 # Human friendly input/output in Python.
 #
 # Author: Peter Odding <peter@peterodding.com>
-# Last Change: March 1, 2020
+# Last Change: December 5, 2026
 # URL: https://humanfriendly.readthedocs.io
 
 """
@@ -79,7 +79,6 @@ Supported options:
 # Standard library modules.
 import functools
 import getopt
-import pipes
 import subprocess
 import sys
 
@@ -93,6 +92,7 @@ from humanfriendly import (
     parse_length,
     parse_size,
 )
+from humanfriendly.compat import quote
 from humanfriendly.tables import format_pretty_table, format_smart_table
 from humanfriendly.terminal import (
     ANSI_COLOR_CODES,
@@ -176,7 +176,7 @@ def main():
 def run_command(command_line):
     """Run an external command and show a spinner while the command is running."""
     timer = Timer()
-    spinner_label = "Waiting for command: %s" % " ".join(map(pipes.quote, command_line))
+    spinner_label = "Waiting for command: %s" % " ".join(map(quote, command_line))
     with Spinner(label=spinner_label, timer=timer) as spinner:
         process = subprocess.Popen(command_line)
         while True:

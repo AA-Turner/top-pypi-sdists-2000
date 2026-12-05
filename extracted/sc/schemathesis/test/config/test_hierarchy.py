@@ -13,9 +13,8 @@ def operation(ctx):
     operation = ctx.openapi.load_operation(
         "PUT /users/{user_id}",
         {
-            "parameters": [{"name": "user_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-            "requestBody": {"content": {"application/json": {"schema": {}}}},
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("path", "user_id", {"type": "integer"})],
+            "requestBody": ctx.openapi.request_body({}, required=None),
         },
     )
     return operation
@@ -269,7 +268,7 @@ def test_command_line_overrides_operation_and_phase_sections(operation, raw, app
 
 
 def test_project_operations_take_precedence_over_global_operations(ctx):
-    raw_schema = ctx.openapi.build_schema({"/items": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    raw_schema = ctx.openapi.build_schema({"/items": {"get": {}}})
     config = SchemathesisConfig.from_dict(
         {
             "operations": [{"include-path": "/items", "request-timeout": 1}],

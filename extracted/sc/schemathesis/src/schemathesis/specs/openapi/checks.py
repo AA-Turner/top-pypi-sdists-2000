@@ -4,12 +4,11 @@ import enum
 import http.client
 import json
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from email.parser import BytesParser
 from email.policy import HTTP
 from functools import wraps
-from http.cookies import CookieError, SimpleCookie
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 from urllib.parse import ParseResult, parse_qs, unquote, urlparse
 
@@ -36,9 +35,11 @@ from schemathesis.core.parameters import (
     ParameterLocation,
     plain_str_values,
 )
+from schemathesis.core.transforms import resolve_path
 from schemathesis.core.transport import (
     AUTH_REJECTION_STATUSES,
     SAFE_METHODS,
+    CallOutcome,
     Response,
     expand_status_code,
     expand_status_codes,
@@ -53,6 +54,7 @@ from schemathesis.generation.meta import (
     StatefulPhaseData,
     coverage_scenario,
 )
+from schemathesis.hooks import dispatch_classify_call_outcome
 from schemathesis.openapi.checks import (
     AllowHeaderMismatch,
     EnsureResourceAvailability,
@@ -69,6 +71,7 @@ from schemathesis.openapi.checks import (
 )
 from schemathesis.specs.openapi._auth_retry import (
     get_security_parameters,
+    parse_cookie_header,
     remove_auth,
     send_probe,
     set_auth_for_case,
@@ -90,7 +93,7 @@ if TYPE_CHECKING:
 
     from schemathesis.engine.recorder import RecordedScenario
     from schemathesis.schemas import APIOperation
-    from schemathesis.specs.openapi.adapter.parameters import OpenApiParameter, OpenApiParameterSet
+    from schemathesis.specs.openapi.adapter.parameters import OpenApiBody, OpenApiParameter, OpenApiParameterSet
     from schemathesis.specs.openapi.adapter.security import SecurityParameter
     from schemathesis.specs.openapi.schemas import OpenApiSchema
 
@@ -377,10 +380,95 @@ def _body_negation_becomes_valid_after_serialization(response: Response, case: C
         not _is_stringifying_media_type(media_type)
         and not _form_body_is_valid_as_sent(response, case, media_type)
         and not _parts_body_is_valid_as_sent(response, case, media_type)
+        and not _unnamed_form_body_is_valid_as_sent(case, media_type)
     ):
         return False
 
     return not _has_other_negated_location(case, ParameterLocation.BODY)
+
+
+_QUERY_ARRAY_SEPARATORS = {"form": ",", "pipeDelimited": "|", "spaceDelimited": " "}
+_SPLIT_LOCATIONS = (ParameterLocation.QUERY, ParameterLocation.PATH, ParameterLocation.HEADER)
+
+
+def _array_separator(parameter: OpenApiParameter) -> str | None:
+    """The text joining items of an array parameter sent as one value, if any."""
+    definition = parameter.definition
+    location = parameter.location
+    if "type" in definition:
+        # Swagger 2.0 joins items with `collectionFormat`; nested arrays are split twice.
+        items = definition.get("items")
+        if location in _SPLIT_LOCATIONS and not (isinstance(items, dict) and items.get("type") == "array"):
+            return COLLECTION_FORMAT_DELIMITERS.get(definition.get("collectionFormat", "csv"))
+        return None
+    if location == ParameterLocation.HEADER:
+        return ","
+    if location == ParameterLocation.PATH and definition.get("style", "simple") == "simple":
+        return ","
+    if location == ParameterLocation.QUERY:
+        style = definition.get("style", "form")
+        if not definition.get("explode", style == "form"):
+            return _QUERY_ARRAY_SEPARATORS.get(style)
+    return None
+
+
+def _has_array_misread_by_splitting(case: Case) -> bool:
+    """Whether an array sent as one value, split on its separator as servers read it, violates the schema."""
+    from schemathesis.specs.openapi.adapter.parameters import OpenApiParameter
+
+    for parameter in case.operation.iter_parameters():
+        assert isinstance(parameter, OpenApiParameter)
+        separator = _array_separator(parameter)
+        container = case.get_container(parameter.location)
+        if separator is None or not isinstance(container, Mapping):
+            continue
+        value = container.get(parameter.name)
+        schema = as_object_schema(parameter.validation_schema)
+        if not isinstance(value, str) or "array" not in get_type(schema):
+            continue
+        try:
+            validator = parameter.get_validator()
+        except Exception:
+            continue
+        if not _wire_items_are_valid(str(value).split(separator), validator.is_valid, schema):
+            return True
+    return False
+
+
+def _wire_items_are_valid(items: list[str], is_valid: Callable[[object], bool], schema: JsonSchema) -> bool:
+    if is_valid(items):
+        return True
+    # Items arrive as text, so `18` is the wire form of `[18]` for an integer array.
+    item_types = get_type(as_object_schema(schema).get("items", {}))
+    coerced = [coerce_wire_string(item, item_types) for item in items]
+    numbers = [value for value in coerced if value is not None]
+    return len(numbers) == len(coerced) and numeric_wire_value_is_valid(numbers, is_valid)
+
+
+def _is_unnamed_form_body(case: Case) -> bool:
+    """Whether a form body has no named fields to send, e.g. a top-level array."""
+    # Bytes go out verbatim and may already be a complete form.
+    if case.body is NOT_SET or isinstance(case.body, (dict, bytes)) or case.media_type is None:
+        return False
+    if media_types.is_form_urlencoded(case.media_type):
+        # Text goes out verbatim as an encoded form.
+        return not isinstance(case.body, str)
+    return media_types.parse(case.media_type) == ("multipart", "form-data")
+
+
+def _unnamed_form_body_is_valid_as_sent(case: Case, media_type: str) -> bool:
+    """Whether a multipart body without named fields satisfies its schema as the empty form a server reads from it."""
+    # A urlencoded body goes out as text, read from the fields it holds.
+    if media_types.is_form_urlencoded(media_type) or not _is_unnamed_form_body(case):
+        return False
+    body = case.operation.get_body_for_media_type(media_type)
+    if body is None:
+        return False
+    try:
+        return body.is_valid({})
+    except ValueError:
+        # A schema no validator loads, e.g. one holding YAML `!!binary` values, leaves validity unknown.
+        return False
 
 
 def _parts_body_is_valid_as_sent(response: Response, case: Case, media_type: str) -> bool:
@@ -406,16 +494,19 @@ def _parts_body_is_valid_as_sent(response: Response, case: Case, media_type: str
 def _form_body_is_valid_as_sent(response: Response, case: Case, media_type: str) -> bool:
     """Whether a form body satisfies its schema as the server reads the fields sent."""
     body = case.body
+    # Urlencoded names round-trip exactly, while multipart escapes some characters in part names.
+    is_urlencoded = media_types.is_form_urlencoded(media_type)
     if not isinstance(body, dict):
-        return False
+        # A non-object urlencoded body goes out as text a server reads as fields, e.g. `[]` as one empty field.
+        if not (is_urlencoded and _is_unnamed_form_body(case)):
+            return False
+        body = {}
     fields = _sent_form_fields(response, media_type)
     if fields is None:
         return False
     alternative = case.operation.get_body_for_media_type(media_type)
     if alternative is None:
         return False
-    # Urlencoded names round-trip exactly, while multipart escapes some characters in part names.
-    is_urlencoded = media_types.is_form_urlencoded(media_type)
     try:
         validator_cls = _get_openapi_schema(case).adapter.jsonschema_validator_cls
         validator = make_validator(alternative.optimized_schema, validator_cls)
@@ -698,14 +789,7 @@ def _path_array_becomes_valid_after_serialization(case: Case) -> bool:
         except Exception:
             return True
         # `unquote` and splitting an empty string keep `str` subclasses, which the validator rejects.
-        items = unquote(str(value)).split(",")
-        if validator.is_valid(items):
-            return True
-        # Items arrive as text, so `18` is the wire form of `[18]` for an integer array.
-        item_types = get_type(schema.get("items", {}))
-        coerced = [coerce_wire_string(item, item_types) for item in items]
-        numbers = [value for value in coerced if value is not None]
-        if len(numbers) == len(coerced) and numeric_wire_value_is_valid(numbers, validator.is_valid):
+        if _wire_items_are_valid(unquote(str(value)).split(","), validator.is_valid, schema):
             return True
 
     return False
@@ -943,6 +1027,7 @@ def _openapi_negative_data_rejection(ctx: CheckContext, response: Response, case
                     description = phase.data.description[0].lower() + phase.data.description[1:]
                     parts.append(f"- {description}" if parts else description)
                     extra_info = "\nInvalid component: " + " ".join(parts)
+        extra_info += _accepted_negative_data_hint(case) or ""
         raise AcceptedNegativeData(
             operation=case.operation.label,
             message=f"Invalid data should have been rejected\nExpected: {', '.join(config.expected_statuses)}{extra_info}",
@@ -1005,20 +1090,36 @@ def _contains_nul(value: object) -> bool:
     return False
 
 
+def _declared_body_properties(alternative: OpenApiBody) -> tuple[set[str], bool] | None:
+    """Top-level property names the body schema declares, plus whether extras are already forbidden."""
+    raw = alternative.raw_schema
+    if not isinstance(raw, dict):
+        return None
+    return _collect_declared_properties(raw, raw.get(BUNDLE_STORAGE_KEY) or {}, set())
+
+
+def _body_is_valid(case: Case, alternative: OpenApiBody, body: dict[str, Any]) -> bool:
+    """Whether `body` matches the request body schema; `False` when that is unknown."""
+    # `format: binary` fields hold raw bytes the JSON Schema validator cannot accept.
+    if contains_binary(body):
+        return False
+    validator_cls = _get_openapi_schema(case).adapter.jsonschema_validator_cls
+    validator = try_make_validator(alternative.optimized_schema, validator_cls)
+    return validator is not None and validator.is_valid(body)
+
+
 def _additional_properties_hint(case: Case, response: Response) -> str | None:
     """Return a hint if extra body properties are the likely cause of server rejection."""
     if not isinstance(case.body, dict):
         return None
 
-    validator_cls = _get_openapi_schema(case).adapter.jsonschema_validator_cls
-
     alternative = case.operation.get_body_for_media_type(case.media_type)
     if alternative is None:
         return None
-    raw = alternative.raw_schema
-    if not isinstance(raw, dict):
+    collected = _declared_body_properties(alternative)
+    if collected is None:
         return None
-    declared, forbids_extras = _collect_declared_properties(raw, raw.get(BUNDLE_STORAGE_KEY) or {}, set())
+    declared, forbids_extras = collected
     if forbids_extras:
         return None
 
@@ -1029,13 +1130,8 @@ def _additional_properties_hint(case: Case, response: Response) -> str | None:
     if _contains_nul(case.body):
         return None
 
-    stripped = {k: v for k, v in case.body.items() if k not in extra}
-    # `format: binary` fields hold raw bytes the JSON Schema validator cannot accept.
-    if contains_binary(stripped):
-        return None
-    validator = try_make_validator(alternative.optimized_schema, validator_cls)
     # Without a readable schema there is no telling whether the declared properties alone are valid.
-    if validator is None or not validator.is_valid(stripped):
+    if not _body_is_valid(case, alternative, {k: v for k, v in case.body.items() if k not in extra}):
         return None
 
     # The server named a declared field and none of the extras, so the extras did not cause the rejection.
@@ -1053,6 +1149,107 @@ def _additional_properties_hint(case: Case, response: Response) -> str | None:
         f"({examples}). The server appears to reject properties the schema allows. "
         "Declare `additionalProperties: false` if extras are not accepted, or make the server ignore unknown fields."
     )
+
+
+# Strings that lax parsers read as a number of the declared type.
+NUMERIC_STRING_PATTERNS = {"integer": re.compile(r"-?[0-9]+"), "number": re.compile(r"-?[0-9]+(\.[0-9]+)?")}
+
+
+def _converts_to_declared_type(value: object, declared_types: set[str]) -> bool:
+    """Whether a type-converting parser reads `value` as one of the declared numeric types."""
+    if isinstance(value, bool):
+        return bool(declared_types & {"integer", "number"})
+    if isinstance(value, str):
+        return any(
+            type_name in declared_types and NUMERIC_STRING_PATTERNS[type_name].fullmatch(value)
+            for type_name in ("integer", "number")
+        )
+    return False
+
+
+def _declared_type_at(alternative: OpenApiBody, location: str) -> tuple[list[str], str] | None:
+    """Body path and declared `type` for a schema location made of nested `properties`, e.g. `/properties/price/type`."""
+    segments = location.split("/")[1:]
+    if len(segments) < 3 or segments[-1] != "type" or any(segment != "properties" for segment in segments[:-1:2]):
+        return None
+    schema: object = alternative.raw_schema
+    bundle = schema.get(BUNDLE_STORAGE_KEY) if isinstance(schema, dict) else None
+    path = segments[1:-1:2]
+    for name in path:
+        properties = resolve_bundled_ref(schema, bundle).get("properties") if isinstance(schema, dict) else None
+        schema = properties.get(name) if isinstance(properties, dict) else None
+    declared = resolve_bundled_ref(schema, bundle).get("type") if isinstance(schema, dict) else None
+    if isinstance(declared, list):
+        declared = " | ".join(map(str, declared))
+    return (path, declared) if isinstance(declared, str) else None
+
+
+def _ignored_extra_properties_hint(case: Case, alternative: OpenApiBody, body: dict[str, Any]) -> str | None:
+    collected = _declared_body_properties(alternative)
+    extra = set(body) - collected[0] if collected else set()
+    if not extra or not _body_is_valid(case, alternative, {k: v for k, v in body.items() if k not in extra}):
+        return None
+    return (
+        "\nHint: The server accepted properties the schema forbids. "
+        "If it ignores unknown properties on purpose, stop sending them:\n"
+        "    [generation]\n"
+        "    allow-extra-parameters = false"
+    )
+
+
+def _type_conversion_hint(case: Case, value: object, declared: str) -> str:
+    return (
+        f"\nHint: The server accepted `{json.dumps(value)}` "
+        f"where the schema declares `{declared}`, "
+        "so it appears to convert types instead of rejecting them. "
+        "Turn off lax type conversion in the server, or allow it for this operation:\n"
+        "    [[operations]]\n"
+        f"    include-name = {json.dumps(case.operation.label)}\n"
+        "    checks.negative_data_rejection.enabled = false"
+    )
+
+
+def _accepted_negative_data_hint(case: Case) -> str | None:
+    """Return a hint naming the config remedy when the accepted body looks like lenient parsing."""
+    meta = case.meta
+    assert meta is not None
+    body = case.body
+    if not isinstance(body, dict) or _has_other_negated_location(case, ParameterLocation.BODY):
+        return None
+    alternative = case.operation.get_body_for_media_type(case.media_type)
+    if alternative is None:
+        return None
+    data = meta.phase.data
+    if isinstance(data, CoveragePhaseData):
+        if data.scenario == CoverageScenario.OBJECT_UNEXPECTED_PROPERTIES:
+            return _ignored_extra_properties_hint(case, alternative, body)
+        declared = _declared_type_at(alternative, data.location or "")
+        if data.scenario != CoverageScenario.INCORRECT_TYPE or declared is None:
+            return None
+        path, declared_type = declared
+        value = resolve_path(body, path)
+        if not _converts_to_declared_type(value, set(declared_type.split(" | "))):
+            return None
+        return _type_conversion_hint(case, value, declared_type)
+    mutations = data.mutations
+    if not mutations or any(mutation.parameter_location != ParameterLocation.BODY for mutation in mutations):
+        return None
+    if all(
+        mutation.operator == OperatorKind.NEGATE_CONSTRAINTS and "additionalProperties" in mutation.keywords
+        for mutation in mutations
+    ):
+        return _ignored_extra_properties_hint(case, alternative, body)
+    for mutation in mutations:
+        if (
+            mutation.operator != OperatorKind.CHANGE_TYPE
+            or not isinstance(mutation.original_value, str)
+            or not _converts_to_declared_type(
+                resolve_path(body, mutation.path), set(mutation.original_value.split(" | "))
+            )
+        ):
+            return None
+    first = mutations[0]
+    return _type_conversion_hint(case, resolve_path(body, first.path), str(first.original_value))
 
 
 # Statuses a credential-granting operation may answer to a well-formed request carrying credentials that do not exist.
@@ -1108,6 +1305,16 @@ def _openapi_positive_data_acceptance(ctx: CheckContext, response: Response, cas
     ):
         # A schema promises which requests are well formed, not which credentials exist.
         if response.status_code in CREDENTIAL_REJECTION_STATUSES and _grants_credentials(case.operation):
+            return None
+        if dispatch_classify_call_outcome(case.operation.schema, case, response) in (
+            CallOutcome.UNREACHABLE,
+            CallOutcome.CONFLICT,
+        ):
+            return None
+        # The generated value never reaches the server, which reads an empty form instead.
+        if _is_unnamed_form_body(case):
+            return None
+        if _has_array_misread_by_splitting(case):
             return None
         message = f"Valid data should have been accepted\nExpected: {', '.join(config.expected_statuses)}"
         hint = _additional_properties_hint(case, response)
@@ -1233,7 +1440,8 @@ def allow_header_conformance(ctx: CheckContext, response: Response, case: Case) 
     declared = {method.lower() for method in case.operation.schema[case.operation.path]}
     # Templated paths matching the same URL may add methods, but a router that prefers the exact path need not list them.
     routed = declared | declared_methods(case.operation, case.formatted_path)
-    missing = sorted(declared - advertised - IMPLICIT_METHODS)
+    # A 405 means `OPTIONS` itself is unsupported, and routers then list only the methods of the first matching route.
+    missing = [] if response.status_code == 405 else sorted(declared - advertised - IMPLICIT_METHODS)
     undocumented = sorted(advertised - routed - IMPLICIT_METHODS)
     if not missing and not undocumented:
         return None
@@ -1673,6 +1881,7 @@ def _raise_no_auth_error(response: Response, case: Case, auth: AuthScenario) -> 
         scenario=auth,
         title=title,
         case_id=case.id,
+        accepted=accepted,
     )
 
 
@@ -1690,14 +1899,9 @@ def _contains_auth(
     parsed = urlparse(request.url)
     query = parse_qs(parsed.query)  # type: ignore[type-var]
     # Load the `Cookie` header separately, because it is possible that `request._cookies` and the header are out of sync
-    header_cookies: SimpleCookie = SimpleCookie()
     raw_cookie = request.headers.get("Cookie")
-    if raw_cookie is not None:
-        try:
-            header_cookies.load(raw_cookie)
-        except CookieError:
-            # Generated values may render a header the stdlib parser rejects; fall back to the cookie jar.
-            header_cookies = SimpleCookie()
+    # Generated values may render a header the stdlib parser rejects; fall back to the cookie jar.
+    header_cookies = parse_cookie_header(raw_cookie) if raw_cookie is not None else None
 
     def has_header(p: SecurityParameter) -> bool:
         return p.location == ParameterLocation.HEADER and p.name in request.headers
@@ -1707,47 +1911,53 @@ def _contains_auth(
 
     def has_cookie(p: SecurityParameter) -> bool:
         cookies = cast(RequestsCookieJar, request._cookies)  # type: ignore[attr-defined]
-        return p.location == ParameterLocation.COOKIE and (p.name in cookies or p.name in header_cookies)
+        return p.location == ParameterLocation.COOKIE and (
+            p.name in cookies or (header_cookies is not None and p.name in header_cookies)
+        )
 
+    def is_explicit_cookie(name: str) -> bool:
+        for headers in [
+            internals.headers,
+            (internals.override.headers if internals.override else None),
+            (response._override.headers if response._override else None),
+        ]:
+            if headers is not None and "Cookie" in headers:
+                parsed = parse_cookie_header(headers["Cookie"])
+                if parsed is not None and name in parsed:
+                    return True
+        return bool(
+            (internals.override and name in internals.override.cookies)
+            or (response._override and name in response._override.cookies)
+        )
+
+    # One explicit credential is enough: the others may belong to an alternative security requirement.
+    found = None
     for parameter in security_parameters:
         name = parameter.name
         if has_header(parameter):
-            if (
+            is_explicit = bool(
                 # Explicit CLI headers
                 (internals.headers is not None and name in internals.headers)
                 # Other kinds of overrides
                 or (internals.override and _has_header(internals.override.headers, name))
                 or (response._override and _has_header(response._override.headers, name))
-            ):
-                return AuthKind.EXPLICIT
-            return AuthKind.GENERATED
-        if has_cookie(parameter):
-            for headers in [
-                internals.headers,
-                (internals.override.headers if internals.override else None),
-                (response._override.headers if response._override else None),
-            ]:
-                if headers is not None and "Cookie" in headers:
-                    jar = cast(RequestsCookieJar, headers["Cookie"])
-                    if name in jar:
-                        return AuthKind.EXPLICIT
-
-            if (internals.override and name in internals.override.cookies) or (
-                response._override and name in response._override.cookies
-            ):
-                return AuthKind.EXPLICIT
-            return AuthKind.GENERATED
-        if has_query(parameter):
+            )
+        elif has_cookie(parameter):
+            is_explicit = is_explicit_cookie(name)
+        elif has_query(parameter):
             transport_params = internals.transport_kwargs.get("params") if internals.transport_kwargs else None
-            if (
+            is_explicit = bool(
                 (internals.override and name in internals.override.query)
                 or (response._override and name in response._override.query)
                 or (isinstance(transport_params, dict) and name in transport_params)
-            ):
-                return AuthKind.EXPLICIT
-            return AuthKind.GENERATED
+            )
+        else:
+            continue
+        if is_explicit:
+            return AuthKind.EXPLICIT
+        found = AuthKind.GENERATED
 
-    return None
+    return found
 
 
 @dataclass

@@ -12,9 +12,12 @@ from hypothesis.errors import NoSuchExample
 
 import schemathesis
 from schemathesis.core.failures import FailureGroup
+from schemathesis.core.parameters import ParameterLocation
 from schemathesis.core.transport import USER_AGENT
 from schemathesis.engine import Status
+from schemathesis.generation import GenerationMode
 from schemathesis.generation.hypothesis import examples
+from schemathesis.generation.value import GeneratedValue
 from schemathesis.hooks import (
     HookContext,
     HookDispatcher,
@@ -89,7 +92,7 @@ def test_hook_dispatch_accepts_multiple_dispatchers(dispatcher):
 
 
 def test_hook_dispatch_skips_filtered_hooks(ctx, dispatcher):
-    operation = ctx.openapi.load_operation("GET /users", {"responses": {"200": {"description": "OK"}}})
+    operation = ctx.openapi.load_operation("GET /users")
     calls = []
 
     @dispatcher.hook.apply_to(method="POST")
@@ -101,10 +104,10 @@ def test_hook_dispatch_skips_filtered_hooks(ctx, dispatcher):
     assert calls == []
 
 
-def test_before_call_dispatch_preserves_kwargs_styles():
+def test_before_call_dispatch_preserves_kwargs_styles(case_factory):
     dispatcher = HookDispatcher(scope=HookScope.GLOBAL)
     context = HookContext()
-    case = object()
+    case = case_factory()
     calls = []
 
     @dispatcher.hook
@@ -128,7 +131,7 @@ def test_before_call_dispatch_preserves_kwargs_styles():
     [(pytest.skip, pytest.skip.Exception), (pytest.fail, pytest.fail.Exception)],
     ids=["skip", "fail"],
 )
-def test_before_call_propagates_pytest_outcomes(outcome, expected):
+def test_before_call_propagates_pytest_outcomes(case_factory, outcome, expected):
     dispatcher = HookDispatcher(scope=HookScope.GLOBAL)
 
     @dispatcher.hook
@@ -136,7 +139,12 @@ def test_before_call_propagates_pytest_outcomes(outcome, expected):
         outcome("from hook")
 
     with pytest.raises(expected, match="from hook"):
-        dispatch_before_call(dispatcher, context=HookContext(), case=object(), kwargs={})
+        dispatch_before_call(dispatcher, context=HookContext(), case=case_factory(), kwargs={})
+
+
+def test_behavior_source_needs_a_loaded_schema():
+    with pytest.raises(RuntimeError, match="`add_behavior_source` needs a loaded schema"):
+        HookContext().add_behavior_source("branch", limit=8, features=lambda exchange: [])
 
 
 @pytest.mark.hypothesis_nested
@@ -169,13 +177,10 @@ def test_case_hook(ctx):
 
     strategy = schema["/users/"]["POST"].as_strategy(hooks=dispatcher)
 
-    @given(case=strategy)
-    @settings(max_examples=10, suppress_health_check=list(HealthCheck), deadline=None)
+    @run_given(case=strategy, max_examples=10)
     def test(case):
         assert case.body["first_name"] == case.body["last_name"]
         assert case.body["extra"] == 42
-
-    test()
 
 
 @pytest.mark.hypothesis_nested
@@ -332,6 +337,56 @@ def test_flatmap(ctx):
 
 
 @pytest.mark.hypothesis_nested
+def test_before_generate_hooks_receive_raw_values_in_negative_mode(ctx):
+    schema = ctx.openapi.load_schema(
+        {
+            "/test": {
+                "post": {
+                    "parameters": [ctx.openapi.parameter("query", "id", {"type": "integer"})],
+                    "requestBody": ctx.openapi.request_body(
+                        {
+                            "type": "object",
+                            "properties": {"name": {"type": "string"}},
+                            "required": ["name"],
+                        }
+                    ),
+                }
+            }
+        }
+    )
+    received = []
+
+    def record(value):
+        received.append(value)
+        return value
+
+    @schema.hook
+    def before_generate_query(context, strategy):
+        # A copy keeps the mutation metadata of the value it was made from, as with `map_query`.
+        return strategy.map(lambda query: {**record(query)})
+
+    @schema.hook
+    def before_generate_body(context, strategy):
+        return strategy.map(record)
+
+    seen_modes = set()
+
+    @run_given(
+        case=schema["/test"]["POST"].as_strategy(generation_mode=GenerationMode.NEGATIVE),
+        max_examples=10,
+        derandomize=True,
+    )
+    def test(case):
+        seen_modes.update((location, info.mode) for location, info in case.meta.components.items())
+
+    assert [value for value in received if isinstance(value, GeneratedValue)] == []
+    assert {
+        (ParameterLocation.QUERY, GenerationMode.NEGATIVE),
+        (ParameterLocation.BODY, GenerationMode.NEGATIVE),
+    } <= seen_modes
+
+
+@pytest.mark.hypothesis_nested
 def test_case_hooks(ctx):
     api = ctx.openapi.apps.custom_format()
     schema = schemathesis.openapi.from_wsgi("/openapi.json", api.wsgi_app)
@@ -400,20 +455,14 @@ def test_after_validate_hook(ctx):
     def after_validate(context, case, response, check_results):
         results.extend(check_results)
 
-    @given(case=api_schema["/api/success"]["GET"].as_strategy())
-    @settings(max_examples=1, deadline=None, suppress_health_check=list(HealthCheck))
+    @run_given(case=api_schema["/api/success"]["GET"].as_strategy(), max_examples=1)
     def test_success(case):
         case.call_and_validate(checks=[schemathesis.checks.not_a_server_error])
 
-    test_success()
-
-    @given(case=api_schema["/api/failure"]["GET"].as_strategy())
-    @settings(max_examples=1, deadline=None, suppress_health_check=list(HealthCheck))
+    @run_given(case=api_schema["/api/failure"]["GET"].as_strategy(), max_examples=1)
     def test_failure(case):
         with pytest.raises(FailureGroup):
             case.call_and_validate(checks=[schemathesis.checks.not_a_server_error])
-
-    test_failure()
 
     assert [(r.name, r.status) for r in results] == [
         ("not_a_server_error", Status.SUCCESS),
@@ -560,7 +609,7 @@ def test_after_validate_fires_for_schema_level_hook(ctx):
 
 
 def test_after_validate_reports_success_when_filter_failure_drops_every_failure(ctx, response_factory):
-    schema = ctx.openapi.load_schema({"/foo": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/foo": {"get": {}}})
     results = []
 
     @schema.hooks.hook
@@ -618,7 +667,6 @@ def test_component_hooks_leave_examples_untouched(ctx):
                             }
                         },
                     },
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -652,9 +700,8 @@ def test_component_hooks_shape_generated_parts_in_examples_phase(ctx):
                 "get": {
                     "parameters": [
                         {"name": "q", "in": "query", "required": True, "schema": {"type": "string"}, "example": "e"},
-                        {"name": "limit", "in": "query", "required": True, "schema": {"type": "integer"}},
+                        ctx.openapi.parameter("query", "limit", {"type": "integer"}),
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         }
@@ -810,7 +857,7 @@ def register_extension(label):
 
 
 def generated_headers(ctx, response_factory):
-    operation = ctx.openapi.load_operation("GET /items", {"responses": {"200": {"description": "OK"}}})
+    operation = ctx.openapi.load_operation("GET /items")
     return examples.generate_one(operation.as_strategy()).headers
 
 
@@ -831,8 +878,7 @@ def text_body_operation(ctx):
     return ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {"required": True, "content": {"text/x-scoped": {"schema": {"type": "string"}}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "string"}, media_type="text/x-scoped"),
         },
     )
 
@@ -847,10 +893,8 @@ def generated_body(ctx, response_factory):
 
 
 def generated_query(ctx, response_factory):
-    parameter = {"name": "q", "in": "query", "required": True, "schema": {"type": "string", "format": "scoped"}}
-    operation = ctx.openapi.load_operation(
-        "GET /items", {"parameters": [parameter], "responses": {"200": {"description": "OK"}}}
-    )
+    parameter = ctx.openapi.parameter("query", "q", {"type": "string", "format": "scoped"})
+    operation = ctx.openapi.load_operation("GET /items", {"parameters": [parameter]})
     return examples.generate_one(operation.as_strategy()).query
 
 
@@ -1004,7 +1048,7 @@ def test_scoped_extensions_free_extension_names(ctx, response_factory):
 
 
 def test_scoped_extensions_do_not_reach_schemas_tested_after_the_scope(ctx):
-    app, _ = ctx.openapi.make_flask_app({"/user": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    app = ctx.openapi.make_flask_app({"/user": {"get": {}}})
 
     @app.route("/user")
     def user():

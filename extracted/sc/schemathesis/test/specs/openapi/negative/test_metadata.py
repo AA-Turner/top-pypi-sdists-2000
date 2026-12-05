@@ -1,6 +1,4 @@
 import pytest
-from hypothesis import given, settings
-from hypothesis.database import InMemoryExampleDatabase
 
 import schemathesis
 from schemathesis.core.mutations import Mutation, MutationChannel, MutationMetadata, OperatorKind
@@ -181,28 +179,19 @@ def test_mutations_cover_every_negated_location(ctx):
         "GET /data",
         {
             "parameters": [
-                {
-                    "name": "X-Token",
-                    "in": "header",
-                    "required": True,
-                    "schema": {"type": "string", "minLength": 5},
-                },
-                {"name": "offset", "in": "query", "schema": {"type": "integer"}},
+                ctx.openapi.parameter("header", "X-Token", {"type": "string", "minLength": 5}),
+                ctx.openapi.parameter("query", "offset", {"type": "integer"}, required=None),
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
 
     # A single case has to negate both containers for the omission to surface, hence the wider search.
-    @given(operation.as_strategy(generation_mode=GenerationMode.NEGATIVE))
-    @settings(max_examples=100, deadline=None, database=InMemoryExampleDatabase())
+    @run_given(operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), max_examples=100)
     def test(case):
         if "X-Token" in (case.headers or {}):
             return
         description = case.meta.phase.data.description or ""
         assert "X-Token" in description, description
-
-    test()
 
 
 def _load_pets(ctx, version, variant):
@@ -219,7 +208,7 @@ def _load_pets(ctx, version, variant):
     responses = {"200": {"description": "OK"}}
     if version == "2.0":
         definition = {
-            "parameters": [{"in": "body", "name": "body", "required": True, "schema": {"$ref": f"{prefix}Pet"}}],
+            "parameters": [ctx.openapi.parameter("body", "body", {"$ref": f"{prefix}Pet"})],
             "responses": responses,
         }
         components = {"definitions": {"Pet": pet, "Owner": OWNER, "Tag": TAG}}
@@ -233,7 +222,7 @@ def _load_pets(ctx, version, variant):
             content = {"application/json": body}
         definition = {
             "parameters": [
-                {"in": location, "name": name, "required": True, "schema": {"$ref": f"{prefix}Limit"}}
+                ctx.openapi.parameter(location, name, {"$ref": f"{prefix}Limit"})
                 for location, name in (("query", "limit"), ("header", "X-Limit"), ("path", "id"))
             ],
             "requestBody": {"required": True, "content": content},
@@ -378,8 +367,7 @@ def test_mutations_are_reported_from_the_body_schema_root(ctx):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {"required": True, "content": {"application/json": {"schema": NESTED_SCHEMA}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(NESTED_SCHEMA),
         },
     )
     strategy = operation.as_strategy(generation_mode=GenerationMode.NEGATIVE)

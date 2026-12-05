@@ -2,6 +2,7 @@ import datetime
 import re
 
 import pytest
+from flask import jsonify, request
 
 import schemathesis
 from schemathesis.checks import ChecksConfig, RunChecks, collect_after_run_failures
@@ -58,7 +59,7 @@ def test_after_run_failures_are_distinct_per_check(ctx):
         def after_run(self, ctx):
             _shared_fail("boom")
 
-    schema = ctx.openapi.load_schema({"/test": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/test": {"get": {}}})
     run_checks = RunChecks.from_registry(schema.config.checks_config_for())
     failures = collect_after_run_failures(schema.config, run_checks)
 
@@ -80,7 +81,7 @@ def test_after_run_receives_run_settings(ctx, headers, expected_headers):
             internals = ctx.internals
             received.append((internals.auth, internals.headers, internals.transport_kwargs))
 
-    schema = ctx.openapi.load_schema({"/test": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/test": {"get": {}}})
     schema.config.update(headers=headers, basic_auth=("user", "pass"))
     run_checks = RunChecks.from_registry(schema.config.checks_config_for())
 
@@ -99,7 +100,7 @@ def test_after_run_errors_become_failures(ctx):
         def after_run(self, ctx):
             raise AssertionError("never reached")
 
-    schema = ctx.openapi.load_schema({"/test": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/test": {"get": {}}})
     run_checks = RunChecks.from_registry(schema.config.checks_config_for())
     failures = collect_after_run_failures(schema.config, run_checks)
 
@@ -304,7 +305,7 @@ def test_standalone_validation_passes_case_phase_to_class_check(ctx, response_fa
         def after_response(self, ctx, response, case):
             seen_phases.append(ctx.phase)
 
-    operation = ctx.openapi.load_operation("GET /test", {"responses": {"200": {"description": "OK"}}})
+    operation = ctx.openapi.load_operation("GET /test")
     case = operation.Case(
         _meta=CaseMetadata(
             generation=GenerationInfo(time=0.1, mode=GenerationMode.POSITIVE),
@@ -334,7 +335,7 @@ def test_class_based_check_fires_exactly_once_in_validate_response(ctx, response
         def after_response(self, ctx, response, case):
             call_count.append(1)
 
-    operation = ctx.openapi.load_operation("GET /test", {"responses": {"200": {"description": "OK"}}})
+    operation = ctx.openapi.load_operation("GET /test")
     case = operation.Case()
 
     case.validate_response(response_factory.requests(status_code=200))
@@ -343,7 +344,7 @@ def test_class_based_check_fires_exactly_once_in_validate_response(ctx, response
 
 
 def test_max_response_time_runs_in_validate_response(ctx, response_factory):
-    schema = ctx.openapi.load_schema({"/test": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/test": {"get": {}}})
     schema.config.checks.update(max_response_time=0.001)
     case = schema["/test"]["GET"].Case()
     response = response_factory.requests(status_code=200)
@@ -363,10 +364,38 @@ def test_disabled_class_based_check_skipped_in_validate_response(ctx, response_f
         def after_response(self, ctx, response, case):
             called.append(1)
 
-    schema = ctx.openapi.load_schema({"/test": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/test": {"get": {}}})
     schema.config.checks.update(excluded_check_names=["ShouldSkip"])
     case = schema["/test"]["GET"].Case()
 
     case.validate_response(response_factory.requests(status_code=200))
 
     assert called == []
+
+
+def test_extra_request_replaces_path_parameters_and_body(ctx):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items/{id}": {
+                "put": {
+                    "parameters": [ctx.openapi.parameter("path", "id", {"type": "integer"})],
+                    "requestBody": ctx.openapi.request_body({"type": "object"}, required=None),
+                }
+            }
+        }
+    )
+
+    @app.route("/items/<int:item_id>", methods=["PUT"])
+    def update_item(item_id):
+        return jsonify({"id": item_id, "body": request.json})
+
+    sent = []
+
+    def send_other_item(ctx, response, case):
+        sent.append(ctx.send(case, path_parameters={"id": 2}, body={"name": "other"}).json())
+
+    schema = ctx.openapi.load_app_schema(app)
+    case = schema["/items/{id}"]["PUT"].Case(path_parameters={"id": 1}, body={"name": "checked"})
+    case.call_and_validate(checks=[send_other_item])
+
+    assert sent == [{"id": 2, "body": {"name": "other"}}]

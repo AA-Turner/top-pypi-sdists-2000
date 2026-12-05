@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: gprof2dot
-Version: 2025.4.14
+Version: 2026.12.5
 Summary: Generate a dot graph from the output of several profilers.
 Home-page: https://github.com/jrfonseca/gprof2dot
 Author: Jose Fonseca
@@ -13,7 +13,7 @@ Classifier: Operating System :: OS Independent
 Classifier: License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)
 Classifier: Programming Language :: Python :: 3
 Classifier: Topic :: Software Development
-Requires-Python: >=3.8
+Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE.txt
 Dynamic: license-file
@@ -27,13 +27,9 @@ It can:
   * read output from:
     * [Linux perf](https://perf.wiki.kernel.org/)
     * [Valgrind's callgrind tool](https://valgrind.org/docs/manual/cl-manual.html)
-    * [OProfile](https://oprofile.sourceforge.net/)
-    * [Sysprof](http://www.sysprof.com/)
-    * [Xperf](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/)
     * [VTune](https://www.intel.com/content/www/us/en/developer/tools/oneapi/vtune-profiler.html)
     * [Very Sleepy](https://www.codersnotes.com/sleepy/)
     * [Python profilers](https://docs.python.org/3/library/profile.html#profile-stats)
-    * [Java's HPROF](https://docs.oracle.com/javase/7/docs/technotes/samples/hprof.html)
     * prof, [gprof](https://sourceware.org/binutils/docs/gprof/)
     * [DTrace](https://en.wikipedia.org/wiki/DTrace)
     * stackcollapse from [FlameGraph](https://github.com/brendangregg/FlameGraph)
@@ -64,7 +60,7 @@ This is the result from the [example data](https://linuxgazette.net/100/misc/vin
 
 # Requirements
 
-  * [Python](https://www.python.org/download/): known to work with version >=3.8; it will most likely _not_ work with earlier releases.
+  * [Python](https://www.python.org/download/): known to work with version >=3.10; it will most likely _not_ work with earlier releases.
   * [Graphviz](https://www.graphviz.org/Download.php): tested with version 2.26.3, but should work fine with other versions.
 
 ## Windows users
@@ -99,7 +95,7 @@ On RedHat/Fedora run
 ## Usage
 
 ```
-Usage: 
+Usage:
 	gprof2dot.py [options] [file] ...
 
 Options:
@@ -112,11 +108,11 @@ Options:
                         eliminate edges below this threshold [default: 0.1]
   -f FORMAT, --format=FORMAT
                         profile format: axe, callgrind, collapse, dtrace,
-                        hprof, json, oprofile, perf, prof, pstats, sleepy,
-                        sysprof or xperf [default: prof]
+                        json, perf, prof, pstats or sleepy [default:
+                        prof]
   --total=TOTALMETHOD   preferred method of calculating total time: callratios
-                        or callstacks (currently affects only perf format)
-                        [default: callratios]
+                        or callstacks (affects only perf, dtrace and collapse
+                        formats) [default: callratios]
   -c THEME, --colormap=THEME
                         color map: bw, color, gray, pink or print [default:
                         color]
@@ -177,55 +173,18 @@ Options:
     perf record -g -- /path/to/your/executable
     perf script | c++filt | gprof2dot.py -f perf | dot -Tpng -o output.png
 
-### oprofile
-
-    opcontrol --callgraph=16
-    opcontrol --start
-    /path/to/your/executable arg1 arg2
-    opcontrol --stop
-    opcontrol --dump
-    opreport -cgf | gprof2dot.py -f oprofile | dot -Tpng -o output.png
-
-### xperf
-
-If you're not familiar with xperf then read [this excellent article](https://blogs.msdn.com/b/pigscanfly/archive/2009/08/06/stack-walking-in-xperf.aspx) first. Then do:
-
-  * Start xperf as
-
-        xperf -on Latency -stackwalk profile
-
-  * Run your application.
-
-  * Save the data.
-`
-        xperf -d output.etl
-
-  * Start the visualizer:
-
-        xperf output.etl
-
-  * In _Trace_ menu, select _Load Symbols_. _Configure Symbol Paths_ if necessary.
-
-  * Select an area of interest on the _CPU sampling graph_, right-click, and select _Summary Table_.
-
-  * In the _Columns_ menu, make sure the _Stack_ column is enabled and visible.
-
-  * Right click on a row, choose _Export Full Table_, and save to _output.csv_.
-
-  * Then invoke gprof2dot as
-
-        gprof2dot.py -f xperf output.csv | dot -Tpng -o output.png
-
-### VTune Amplifier XE
+### VTune
 
   * Collect profile data as (also can be done from GUI):
 
-        amplxe-cl -collect hotspots -result-dir output -- your-app
+        vtune -collect hotspots -result-dir output -- your-app
 
   * Visualize profile data as:
 
-        amplxe-cl -report gprof-cc -result-dir output -format text -report-output output.txt
+        vtune -report gprof-cc -result-dir output -format text -report-output output.txt
         gprof2dot.py -f axe output.txt | dot -Tpng -o output.png
+
+  Older releases (VTune Amplifier XE) name the command `amplxe-cl` instead of `vtune`.
 
 See also [Kirill Rogozhin's blog post](http://web.archive.org/web/20130506045856/http://software.intel.com:80/en-us/blogs/2013/04/05/making-visualized-call-graph-from-intel-vtune-amplifier-xe-results).
 
@@ -234,22 +193,21 @@ See also [Kirill Rogozhin's blog post](http://web.archive.org/web/20130506045856
     /path/to/your/executable arg1 arg2
     gprof path/to/your/executable | gprof2dot.py | dot -Tpng -o output.png
 
-### python profile
-
-    python -m profile -o output.pstats path/to/your/script arg1 arg2
-    gprof2dot.py -f pstats output.pstats | dot -Tpng -o output.png
-
-### python cProfile (formerly known as lsprof)
+### python cProfile
 
     python -m cProfile -o output.pstats path/to/your/script arg1 arg2
     gprof2dot.py -f pstats output.pstats | dot -Tpng -o output.png
 
-### Java HPROF
+The pure-Python `profile` module writes the same format, but it is deprecated
+as of Python 3.15.
 
-    java -agentlib:hprof=cpu=samples ...
-    gprof2dot.py -f hprof java.hprof.txt | dot -Tpng -o output.png
+### python sampling profiler (Python 3.15+)
 
-See [Russell Power's blog post](http://web.archive.org/web/20220122110828/http://rjp.io/2012/07/03/java-profiling/) for details.
+    python -m profiling.sampling --collapsed -o output.collapse path/to/your/script arg1 arg2
+    gprof2dot.py -f collapse output.collapse | dot -Tpng -o output.png
+
+Its `--pstats` output also works with `-f pstats`, but only if gprof2dot runs
+under Python 3.15 or later, because older `pstats` modules can't read it.
 
 ### DTrace
 
@@ -280,6 +238,11 @@ Example usage:
   * Py-spy
 
         py-spy record -p <pidfile> -f raw -o out.collapse
+        gprof2dot.py -f collapse out.collapse | dot -Tpng -o output.png
+
+  * Java, with [async-profiler](https://github.com/async-profiler/async-profiler)
+
+        asprof -d 30 -o collapsed -f out.collapse <pid>
         gprof2dot.py -f collapse out.collapse | dot -Tpng -o output.png
 
 ## Compare Example
@@ -342,12 +305,12 @@ The color of the nodes and edges varies according to the _total time %_ value. I
 ## Listing functions
 
 The flag `--list-functions` permits listing the function entries found in the `gprof` input.
-This is intended as a tool to prepare for utilisations with the `--leaf` (`-l`) 
+This is intended as a tool to prepare for utilisations with the `--leaf` (`-l`)
 or `--root` (`-z`) flags.
 
   ~~~
-  prof2dot.py -f pstats /tmp/myLog.profile  --list-functions "test_segments:*:*" 
-    
+  prof2dot.py -f pstats /tmp/myLog.profile  --list-functions "test_segments:*:*"
+
   test_segments:5:<module>,
   test_segments:206:TestSegments,
   test_segments:46:<lambda>
@@ -355,11 +318,11 @@ or `--root` (`-z`) flags.
 
   - The selector argument is used with Unix/Bash globbing/pattern matching, in the same
     fashion as performed by the `-l` and `-z` flags.
-	  
-  - Entries are formatted '\<pkg\>:\<linenum\>:\<function\>'. 
-	
-  - When selector argument starts with '%', a dump of all available information is 
-	performed for selected entries,   after removal of selector's leading '%'. If 
+
+  - Entries are formatted '\<pkg\>:\<linenum\>:\<function\>'.
+
+  - When selector argument starts with '%', a dump of all available information is
+	performed for selected entries,   after removal of selector's leading '%'. If
 	selector is "+" or "*", the full list of functions is printed.
 
 

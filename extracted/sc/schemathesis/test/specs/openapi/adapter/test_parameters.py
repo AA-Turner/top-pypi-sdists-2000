@@ -29,18 +29,23 @@ USER_JSONSCHEMA = make_user_schema(middle_name={"anyOf": [{"type": "string"}, {"
 USER_JSONSCHEMA_WITH_FILE = make_user_schema(
     middle_name={"anyOf": [{"type": "string"}, {"type": "null"}]}, scan={"type": "string", "format": "binary"}
 )
+# A form field cannot send `null`, so form bodies generate none.
+USER_FORM_JSONSCHEMA = make_user_schema(middle_name={"anyOf": [{"type": "string"}]})
+USER_FORM_JSONSCHEMA_WITH_FILE = make_user_schema(
+    middle_name={"anyOf": [{"type": "string"}]}, scan={"type": "string", "format": "binary"}
+)
 OPEN_API_2_USER_FORM_PARAMETERS = [
-    {"in": "formData", "name": "first_name", "required": True, "type": "string"},
-    {"in": "formData", "name": "last_name", "required": True, "type": "string"},
-    {"in": "formData", "name": "middle_name", "required": True, "type": "string", "x-nullable": True},
+    {"name": "first_name", "in": "formData", "required": True, "type": "string"},
+    {"name": "last_name", "in": "formData", "required": True, "type": "string"},
+    {"name": "middle_name", "in": "formData", "required": True, "type": "string", "x-nullable": True},
 ]
 OPEN_API_2_USER_FORM_WITH_FILE_PARAMETERS = [
     *OPEN_API_2_USER_FORM_PARAMETERS,
-    {"in": "formData", "name": "scan", "required": True, "type": "file"},
+    {"name": "scan", "in": "formData", "required": True, "type": "file"},
 ]
 OPEN_API_2_USER_IN_BODY = {
-    "in": "body",
     "name": "user",
+    "in": "body",
     "schema": make_user_schema(middle_name={"type": "string", "x-nullable": True}),
 }
 OPEN_API_3_USER = make_user_schema(middle_name={"type": "string", "nullable": True})
@@ -61,7 +66,6 @@ def make_openapi_2_schema(ctx):
                         "parameters": parameters,
                         "consumes": consumes,
                         "produces": ["application/json"],
-                        "responses": {"200": {"description": "OK"}},
                     }
                 }
             },
@@ -137,7 +141,7 @@ def test_forms_open_api_2(consumes, make_openapi_2_schema):
                 for value in consumes
             ]
         ),
-        [USER_JSONSCHEMA] * len(consumes),
+        [USER_FORM_JSONSCHEMA] * len(consumes),
     )
 
 
@@ -166,7 +170,7 @@ def test_multipart_form_open_api_2(
                 )
             ]
         ),
-        [USER_JSONSCHEMA_WITH_FILE],
+        [USER_FORM_JSONSCHEMA_WITH_FILE],
     )
 
 
@@ -191,7 +195,7 @@ def test_urlencoded_form_open_api_3(make_openapi_3_schema):
                 )
             ]
         ),
-        [USER_JSONSCHEMA],
+        [USER_FORM_JSONSCHEMA],
     )
 
 
@@ -219,7 +223,7 @@ def test_loose_urlencoded_form_open_api_3(make_openapi_3_schema):
             ]
         ),
         # Conversion sets `type: object`, so it matches the default User schema
-        [USER_JSONSCHEMA],
+        [USER_FORM_JSONSCHEMA],
     )
 
 
@@ -244,7 +248,7 @@ def test_multipart_form_open_api_3(make_openapi_3_schema):
                 )
             ]
         ),
-        [USER_JSONSCHEMA_WITH_FILE],
+        [USER_FORM_JSONSCHEMA_WITH_FILE],
     )
 
 
@@ -257,7 +261,6 @@ def test_swagger_form_body_requires_only_required_parameters(ctx):
                 {"name": "name", "in": "formData", "type": "string", "required": True},
                 {"name": "nickname", "in": "formData", "type": "string"},
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="2.0",
     )
@@ -308,15 +311,15 @@ def test_payload_open_api_2(
 
 
 @pytest.mark.parametrize(
-    "media_types",
+    ("media_types", "expected"),
     [
-        ["application/json"],
-        ["application/json", "application/xml"],
+        (["application/json"], [USER_JSONSCHEMA]),
+        (["application/json", "application/xml"], [USER_JSONSCHEMA] * 2),
         # Forms can be also combined
-        ["application/x-www-form-urlencoded", "multipart/form-data"],
+        (["application/x-www-form-urlencoded", "multipart/form-data"], [USER_FORM_JSONSCHEMA] * 2),
     ],
 )
-def test_payload_open_api_3(media_types, make_openapi_3_schema):
+def test_payload_open_api_3(media_types, expected, make_openapi_3_schema):
     schema = make_openapi_3_schema(
         {
             "required": True,
@@ -338,12 +341,12 @@ def test_payload_open_api_3(media_types, make_openapi_3_schema):
                 for media_type in media_types
             ]
         ),
-        [USER_JSONSCHEMA] * len(media_types),
+        expected,
     )
 
 
 def test_parameter_set_get(ctx, make_openapi_3_schema):
-    header = {"in": "header", "name": "id", "required": True, "schema": {}}
+    header = ctx.openapi.parameter("header", "id", {})
     raw_schema = make_openapi_3_schema(parameters=[header])
     schema = ctx.openapi.load_schema(raw_schema["paths"])
     headers = schema["/users"]["POST"].headers
@@ -367,7 +370,7 @@ QUERY = {"name": "a", "in": "query", "schema": {"type": "string"}}
 )
 def test_query_and_querystring_are_mutually_exclusive(ctx, parameters):
     schema = ctx.openapi.load_schema(
-        {"/users": {"get": {"parameters": parameters, "responses": {"200": {"description": "OK"}}}}},
+        {"/users": {"get": {"parameters": parameters}}},
         version="3.2.0",
     )
     with pytest.raises(InvalidSchema):
@@ -375,9 +378,7 @@ def test_query_and_querystring_are_mutually_exclusive(ctx, parameters):
 
 
 def test_single_querystring_parameter_is_accepted(ctx):
-    operation = ctx.openapi.load_operation(
-        "GET /users", {"parameters": [QUERYSTRING], "responses": {"200": {"description": "OK"}}}, version="3.2.0"
-    )
+    operation = ctx.openapi.load_operation("GET /users", {"parameters": [QUERYSTRING]}, version="3.2.0")
     assert [parameter.name for parameter in operation.query] == ["raw"]
 
 
@@ -391,7 +392,6 @@ def test_parameter_with_non_string_location_is_skipped(ctx, version, schema):
         "GET /users",
         {
             "parameters": [{"name": "q", "in": 5, **schema}, {"name": "id", "in": "query", **schema}],
-            "responses": {"200": {"description": "OK"}},
         },
         version=version,
     )
@@ -451,8 +451,7 @@ def test_request_body_resource_name_comes_from_its_reference(ctx, schema, expect
     operation = ctx.openapi.load_operation(
         "POST /users",
         {
-            "requestBody": {"content": {"application/json": {"schema": schema}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(schema, required=None),
         },
         components={"schemas": {"User": {"type": "object"}}},
     )
@@ -483,7 +482,6 @@ def test_swagger_array_enum_constrains_items(ctx, enum, items, expected):
                     "items": items,
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="2.0",
     )
@@ -512,7 +510,6 @@ def test_required_content_parameter_with_broken_schema_reference(ctx, ref, match
                             "content": {"application/json": {"schema": {"$ref": ref}}},
                         }
                     ],
-                    "responses": {"200": {"description": "OK"}},
                 }
             }
         },
@@ -528,10 +525,9 @@ def test_fuzzing_mixes_in_examples_of_boolean_schema_query_parameter(ctx):
         "GET /users",
         {
             "parameters": [
-                {"name": "page", "in": "query", "schema": {"type": "integer"}},
+                ctx.openapi.parameter("query", "page", {"type": "integer"}, required=None),
                 {"name": "q", "in": "query", "required": True, "schema": True, "example": "picked"},
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="3.1.0",
     )
@@ -553,7 +549,6 @@ def test_parameter_lists_each_declared_example_once(ctx, version, parameter):
         "GET /users",
         {
             "parameters": [{"name": "q", "in": "query", "required": True, **parameter}],
-            "responses": {"200": {"description": "OK"}},
         },
         version=version,
     )
@@ -575,7 +570,6 @@ def test_fuzzing_skips_examples_that_drop_a_required_parameter_from_the_wire(ctx
                     "examples": {"empty": {"value": []}},
                 }
             ],
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert [case.query for case in generate_many(operation.as_strategy(), 50) if not case.query.get("tags")] == []
@@ -595,7 +589,7 @@ def test_fuzzing_skips_examples_that_drop_a_required_parameter_from_the_wire(ctx
 def test_parameter_examples_come_from_definition_and_schema(ctx, parameter, expected):
     operation = ctx.openapi.load_operation(
         "GET /users",
-        {"parameters": [{"name": "q", "in": "query", **parameter}], "responses": {"200": {"description": "OK"}}},
+        {"parameters": [{"name": "q", "in": "query", **parameter}]},
     )
     assert [parameter.examples for parameter in operation.query] == [expected]
 
@@ -605,7 +599,6 @@ def test_request_body_without_schema_has_an_empty_schema(ctx):
         "POST /users",
         {
             "requestBody": {"required": True, "content": {"application/json": {}}},
-            "responses": {"200": {"description": "OK"}},
         },
     )
     assert [body.raw_schema for body in operation.body] == [{}]
@@ -618,7 +611,6 @@ def test_swagger_examples_list_holds_example_objects_and_raw_values(ctx):
             "parameters": [
                 {"name": "q", "in": "query", "type": "string", "x-examples": [{"value": "wrapped"}, "raw value"]}
             ],
-            "responses": {"200": {"description": "OK"}},
         },
         version="2.0",
     )
@@ -642,7 +634,6 @@ def test_fuzzing_mixes_in_named_body_examples(ctx, example):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
         components={"examples": {"Picked": {"value": {"name": "picked"}}}},
     )
@@ -663,7 +654,6 @@ def test_negative_bodies_never_reuse_schema_examples(ctx):
                     }
                 },
             },
-            "responses": {"200": {"description": "OK"}},
         },
     )
     bodies = [case.body for case in generate_many(operation.as_strategy(generation_mode=GenerationMode.NEGATIVE), 50)]

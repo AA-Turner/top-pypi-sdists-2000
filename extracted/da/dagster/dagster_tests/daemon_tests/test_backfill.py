@@ -25,7 +25,7 @@ from dagster._core.definitions.selector import (
     PartitionsByAssetSelector,
     PartitionsSelector,
 )
-from dagster._core.errors import DagsterUserCodeUnreachableError
+from dagster._core.errors import DagsterCodeLocationNotFoundError, DagsterUserCodeUnreachableError
 from dagster._core.events import DagsterEventType
 from dagster._core.execution.asset_backfill import (
     AssetBackfillData,
@@ -52,6 +52,7 @@ from dagster._core.storage.tags import (
     BACKFILL_TAGS,
     MAX_RETRIES_TAG,
     PARTITION_NAME_TAG,
+    USER_TAG,
 )
 from dagster._core.test_utils import (
     create_run_for_test,
@@ -1192,13 +1193,9 @@ def test_unloadable_backfill(instance, workspace_context):
 
     assert instance.get_runs_count() == 0
     backfill = instance.get_backfill("simple")
-    assert backfill.status == BulkActionStatus.FAILING
-    assert isinstance(backfill.error, SerializableErrorInfo)
-
-    # one more iteration to ensure the launched runs are canceled, then the backfill is marked failed
-    list(execute_backfill_iteration(workspace_context, get_default_daemon_logger("BackfillDaemon")))
-    backfill = instance.get_backfill("simple")
-    assert backfill.status == BulkActionStatus.FAILED
+    assert backfill.status == BulkActionStatus.REQUESTED
+    assert backfill.failure_count == 0
+    assert backfill.error is None
 
 
 def test_unloadable_asset_backfill(instance, workspace_context):
@@ -1517,12 +1514,16 @@ def test_job_backfill_code_server_unreachable_retry(
     assert updated_backfill.failure_count == 0
 
 
+@pytest.mark.parametrize(
+    "outage_error", [DagsterUserCodeUnreachableError, DagsterCodeLocationNotFoundError]
+)
 def test_job_backfill_does_not_relaunch_existing_runs_on_retry(
     instance: DagsterInstance,
     workspace_context: WorkspaceProcessContext,
     remote_repo: RemoteRepository,
+    outage_error: type[Exception],
 ):
-    """A transient DagsterUserCodeUnreachableError partway through a chunk submission must
+    """A transient code location outage partway through a chunk submission must
     pause the backfill (stay REQUESTED, no failure_count increment) and the next daemon
     iteration must resume by submitting only the partitions that don't already have a run.
 
@@ -1552,7 +1553,7 @@ def test_job_backfill_does_not_relaunch_existing_runs_on_retry(
         nonlocal create_calls
         create_calls += 1
         if create_calls == 2:
-            raise DagsterUserCodeUnreachableError("Code server unreachable mid-chunk")
+            raise outage_error("Code server unreachable mid-chunk")
         return create_backfill_run(*args, **kwargs)
 
     with mock.patch(
@@ -4371,6 +4372,61 @@ def test_run_retry_not_part_of_completed_backfill(
     assert retried_run.run_id not in [
         r.run_id for r in instance.get_runs(filters=RunsFilter.for_backfill(backfill_id))
     ]
+
+
+def test_run_retry_of_in_progress_backfill_keeps_backfill_and_user_tags(
+    instance: DagsterInstance,
+    workspace_context: WorkspaceProcessContext,
+    workspace_request_context: BaseWorkspaceRequestContext,
+    code_location: CodeLocation,
+    remote_repo: RemoteRepository,
+):
+    backfill_id = "retry_in_progress_backfill"
+    instance.add_backfill(
+        PartitionBackfill.from_asset_partitions(
+            asset_graph=workspace_request_context.asset_graph,
+            backfill_id=backfill_id,
+            tags={USER_TAG: "backfill_user@example.com"},
+            backfill_timestamp=get_current_timestamp(),
+            asset_selection=[dg.AssetKey("foo"), dg.AssetKey("a1"), dg.AssetKey("bar")],
+            partition_names=static_partitions.get_partition_keys(),
+            dynamic_partitions_store=instance,
+            all_partitions=False,
+            title=None,
+            description=None,
+            run_config=None,
+        )
+    )
+    list(execute_backfill_iteration(workspace_context, get_default_daemon_logger("BackfillDaemon")))
+    wait_for_all_runs_to_finish(instance, timeout=30)
+    backfill = instance.get_backfill(backfill_id)
+    assert backfill
+    assert backfill.status == BulkActionStatus.REQUESTED
+
+    run_to_retry = instance.get_runs()[0]
+    assert run_to_retry.tags[USER_TAG] == "backfill_user@example.com"
+    remote_job = code_location.get_job(
+        JobSubsetSelector(
+            location_name=code_location.name,
+            repository_name=remote_repo.name,
+            job_name=run_to_retry.job_name,
+            asset_selection=run_to_retry.asset_selection,
+            op_selection=None,
+        )
+    )
+    retried_run = instance.create_reexecuted_run(
+        parent_run=run_to_retry,
+        request_context=workspace_request_context,
+        code_location=code_location,
+        remote_job=remote_job,
+        strategy=ReexecutionStrategy.ALL_STEPS,
+        run_config=run_to_retry.run_config,
+        use_parent_run_tags=True,
+    )
+
+    # Retries of an in-progress backfill's runs stay part of it, and keep the user who launched it
+    assert retried_run.tags[BACKFILL_ID_TAG] == backfill_id
+    assert retried_run.tags[USER_TAG] == "backfill_user@example.com"
 
 
 def test_multi_partitioned_asset_backfill(

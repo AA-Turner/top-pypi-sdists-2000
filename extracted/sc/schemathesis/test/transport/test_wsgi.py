@@ -16,7 +16,7 @@ def test_plain_wsgi_app_exception_reaches_the_caller(ctx):
     def app(environ, start_response):
         raise ValueError("something broke")
 
-    operation = ctx.openapi.load_operation("GET /api/crash", {"responses": {"200": {"description": "OK"}}})
+    operation = ctx.openapi.load_operation("GET /api/crash")
     with pytest.raises(ValueError, match="something broke"):
         operation.Case().call(app=app)
 
@@ -29,7 +29,7 @@ def test_wsgi_reraises_server_exception(ctx):
     def crash():
         raise ValueError("something broke")
 
-    operation = ctx.openapi.load_operation("GET /api/crash", {"responses": {"200": {"description": "OK"}}})
+    operation = ctx.openapi.load_operation("GET /api/crash")
     strategy = operation.as_strategy()
 
     @run_given(case=strategy, max_examples=1)
@@ -47,7 +47,7 @@ def test_wsgi_server_exception_keeps_its_own_notes(ctx):
         error.add_note("Raised by the app")
         raise error
 
-    schema = ctx.openapi.load_schema({"/api/crash": {"get": {"responses": {"200": {"description": "OK"}}}}})
+    schema = ctx.openapi.load_schema({"/api/crash": {"get": {}}})
     with pytest.raises(ValueError, match="something broke") as exc_info:
         schema["/api/crash"]["GET"].Case().call(app=app)
     assert exc_info.value.__notes__ == [
@@ -63,7 +63,7 @@ def test_wsgi_response_decodes_declared_charset(ctx):
     def text():
         return Response("café".encode("latin-1"), content_type="text/plain; charset=latin-1")
 
-    operation = ctx.openapi.load_operation("GET /api/text", {"responses": {"200": {"description": "OK"}}})
+    operation = ctx.openapi.load_operation("GET /api/text")
     response = operation.Case().call(app=app)
 
     assert (response.message, response.encoding, response.text) == ("OK", "latin-1", "café")
@@ -99,15 +99,7 @@ def test_cookies(ctx):
     operation = ctx.openapi.load_operation(
         "GET /cookies",
         {
-            "parameters": [
-                {
-                    "name": "token",
-                    "in": "cookie",
-                    "required": True,
-                    "schema": {"type": "string", "enum": ["test"]},
-                }
-            ],
-            "responses": {"200": {"description": "OK"}},
+            "parameters": [ctx.openapi.parameter("cookie", "token", {"type": "string", "enum": ["test"]})],
         },
     )
 
@@ -142,8 +134,7 @@ def test_session_auth_reaches_the_app(ctx, base_url):
     operation = ctx.openapi.load_operation(
         "POST /items",
         {
-            "requestBody": {"content": {"application/json": {"schema": {"type": "object"}}}},
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body({"type": "object"}, required=None),
         },
     )
     session = requests.Session()
@@ -172,10 +163,9 @@ def test_binary_body(ctx):
     operation = ctx.openapi.load_operation(
         "POST /api/upload_file",
         {
-            "requestBody": {
-                "content": {"application/octet-stream": {"schema": {"format": "binary", "type": "string"}}}
-            },
-            "responses": {"200": {"description": "OK"}},
+            "requestBody": ctx.openapi.request_body(
+                {"format": "binary", "type": "string"}, media_type="application/octet-stream", required=None
+            ),
         },
     )
     strategy = operation.as_strategy()

@@ -1,7 +1,7 @@
 # Human friendly input/output in Python.
 #
 # Author: Peter Odding <peter@peterodding.com>
-# Last Change: March 6, 2020
+# Last Change: December 5, 2026
 # URL: https://humanfriendly.readthedocs.io
 
 """
@@ -25,7 +25,6 @@ its much better error reporting) but I've yet to publish a test suite that
 import functools
 import logging
 import os
-import pipes
 import shutil
 import sys
 import tempfile
@@ -33,7 +32,7 @@ import time
 import unittest
 
 # Modules included in our package.
-from humanfriendly.compat import StringIO
+from humanfriendly.compat import StringIO, quote
 from humanfriendly.text import random_string
 
 # Initialize a logger for this module.
@@ -521,7 +520,7 @@ class MockedProgram(CustomSearchPath):
         pathname = os.path.join(directory, self.program_name)
         with open(pathname, 'w') as handle:
             handle.write('#!/bin/sh\n')
-            handle.write('echo > %s\n' % pipes.quote(self.program_signal_file))
+            handle.write('echo > %s\n' % quote(self.program_signal_file))
             if self.program_script:
                 handle.write('%s\n' % self.program_script.strip())
             handle.write('exit %i\n' % self.program_returncode)

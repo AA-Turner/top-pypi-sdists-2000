@@ -3,13 +3,15 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from schemathesis.auths import ReauthState
 from schemathesis.checks import RunChecks
 from schemathesis.config import CoveragePhaseConfig, ExamplesPhaseConfig, FuzzingPhaseConfig, ProjectConfig
+from schemathesis.core.behaviors import BehaviorCensus, Exchange
 from schemathesis.core.error_feedback import ErrorFeedbackStore
 from schemathesis.core.error_feedback.collector import record_observations
+from schemathesis.core.failures import Failure
 from schemathesis.core.statistic import StatefulInference
 from schemathesis.engine._lazy import LazyInit
 from schemathesis.engine.control import ExecutionControl
@@ -62,6 +64,18 @@ class _SliceBudget:
         return now + max(deadline - now, 0.0) / remaining_operations
 
 
+class TransportKwargs(TypedDict, total=False):
+    """Request settings the engine passes to the transport for every call."""
+
+    headers: dict[str, str]
+    max_redirects: int | None
+    verify: bool | str | None
+    cert: str | tuple[str, str] | None
+    timeout: float | int
+    proxies: dict[str, str]
+    session: requests.Session
+
+
 @dataclass(slots=True)
 class SentInput:
     """What the first send of an input produced; later copies of the input repeat it."""
@@ -79,6 +93,7 @@ class EngineContext:
     start_time: float
     observations: Observations | None
     link_calibration: LinkCalibrationState | None
+    behaviors: BehaviorCensus
 
     __slots__ = (
         "schema",
@@ -86,6 +101,7 @@ class EngineContext:
         "outcome_cache",
         "health",
         "server",
+        "behaviors",
         "link_calibration",
         "start_time",
         "observations",
@@ -110,6 +126,11 @@ class EngineContext:
         "coverage_session",
         "held_back_cases",
         "failed_operations",
+        "stateful_failures",
+        "known_behaviors",
+        "stale_passes",
+        "held_back_stale",
+        "valid_only",
         "auth_header_log",
         "reauth",
     )
@@ -134,6 +155,7 @@ class EngineContext:
         self.outcome_cache = {}
         self.health = HealthState()
         self.server = ServerMonitor(health=self.health)
+        self.behaviors = BehaviorCensus(sources=schema.behavior_sources)
         self.link_calibration = LinkCalibrationState() if schema.config.phases.stateful.link_calibration else None
         self.observations = observations
         self._thread_local = threading.local()
@@ -141,7 +163,7 @@ class EngineContext:
         self._reserved_time = 0.0
         self.cycle_index = 0
         self._stateful_suites = 0
-        self._transport_kwargs_cache: dict[str | None, dict[str, Any]] = {}
+        self._transport_kwargs_cache: dict[str | None, TransportKwargs] = {}
         self._extra_data_source = LazyInit.UNSET
         self._extra_data_source_lock = threading.Lock()
         self._error_feedback = LazyInit.UNSET
@@ -161,6 +183,15 @@ class EngineContext:
         self.held_back_cases: dict[str, list[Case]] = {}
         # Operations whose fuzzing already failed in this run.
         self.failed_operations: set[str] = set()
+        # Failures stateful testing reported, kept across its turns so later turns skip them.
+        self.stateful_failures: set[Failure] = set()
+        # Distinct behaviors each operation had shown by its last fuzzing pass, and its passes in a row without a new one.
+        self.known_behaviors: dict[str, int] = {}
+        self.stale_passes: dict[str, int] = {}
+        # Whether the current cycle held an operation back for showing nothing new.
+        self.held_back_stale = False
+        # Whether fuzzing sends only valid requests, to reach operations that have not accepted one yet.
+        self.valid_only = False
         self.auth_header_log = AuthHeaderLog()
 
     def _repr_pretty_(self, *args: Any, **kwargs: Any) -> None: ...
@@ -197,6 +228,17 @@ class EngineContext:
         if self.observations is not None:
             self.observations.extract_observations_from(recorder)
 
+    def record_behavior(self, case: Case, response: Response) -> None:
+        declared = case.operation.query
+        self.behaviors.record(
+            operation_label=case.operation.label,
+            exchange=Exchange(
+                case=case,
+                response=response,
+                query_parameters=frozenset(name for name in case.query if name in declared),
+            ),
+        )
+
     def record_error_feedback(
         self,
         *,
@@ -204,7 +246,7 @@ class EngineContext:
         response: Response,
         recorder: ScenarioRecorder,
         observations: tuple[Observation, ...],
-        transport_kwargs: dict[str, Any],
+        transport_kwargs: TransportKwargs,
     ) -> None:
         """Route one response into the error-feedback store: field-level, then schema-level observations."""
         assert self.error_feedback is not None
@@ -220,7 +262,7 @@ class EngineContext:
             recorder=recorder,
             case=case,
             response=response,
-            transport_kwargs=transport_kwargs,
+            transport_kwargs=dict(transport_kwargs),
             cache_writer=self.cache.writer,
         )
 
@@ -248,7 +290,7 @@ class EngineContext:
         return None
 
     def constants_value_source(self) -> ConstantsPool | None:
-        # The pool is read-only during draws and values are picked via `st.randoms()`, so strategies stay reproducible.
+        # The pool is read-only during draws and values are picked with randomness drawn through Hypothesis, so strategies stay reproducible.
         if self.constants_extraction.is_empty():
             return None
         return self.constants_extraction
@@ -298,6 +340,12 @@ class EngineContext:
         """Cycle seed mixed with the operation label, so operations with identical parameters draw different inputs."""
         return derive_operation_seed(self.cycle_seed, operation.label)
 
+    def repeat_seed(self, operation: APIOperation) -> int | None:
+        """Fixed seed for a repeat of a deterministic run, so it does not replay the first pass."""
+        if self.cycle_index == 0:
+            return None
+        return derive_operation_seed(derive_repeat_seed(0, self.cycle_index), operation.label)
+
     def next_stateful_seed(self) -> int | None:
         """Seed for the next stateful suite; every suite in the run gets its own, cycles included."""
         index = self._stateful_suites
@@ -330,18 +378,18 @@ class EngineContext:
         deadline = getattr(self._thread_local, "slice_deadline", None)
         return deadline is not None and time.monotonic() >= deadline
 
-    def get_transport_kwargs(self, operation: APIOperation | None = None) -> dict[str, Any]:
+    def get_transport_kwargs(self, operation: APIOperation | None = None) -> TransportKwargs:
         key = operation.label if operation is not None else None
         cached = self._transport_kwargs_cache.get(key)
         if cached is None:
             config = self.config
             settings = config.request_settings_for(operation=operation)
-            cached = {
-                "headers": config.headers_for(operation=operation),
-                "max_redirects": config.max_redirects_for(operation=operation),
-                "verify": settings.verify,
-                "cert": settings.cert,
-            }
+            cached = TransportKwargs(
+                headers=config.headers_for(operation=operation),
+                max_redirects=config.max_redirects_for(operation=operation),
+                verify=settings.verify,
+                cert=settings.cert,
+            )
             # An explicit `None` would override the transport's default timeout and let a request hang forever.
             if settings.timeout is not None:
                 cached["timeout"] = settings.timeout

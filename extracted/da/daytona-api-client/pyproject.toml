@@ -1,6 +1,6 @@
 [project]
 name = "daytona_api_client"
-version = "0.234.3"
+version = "0.238.0"
 description = "Daytona"
 authors = [
   {name = "Daytona Platforms Inc.",email = "support@daytona.com"},
@@ -12,9 +12,9 @@ requires-python = ">=3.10"
 
 dependencies = [
   "urllib3 (>=2.8.0,<3.0.0)",
-  "python-dateutil (>=2.9.0.post0)",
-  "pydantic (>=2.8.0)",
-  "typing-extensions (>=4.16.0)",
+  "python-dateutil (>=2.8.2,<5)",
+  "pydantic (>=2.8.0,<3)",
+  "typing-extensions (>=4.6.1,<5)",
 ]
 
 [project.urls]

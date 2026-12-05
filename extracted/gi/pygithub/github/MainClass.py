@@ -126,10 +126,10 @@ import github.HookDescription
 import github.Issue
 import github.License
 import github.NamedUser
-import github.RateLimitOverview
 import github.RepositoryDiscussion
 import github.Topic
 from github import Consts
+from github.compat import deprecated
 from github.GithubIntegration import GithubIntegration
 from github.GithubObject import (
     CompletableGithubObject,
@@ -233,7 +233,6 @@ class Github:
                             Note that some PyGithub methods might downgrade this version if it is not supported by the implementation.
                             Set to None to not specify any version
         """
-
         assert login_or_token is None or isinstance(login_or_token, str), login_or_token
         assert password is None or isinstance(password, str), password
         assert jwt is None or isinstance(jwt, str), jwt
@@ -305,10 +304,13 @@ class Github:
         """
         kwargs = self.__requester.kwargs
         kwargs.update(lazy=lazy)
-        return Github(**kwargs)
+        gh = Github(**kwargs)
+        gh.requester.useCurrentRateLimits(self.__requester)
+        return gh
 
     def close(self) -> None:
-        """Close connections to the server. Alternatively, use the Github
+        """
+        Close connections to the server. Alternatively, use the Github
         object as a context manager:
 
         .. code-block:: python
@@ -355,38 +357,59 @@ class Github:
     # v3: (and add/keep ad hoc properties for specific useful headers like rate limiting, oauth scopes, etc.)
     # v3: Return an instance of a class: using a tuple did not allow to add a field "resettime"
     @property
+    @deprecated("Use current_rate_limits instead")
     def rate_limiting(self) -> tuple[int, int]:
         """
         First value is requests remaining, second value is request limit.
         """
         remaining, limit = self.__requester.rate_limiting
         if limit < 0:
-            self.get_rate_limit()
+            self.current_rate_limits.update()
         return self.__requester.rate_limiting
 
     @property
+    @deprecated("Use current_rate_limits instead")
     def rate_limiting_resettime(self) -> int:
         """
         Unix timestamp indicating when rate limiting will reset.
         """
         if self.__requester.rate_limiting_resettime == 0:
-            self.get_rate_limit()
+            self.current_rate_limits.update()
         return self.__requester.rate_limiting_resettime
 
+    @property
+    def current_rate_limits(self) -> RateLimitOverview:
+        """
+        Latest rate limits known to the requester of this instance, per resource. This does not send any request.
+
+        Values come from the response headers of requests made through the requester of this instance.
+        Attributes of ``resources`` are ``None`` until values for that resource are known or if the resource is unknown
+        to :class:`github.RateLimit.RateLimit`. Use :meth:`github.RateLimitOverview.RateLimitOverview.update` to fetch latest values.
+
+        """
+        return self.__requester.current_rate_limits
+
+    @deprecated("Use current_rate_limits.update() instead")
     def get_rate_limit(self) -> RateLimitOverview:
         """
-        Rate limit overview that provides general status and status for different resources (core/search/graphql).
-
-        :calls: `GET /rate_limit <https://docs.github.com/en/rest/reference/rate-limit>`_
-
+        Deprecated by current_rate_limits.update().
         """
-        headers, data = self.__requester.requestJsonAndCheck("GET", "/rate_limit")
-        return github.RateLimitOverview.RateLimitOverview(self.__requester, headers, data)
+        return self.current_rate_limits.update()
 
     @property
     def oauth_scopes(self) -> list[str] | None:
         """
-        :type: list of string
+        OAuth scopes of the token this instance authenticates with.
+
+        This invokes a ``GET /rate_limit`` request if this instance has never sent a request,
+        or if responses never provided the ``X-OAuth-Scopes`` response header. Such a request
+        is not counted against the rate limit.
+
+        If the token does not report scopes (for example a GitHub App installation token),
+        the value is ``None``.
+
+        :calls: `GET /rate_limit <https://docs.github.com/en/rest/reference/rate-limit>`_
+        :type: list of string or None
         """
         return self.__requester.oauth_scopes
 
@@ -394,7 +417,6 @@ class Github:
         """
         :calls: `GET /license/{license} <https://docs.github.com/en/rest/reference/licenses#get-a-license>`_
         """
-
         assert isinstance(key, str), key
         key = urllib.parse.quote(key)
         headers, data = self.__requester.requestJsonAndCheck("GET", f"/licenses/{key}")
@@ -404,7 +426,6 @@ class Github:
         """
         :calls: `GET /licenses <https://docs.github.com/en/rest/reference/licenses#get-all-commonly-used-licenses>`_
         """
-
         url_parameters: dict[str, Any] = {}
 
         return PaginatedList(github.License.License, self.__requester, "/licenses", url_parameters)
@@ -413,16 +434,13 @@ class Github:
         """
         :calls: `GET /events <https://docs.github.com/en/rest/reference/activity#list-public-events>`_
         """
-
         return PaginatedList(github.Event.Event, self.__requester, "/events", None)
 
     @overload
-    def get_user(self, login: _NotSetType = NotSet, lazy: Opt[bool] = NotSet) -> AuthenticatedUser:
-        ...
+    def get_user(self, login: _NotSetType = NotSet, lazy: Opt[bool] = NotSet) -> AuthenticatedUser: ...
 
     @overload
-    def get_user(self, login: str, lazy: Opt[bool] = NotSet) -> NamedUser:
-        ...
+    def get_user(self, login: str, lazy: Opt[bool] = NotSet) -> NamedUser: ...
 
     # v3: remove lazy argument, laziness is fully controlled via requester
     def get_user(self, login: Opt[str] = NotSet, lazy: Opt[bool] = NotSet) -> NamedUser | AuthenticatedUser:
@@ -542,6 +560,9 @@ class Github:
         )
 
     def get_repository_discussion(self, node_id: str, discussion_graphql_schema: str) -> RepositoryDiscussion:
+        """
+        :graphql: `query Query.node <https://docs.github.com/en/graphql/reference/meta#query-node>`_
+        """
         return self.__requester.graphql_node_class(
             node_id, discussion_graphql_schema, github.RepositoryDiscussion.RepositoryDiscussion, "Discussion"
         )
@@ -559,7 +580,7 @@ class Github:
         """
         headers, data = self.__requester.requestJsonAndCheck(
             "GET",
-            "/projects/columns/%d" % id,
+            f"/projects/columns/{id}",
             headers={"Accept": Consts.mediaTypeProjectsPreview},
         )
         return github.ProjectColumn.ProjectColumn(self.__requester, headers, data)
@@ -1100,7 +1121,6 @@ class Github:
         """
         :calls: `GET /apps/{app_slug} <https://docs.github.com/en/rest/reference/apps>`_ or `GET /app <https://docs.github.com/en/rest/reference/apps>`_
         """
-
         if slug is NotSet:
             # with no slug given, calling /app returns the authenticated app,
             # including the actual /apps/{slug}
