@@ -104,14 +104,24 @@ class Version:
     :param build: an optional build string
     :raises ValueError: if a numeric part is negative or the version exceeds
         :attr:`MAX_LENGTH`
+
+    .. versionchanged:: 3.2.1
+
+       Negative fractional numeric version parts now raise
+       :exc:`ValueError` instead of being silently truncated to zero.
     """
 
     __slots__ = ("_major", "_minor", "_patch", "_prerelease", "_build")
 
     #: The names of the different parts of a version
     NAMES: ClassVar[Tuple[str, ...]] = tuple([item[1:] for item in __slots__])
+    """The names of the different parts of a version."""
 
-    MAX_LENGTH: Final[int] = 255 
+    MAX_LENGTH: Final[int] = 255
+    """Maximum length of characters of a version input string.
+
+       .. versionadded:: 3.1.3
+    """
 
     #: Regex for number in a build
     _LAST_NUMBER: ClassVar[Pattern[str]] = re.compile(r"(\d+)")
@@ -184,14 +194,24 @@ class Version:
                 raise ValueError(length_error)
 
         # Build a dictionary of the arguments except prerelease and build
-        version_parts = {"major": int(major), "minor": int(minor), "patch": int(patch)}
+        original_parts = {"major": major, "minor": minor, "patch": patch}
+        version_parts = {name: int(value) for name, value in original_parts.items()}
 
         # Custom __int__ methods can return huge integers, so check the converted
         # values too before rendering them for the combined-length calculation.
         for name, value in version_parts.items():
-            if value < 0:
+            original = original_parts[name]
+            is_negative = value < 0
+            # For built-in integers and integer strings, int() preserves the sign.
+            # Other inputs can lose it, e.g. int(-0.5) is zero.
+            if not is_negative and type(original) not in (int, str, bytes):
+                try:
+                    is_negative = original < 0  # type: ignore[operator]
+                except TypeError:
+                    is_negative = False  # SupportsInt does not require ordering.
+            if is_negative:
                 raise ValueError(
-                    f"{name!r} is negative. A version can only be positive."
+                    f"{name!r} is negative. Version numbers must be non-negative."
                 )
             if value >= numeric_limit:
                 raise ValueError(length_error)
@@ -386,7 +406,7 @@ class Version:
             string = string[: max(end - len(next_), start)] + next_ + string[end:]
         return string
 
-    def bump_major(self) -> "Version":
+    def bump_major(self: T) -> T:
         """
         Raise the major part of the version, return a new object but leave self
         untouched.
@@ -400,7 +420,7 @@ class Version:
         cls = type(self)
         return cls(self._major + 1)
 
-    def bump_minor(self) -> "Version":
+    def bump_minor(self: T) -> T:
         """
         Raise the minor part of the version, return a new object but leave self
         untouched.
@@ -414,7 +434,7 @@ class Version:
         cls = type(self)
         return cls(self._major, self._minor + 1)
 
-    def bump_patch(self) -> "Version":
+    def bump_patch(self: T) -> T:
         """
         Raise the patch part of the version, return a new object but leave self
         untouched.
@@ -429,10 +449,10 @@ class Version:
         return cls(self._major, self._minor, self._patch + 1)
 
     def bump_prerelease(
-        self,
+        self: T,
         token: Optional[str] = "rc",
         bump_when_empty: Optional[bool] = False
-    ) -> "Version":
+    ) -> T:
         """
         Raise the prerelease part of the version, return a new object but leave
         self untouched.
@@ -479,7 +499,7 @@ class Version:
 
         return cls(self._major, self._minor, patch, prerelease)
 
-    def bump_build(self, token: Optional[str] = "build") -> "Version":
+    def bump_build(self: T, token: Optional[str] = "build") -> T:
         """
         Raise the build part of the version, return a new object but leave self
         untouched.
@@ -559,11 +579,18 @@ build='build.10')
 
         return self._nat_cmp(rc1, rc2)
 
-    def next_version(self, part: str, prerelease_token: str = "rc") -> "Version":
+    def next_version(self: T, part: str, prerelease_token: str = "rc") -> T:
         """
         Determines next version, preserving natural order.
 
         .. versionadded:: 2.10.0
+
+        .. versionchanged:: 3.1.1
+
+           Drop the build metadata when incrementing an old-style prerelease
+           without a dot separator (for example rc3). Previously ``1.2.3-rc3+build.5``
+           became ``1.2.3-rc4+build.5`` while ``1.2.3-rc.3+build.5``
+           became ``1.2.3-rc.4``.
 
         This function is taking prereleases into account.
         The "major", "minor", and "patch" raises the respective parts like
@@ -721,6 +748,18 @@ build='build.10')
         return version
 
     def __hash__(self) -> int:
+        """
+        Compute a hash value for the version.
+
+        Versions that compare equal will have the same hash value.
+
+        :return: the hash value of the version
+
+        .. versionchanged:: 3.1.3
+
+           Equal numeric prerelease identifiers (e.g. "007" and "7")
+           now hash equally, fixing set and dict behavior.
+        """
         # Normalize the prerelease with the same key used for comparison so
         # that versions comparing equal (e.g. "007" and "7") hash equal.
         prerelease = (
@@ -730,7 +769,7 @@ build='build.10')
         )
         return hash((self.major, self.minor, self.patch, prerelease))
 
-    def finalize_version(self) -> "Version":
+    def finalize_version(self: T) -> T:
         """
         Remove any prerelease and build metadata from the version.
 
@@ -806,6 +845,10 @@ build='build.10')
         .. versionchanged:: 3.0.0
            Added optional parameter ``optional_minor_and_patch`` to allow
            optional minor and patch parts.
+        .. versionchanged:: 3.1.0
+           Rejected non-ASCII digits and trailing newlines in version strings.
+        .. versionchanged:: 3.1.3
+           Rejected version strings longer than :attr:`MAX_LENGTH`.
 
         :param version: version string, at most :attr:`MAX_LENGTH` characters
         :param optional_minor_and_patch: if set to true, the version string to parse \
@@ -853,7 +896,7 @@ prerelease='pre.2', build='build.4')
 
         return cls(**matched_version_parts)
 
-    def replace(self, **parts: Union[int, Optional[str]]) -> "Version":
+    def replace(self: T, **parts: Union[int, Optional[str]]) -> T:
         """
         Replace one or more parts of a version and return a new :class:`Version`
         object, but leave self untouched.
@@ -905,17 +948,17 @@ prerelease='pre.2', build='build.4')
         """
         Check if current version is compatible with other version.
 
-        The result is True, if either of the following is true:
-
-        * both versions are equal, or
-        * both majors are equal and higher than 0. Same for both minors.
-          Both pre-releases are equal, or
-        * both majors are equal and higher than 0. The minor of b's
-          minor version is higher then a's. Both pre-releases are equal.
-
-        The algorithm does *not* check patches.
+        Major-zero versions must have the same precedence. For a nonzero
+        major version, the major parts must match and the other minor part
+        must be at least as high. Prereleases are compared by precedence.
+        Build metadata is ignored, and patch versions matter only for major
+        zero.
 
         .. versionadded:: 3.0.0
+
+        .. versionchanged:: 3.2.1
+
+           Uses the same prerelease precedence rules as version comparison.
 
         :param other: the version to check for compatibility
         :return: True, if ``other`` is compatible with the old version,
@@ -929,14 +972,16 @@ prerelease='pre.2', build='build.4')
         if not isinstance(other, Version):
             raise TypeError(f"Expected a Version type but got {type(other)}")
 
+        if self.major != other.major or self.minor > other.minor:
+            return False
+
         # All major-0 versions should be incompatible with anything but itself
-        if (0 == self.major == other.major) and (self[:4] != other[:4]):
+        if self.major == 0 and (self.minor != other.minor or self.patch != other.patch):
             return False
 
         return (
-            (self.major == other.major)
-            and (other.minor >= self.minor)
-            and (self.prerelease == other.prerelease)
+            self.prerelease == other.prerelease
+            or self._nat_cmp(self.prerelease, other.prerelease) == 0
         )
 
 

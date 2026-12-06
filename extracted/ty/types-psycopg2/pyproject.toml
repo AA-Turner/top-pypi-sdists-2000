@@ -4,7 +4,7 @@ requires = ["setuptools>=82.0.1"]
 
 [project]
 name = "types-psycopg2"
-version = "2.9.21.20261205"
+version = "2.9.21.20261206"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Typing stubs for psycopg2"
@@ -31,7 +31,7 @@ This package was tested with the following type checkers:
 * [ty](https://docs.astral.sh/ty/) 0.0.112
 
 It was generated from typeshed commit
-[`51211f2b386582c0e718e0eaf6b8d540bd74a0ca`](https://github.com/python/typeshed/commit/51211f2b386582c0e718e0eaf6b8d540bd74a0ca).
+[`dfd3ec383b518324f18730cb75e15af49faaf68e`](https://github.com/python/typeshed/commit/dfd3ec383b518324f18730cb75e15af49faaf68e).
 """, content-type = "text/markdown" }
 classifiers = [
   "Programming Language :: Python :: 3",

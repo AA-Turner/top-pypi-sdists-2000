@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: logfire-sdk
-Version: 6.1.0
+Version: 6.2.0
 Summary: The best Python observability tool! 🪵🔥
 Project-URL: Homepage, https://pydantic.dev/logfire
 Project-URL: Source, https://github.com/pydantic/logfire
@@ -40,7 +40,6 @@ Requires-Dist: opentelemetry-sdk<1.46.0,>=1.39.0
 Requires-Dist: opentelemetry-semantic-conventions<0.67b0,>=0.60b0
 Requires-Dist: protobuf>=4.23.4
 Requires-Dist: requests>=2.31.0
-Requires-Dist: rich>=13.4.2
 Requires-Dist: typing-extensions>=4.13.0
 Provides-Extra: agent-sandboxes
 Requires-Dist: pydantic-monty-client>=1.6.0; extra == 'agent-sandboxes'
@@ -52,10 +51,14 @@ Provides-Extra: aiohttp-server
 Requires-Dist: opentelemetry-instrumentation-aiohttp-server>=0.55b0; extra == 'aiohttp-server'
 Provides-Extra: asgi
 Requires-Dist: opentelemetry-instrumentation-asgi>=0.42b0; extra == 'asgi'
+Provides-Extra: asyncio
+Requires-Dist: opentelemetry-instrumentation-asyncio>=0.66b3; extra == 'asyncio'
 Provides-Extra: asyncpg
 Requires-Dist: opentelemetry-instrumentation-asyncpg>=0.42b0; extra == 'asyncpg'
 Provides-Extra: aws-lambda
 Requires-Dist: opentelemetry-instrumentation-aws-lambda>=0.42b0; extra == 'aws-lambda'
+Provides-Extra: botocore
+Requires-Dist: opentelemetry-instrumentation-botocore>=0.42b0; extra == 'botocore'
 Provides-Extra: celery
 Requires-Dist: opentelemetry-instrumentation-celery>=0.42b0; extra == 'celery'
 Provides-Extra: datasets
@@ -73,10 +76,6 @@ Provides-Extra: flask
 Requires-Dist: opentelemetry-instrumentation-flask>=0.42b0; extra == 'flask'
 Provides-Extra: fleet
 Requires-Dist: logfire-fleet-otel<0.3,>=0.2.1; extra == 'fleet'
-Provides-Extra: gateway
-Requires-Dist: httpx>=0.27.0; extra == 'gateway'
-Requires-Dist: starlette>=0.37.0; extra == 'gateway'
-Requires-Dist: uvicorn>=0.30.0; extra == 'gateway'
 Provides-Extra: google-genai
 Requires-Dist: opentelemetry-instrumentation-google-genai>=1.0b0; extra == 'google-genai'
 Provides-Extra: httpx
@@ -101,6 +100,8 @@ Provides-Extra: redis
 Requires-Dist: opentelemetry-instrumentation-redis>=0.42b0; extra == 'redis'
 Provides-Extra: requests
 Requires-Dist: opentelemetry-instrumentation-requests>=0.42b0; extra == 'requests'
+Provides-Extra: rich
+Requires-Dist: rich>=13.4.2; extra == 'rich'
 Provides-Extra: sqlalchemy
 Requires-Dist: opentelemetry-instrumentation-sqlalchemy>=0.42b0; extra == 'sqlalchemy'
 Provides-Extra: sqlite3
@@ -111,6 +112,8 @@ Provides-Extra: system-metrics
 Requires-Dist: opentelemetry-instrumentation-system-metrics>=0.42b0; extra == 'system-metrics'
 Provides-Extra: urllib
 Requires-Dist: opentelemetry-instrumentation-urllib>=0.42b0; extra == 'urllib'
+Provides-Extra: urllib3
+Requires-Dist: opentelemetry-instrumentation-urllib3>=0.61b0; extra == 'urllib3'
 Provides-Extra: variables
 Requires-Dist: pydantic-handlebars>=0.2.1; extra == 'variables'
 Requires-Dist: pydantic>=2; extra == 'variables'

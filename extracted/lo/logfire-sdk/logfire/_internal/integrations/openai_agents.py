@@ -33,6 +33,7 @@ from agents.tracing.spans import NoOpSpan, SpanError, TSpanData
 from agents.tracing.traces import NoOpTrace
 from opentelemetry.trace import NonRecordingSpan, use_span
 
+from logfire._internal.exporters.processor_wrapper import guess_system
 from logfire._internal.formatter import logfire_format
 from logfire._internal.integrations.llm_providers.openai import (
     get_openai_usage_attributes,
@@ -42,6 +43,7 @@ from logfire._internal.integrations.llm_providers.openai import (
 )
 from logfire._internal.integrations.llm_providers.semconv import (
     CACHE_READ_INPUT_TOKENS,
+    REASONING_OUTPUT_TOKENS,
     RESPONSE_FINISH_REASONS,
     RESPONSE_ID,
     provider_attrs,
@@ -381,7 +383,10 @@ def attributes_from_span_data(
         attributes = span_data.export()
         if '{type}' not in msg_template and attributes.get('type') == span_data.type:
             del attributes['type']
-        attributes.update(provider_attrs('openai'))
+        if isinstance(span_data, GenerationSpanData) and (span_data.model_config or {}).get('model_impl') == 'litellm':
+            attributes.update(provider_attrs(guess_system(span_data.model or '', 'litellm')))
+        else:
+            attributes.update(provider_attrs('openai'))
         if isinstance(attributes.get('model'), str):
             attributes['gen_ai.request.model'] = attributes['gen_ai.response.model'] = attributes.pop('model')
         if isinstance(span_data, ResponseSpanData):
@@ -407,6 +412,14 @@ def attributes_from_span_data(
                 )
                 if isinstance(cached_tokens, int) and cached_tokens:
                     attributes[CACHE_READ_INPUT_TOKENS] = cached_tokens
+                output_details = usage.get('output_tokens_details')
+                reasoning_tokens = (
+                    cast('dict[str, Any]', output_details).get('reasoning_tokens')
+                    if isinstance(output_details, dict)
+                    else None
+                )
+                if isinstance(reasoning_tokens, int) and reasoning_tokens:
+                    attributes[REASONING_OUTPUT_TOKENS] = reasoning_tokens
         elif isinstance(span_data, TranscriptionSpanData):
             if 'input' in attributes:  # pragma: no branch
                 attributes['input'] = {k: v for k, v in attributes['input'].items() if k != 'data'}

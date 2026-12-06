@@ -24,6 +24,7 @@ from .semconv import (
     INPUT_MESSAGES,
     OPERATION_NAME,
     OUTPUT_MESSAGES,
+    REQUEST_CHOICE_COUNT,
     REQUEST_FREQUENCY_PENALTY,
     REQUEST_MAX_TOKENS,
     REQUEST_MODEL,
@@ -101,6 +102,11 @@ def _extract_request_parameters(json_data: dict[str, Any], span_data: dict[str, 
 
     if (tools := json_data.get('tools')) is not None:
         span_data[TOOL_DEFINITIONS] = json.dumps(_without_credentials(tools))
+
+
+def _extract_choice_count(json_data: dict[str, Any], span_data: dict[str, Any]) -> None:
+    if (n := json_data.get('n')) is not None and n != 1:
+        span_data[REQUEST_CHOICE_COUNT] = n
 
 
 def _without_credentials(
@@ -196,6 +202,7 @@ def get_endpoint_config(
             return EndpointConfig(message_template='', span_data={})
 
         span_data = common_attrs('chat')
+        _extract_choice_count(json_data, span_data)
 
         if 2 in versions:
             # Convert messages to semantic convention format
@@ -235,6 +242,7 @@ def get_endpoint_config(
         )
     elif url == '/completions':
         span_data = common_attrs('text_completion')
+        _extract_choice_count(json_data, span_data)
         if 2 in versions:
             prompt_messages = convert_completions_prompt_to_semconv(json_data.get('prompt'))
             if prompt_messages:
@@ -259,6 +267,14 @@ def get_endpoint_config(
             message_template='OpenAI API call to {url!r}',
             span_data={'url': url, **common_attrs()},
         )
+
+
+def _chat_reasoning_part(message: dict[str, Any]) -> ReasoningPart | None:
+    for field in ('reasoning', 'reasoning_content'):
+        reasoning = message.get(field)
+        if isinstance(reasoning, str) and reasoning:
+            return ReasoningPart(type='reasoning', content=reasoning)
+    return None
 
 
 def convert_chat_completions_to_semconv(
@@ -294,7 +310,9 @@ def convert_chat_completions_to_semconv(
                 )
             )
         else:
-            # Regular messages: build parts from content and tool calls
+            if role == 'assistant' and (reasoning_part := _chat_reasoning_part(msg)) is not None:
+                parts.append(reasoning_part)
+
             # Add content parts
             if content is not None:
                 parts.extend(_convert_content_part_or_parts(content))
@@ -487,7 +505,10 @@ def convert_openai_response_to_semconv(
     finish_reason: str | None = None,
 ) -> OutputMessage:
     """Convert an OpenAI ChatCompletionMessage to OTel Gen AI Semantic Convention format."""
-    parts: list[MessagePart] = _convert_content_part_or_parts(message.content)
+    parts: list[MessagePart] = []
+    if (reasoning_part := _chat_reasoning_part(message.model_extra or {})) is not None:
+        parts.append(reasoning_part)
+    parts.extend(_convert_content_part_or_parts(message.content))
 
     # A refused request carries its text in `refusal` and leaves `content` empty.
     if refusal := getattr(message, 'refusal', None):
@@ -812,6 +833,7 @@ def get_openai_usage_attributes(response: Any, base_url: str | None = None) -> d
     # Chat completions report cached prompt tokens under `prompt_tokens_details`, the Responses API
     # under `input_tokens_details`. Cache reads are `cached_tokens` and cache writes `cache_write_tokens`.
     details = getattr(usage, 'prompt_tokens_details', None) or getattr(usage, 'input_tokens_details', None)
+    output_details = getattr(usage, 'completion_tokens_details', None) or getattr(usage, 'output_tokens_details', None)
     return get_usage_attributes(
         response,
         usage,
@@ -822,6 +844,7 @@ def get_openai_usage_attributes(response: Any, base_url: str | None = None) -> d
         provider_url=base_url,
         cache_read_tokens=getattr(details, 'cached_tokens', None),
         cache_write_tokens=getattr(details, 'cache_write_tokens', None),
+        reasoning_tokens=getattr(output_details, 'reasoning_tokens', None),
     )
 
 

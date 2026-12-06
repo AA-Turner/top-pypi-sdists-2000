@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from termcolor import ATTRIBUTES, COLORS, HIGHLIGHTS, colored, cprint, termcolor
+from termcolor import ATTRIBUTES, COLORS, HIGHLIGHTS, colored, cprint, red, termcolor
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -20,14 +20,11 @@ ALL_ATTRIBUTES = [*ATTRIBUTES, None]
 def setup_module() -> None:
     # By default, make sure no env vars already set for tests
     for var in ("ANSI_COLORS_DISABLED", "NO_COLOR", "FORCE_COLOR"):
-        try:
-            del os.environ[var]
-        except KeyError:  # pragma: no cover
-            pass
+        os.environ.pop(var, None)
 
 
 @pytest.fixture(autouse=True)
-def clear_lru_cache() -> Generator[Any, None, None]:
+def clear_lru_cache() -> Generator[Any]:
     """
     Tests may override the underpinnings of the system-under-test,
     clear the cache after each test to ensure a clean slate.
@@ -92,7 +89,6 @@ def assert_cprint(
         ("light_blue", "\x1b[94mtext\x1b[0m"),
         ((1, 2, 3), "\x1b[38;2;1;2;3mtext\x1b[0m"),
         ((100, 200, 150), "\x1b[38;2;100;200;150mtext\x1b[0m"),
-        (000, "text\x1b[0m"),  # invalid input type
     ],
 )
 def test_color(
@@ -128,7 +124,6 @@ def test_color(
         ("on_light_blue", "\x1b[104mtext\x1b[0m"),
         ((1, 2, 3), "\x1b[48;2;1;2;3mtext\x1b[0m"),
         ((100, 200, 150), "\x1b[48;2;100;200;150mtext\x1b[0m"),
-        (000, "text\x1b[0m"),  # invalid input type
     ],
 )
 def test_on_color(
@@ -385,3 +380,29 @@ def test_cprint_kwargs(
 
     # Act / Assert
     assert_cprint(capsys, expected, "text", color="cyan", **kwargs)
+
+
+@pytest.mark.parametrize(
+    "rgb",
+    [
+        (-1, 0, 0),
+        (0, 0, 256),
+        (0, 0),
+        (0, 0, 0, 0),
+    ],
+)
+def test_invalid_rgb(rgb: tuple[int, ...]) -> None:
+    with pytest.raises(ValueError, match="Expected a tuple of 3 ints in range 0-255"):
+        colored("text", color=rgb, force_color=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Expected a tuple of 3 ints in range 0-255"):
+        colored("text", on_color=rgb, force_color=True)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("color", [[255, 0, 0], 255, red])
+def test_invalid_color_type(color: Any) -> None:
+    with pytest.raises(TypeError, match="Expected a color name or a tuple of 3 ints"):
+        colored("text", color, force_color=True)
+    with pytest.raises(
+        TypeError, match="Expected a highlight name or a tuple of 3 ints"
+    ):
+        colored("text", on_color=color, force_color=True)

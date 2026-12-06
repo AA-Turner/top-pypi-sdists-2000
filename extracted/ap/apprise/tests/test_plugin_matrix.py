@@ -411,6 +411,32 @@ def test_plugin_matrix_urls():
     AppriseURLTester(tests=apprise_url_tests).run_all()
 
 
+@mock.patch("requests.post")
+def test_plugin_matrix_empty_mode(mock_post):
+    """NotifyMatrix() an empty ?mode= falls back to the default mode."""
+
+    mock_post.return_value = _Response(
+        status_code=requests.codes.forbidden, content=b"{}"
+    )
+
+    obj = Apprise.instantiate("matrix://user:pass@localhost/#room?mode=")
+    assert isinstance(obj, NotifyMatrix)
+    assert obj.mode == NotifyMatrix.template_args["mode"]["default"]
+    assert "mode=off" in obj.url()
+
+    # The login is refused, so the notification fails without raising
+    assert obj.notify(body="body") is False
+
+    # An empty mode still lets a lone webhook token be detected as t2bot
+    obj = Apprise.instantiate("matrix://{}?mode=".format("a" * 64))
+    assert isinstance(obj, NotifyMatrix)
+    assert obj.mode == "t2bot"
+
+    # An empty mode given directly also uses the default
+    obj = NotifyMatrix(host="localhost", user="user", password="pass", mode="")
+    assert obj.mode == NotifyMatrix.template_args["mode"]["default"]
+
+
 @mock.patch("requests.put")
 @mock.patch("requests.get")
 @mock.patch("requests.post")
@@ -9641,3 +9667,27 @@ def test_plugin_matrix_markdown_escapes():
     assert obj.dialect_convert("a \\& b\nnext", NotifyFormat.MARKDOWN) == (
         "<p>a &amp; b\nnext</p>"
     )
+
+
+def test_plugin_matrix_refused_setup_cleans_up_quietly():
+    """A refused setup leaves nothing for __del__() to trip over."""
+    with mock.patch("sys.unraisablehook") as hook:
+        with pytest.raises(AppriseImproperlyConfigured):
+            NotifyMatrix(host="localhost", tz="/etc/passwd")
+
+        gc.collect()
+
+    assert hook.call_count == 0
+
+
+def test_plugin_matrix_target_with_slash_kept_whole():
+    """A room or user name holding a slash reads back as one target."""
+    obj = Apprise.instantiate(
+        "matrix://user:pass@localhost/%23team%2Fred/%40ops%2Fbot:localhost"
+    )
+    url = obj.url(privacy=False)
+    assert "%23team%2Fred" in url
+
+    again = Apprise.instantiate(url)
+    assert again.rooms == ["#team/red"]
+    assert again.users == ["@ops/bot:localhost"]

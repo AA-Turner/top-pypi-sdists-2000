@@ -36,6 +36,11 @@ SINGULAR_TO_PLURAL: TestParameters = (
     ("safe", "saves"),
     ("half", "halves"),
 
+    ("reserve", "reserves"),
+    ("nature_reserve", "nature_reserves"),
+    ("wolf", "wolves"),
+    ("calf", "calves"),
+
     ("move", "moves"),
 
     ("salesperson", "salespeople"),
@@ -94,6 +99,8 @@ SINGULAR_TO_PLURAL: TestParameters = (
     ("octopus", "octopi"),
     ("virus", "viri"),
     ("alias", "aliases"),
+    ("saga", "sagas"),
+    ("omega", "omegas"),
     ("portfolio", "portfolios"),
 
     ("vertex", "vertices"),
@@ -105,6 +112,8 @@ SINGULAR_TO_PLURAL: TestParameters = (
     ("crisis", "crises"),
 
     ("rice", "rice"),
+    ("pasta", "pasta"),
+    ("diabetes", "diabetes"),
     ("shoe", "shoes"),
 
     ("horse", "horses"),
@@ -113,7 +122,10 @@ SINGULAR_TO_PLURAL: TestParameters = (
 
     ("cow", "kine"),
     ("database", "databases"),
-    ("human", "humans")
+    ("human", "humans"),
+    ("goose", "geese"),
+    ("mongoose", "mongooses"),
+    ("foot", "feet")
 )
 
 CAMEL_TO_UNDERSCORE: TestParameters = (
@@ -186,6 +198,14 @@ UNDERSCORE_TO_HUMAN: TestParameters = (
 )
 
 MIXTURE_TO_TITLEIZED: TestParameters = (
+    ('2ND PART', '2nd Part'),
+    ('1st place', '1st Place'),
+    ('the_23RD_day', 'The 23rd Day'),
+    ('42Nd_street', '42nd Street'),
+    ('100TH BIRTHDAY', '100th Birthday'),
+    ('21STCentury', '21st Century'),
+    ('1STREET', '1 Street'),
+    ('1Stadium', '1 Stadium'),
     ('active_record',         'Active Record'),
     ('ActiveRecord',          'Active Record'),
     ('action web service',    'Action Web Service'),
@@ -344,6 +364,12 @@ def test_titleize(before: str, titleized: str) -> None:
     assert titleized == inflection.titleize(before)
 
 
+def test_titleize_is_linear_on_digit_runs() -> None:
+    start = time.perf_counter()
+    assert inflection.titleize("1" * 50_000) == "1" * 50_000
+    assert time.perf_counter() - start < 1
+
+
 @pytest.mark.parametrize(("camel", "underscore"), CAMEL_TO_UNDERSCORE)
 def test_camelize(camel: str, underscore: str) -> None:
     assert camel == inflection.camelize(underscore)
@@ -351,6 +377,11 @@ def test_camelize(camel: str, underscore: str) -> None:
 
 def test_camelize_with_lower_downcases_the_first_letter() -> None:
     assert 'capital' == inflection.camelize('Capital', False)
+
+
+@pytest.mark.parametrize("uppercase_first_letter", [True, False])
+def test_camelize_empty_string(uppercase_first_letter: bool) -> None:
+    assert inflection.camelize('', uppercase_first_letter) == ''
 
 
 def test_camelize_with_underscores() -> None:
@@ -409,6 +440,15 @@ def test_parameterize_with_multi_character_separator(
     )
 
 
+@pytest.mark.parametrize("separator", ["\\", r"\1", r"\n", r"\g<name>"])
+@pytest.mark.parametrize("text", ["One Two", "!One Two!"])
+def test_parameterize_with_literal_separator(
+    text: str, separator: str
+) -> None:
+    expected = "one" + separator + "two"
+    assert inflection.parameterize(text, separator) == expected
+
+
 @pytest.mark.parametrize(
     ("some_string", "parameterized_string"),
     STRING_TO_PARAMETERIZE_WITH_NO_SEPARATOR
@@ -440,3 +480,19 @@ def test_dasherize(input: str, expected: str) -> None:
 @pytest.mark.parametrize(("string", "tableized"), STRING_TO_TABLEIZE)
 def test_tableize(string: str, tableized: str) -> None:
     assert inflection.tableize(string) == tableized
+
+
+@pytest.mark.parametrize("singular, plural", [
+    ("gas", "gases"),
+    ("bias", "biases"),
+    ("atlas", "atlases"),
+    ("Gas", "Gases"),
+    ("Bias", "Biases"),
+    ("Atlas", "Atlases"),
+    ("natural_gas", "natural_gases"),
+])
+def test_singular_nouns_ending_in_single_s(singular: str, plural: str) -> None:
+    assert inflection.singularize(singular) == singular
+    assert inflection.singularize(plural) == singular
+    assert inflection.pluralize(singular) == plural
+    assert inflection.pluralize(plural) == plural

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: types-pytz
-Version: 2026.6.0.20261202
+Version: 2026.6.0.20261206
 Summary: Typing stubs for pytz
 License-Expression: Apache-2.0
 Project-URL: Homepage, https://github.com/python/typeshed
@@ -34,7 +34,7 @@ This package was tested with the following type checkers:
 * [mypy](https://www.mypy-lang.org/) 2.4.1
 * [pyrefly](https://pyrefly.org/) 1.5.0
 * [pyright](https://microsoft.github.io/pyright/) 1.1.414
-* [ty](https://docs.astral.sh/ty/) 0.0.109
+* [ty](https://docs.astral.sh/ty/) 0.0.112
 
 It was generated from typeshed commit
-[`d6513ea3e2f203460da7bdb9469df81168a66285`](https://github.com/python/typeshed/commit/d6513ea3e2f203460da7bdb9469df81168a66285).
+[`dfd3ec383b518324f18730cb75e15af49faaf68e`](https://github.com/python/typeshed/commit/dfd3ec383b518324f18730cb75e15af49faaf68e).

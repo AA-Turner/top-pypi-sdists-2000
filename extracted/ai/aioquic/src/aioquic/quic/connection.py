@@ -265,6 +265,12 @@ class QuicConnectionId:
     cid: bytes
     sequence_number: int
     stateless_reset_token: bytes = b""
+    # Whether this connection ID was ever given to the peer (RFC 9000 section
+    # 5.1.1). It is never cleared, so ConnectionIdIssued is only reported once.
+    was_issued: bool = False
+    # Whether a NEW_CONNECTION_ID frame for this connection ID is in flight or
+    # acknowledged. It is cleared when that frame is lost, so the frame is sent
+    # again.
     was_sent: bool = False
 
 
@@ -411,6 +417,7 @@ class QuicConnection:
                 cid=os.urandom(configuration.connection_id_length),
                 sequence_number=0,
                 stateless_reset_token=os.urandom(16) if not self._is_client else None,
+                was_issued=True,
                 was_sent=True,
             )
         ]
@@ -452,6 +459,7 @@ class QuicConnection:
         self._peer_cid_sequence_numbers: set[int] = set([0])
         self._peer_retire_prior_to = 0
         self._peer_token = configuration.token
+        self._pending_server_transport_parameters: QuicTransportParameters | None = None
         self._quic_logger: QuicLoggerTrace | None = None
         self._remote_ack_delay_exponent = 3
         self._remote_active_connection_id_limit = 2
@@ -1796,7 +1804,14 @@ class QuicConnection:
 
     def _fetch_session_ticket(self, label: bytes) -> tls.SessionTicket | None:
         ticket = self._session_ticket_fetcher(label)
-        if ticket is None or ticket.max_early_data_size is None:
+
+        # Reject a ticket from another QUIC version outright, falling back to a full
+        # handshake rather than only rejecting 0-RTT data (RFC 9369 section 5).
+        if ticket is None or self._is_session_ticket_from_other_version(ticket):
+            return None
+
+        # A ticket which does not allow 0-RTT data needs no further checks.
+        if ticket.max_early_data_size is None:
             return ticket
 
         # Reject 0-RTT data unless the limits and extensions the client remembers
@@ -2110,8 +2125,15 @@ class QuicConnection:
                 )
             return
 
-        # Parse the remote transport parameters.
-        self._parse_transport_parameters(extensions)
+        # Parse the remote transport parameters. A server applies the client's at
+        # once. A client applies the server's once it installs 1-RTT keys, as its
+        # 0-RTT packets must keep using the remembered ones (RFC 9000 section
+        # 7.4.1).
+        quic_transport_parameters = self._parse_transport_parameters(extensions)
+        if self._is_client:
+            self._pending_server_transport_parameters = quic_transport_parameters
+        else:
+            self._apply_transport_parameters(quic_transport_parameters)
         self._remote_transport_parameters = transport_parameters
 
         # For servers, determine the Negotiated Version.
@@ -2177,6 +2199,7 @@ class QuicConnection:
             and session_ticket is not None
             and session_ticket.is_valid
             and session_ticket.server_name == self._configuration.server_name
+            and not self._is_session_ticket_from_other_version(session_ticket)
         ):
             self.tls.session_ticket = self._configuration.session_ticket
 
@@ -2186,8 +2209,11 @@ class QuicConnection:
                 usable = session_ticket.max_early_data_size == MAX_EARLY_DATA
                 if usable:
                     try:
-                        self._parse_transport_parameters(
+                        quic_transport_parameters = self._parse_transport_parameters(
                             session_ticket.other_extensions, from_session_ticket=True
+                        )
+                        self._apply_transport_parameters(
+                            quic_transport_parameters, from_session_ticket=True
                         )
                     except QuicConnectionError:
                         usable = False
@@ -2259,6 +2285,32 @@ class QuicConnection:
             tls.Epoch.ONE_RTT: QuicPacketSpace(is_application_data=True),
         }
         self._loss.spaces = list(self._spaces.values())
+
+    def _is_session_ticket_from_other_version(self, ticket: tls.SessionTicket) -> bool:
+        """
+        Return whether `ticket` was issued on a connection using another QUIC
+        version, as such a ticket must not be used (RFC 9369 section 5), and log
+        it if so.
+
+        The ticket holds the server's transport parameters. A server which does not
+        send version information does not support QUIC version 2 (RFC 9369 section
+        4), so that connection used QUIC version 1. If the parameters cannot be
+        read, the version is unknown and the ticket is not rejected.
+        """
+        try:
+            parameters = get_transport_parameters(ticket.other_extensions)
+        except (KeyError, ValueError):
+            return False
+        ticket_version: int = QuicProtocolVersion.VERSION_1
+        if parameters.version_information is not None:
+            ticket_version = parameters.version_information.chosen_version
+        if ticket_version == self._version:
+            return False
+        self._logger.info(
+            "Ignoring the session ticket as it was issued for protocol version %s",
+            pretty_protocol_version(ticket_version),
+        )
+        return True
 
     def _handle_ack_frame(
         self, context: QuicReceiveContext, frame_type: int, buf: Buffer
@@ -2438,8 +2490,6 @@ class QuicConnection:
                         session_resumed=self.tls.session_resumed,
                     )
                 )
-                self._unblock_streams(is_unidirectional=False)
-                self._unblock_streams(is_unidirectional=True)
                 self._logger.info(
                     "ALPN negotiated protocol %s", self.tls.alpn_negotiated
                 )
@@ -3387,6 +3437,9 @@ class QuicConnection:
         is the same as the Destination Connection ID of our Initial packet, if its
         Retry Token is empty, or if its integrity tag cannot be verified.
 
+        The packet is also discarded if its version is not the one of our Initial
+        packet (RFC 9369 section 4.1).
+
         See:
         https://datatracker.ietf.org/doc/html/rfc9000#section-17.2.5
         """
@@ -3394,6 +3447,7 @@ class QuicConnection:
             self._is_client
             and self._state == QuicConnectionState.FIRSTFLIGHT
             and not self._retry_count
+            and header.version == self._version
             and header.source_cid != self._peer_cid.cid
             and header.token
             and header.integrity_tag
@@ -3422,7 +3476,14 @@ class QuicConnection:
             self._retry_count += 1
             self._retry_source_connection_id = header.source_cid
             self._logger.info("Retrying with token (%d bytes)", len(header.token))
-            self._connect(now=now)
+
+            # Resend the same ClientHello, with Initial keys derived from the new
+            # Destination Connection ID (RFC 9000 section 17.2.5.3).
+            for version, crypto in self._cryptos_initial.items():
+                crypto.setup_initial(
+                    cid=header.source_cid, is_client=True, version=version
+                )
+            self._loss.on_first_flight_rejected(now=now)
         else:
             # Unexpected or invalid retry packet.
             if self._quic_logger is not None:
@@ -3453,6 +3514,8 @@ class QuicConnection:
             self._is_client
             and self._state == QuicConnectionState.FIRSTFLIGHT
             and not self._version_negotiated_incompatible
+            # A processed Retry counts as a processed packet (RFC 9000 section 6.2).
+            and not self._retry_count
         ):
             if self._quic_logger is not None:
                 self._quic_logger.log_event(
@@ -3508,6 +3571,7 @@ class QuicConnection:
                 )
                 self._close_end()
                 return
+            self._loss.on_first_flight_rejected(now=now)
             self._packet_number = 0
             self._version = chosen_version
             self._version_negotiated_incompatible = True
@@ -3577,15 +3641,15 @@ class QuicConnection:
 
     def _parse_transport_parameters(
         self, extensions: Iterable[tls.Extension], from_session_ticket: bool = False
-    ) -> None:
+    ) -> QuicTransportParameters:
         """
-        Parse and apply remote transport parameters from TLS extensions.
+        Decode and validate remote transport parameters from TLS extensions,
+        without storing them.
 
         `from_session_ticket` is `True` when restoring saved transport parameters,
         and `False` when handling received transport parameters.
 
-        All parameters are validated before any is stored, so none is stored
-        when QuicConnectionError is raised.
+        :raises QuicConnectionError: If they are missing, malformed or invalid.
         """
 
         try:
@@ -3753,7 +3817,21 @@ class QuicConnection:
                         ),
                     )
 
-        # Store remote parameters.
+        return quic_transport_parameters
+
+    def _apply_transport_parameters(
+        self,
+        quic_transport_parameters: QuicTransportParameters,
+        *,
+        from_session_ticket: bool = False,
+    ) -> None:
+        """
+        Store remote transport parameters, which _parse_transport_parameters()
+        has validated.
+
+        `from_session_ticket` is `True` when restoring saved transport parameters,
+        and `False` when handling received transport parameters.
+        """
         if not from_session_ticket:
             if quic_transport_parameters.ack_delay_exponent is not None:
                 self._remote_ack_delay_exponent = (
@@ -3832,6 +3910,26 @@ class QuicConnection:
             value = getattr(quic_transport_parameters, "initial_" + param)
             if value is not None:
                 setattr(self, "_remote_" + param, value)
+
+        # Streams opened before the peer's limits were known can now be sent.
+        self._unblock_streams(is_unidirectional=False)
+        self._unblock_streams(is_unidirectional=True)
+
+        # Streams a client could already send on, under the session ticket's
+        # limits, get the server's new limits if higher (RFC 9000 section 7.4.1).
+        # Blocked streams get them from _unblock_streams().
+        if self._is_client and not from_session_ticket:
+            for stream in self._streams.values():
+                if (
+                    stream_is_client_initiated(stream.stream_id)
+                    and not stream.is_blocked
+                ):
+                    if stream_is_unidirectional(stream.stream_id):
+                        limit = self._remote_max_stream_data_uni
+                    else:
+                        limit = self._remote_max_stream_data_bidi_remote
+                    if limit > stream.max_stream_data_remote:
+                        stream.max_stream_data_remote = limit
 
     def _send_probing_frames(
         self, network_path: QuicNetworkPath, now: float
@@ -4040,6 +4138,18 @@ class QuicConnection:
                 and self._cryptos[tls.Epoch.ZERO_RTT].send.is_valid()
             ):
                 self._cryptos[tls.Epoch.ZERO_RTT].send.teardown()
+
+            # The client's 0-RTT packets are over, so the server's transport
+            # parameters apply (RFC 9000 section 7.4.1).
+            if (
+                self._is_client
+                and epoch == tls.Epoch.ONE_RTT
+                and self._pending_server_transport_parameters is not None
+            ):
+                self._apply_transport_parameters(
+                    self._pending_server_transport_parameters
+                )
+                self._pending_server_transport_parameters = None
         else:
             crypto.recv.setup(
                 cipher_suite=cipher_suite, secret=secret, version=self._version
@@ -4516,7 +4626,11 @@ class QuicConnection:
         buf.push_bytes(connection_id.stateless_reset_token)
 
         connection_id.was_sent = True
-        self._events.append(events.ConnectionIdIssued(connection_id=connection_id.cid))
+        if not connection_id.was_issued:
+            connection_id.was_issued = True
+            self._events.append(
+                events.ConnectionIdIssued(connection_id=connection_id.cid)
+            )
 
         # log frame
         if self._quic_logger is not None:

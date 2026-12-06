@@ -343,6 +343,26 @@ class QuicPacketRecovery:
         if self._quic_logger is not None:
             self._log_metrics_updated(log_rtt=log_rtt)
 
+    def on_first_flight_rejected(self, *, now: float) -> None:
+        """
+        Schedule the data of all sent packets for retransmission and reset the
+        loss recovery state, as the server answered the client's first flight
+        with a Retry (RFC 9002 section 6.3) or a Version Negotiation packet
+        (RFC 9368 section 2.4).
+
+        The server did not process the packets, but they were not lost either,
+        so this is not a congestion event. The congestion window needs no reset,
+        as it cannot change before an ACK is received.
+        """
+        for space in self.spaces:
+            self._on_packets_lost(
+                congestion_event=False,
+                now=now,
+                packets=tuple(space.sent_packets.values()),
+                space=space,
+            )
+        self._pto_count = 0
+
     def on_loss_detection_timeout(self, *, now: float) -> None:
         loss_space = self._get_loss_space()
         if loss_space is not None:
@@ -375,20 +395,23 @@ class QuicPacketRecovery:
         """
         Schedule some data for retransmission and request a probe.
 
-        Outstanding CRYPTO data is retransmitted if there is any. Otherwise, so
-        that a probe carries data rather than a bare PING (RFC 9002 section
-        6.2.4), the oldest ack-eliciting packet is retransmitted, unless
-        `speed_up_handshake` is set, as speeding up handshake completion only
-        involves CRYPTO data (RFC 9002 section 6.2.3).
+        Outstanding handshake CRYPTO data, in INITIAL and HANDSHAKE packets, is
+        retransmitted if there is any. Otherwise, so that a probe carries data
+        rather than a bare PING (RFC 9002 section 6.2.4), the oldest ack-eliciting
+        packet is retransmitted, unless `speed_up_handshake` is set, as speeding
+        up handshake completion only involves CRYPTO data (RFC 9002 section
+        6.2.3).
 
         The packets are declared lost, although RFC 9002 section 6.2 says a PTO
         must not mark packets as lost, because delivery handlers expect a packet
         to be either acknowledged or lost, never both. Retransmitting early does
         not imply a loss though, so this is not a congestion event.
         """
-        # Retransmit any outstanding CRYPTO data.
+        # Retransmit any outstanding handshake CRYPTO data.
         crypto_scheduled = False
         for space in self.spaces:
+            if space.is_application_data:
+                continue
             packets = tuple(
                 filter(lambda i: i.is_crypto_packet, space.sent_packets.values())
             )

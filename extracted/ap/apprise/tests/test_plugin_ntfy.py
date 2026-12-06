@@ -32,6 +32,7 @@ import logging
 import os
 import re
 from unittest import mock
+from urllib.parse import urlparse
 
 from helpers import AppriseURLTester
 import pytest
@@ -40,7 +41,7 @@ import requests
 import apprise
 from apprise import Apprise, NotifyFormat
 from apprise.exception import AppriseImproperlyConfigured
-from apprise.fields import fields_to_url
+from apprise.fields import fields_to_url, parse_fields
 from apprise.plugins.ntfy import NotifyNtfy, NtfyPriority
 
 logging.disable(logging.CRITICAL)
@@ -372,6 +373,26 @@ apprise_url_tests = (
             "requests_response_text": GOOD_RESPONSE_TEXT,
         },
     ),
+    # An access token on ntfy.sh
+    (
+        "ntfys://topic1?token=tk_abcd123456",
+        {
+            "instance": NotifyNtfy,
+            # The response text is expected to be the following on a success
+            "requests_response_text": GOOD_RESPONSE_TEXT,
+            "privacy_url": "ntfys://t...6@topic1",
+        },
+    ),
+    # An access token on a pasted ntfy.sh URL
+    (
+        "https://ntfy.sh/topic1?token=tk_abcd123456",
+        {
+            "instance": NotifyNtfy,
+            # The response text is expected to be the following on a success
+            "requests_response_text": GOOD_RESPONSE_TEXT,
+            "privacy_url": "ntfys://t...6@topic1",
+        },
+    ),
     (
         "ntfys://user:web/token@localhost/topic/?mode=invalid",
         {
@@ -672,12 +693,56 @@ def test_plugin_ntfy_cloud_fields(url, topics):
     assert fields["targets"] == topics
     assert fields["mode"] == "cloud"
 
-    # Put back together, the topics are written once
+    # Put back together, the URL is the one ntfy writes itself: the topics
+    # once each, with mode=cloud so none is read back as a server
     built = fields_to_url(fields)
-    assert built.split("?")[0] == "ntfys://" + "/".join(topics) + (
-        "/" if len(topics) == 1 else ""
-    )
+    assert parse_fields(built)["targets"] == topics
     assert Apprise.instantiate(built).url() == obj.url()
+
+
+@pytest.mark.parametrize(
+    "url, mode, host, topics",
+    (
+        # ?to= only adds topics: the first part stays a topic on ntfy.sh
+        (
+            "ntfys://topic1?to=topic2,topic3",
+            "cloud",
+            "",
+            {"topic1", "topic2", "topic3"},
+        ),
+        ("ntfy://myserver?to=alerts", "cloud", "", {"myserver", "alerts"}),
+        # A topic in the path makes the first part a server of its own
+        ("ntfy://myserver/alerts", "private", "myserver", {"alerts"}),
+        (
+            "ntfy://myserver/alerts?to=more",
+            "private",
+            "myserver",
+            {"alerts", "more"},
+        ),
+        # A topic on its own is on ntfy.sh, as before
+        ("ntfy://topic1", "cloud", "", {"topic1"}),
+        # A login always means a server of its own
+        (
+            "ntfys://user:pass@localhost?to=topic",
+            "private",
+            "localhost",
+            {"topic"},
+        ),
+        ("ntfy://tk_abc@localhost?to=t", "private", "localhost", {"t"}),
+    ),
+)
+def test_plugin_ntfy_topics_in_the_query_never_make_a_server(
+    url, mode, host, topics
+):
+    """Use path topics or a login, not query topics, to detect a server."""
+    obj = Apprise.instantiate(url)
+    assert obj.mode == mode
+    assert (obj.host or "") == host
+    assert set(obj.topics) == topics
+
+    again = Apprise.instantiate(obj.url())
+    assert again.mode == mode
+    assert set(again.topics) == topics
 
 
 def test_plugin_ntfy_attach_filename():
@@ -971,3 +1036,293 @@ def test_plugin_ntfy_html_to_markdown_format(mock_post):
     # The body must arrive as Markdown, not as stripped plain text
     payload = json.loads(mock_post.call_args_list[0][1]["data"])
     assert payload["message"] == "**hello** *world*"
+
+
+def test_plugin_ntfy_private_mode_needs_a_host():
+    """A self-hosted (private) URL is read only with a host or IP address."""
+    # No host at all is refused rather than raising
+    assert NotifyNtfy.parse_url("ntfy://?mode=private") is None
+    assert NotifyNtfy.parse_url("ntfy://#x?mode=private") is None
+
+    # Built directly, a private server with only a topic is refused, since
+    # its URL would read the topic back as the server
+    with pytest.raises(AppriseImproperlyConfigured):
+        NotifyNtfy(mode="private", targets=["alerts"])
+
+    # A hostname or an IP address is accepted
+    for host in ("localhost", "10.0.0.1"):
+        results = NotifyNtfy.parse_url(f"ntfy://{host}/t?mode=private")
+        assert results["host"] == host
+
+
+def test_plugin_ntfy_throttle_by_mode(mocker):
+    """ntfy.sh is paced while a private server is not."""
+    # The test suite turns throttling off for every plugin; undo that here
+    # so the real setting is read
+    mocker.stopall()
+
+    # The public ntfy.sh service waits between requests
+    obj = Apprise.instantiate("ntfy://alerts")
+    assert obj.request_rate_per_sec == 1.0
+
+    # A private server does not
+    obj = Apprise.instantiate("ntfy://localhost/alerts")
+    assert obj.request_rate_per_sec == 0.0
+
+
+def test_plugin_ntfy_multi_topic_attachment_retry():
+    """NotifyNtfy() isolates topic failures and skips delivered attachments."""
+    apobj = apprise.Apprise()
+    assert apobj.add("ntfy://localhost/topic1/topic2?retry=1&retry_wait=0")
+
+    attach = apprise.AppriseAttachment(
+        [
+            os.path.join(TEST_VAR_DIR, "apprise-test.gif"),
+            os.path.join(TEST_VAR_DIR, "apprise-test.png"),
+        ]
+    )
+
+    calls = []
+
+    def fake_send(topic, body=None, title=None, image_url=None, attach=None):
+        name = attach.name if attach else None
+        calls.append((topic, body, title, name))
+        # Fail only on topic2's second attachment during the first attempt
+        if (
+            topic == "topic2"
+            and name == "apprise-test.png"
+            and len(calls) <= 2
+        ):
+            return False, None
+        return True, None
+
+    with mock.patch.object(apobj[0], "_send", side_effect=fake_send):
+        result = apobj.notify(body="hello", title="alert", attach=attach)
+
+    assert bool(result) is True
+    # Attempt 1: topic2 gif (ok), topic2 png (fail), topic1 gif (ok),
+    #            topic1 png (ok)
+    # Attempt 2: topic2 png (ok); topic1 and topic2 gif are skipped
+    assert calls == [
+        ("topic2", "hello", "alert", "apprise-test.gif"),
+        ("topic2", None, None, "apprise-test.png"),
+        ("topic1", "hello", "alert", "apprise-test.gif"),
+        ("topic1", None, None, "apprise-test.png"),
+        ("topic2", None, None, "apprise-test.png"),
+    ]
+
+
+def test_plugin_ntfy_attach_retry_keeps_body():
+    """NotifyNtfy() keeps body and title when the first attachment retries."""
+    apobj = apprise.Apprise()
+    assert apobj.add("ntfy://localhost/topic1/topic2?retry=1&retry_wait=0")
+
+    attach = apprise.AppriseAttachment(
+        [
+            os.path.join(TEST_VAR_DIR, "apprise-test.gif"),
+            os.path.join(TEST_VAR_DIR, "apprise-test.png"),
+        ]
+    )
+
+    calls = []
+    failed_once = False
+
+    def fake_send(topic, body=None, title=None, image_url=None, attach=None):
+        nonlocal failed_once
+        name = attach.name if attach else None
+        calls.append((topic, body, title, name))
+        if (
+            topic == "topic2"
+            and name == "apprise-test.gif"
+            and not failed_once
+        ):
+            failed_once = True
+            return False, None
+        return True, None
+
+    with mock.patch.object(apobj[0], "_send", side_effect=fake_send):
+        result = apobj.notify(body="hello", title="alert", attach=attach)
+
+    assert bool(result) is True
+    # Attempt 1: topic2 gif fails (skips png), topic1 gets both
+    # Attempt 2: topic2 retries gif WITH body & title, then sends png
+    assert calls == [
+        ("topic2", "hello", "alert", "apprise-test.gif"),
+        ("topic1", "hello", "alert", "apprise-test.gif"),
+        ("topic1", None, None, "apprise-test.png"),
+        ("topic2", "hello", "alert", "apprise-test.gif"),
+        ("topic2", None, None, "apprise-test.png"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ntfys://mytopic?token=tk_secret123",
+        "https://ntfy.sh/mytopic?token=tk_secret123",
+        "ntfys://tk_secret123@ntfy.sh/mytopic?mode=cloud",
+    ],
+)
+def test_plugin_ntfy_cloud_auth_token(mocker, url):
+    """Cloud mode sends Bearer token Authorization header and preserves it."""
+    response = mock.Mock()
+    response.content = b""
+    response.status_code = requests.codes.ok
+    mock_post = mocker.patch("requests.post", return_value=response)
+
+    obj = Apprise.instantiate(url)
+    assert isinstance(obj, NotifyNtfy)
+    assert obj.notify(body="test") is True
+
+    assert mock_post.call_count == 1
+    assert mock_post.call_args.args[0] == "https://ntfy.sh"
+    assert mock_post.call_args.kwargs["auth"] is None
+    assert (
+        mock_post.call_args.kwargs["headers"]["Authorization"]
+        == "Bearer tk_secret123"
+    )
+
+    # Round-trip URL keeps the token and privacy mode redacts it
+    assert "tk_secret123@" in obj.url(privacy=False)
+    assert "tk_secret123" not in obj.url(privacy=True)
+
+
+def test_plugin_ntfy_cloud_auth_token_missing(mocker):
+    """Cloud mode with auth=token and no token fails without posting."""
+    mock_post = mocker.patch("requests.post")
+
+    obj = Apprise.instantiate("ntfys://mytopic?auth=token")
+    assert isinstance(obj, NotifyNtfy)
+    assert obj.notify(body="test") is False
+    assert mock_post.call_count == 0
+
+
+def test_plugin_ntfy_cloud_auth_basic(mocker):
+    """Cloud mode sends Basic auth credentials and preserves them in url()."""
+    response = mock.Mock()
+    response.content = b""
+    response.status_code = requests.codes.ok
+    mock_post = mocker.patch("requests.post", return_value=response)
+
+    obj = Apprise.instantiate(
+        "ntfys://user:secretpass@ntfy.sh/mytopic?mode=cloud"
+    )
+    assert isinstance(obj, NotifyNtfy)
+    assert obj.notify(body="test") is True
+
+    assert mock_post.call_count == 1
+    assert mock_post.call_args.args[0] == "https://ntfy.sh"
+    assert mock_post.call_args.kwargs["auth"] == ("user", "secretpass")
+    assert "Authorization" not in mock_post.call_args.kwargs["headers"]
+
+    # Round-trip URL keeps credentials and privacy mode redacts password
+    assert "user:secretpass@" in obj.url(privacy=False)
+    assert "secretpass" not in obj.url(privacy=True)
+
+
+def test_plugin_ntfy_cloud_url_identifier():
+    """Cloud mode url_identifier distinguishes different credentials."""
+    t1 = Apprise.instantiate("ntfys://mytopic?token=tk_one")
+    t2 = Apprise.instantiate("ntfys://mytopic?token=tk_two")
+    assert t1.url_identifier != t2.url_identifier
+
+    b1 = Apprise.instantiate("ntfys://user1:pass1@mytopic?mode=cloud")
+    b2 = Apprise.instantiate("ntfys://user2:pass2@mytopic?mode=cloud")
+    assert b1.url_identifier != b2.url_identifier
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # A server address that is not valid
+        "ntfy://user:pass@-bad-/topic",
+        "ntfy://user@-bad-/topic",
+        "ntfy://:pass@-bad-/topic",
+        "ntfys://tk_abc123@-bad-.host/topic",
+        # IPv4 addresses that are out of range
+        "ntfys://user:pass@256.1.1.1/topic",
+        "ntfys://tk_abc123@999.999.999.999/topic",
+        # A login with no server address at all
+        "ntfys://user:pass@?to=topic",
+        "ntfys://tk_abc123@?to=topic",
+    ],
+)
+def test_plugin_ntfy_login_bad_host(mocker, url):
+    """A login with a bad server address is refused, never sent to ntfy.sh."""
+    mock_post = mocker.patch("requests.post")
+
+    # The URL is not loaded, so nothing can be sent anywhere
+    assert NotifyNtfy.parse_url(url) is None
+    assert Apprise.instantiate(url) is None
+    assert Apprise().add(url) is False
+    assert mock_post.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "url, hostname, auth, bearer",
+    [
+        # A login with a valid server (IPv4, IPv6 or hostname) stays there
+        (
+            "ntfys://user:pass@10.0.0.1/topic",
+            "10.0.0.1",
+            ("user", "pass"),
+            None,
+        ),
+        ("ntfys://tk_abc123@[::1]/topic", "::1", None, "Bearer tk_abc123"),
+        (
+            "ntfys://user:pass@[2001:db8::1]:8443/topic",
+            "2001:db8::1",
+            ("user", "pass"),
+            None,
+        ),
+        (
+            "ntfys://user:pass@localhost?to=topic",
+            "localhost",
+            ("user", "pass"),
+            None,
+        ),
+        (
+            "ntfys://tk_abc123@my-server.example.ca?to=topic",
+            "my-server.example.ca",
+            None,
+            "Bearer tk_abc123",
+        ),
+        # Asking for ntfy.sh with mode=cloud still sends the login there,
+        # and the first part (not a valid server) is read as the topic
+        (
+            "ntfys://user:pass@-bad-?mode=cloud",
+            "ntfy.sh",
+            ("user", "pass"),
+            None,
+        ),
+        # The token in ?token= is not a login before a host, so a single
+        # name is still a topic on ntfy.sh
+        ("ntfys://topic?token=tk_abc123", "ntfy.sh", None, "Bearer tk_abc123"),
+        # A bad server address with no login still falls back to ntfy.sh
+        ("ntfy://-bad-.host/topic", "ntfy.sh", None, None),
+    ],
+)
+def test_plugin_ntfy_login_destination(mocker, url, hostname, auth, bearer):
+    """A login is only sent to the server it was written for."""
+    response = mock.Mock()
+    response.content = b""
+    response.status_code = requests.codes.ok
+    mock_post = mocker.patch("requests.post", return_value=response)
+
+    obj = Apprise.instantiate(url)
+    assert isinstance(obj, NotifyNtfy)
+    assert obj.notify(body="test") is True
+
+    # Check where the login went
+    assert mock_post.call_count == 1
+    assert urlparse(mock_post.call_args.args[0]).hostname == hostname
+    assert mock_post.call_args.kwargs["auth"] == auth
+    assert mock_post.call_args.kwargs["headers"].get("Authorization") == bearer
+
+    # The same holds after a url() round trip
+    mock_post.reset_mock()
+    obj = Apprise.instantiate(obj.url())
+    assert isinstance(obj, NotifyNtfy)
+    assert obj.notify(body="test") is True
+    assert urlparse(mock_post.call_args.args[0]).hostname == hostname
+    assert mock_post.call_args.kwargs["auth"] == auth

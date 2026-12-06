@@ -23,7 +23,7 @@ license = "MIT"
 license-files = [ "COPYING.txt" ]
 maintainers = [ { name = "Hugo van Kemenade" } ]
 authors = [ { name = "Konstantin Lepa", email = "konstantin.lepa@gmail.com" } ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
@@ -31,50 +31,56 @@ classifiers = [
   "Operating System :: OS Independent",
   "Programming Language :: Python",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.15",
+  "Programming Language :: Python :: 3.16",
   "Programming Language :: Python :: Implementation :: CPython",
   "Programming Language :: Python :: Implementation :: PyPy",
   "Topic :: Terminals",
   "Typing :: Typed",
 ]
 dynamic = [ "version" ]
+optional-dependencies.benchmark = [
+  "pytest-benchmark",
+]
 optional-dependencies.tests = [
-  "pytest",
+  "pytest>=9",
+  "pytest-codspeed",
   "pytest-cov",
 ]
+urls."Issue tracker" = "https://github.com/termcolor/termcolor/issues"
 urls.Changelog = "https://github.com/termcolor/termcolor/releases"
+urls.Funding = "https://github.com/sponsors/hugovk"
 urls.Homepage = "https://github.com/termcolor/termcolor"
 urls.Source = "https://github.com/termcolor/termcolor"
 
 [tool.hatch]
 version.source = "vcs"
-
-[tool.hatch.version.raw-options]
-local_scheme = "no-local-version"
+version.raw-options.local_scheme = "no-local-version"
 
 [tool.ruff]
 fix = true
-
-lint.select = [
+lint.extend-select = [
   "C4",     # flake8-comprehensions
   "E",      # pycodestyle errors
   "EM",     # flake8-errmsg
-  "F",      # pyflakes errors
+  "F",      # pyflakes
   "I",      # isort
   "ICN",    # flake8-import-conventions
   "ISC",    # flake8-implicit-str-concat
   "LOG",    # flake8-logging
+  "PERF",   # perflint
   "PGH",    # pygrep-hooks
   "PIE",    # flake8-pie
   "PT",     # flake8-pytest-style
   "PYI",    # flake8-pyi
   "RUF022", # unsorted-dunder-all
   "RUF100", # unused noqa (yesqa)
+  "S",      # flake8-bandit
+  "TID251", # flake8-tidy-imports: banned-api
   "UP",     # pyupgrade
   "W",      # pycodestyle warnings
   "YTT",    # flake8-2020
@@ -86,31 +92,38 @@ lint.ignore = [
   "E241",   # Multiple spaces after ','
   "PIE790", # flake8-pie: unnecessary-placeholder
 ]
+lint.per-file-ignores."tests/**/*.py" = [
+  "S101", # Asserts allowed in tests
+]
 lint.flake8-import-conventions.aliases.datetime = "dt"
 lint.flake8-import-conventions.banned-from = [ "datetime" ]
 lint.flake8-pytest-style.parametrize-names-type = "csv"
+lint.flake8-tidy-imports.banned-api."re.match".msg = "use re.fullmatch() or re.search() instead"
+lint.flake8-tidy-imports.banned-api."typing.TYPE_CHECKING".msg = "use TYPE_CHECKING = False instead"
 lint.isort.known-first-party = [ "termcolor" ]
 lint.isort.required-imports = [ "from __future__ import annotations" ]
 lint.future-annotations = true
 
 [tool.pyproject-fmt]
-max_supported_python = "3.15"
+max_supported_python = "3.16"
 
-[tool.pytest.ini_options]
+[tool.mypy]
+num_workers = 4
+
+[tool.pytest]
+minversion = "9.0"
 testpaths = [ "tests" ]
 
-[tool.coverage.run]
-branch = true
-omit = [
+[tool.coverage]
+run.omit = [
   "**/__main__.py",
 ]
-
-[tool.coverage.html]
-show_contexts = true
-
-[tool.coverage.report]
+run.branch = true
+run.disable_warnings = [ "no-sysmon" ]  # 3.11
+run.core = "sysmon"  # default for 3.14+, available for 3.12+
 # Regexes for lines to exclude from consideration
-exclude_also = [
+report.exclude_also = [
   # Don't complain if non-runnable code isn't run:
   "if __name__ == .__main__.:",
 ]
+html.show_contexts = true

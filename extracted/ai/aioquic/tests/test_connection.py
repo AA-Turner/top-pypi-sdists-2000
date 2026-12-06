@@ -3,6 +3,7 @@ import io
 import math
 import os
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import replace
 from typing import Any
@@ -27,6 +28,7 @@ from aioquic.quic.connection import (
     QuicNetworkPath,
     QuicReceiveContext,
     dump_cid,
+    get_transport_parameters,
     stream_is_client_initiated,
     stream_is_unidirectional,
 )
@@ -51,6 +53,7 @@ from aioquic.quic.packet import (
     encode_quic_retry,
     encode_quic_version_negotiation,
     get_spin_bit,
+    pretty_protocol_version,
     pull_quic_header,
     pull_quic_transport_parameters,
     push_quic_transport_parameters,
@@ -954,6 +957,188 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
                 ],
             )
 
+    def test_connect_with_0rtt_and_retry(self) -> None:
+        """
+        Check the client answers a Retry by sending its 0-RTT data again in new
+        packets (RFC 9000 section 17.2.5.3).
+        """
+        client_ticket, ticket_store = self.create_session_ticket()
+        retry_source_cid = bytes.fromhex("85abb547bf28be97")
+
+        with client_and_server(
+            client_options={"session_ticket": client_ticket},
+            handshake=False,
+            server_kwargs={
+                "retry_source_connection_id": retry_source_cid,
+                "session_ticket_fetcher": ticket_store.pop,
+            },
+        ) as (client, server):
+            self.watch_timers(client, server)
+
+            # Client sends INITIAL + 0-RTT data.
+            now = 0.0
+            client.connect(SERVER_ADDR, now=now)
+            stream_id = client.get_next_available_stream_id()
+            client.send_stream_data(stream_id, b"hello", end_stream=True)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertEqual(client.get_timer(), 0.2)
+            self.assertSentPackets(client, [1, 0, 1])
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL + 0-RTT data, sends a Retry.
+            now = self.advance_by_tick(now)
+            retry = encode_quic_retry(
+                version=client._version,
+                source_cid=retry_source_cid,
+                destination_cid=client.host_cid,
+                original_destination_cid=client.original_destination_connection_id,
+                retry_token=bytes(16),
+            )
+
+            # Client receives the Retry, sends INITIAL + 0-RTT data again.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(retry, SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(client.get_timer(), 0.3)
+            self.assertSentPackets(client, [1, 0, 1])
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL + 0-RTT data, sends INITIAL + HANDSHAKE and
+            # an ACK for the 0-RTT data.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(server.get_timer(), 0.35)
+            self.assertSentPackets(server, [1, 1, 1])
+            self.assertEvents(
+                server, [events.ProtocolNegotiated, events.StreamDataReceived]
+            )
+
+            # Client receives INITIAL + HANDSHAKE and the ACK, sends FINISHED.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(client.get_timer(), 0.45)
+            self.assertSentPackets(client, [0, 1, 1])
+            self.assertEvents(
+                client, [events.ProtocolNegotiated] + HANDSHAKE_COMPLETED_EVENTS
+            )
+
+            # Server receives FINISHED, sends HANDSHAKE_DONE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [231])
+            self.assertAlmostEqual(server.get_timer(), 0.525)
+            self.assertSentPackets(server, [0, 0, 2])
+            self.assertEvents(server, HANDSHAKE_COMPLETED_EVENTS)
+
+            # Client receives HANDSHAKE_DONE, sends ACK.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [32])
+            self.assertAlmostEqual(client.get_timer(), 60.3)  # idle timeout
+            self.assertSentPackets(client, [0, 0, 1])
+            self.assertEvents(client, [])
+
+    def test_connect_with_0rtt_and_version_negotiation(self) -> None:
+        """
+        Check the client answers a Version Negotiation packet by sending its 0-RTT
+        data again in 1-RTT packets, as a session ticket from QUIC version 1 cannot
+        be used in version 2 (RFC 9368 section 2.1, RFC 9369 section 5).
+        """
+        client_ticket, ticket_store = self.create_session_ticket()
+
+        with client_and_server(
+            client_options={"session_ticket": client_ticket},
+            handshake=False,
+            server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+            server_options={"supported_versions": [QuicProtocolVersion.VERSION_2]},
+        ) as (client, server):
+            self.watch_timers(client, server)
+
+            # Client sends INITIAL + 0-RTT data in version 1.
+            now = 0.0
+            client.connect(SERVER_ADDR, now=now)
+            stream_id = client.get_next_available_stream_id()
+            client.send_stream_data(stream_id, b"hello", end_stream=True)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertEqual(client.get_timer(), 0.2)
+            self.assertSentPackets(client, [1, 0, 1])
+            self.assertEqual(client._loss.bytes_in_flight, 519)
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL + 0-RTT data, sends a Version Negotiation
+            # packet.
+            now = self.advance_by_tick(now)
+            version_negotiation = encode_quic_version_negotiation(
+                source_cid=client._peer_cid.cid,
+                destination_cid=client.host_cid,
+                supported_versions=[QuicProtocolVersion.VERSION_2],
+            )
+
+            # Client receives the Version Negotiation packet, sends INITIAL in
+            # version 2 without the session ticket.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(version_negotiation, SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(client.get_timer(), 0.3)
+            self.assertSentPackets(client, [1, 0, 0])
+            self.assertEqual(client._loss.bytes_in_flight, 330)
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL, sends INITIAL + HANDSHAKE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200, 1125])
+            self.assertAlmostEqual(server.get_timer(), 0.35)
+            self.assertSentPackets(server, [1, 2, 0])
+            self.assertEvents(server, [events.ProtocolNegotiated])
+
+            # Client receives INITIAL + HANDSHAKE, sends FINISHED + 1-RTT data.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            client.receive_datagram(items[1][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(client.get_timer(), 0.5)
+            self.assertSentPackets(client, [0, 1, 1])
+            self.assertEvents(
+                client, [events.ProtocolNegotiated] + HANDSHAKE_COMPLETED_EVENTS
+            )
+            self.assertEqual(client._version, QuicProtocolVersion.VERSION_2)
+
+            # Server receives FINISHED + 1-RTT data, sends HANDSHAKE_DONE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [229])
+            self.assertAlmostEqual(server.get_timer(), 0.525)
+            self.assertSentPackets(server, [0, 0, 1])
+            self.assertEvents(
+                server,
+                [events.HandshakeCompleted, events.StreamDataReceived]
+                + HANDSHAKE_COMPLETED_EVENTS[1:],
+            )
+
+            # Client receives HANDSHAKE_DONE, sends ACK.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [32])
+            self.assertAlmostEqual(client.get_timer(), 60.3)  # idle timeout
+            self.assertSentPackets(client, [0, 0, 1])
+            self.assertEqual(client._loss.bytes_in_flight, 0)
+            self.assertEvents(client, [])
+
     def test_connect_with_0rtt_without_loss(self) -> None:
         """
         Check the server acknowledges 0-RTT data in 1-RTT packets before the
@@ -1507,6 +1692,97 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
             self.assertSentPackets(client, [0, 0, 1])
             self.assertEvents(client, [])
 
+    def test_connect_with_lost_client_initial_and_retry(self) -> None:
+        """
+        Check a Retry received after a PTO resets the PTO count, without a
+        congestion event (RFC 9002 section 6.3).
+        """
+        retry_source_cid = bytes.fromhex("85abb547bf28be97")
+        with client_and_server(
+            handshake=False,
+            server_kwargs={"retry_source_connection_id": retry_source_cid},
+        ) as (client, server):
+            self.watch_timers(client, server)
+            congestion_window = client._loss.congestion_window
+
+            # Client sends INITIAL.
+            now = 0.0
+            client.connect(SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertEqual(client.get_timer(), 0.2)
+            self.assertSentPackets(client, [1, 0, 0])
+            self.assertEvents(client, [])
+
+            # INITIAL is lost, client's PTO fires and it retransmits INITIAL.
+            now = self.advance_to_timer(now, client)
+            client.handle_timer(now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(client.get_timer(), 0.6)
+            self.assertSentPackets(client, [1, 0, 0])
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL, sends a Retry.
+            now = self.advance_by_tick(now)
+            retry = encode_quic_retry(
+                version=client._version,
+                source_cid=retry_source_cid,
+                destination_cid=client.host_cid,
+                original_destination_cid=client.original_destination_connection_id,
+                retry_token=bytes(16),
+            )
+
+            # Client receives the Retry, sends INITIAL. Its PTO is no longer
+            # backed off and its congestion window is unchanged.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(retry, SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(client.get_timer(), 0.5)
+            self.assertSentPackets(client, [1, 0, 0])
+            self.assertEqual(client._loss.congestion_window, congestion_window)
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL, sends INITIAL + HANDSHAKE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200, 1139])
+            self.assertAlmostEqual(server.get_timer(), 0.55)
+            self.assertSentPackets(server, [1, 2, 0])
+            self.assertEvents(server, [events.ProtocolNegotiated])
+
+            # Client receives INITIAL + HANDSHAKE, sends FINISHED.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            client.receive_datagram(items[1][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), CLIENT_HANDSHAKE_DATAGRAM_SIZES)
+            self.assertAlmostEqual(client.get_timer(), 0.7)
+            self.assertSentPackets(client, [0, 1, 1])
+            self.assertEvents(
+                client, [events.ProtocolNegotiated] + HANDSHAKE_COMPLETED_EVENTS
+            )
+
+            # Server receives FINISHED, sends HANDSHAKE_DONE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [229])
+            self.assertAlmostEqual(server.get_timer(), 0.725)
+            self.assertSentPackets(server, [0, 0, 1])
+            self.assertEvents(server, HANDSHAKE_COMPLETED_EVENTS)
+
+            # Client receives HANDSHAKE_DONE, sends ACK.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [32])
+            self.assertAlmostEqual(client.get_timer(), 60.5)  # idle timeout
+            self.assertSentPackets(client, [0, 0, 1])
+            self.assertEvents(client, [])
+
     def test_connect_with_lost_client_stream_data(self) -> None:
         """
         Check the client's PTO probe retransmits stream data which is lost once
@@ -1804,7 +2080,7 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
             server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
             server.send_stream_data(3, bytes(20000))
             items = server.datagrams_to_send(now=now)
-            self.assertEqual(datagram_sizes(items), [1200, 1200, 1122, 78])
+            self.assertEqual(datagram_sizes(items), [1200, 1200, 1138, 62])
             self.assertAlmostEqual(server.get_timer(), 10.05)  # handshake timeout
             self.assertSentPackets(server, [1, 3, 1])
             self.assertEvents(server, [events.ProtocolNegotiated])
@@ -1826,19 +2102,19 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
             now = self.advance_by_tick(now)
             server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
             items = server.datagrams_to_send(now=now)
-            self.assertEqual(datagram_sizes(items), [1200] * 10 + [1044])
+            self.assertEqual(datagram_sizes(items), [1200] * 10 + [1076])
             self.assertAlmostEqual(server.get_timer(), 0.1625)
             self.assertSentPackets(server, [0, 1, 12])
             self.assertEvents(server, [])
-            self.assertEqual(server._loss.bytes_in_flight, 14322)
-            self.assertEqual(server._loss.congestion_window, 14322)
+            self.assertEqual(server._loss.bytes_in_flight, 14338)
+            self.assertEqual(server._loss.congestion_window, 14338)
 
             # Server's loss timer fires, it declares the HANDSHAKE packet lost
             # and resends its data although the congestion window is full.
             now = self.advance_to_timer(now, server)
             server.handle_timer(now=now)
-            self.assertEqual(server._loss.bytes_in_flight, 13122)
-            self.assertEqual(server._loss.congestion_window, 7161)
+            self.assertEqual(server._loss.bytes_in_flight, 13138)
+            self.assertEqual(server._loss.congestion_window, 7169)
             items = server.datagrams_to_send(now=now)
             self.assertEqual(datagram_sizes(items), [1200])
             self.assertAlmostEqual(server.get_timer(), 0.4125)
@@ -1931,8 +2207,7 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
             self.assertEqual(datagram_sizes(items), [225])
             self.assertAlmostEqual(server.get_timer(), 0.975)
             self.assertSentPackets(server, [0, 0, 1])
-            # FIXME: the server re-emits the ConnectionIdIssued events.
-            self.assertEvents(server, HANDSHAKE_COMPLETED_EVENTS[1:])
+            self.assertEvents(server, [])
             self.assertEqual(server._loss.congestion_window, congestion_window)
 
             # Client receives HANDSHAKE_DONE, confirms the handshake and sends ACK.
@@ -2215,6 +2490,138 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
             client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
             self.assertTrue(client._handshake_confirmed)
 
+    def test_connect_with_lost_server_session_ticket_and_stream_data(self) -> None:
+        """
+        Check the server's PTO probes retransmit lost stream data even while its
+        NewSessionTicket is unacknowledged.
+
+        The server sends HANDSHAKE_DONE and NewSessionTicket, then the response to
+        the client's request, and both are lost. Its first PTO probe retransmits
+        the oldest packet, the one with NewSessionTicket. The client receives it,
+        but its ACK is lost, so the response is now the oldest packet in flight
+        and the second probe retransmits it (RFC 9002 section 6.2.4). CRYPTO data
+        in 1-RTT packets is not needed to complete the handshake (RFC 9001
+        section 4.5), so it does not take precedence over older data.
+        """
+        with client_and_server(
+            client_kwargs={"session_ticket_handler": lambda ticket: None},
+            handshake=False,
+            server_kwargs={"session_ticket_handler": SessionTicketStore().add},
+        ) as (client, server):
+            self.watch_timers(client, server)
+
+            # Client sends INITIAL.
+            now = 0.0
+            client.connect(SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertEqual(client.get_timer(), 0.2)
+
+            # Server receives INITIAL, sends INITIAL + HANDSHAKE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), SERVER_INITIAL_DATAGRAM_SIZES)
+            self.assertEqual(server.get_timer(), 0.25)
+            self.assertSentPackets(server, [1, 2, 0])
+            self.assertEvents(server, [events.ProtocolNegotiated])
+
+            # Client receives INITIAL + HANDSHAKE, sends FINISHED, then the
+            # request.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            client.receive_datagram(items[1][0], SERVER_ADDR, now=now)
+            finished_items = client.datagrams_to_send(now=now)
+            self.assertEqual(
+                datagram_sizes(finished_items), CLIENT_HANDSHAKE_DATAGRAM_SIZES
+            )
+            client.send_stream_data(0, b"GET /index.html\r\n", end_stream=True)
+            request_items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(request_items), [48])
+            self.assertAlmostEqual(client.get_timer(), 0.4)
+            self.assertSentPackets(client, [0, 1, 2])
+            self.assertEvents(
+                client, [events.ProtocolNegotiated] + HANDSHAKE_COMPLETED_EVENTS
+            )
+
+            # Server receives FINISHED, sends HANDSHAKE_DONE and NewSessionTicket,
+            # which are lost.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(finished_items[0][0], CLIENT_ADDR, now=now)
+            self.assertEqual(datagram_sizes(server.datagrams_to_send(now=now)), [322])
+            self.assertEvents(server, HANDSHAKE_COMPLETED_EVENTS)
+
+            # Server receives the request, sends the response, which is lost.
+            server.receive_datagram(request_items[0][0], CLIENT_ADDR, now=now)
+            self.assertEvents(server, [events.StreamDataReceived])
+            server.send_stream_data(0, b"HTTP/1.0 200 OK\r\n", end_stream=True)
+            self.assertEqual(datagram_sizes(server.datagrams_to_send(now=now)), [53])
+            self.assertAlmostEqual(server.get_timer(), 0.425)
+            self.assertSentPackets(server, [0, 0, 2])
+
+            # Client's PTO fires as its FINISHED was not acknowledged, it
+            # retransmits FINISHED which is lost.
+            now = self.advance_to_timer(now, client)
+            client.handle_timer(now=now)
+            self.assertEqual(datagram_sizes(client.datagrams_to_send(now=now)), [99])
+            self.assertAlmostEqual(client.get_timer(), 1.0)
+
+            # Server's PTO fires, it retransmits HANDSHAKE_DONE and
+            # NewSessionTicket.
+            now = self.advance_to_timer(now, server)
+            server.handle_timer(now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [318])
+            self.assertAlmostEqual(server.get_timer(), 0.975)
+            self.assertSentPackets(server, [0, 0, 2])
+            self.assertEvents(server, [])
+
+            # Client receives HANDSHAKE_DONE and NewSessionTicket, confirms the
+            # handshake and sends ACK, which is lost.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            self.assertTrue(client._handshake_confirmed)
+            self.assertEqual(datagram_sizes(client.datagrams_to_send(now=now)), [32])
+            self.assertEvents(client, [])
+
+            # Client's PTO fires, it retransmits its oldest packet, the one with
+            # NEW_CONNECTION_ID frames, which is lost.
+            now = self.advance_to_timer(now, client)
+            client.handle_timer(now=now)
+            self.assertEqual(datagram_sizes(client.datagrams_to_send(now=now)), [224])
+            self.assertEvents(client, [])
+
+            # Server's PTO fires, it retransmits the response, which is now the
+            # oldest packet in flight, rather than NewSessionTicket again.
+            now = self.advance_to_timer(now, server)
+            server.handle_timer(now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [49])
+            self.assertAlmostEqual(server.get_timer(), 2.075)
+            self.assertSentPackets(server, [0, 0, 2])
+
+            # Client receives the response, sends ACK.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            self.assertEventsEqual(
+                client,
+                [
+                    events.StreamDataReceived(
+                        data=b"HTTP/1.0 200 OK\r\n", end_stream=True, stream_id=0
+                    )
+                ],
+            )
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [32])
+
+            # Server receives ACK, nothing remains in flight.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            self.assertEqual(server.datagrams_to_send(now=now), [])
+            self.assertAlmostEqual(server.get_timer(), 61.075)  # idle timeout
+            self.assertSentPackets(server, [0, 0, 0])
+            self.assertEvents(server, [])
+
     def test_connect_with_missing_client_finished_and_stream_data(self) -> None:
         """
         Check the server does not arm its PTO for 1-RTT data before the handshake
@@ -2267,6 +2674,172 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
 
             # The PTO is not armed, only the handshake timeout remains.
             self.assertAlmostEqual(server.get_timer(), 10.05)
+
+    def test_connect_with_retry(self) -> None:
+        """
+        Check the client answers a Retry with the same ClientHello (RFC 9000
+        section 17.2.5.3), and resets its loss recovery state (RFC 9002 section
+        6.3).
+        """
+        retry_source_cid = bytes.fromhex("85abb547bf28be97")
+        with client_and_server(
+            handshake=False,
+            server_kwargs={"retry_source_connection_id": retry_source_cid},
+        ) as (client, server):
+            self.watch_timers(client, server)
+
+            # Client sends INITIAL.
+            now = 0.0
+            client.connect(SERVER_ADDR, now=now)
+            client_random = client.tls.client_random
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertEqual(client.get_timer(), 0.2)
+            self.assertSentPackets(client, [1, 0, 0])
+            self.assertEqual(client._loss.bytes_in_flight, 330)
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL, sends a Retry.
+            now = self.advance_by_tick(now)
+            retry = encode_quic_retry(
+                version=client._version,
+                source_cid=retry_source_cid,
+                destination_cid=client.host_cid,
+                original_destination_cid=client.original_destination_connection_id,
+                retry_token=bytes(16),
+            )
+
+            # Client receives the Retry, sends INITIAL with the same ClientHello.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(retry, SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(client.get_timer(), 0.3)
+            self.assertSentPackets(client, [1, 0, 0])
+            self.assertEqual(client._loss.bytes_in_flight, 346)  # with the token
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL, sends INITIAL + HANDSHAKE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            self.assertEqual(server.tls.client_random, client_random)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200, 1139])
+            self.assertAlmostEqual(server.get_timer(), 0.35)
+            self.assertSentPackets(server, [1, 2, 0])
+            self.assertEvents(server, [events.ProtocolNegotiated])
+
+            # Client receives INITIAL + HANDSHAKE, sends FINISHED.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            client.receive_datagram(items[1][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), CLIENT_HANDSHAKE_DATAGRAM_SIZES)
+            self.assertAlmostEqual(client.get_timer(), 0.5)
+            self.assertSentPackets(client, [0, 1, 1])
+            self.assertEvents(
+                client, [events.ProtocolNegotiated] + HANDSHAKE_COMPLETED_EVENTS
+            )
+
+            # Server receives FINISHED, sends HANDSHAKE_DONE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [229])
+            self.assertAlmostEqual(server.get_timer(), 0.525)
+            self.assertSentPackets(server, [0, 0, 1])
+            self.assertEvents(server, HANDSHAKE_COMPLETED_EVENTS)
+
+            # Client receives HANDSHAKE_DONE, sends ACK.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [32])
+            self.assertAlmostEqual(client.get_timer(), 60.3)  # idle timeout
+            self.assertSentPackets(client, [0, 0, 1])
+            self.assertEvents(client, [])
+
+    def test_connect_with_version_negotiation(self) -> None:
+        """
+        Check the client answers a Version Negotiation packet with a new first
+        flight, which replaces the previous one in bytes in flight (RFC 9368
+        section 2.1).
+        """
+        with client_and_server(
+            handshake=False,
+            server_options={"supported_versions": [QuicProtocolVersion.VERSION_2]},
+        ) as (client, server):
+            self.watch_timers(client, server)
+
+            # Client sends INITIAL in version 1.
+            now = 0.0
+            client.connect(SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertEqual(client.get_timer(), 0.2)
+            self.assertSentPackets(client, [1, 0, 0])
+            self.assertEqual(client._loss.bytes_in_flight, 330)
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL, sends a Version Negotiation packet.
+            now = self.advance_by_tick(now)
+            version_negotiation = encode_quic_version_negotiation(
+                source_cid=client._peer_cid.cid,
+                destination_cid=client.host_cid,
+                supported_versions=[QuicProtocolVersion.VERSION_2],
+            )
+
+            # Client receives the Version Negotiation packet, sends INITIAL in
+            # version 2.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(version_negotiation, SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200])
+            self.assertAlmostEqual(client.get_timer(), 0.3)
+            self.assertSentPackets(client, [1, 0, 0])
+            self.assertEqual(client._loss.bytes_in_flight, 330)
+            self.assertEvents(client, [])
+
+            # Server receives INITIAL, sends INITIAL + HANDSHAKE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [1200, 1125])
+            self.assertAlmostEqual(server.get_timer(), 0.35)
+            self.assertSentPackets(server, [1, 2, 0])
+            self.assertEvents(server, [events.ProtocolNegotiated])
+
+            # Client receives INITIAL + HANDSHAKE, sends FINISHED.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            client.receive_datagram(items[1][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), CLIENT_HANDSHAKE_DATAGRAM_SIZES)
+            self.assertAlmostEqual(client.get_timer(), 0.5)
+            self.assertSentPackets(client, [0, 1, 1])
+            self.assertEvents(
+                client, [events.ProtocolNegotiated] + HANDSHAKE_COMPLETED_EVENTS
+            )
+            self.assertEqual(client._version, QuicProtocolVersion.VERSION_2)
+
+            # Server receives FINISHED, sends HANDSHAKE_DONE.
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [229])
+            self.assertAlmostEqual(server.get_timer(), 0.525)
+            self.assertSentPackets(server, [0, 0, 1])
+            self.assertEvents(server, HANDSHAKE_COMPLETED_EVENTS)
+
+            # Client receives HANDSHAKE_DONE, sends ACK.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [32])
+            self.assertAlmostEqual(client.get_timer(), 60.3)  # idle timeout
+            self.assertSentPackets(client, [0, 0, 1])
+            self.assertEqual(client._loss.bytes_in_flight, 0)
+            self.assertEvents(client, [])
 
     def test_connect_without_loss(self) -> None:
         """
@@ -3703,6 +4276,100 @@ class QuicConnectionTest(QuicConnectionTestCase):
                 ],
             )
 
+    def test_connect_with_session_ticket_from_other_version(self) -> None:
+        """
+        A client does not use a session ticket from a connection using another
+        QUIC version, and performs a full handshake (RFC 9369 section 5).
+        """
+        for ticket_version, connection_version in [
+            (QuicProtocolVersion.VERSION_1, QuicProtocolVersion.VERSION_2),
+            (QuicProtocolVersion.VERSION_2, QuicProtocolVersion.VERSION_1),
+        ]:
+            with self.subTest(ticket_version=ticket_version):
+                client_ticket, ticket_store = self.create_session_ticket(
+                    client_options={"supported_versions": [ticket_version]}
+                )
+                with client_and_server(
+                    client_options={
+                        "session_ticket": client_ticket,
+                        "supported_versions": [connection_version],
+                    },
+                    handshake=False,
+                    server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+                ) as (client, server):
+                    with self.assertLogs("quic", level="INFO") as cm:
+                        client.connect(SERVER_ADDR, now=time.time())
+                    self.assertIn(
+                        "Ignoring the session ticket as it was issued for protocol "
+                        f"version {pretty_protocol_version(ticket_version)}",
+                        "\n".join(cm.output),
+                    )
+                    roundtrip_until_done(client, server)
+
+                    # The server sends its certificate, so the session is not
+                    # resumed, and the ticket was never offered.
+                    self.check_handshake(client=client, server=server)
+                    self.assertEqual(client._version, connection_version)
+                    self.assertEqual(len(ticket_store.tickets), 1)
+
+    def test_connect_with_session_ticket_without_early_data(self) -> None:
+        """
+        A session ticket which does not allow 0-RTT data resumes the session.
+        """
+        client_ticket, ticket_store = self.create_session_ticket()
+        for label, ticket in ticket_store.tickets.items():
+            ticket_store.tickets[label] = replace(ticket, max_early_data_size=None)
+
+        with client_and_server(
+            client_options={
+                "session_ticket": replace(client_ticket, max_early_data_size=None)
+            },
+            server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+        ) as (client, server):
+            self.assertTrue(client.tls.session_resumed)
+            self.assertFalse(client.tls.early_data_accepted)
+
+    def test_connect_with_session_ticket_without_version_information(self) -> None:
+        """
+        A client treats a session ticket whose server sent no version information
+        as one from a QUIC version 1 connection, as servers which support version
+        2 must send it (RFC 9369 section 4).
+        """
+        for connection_version, session_resumed in [
+            (QuicProtocolVersion.VERSION_1, True),
+            (QuicProtocolVersion.VERSION_2, False),
+        ]:
+            with self.subTest(connection_version=connection_version):
+                client_ticket, ticket_store = self.create_session_ticket()
+                parameters = replace(
+                    get_transport_parameters(client_ticket.other_extensions),
+                    version_information=None,
+                )
+                with client_and_server(
+                    client_options={
+                        "session_ticket": replace(
+                            client_ticket,
+                            other_extensions=transport_parameters_extensions(
+                                parameters
+                            ),
+                        ),
+                        "supported_versions": [connection_version],
+                    },
+                    server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+                ) as (client, server):
+                    completed = [
+                        event
+                        for event in iter(client.next_event, None)
+                        if isinstance(event, events.HandshakeCompleted)
+                    ]
+                    self.assertEqual(len(completed), 1)
+                    self.assertEqual(completed[0].session_resumed, session_resumed)
+
+                    # The server only looks up the ticket if the client offers it.
+                    self.assertEqual(
+                        len(ticket_store.tickets), 0 if session_resumed else 1
+                    )
+
     def test_connect_with_cert_chain(self) -> None:
         with client_and_server(server_certfile=SERVER_CERTFILE_WITH_CHAIN) as (
             client,
@@ -4013,6 +4680,49 @@ class QuicConnectionTest(QuicConnectionTestCase):
             self.assertEqual(client._version, QuicProtocolVersion.VERSION_2)
             self.assertEqual(server._version, QuicProtocolVersion.VERSION_2)
 
+    def test_connect_with_compatible_version_negotiation_1_to_2_after_retry(
+        self,
+    ) -> None:
+        """
+        The client originally connects using version 1 but prefers version 2,
+        and the server sends a Retry before setting the Negotiated Version to
+        version 2.
+
+        The client's version 2 Initial keys use the Retry's Source Connection ID.
+        """
+        retry_source_cid = bytes.fromhex("85abb547bf28be97")
+        with client_and_server(
+            client_options={
+                "original_version": QuicProtocolVersion.VERSION_1,
+                "supported_versions": [
+                    QuicProtocolVersion.VERSION_2,
+                    QuicProtocolVersion.VERSION_1,
+                ],
+            },
+            handshake=False,
+            server_kwargs={"retry_source_connection_id": retry_source_cid},
+        ) as (client, server):
+            # Client sends INITIAL in version 1, server sends a Retry.
+            client.connect(SERVER_ADDR, now=time.time())
+            self.assertEqual(drop(client), 1)
+            client.receive_datagram(
+                encode_quic_retry(
+                    version=QuicProtocolVersion.VERSION_1,
+                    source_cid=retry_source_cid,
+                    destination_cid=client.host_cid,
+                    original_destination_cid=client.original_destination_connection_id,
+                    retry_token=bytes(16),
+                ),
+                SERVER_ADDR,
+                now=time.time(),
+            )
+
+            # The handshake completes in version 2.
+            roundtrip_until_done(client, server)
+            self.check_handshake(client=client, server=server)
+            self.assertEqual(client._version, QuicProtocolVersion.VERSION_2)
+            self.assertEqual(server._version, QuicProtocolVersion.VERSION_2)
+
     @contextlib.contextmanager
     def _connect_with_hello_retry_request(
         self, **second_client_hello_changes: Any
@@ -4203,6 +4913,60 @@ class QuicConnectionTest(QuicConnectionTestCase):
             self.assertEqual(client._version, QuicProtocolVersion.VERSION_1)
             self.assertEqual(server._version, QuicProtocolVersion.VERSION_1)
 
+    def test_connect_with_compatible_version_negotiation_and_session_ticket(
+        self,
+    ) -> None:
+        """
+        The client originally connects using one version, with a session ticket
+        from a connection using that version and 0-RTT data, but prefers the other
+        version.
+
+        The server sets the Negotiated Version to the other version, so it rejects
+        the ticket (RFC 9369 section 5). The session is not resumed, and the 0-RTT
+        data is sent again in 1-RTT packets.
+        """
+        for original_version, negotiated_version in [
+            (QuicProtocolVersion.VERSION_1, QuicProtocolVersion.VERSION_2),
+            (QuicProtocolVersion.VERSION_2, QuicProtocolVersion.VERSION_1),
+        ]:
+            with self.subTest(original_version=original_version):
+                client_ticket, ticket_store = self.create_session_ticket(
+                    client_options={"supported_versions": [original_version]}
+                )
+                with client_and_server(
+                    client_options={
+                        "original_version": original_version,
+                        "session_ticket": client_ticket,
+                        "supported_versions": [negotiated_version, original_version],
+                    },
+                    handshake=False,
+                    server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+                ) as (client, server):
+                    client.connect(SERVER_ADDR, now=time.time())
+                    stream_id = client.get_next_available_stream_id()
+                    client.send_stream_data(stream_id, b"hello")
+                    self.assertTrue(client._cryptos[tls.Epoch.ZERO_RTT].send.is_valid())
+
+                    with self.assertLogs("quic", level="INFO") as cm:
+                        roundtrip_until_done(client, server)
+                    self.assertIn(
+                        "Ignoring the session ticket as it was issued for protocol "
+                        f"version {pretty_protocol_version(original_version)}",
+                        "\n".join(cm.output),
+                    )
+
+                    self.assertEqual(client._version, negotiated_version)
+                    self.assertEqual(server._version, negotiated_version)
+                    self.assertFalse(client.tls.session_resumed)
+                    self.assertEqual(
+                        [
+                            event.data
+                            for event in iter(server.next_event, None)
+                            if isinstance(event, events.StreamDataReceived)
+                        ],
+                        [b"hello"],
+                    )
+
     def test_connect_with_quantum_readiness(self) -> None:
         with client_and_server(client_options={"quantum_readiness_test": True}) as (
             client,
@@ -4301,6 +5065,115 @@ class QuicConnectionTest(QuicConnectionTestCase):
                 ],
                 [b"hello"],
             )
+
+    def test_connect_with_0rtt_and_raised_limits(self) -> None:
+        """
+        A client keeps the session ticket's limits for its 0-RTT packets, and only
+        uses the server's raised limits once it has 1-RTT keys (RFC 9000 section
+        7.4.1).
+        """
+        client_ticket, ticket_store = self.create_session_ticket(
+            server_options={"max_data": 65536}
+        )
+
+        with client_and_server(
+            client_options={"session_ticket": client_ticket},
+            server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+            server_options={"max_data": 131072},
+            handshake=False,
+        ) as (client, server):
+            # Record the client's limit when it gets its 1-RTT receive key, after
+            # it has handled EncryptedExtensions.
+            limits: list[int] = []
+            update_traffic_key = client._update_traffic_key
+
+            def record_limit(
+                direction: tls.Direction,
+                epoch: tls.Epoch,
+                cipher_suite: tls.CipherSuite,
+                secret: bytes,
+            ) -> None:
+                if direction == tls.Direction.DECRYPT and epoch == tls.Epoch.ONE_RTT:
+                    limits.append(client._remote_max_data)
+                update_traffic_key(direction, epoch, cipher_suite, secret)
+
+            with patch.object(client, "_update_traffic_key", side_effect=record_limit):
+                client.connect(SERVER_ADDR, now=time.time())
+                client.send_stream_data(0, b"hello")
+                self.assertEqual(roundtrip(client, server), (1, 1))
+
+            self.assertEqual(limits, [65536])
+            self.assertEqual(client._remote_max_data, 131072)
+            self.assertEqual(
+                [
+                    event.early_data_accepted
+                    for event in iter(client.next_event, None)
+                    if isinstance(event, events.HandshakeCompleted)
+                ],
+                [True],
+            )
+
+    def test_connect_with_0rtt_and_raised_max_streams(self) -> None:
+        """
+        A stream which a client opened beyond the session ticket's stream limit is
+        sent once it has 1-RTT keys, with the server's raised limits.
+        """
+        client_ticket, ticket_store = self.create_session_ticket(
+            server_options={"max_stream_data": 1024}
+        )
+
+        def raise_max_streams_bidi(server: QuicConnection) -> None:
+            server._local_max_streams_bidi.sent = 129
+            server._local_max_streams_bidi.value = 129
+
+        with client_and_server(
+            client_options={"session_ticket": client_ticket},
+            server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+            server_options={"max_stream_data": 65536},
+            server_patch=raise_max_streams_bidi,
+            handshake=False,
+        ) as (client, server):
+            # The client opens one stream more than the session ticket allows.
+            client.connect(SERVER_ADDR, now=time.time())
+            for i in range(128):
+                client.send_stream_data(i * 4, b"x")
+            client.send_stream_data(128 * 4, bytes(4096), end_stream=True)
+            self.assertTrue(client._streams[128 * 4].is_blocked)
+            roundtrip_until_done(client, server)
+
+            received: Counter[int] = Counter()
+            for event in iter(server.next_event, None):
+                if isinstance(event, events.StreamDataReceived):
+                    received[event.stream_id] += len(event.data)
+            self.assertEqual(received[128 * 4], 4096)
+
+    def test_connect_with_0rtt_and_raised_stream_data_limits(self) -> None:
+        """
+        Streams which a client opened for 0-RTT data can send up to the server's
+        raised limits once it has 1-RTT keys (RFC 9000 section 7.4.1).
+        """
+        client_ticket, ticket_store = self.create_session_ticket(
+            server_options={"max_stream_data": 1024}
+        )
+
+        with client_and_server(
+            client_options={"session_ticket": client_ticket},
+            server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+            server_options={"max_stream_data": 65536},
+            handshake=False,
+        ) as (client, server):
+            # The client sends more than the session ticket allows, on a
+            # bidirectional and on a unidirectional stream.
+            client.connect(SERVER_ADDR, now=time.time())
+            for stream_id in [0, 2]:
+                client.send_stream_data(stream_id, bytes(4096), end_stream=True)
+            roundtrip_until_done(client, server)
+
+            received: Counter[int] = Counter()
+            for event in iter(server.next_event, None):
+                if isinstance(event, events.StreamDataReceived):
+                    received[event.stream_id] += len(event.data)
+            self.assertEqual(received, {0: 4096, 2: 4096})
 
     def test_connect_with_0rtt_bad_max_early_data(self) -> None:
         client_ticket = None
@@ -5240,6 +6113,29 @@ class QuicConnectionTest(QuicConnectionTestCase):
                 now=time.time(),
             )
         self.assertEqual(drop(client), 0)
+
+    def test_receive_datagram_retry_wrong_version(self) -> None:
+        """
+        A client discards a Retry packet in another version than its Initial packet,
+        even one it supports (RFC 9369 section 4.1).
+        """
+        client = create_standalone_client(self)
+        self.assertEqual(client._version, QuicProtocolVersion.VERSION_1)
+
+        with self.assertPacketsDropped(client, ["rejected"]):
+            client.receive_datagram(
+                encode_quic_retry(
+                    version=QuicProtocolVersion.VERSION_2,
+                    source_cid=bytes.fromhex("85abb547bf28be97"),
+                    destination_cid=client.host_cid,
+                    original_destination_cid=client._peer_cid.cid,
+                    retry_token=bytes(16),
+                ),
+                SERVER_ADDR,
+                now=time.time(),
+            )
+        self.assertEqual(drop(client), 0)
+        self.assertEqual(client._retry_count, 0)
 
     def test_request_key_update_before_handshake(self) -> None:
         with client_and_server(handshake=False) as (client, server):
@@ -7103,7 +7999,9 @@ class QuicConnectionTest(QuicConnectionTestCase):
                 max_idle_timeout=10000,
             )
         )
-        client._parse_transport_parameters(extensions)
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(extensions)
+        )
         self.assertAlmostEqual(client._remote_max_idle_timeout, 10.0)
         self.assertAlmostEqual(client._idle_timeout(), 10.0)
 
@@ -7115,7 +8013,9 @@ class QuicConnectionTest(QuicConnectionTestCase):
                 max_idle_timeout=120000,
             )
         )
-        client._parse_transport_parameters(extensions)
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(extensions)
+        )
         self.assertAlmostEqual(client._remote_max_idle_timeout, 120.0)
         self.assertAlmostEqual(client._idle_timeout(), 60.0)
 
@@ -7131,7 +8031,9 @@ class QuicConnectionTest(QuicConnectionTestCase):
                 max_idle_timeout=1,
             )
         )
-        client._parse_transport_parameters(extensions)
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(extensions)
+        )
         self.assertAlmostEqual(client._remote_max_idle_timeout, 0.001)
         self.assertAlmostEqual(client._idle_timeout(), 0.6)
 
@@ -7143,7 +8045,9 @@ class QuicConnectionTest(QuicConnectionTestCase):
                 max_idle_timeout=0,
             )
         )
-        client._parse_transport_parameters(extensions)
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(extensions)
+        )
         self.assertIsNone(client._remote_max_idle_timeout)
         self.assertAlmostEqual(client._idle_timeout(), 60.0)
 
@@ -7362,19 +8266,24 @@ class QuicConnectionTest(QuicConnectionTestCase):
         client = create_standalone_client(self)
 
         # The session ticket has an idle timeout of 10s.
-        client._parse_transport_parameters(
-            transport_parameters_extensions(
-                QuicTransportParameters(max_idle_timeout=10000)
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(
+                transport_parameters_extensions(
+                    QuicTransportParameters(max_idle_timeout=10000)
+                ),
+                from_session_ticket=True,
             ),
             from_session_ticket=True,
         )
         self.assertAlmostEqual(client._idle_timeout(), 10.0)
 
         # The handshake has none, so the local idle timeout of 60s applies.
-        client._parse_transport_parameters(
-            transport_parameters_extensions(
-                QuicTransportParameters(
-                    original_destination_connection_id=client.original_destination_connection_id,
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(
+                transport_parameters_extensions(
+                    QuicTransportParameters(
+                        original_destination_connection_id=client.original_destination_connection_id,
+                    )
                 )
             )
         )
@@ -7398,7 +8307,9 @@ class QuicConnectionTest(QuicConnectionTestCase):
                 preferred_address=preferred_address,
             )
         )
-        client._parse_transport_parameters(extensions)
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(extensions)
+        )
         self.assertEqual(client._remote_preferred_address, preferred_address)
         self.assertEqual(sequence_numbers(client._peer_cid_available), [1])
         self.assertEqual(client._peer_cid_available[0].cid, b"\x01" * 8)
@@ -7439,7 +8350,10 @@ class QuicConnectionTest(QuicConnectionTestCase):
         extensions = transport_parameters_extensions(
             QuicTransportParameters(preferred_address=SERVER_PREFERRED_ADDRESS)
         )
-        client._parse_transport_parameters(extensions, from_session_ticket=True)
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(extensions, from_session_ticket=True),
+            from_session_ticket=True,
+        )
         self.assertIsNone(client._remote_preferred_address)
         self.assertEqual(client._peer_cid_available, [])
 
@@ -7451,7 +8365,10 @@ class QuicConnectionTest(QuicConnectionTestCase):
         extensions = transport_parameters_extensions(
             QuicTransportParameters(reset_stream_at=True)
         )
-        client._parse_transport_parameters(extensions, from_session_ticket=True)
+        client._apply_transport_parameters(
+            client._parse_transport_parameters(extensions, from_session_ticket=True),
+            from_session_ticket=True,
+        )
         self.assertTrue(client._remote_reset_stream_at)
 
     def test_parse_transport_parameters_with_server_only_parameter(self) -> None:
@@ -8792,6 +9709,77 @@ class QuicConnectionTest(QuicConnectionTestCase):
             ):
                 client.stop_stream(0, QuicErrorCode.NO_ERROR)
 
+    def test_send_stream_data_before_connect_with_0rtt(self) -> None:
+        """
+        A stream opened before connecting with a session ticket is sent as 0-RTT
+        data, once the ticket's transport parameters allow it.
+        """
+        client_ticket, ticket_store = self.create_session_ticket()
+
+        with client_and_server(
+            client_options={"session_ticket": client_ticket},
+            handshake=False,
+            server_kwargs={"session_ticket_fetcher": ticket_store.pop},
+        ) as (client, server):
+            now = 0.0
+            client.send_stream_data(0, b"hello", end_stream=True)
+            client.connect(SERVER_ADDR, now=now)
+
+            # The server receives the stream with the client's first flight.
+            for data, _ in client.datagrams_to_send(now=now):
+                server.receive_datagram(data, CLIENT_ADDR, now=now)
+            self.assertEqual(
+                [
+                    event
+                    for event in iter(server.next_event, None)
+                    if isinstance(event, events.StreamDataReceived)
+                ],
+                [
+                    events.StreamDataReceived(
+                        data=b"hello", end_stream=True, stream_id=0
+                    )
+                ],
+            )
+
+    def test_send_stream_data_before_transport_parameters(self) -> None:
+        """
+        A stream opened before the peer's transport parameters arrive is sent as
+        soon as they allow it, in the server's first flight.
+
+        The asyncio server creates its protocol, which may open streams, before
+        the connection receives the client's first Initial packet.
+        """
+        with client_and_server(handshake=False) as (client, server):
+            now = 0.0
+            client.connect(SERVER_ADDR, now=now)
+            items = client.datagrams_to_send(now=now)
+
+            # The server opens a stream before the client's transport parameters
+            # arrive, and another one after.
+            server.send_stream_data(3, b"before")
+            for data, _ in items:
+                server.receive_datagram(data, CLIENT_ADDR, now=now)
+            server.send_stream_data(7, b"after")
+
+            # The client receives both streams with the server's first flight.
+            for data, _ in server.datagrams_to_send(now=now):
+                client.receive_datagram(data, SERVER_ADDR, now=now)
+            self.assertEqual(
+                [
+                    event
+                    for event in iter(client.next_event, None)
+                    if isinstance(event, events.StreamDataReceived)
+                ],
+                [
+                    events.StreamDataReceived(
+                        data=b"before", end_stream=False, stream_id=3
+                    ),
+                    events.StreamDataReceived(
+                        data=b"after", end_stream=False, stream_id=7
+                    ),
+                ],
+            )
+
     def test_send_stream_data_finished_stream(self) -> None:
         with client_and_server() as (client, server):
             # Client and server exchange data on bidirectional stream 0.
@@ -9031,6 +10019,39 @@ class QuicConnectionTest(QuicConnectionTestCase):
             now=time.time(),
         )
         self.assertEqual(drop(client), 0)
+
+    def test_version_negotiation_ignore_after_retry(self) -> None:
+        """
+        A client discards a Version Negotiation packet once it has processed a
+        Retry packet (RFC 9000 section 6.2).
+        """
+        client = create_standalone_client(self)
+        client.receive_datagram(
+            encode_quic_retry(
+                version=client._version,
+                source_cid=bytes.fromhex("85abb547bf28be97"),
+                destination_cid=client.host_cid,
+                original_destination_cid=client._peer_cid.cid,
+                retry_token=bytes(16),
+            ),
+            SERVER_ADDR,
+            now=time.time(),
+        )
+        self.assertEqual(drop(client), 1)
+
+        with self.assertPacketsDropped(client, ["rejected"]):
+            client.receive_datagram(
+                encode_quic_version_negotiation(
+                    source_cid=client._peer_cid.cid,
+                    destination_cid=client.host_cid,
+                    supported_versions=[QuicProtocolVersion.VERSION_2],
+                ),
+                SERVER_ADDR,
+                now=time.time(),
+            )
+        self.assertEqual(drop(client), 0)
+        self.assertEqual(client._version, QuicProtocolVersion.VERSION_1)
+        self.assertEvents(client, [])
 
     def test_version_negotiation_ignore_server(self) -> None:
         server = create_standalone_server(self)

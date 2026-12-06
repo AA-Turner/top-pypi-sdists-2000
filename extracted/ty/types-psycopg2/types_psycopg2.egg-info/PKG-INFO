@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: types-psycopg2
-Version: 2.9.21.20261205
+Version: 2.9.21.20261206
 Summary: Typing stubs for psycopg2
 License-Expression: Apache-2.0
 Project-URL: Homepage, https://github.com/python/typeshed
@@ -37,4 +37,4 @@ This package was tested with the following type checkers:
 * [ty](https://docs.astral.sh/ty/) 0.0.112
 
 It was generated from typeshed commit
-[`51211f2b386582c0e718e0eaf6b8d540bd74a0ca`](https://github.com/python/typeshed/commit/51211f2b386582c0e718e0eaf6b8d540bd74a0ca).
+[`dfd3ec383b518324f18730cb75e15af49faaf68e`](https://github.com/python/typeshed/commit/dfd3ec383b518324f18730cb75e15af49faaf68e).

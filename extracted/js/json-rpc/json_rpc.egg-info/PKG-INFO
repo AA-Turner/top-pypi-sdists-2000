@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: json-rpc
-Version: 1.15.2
+Version: 1.15.3
 Summary: JSON-RPC transport implementation
 Home-page: https://github.com/pavlov99/json-rpc
 Author: Kirill Pavlov

@@ -26,6 +26,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 from datetime import tzinfo
+from email.header import decode_header, make_header
 from inspect import cleandoc
 
 # Disable logging for a cleaner testing output
@@ -355,6 +356,20 @@ def test_parse_url_general():
     assert result["qsd-"] == {}
     assert result["qsd+"] == {}
     assert result["qsd:"] == {}
+
+    # An IPv6 address with a port is read in any case, and with an IPv4
+    # address inside it
+    result = utils.parse.parse_url("json://[2001:DB8::1]:8080/path")
+    assert result["host"] == "[2001:DB8::1]"
+    assert result["port"] == 8080
+    assert result["fullpath"] == "/path"
+
+    result = utils.parse.parse_url("json://[::ffff:192.168.1.1]:8080")
+    assert result["host"] == "[::ffff:192.168.1.1]"
+    assert result["port"] == 8080
+
+    # Brackets that hold no address are still refused
+    assert utils.parse.parse_url("json://[zz]:8080") is None
 
     result = utils.parse.parse_url(
         "http://hostname:0", verify_host=False, strict_port=True
@@ -1428,6 +1443,32 @@ def test_url_assembly():
         "arg=a%2Bspace&arg2=a%20space&arg3=a%20space"
     )
 
+    # A URL without a path still round-trips cleanly (fullpath is None)
+    for url in ("schema://hostname", "schema://user@hostname"):
+        assert (
+            utils.parse.url_assembly(
+                **utils.parse.parse_url(url, verify_host=False)
+            )
+            == url
+        )
+
+    # ... and does not raise a TypeError with encode=True either
+    assert (
+        utils.parse.url_assembly(
+            **utils.parse.parse_url("schema://hostname", verify_host=False),
+            encode=True,
+        )
+        == "schema://hostname"
+    )
+
+    # A port of 0 is a real value and is kept
+    assert (
+        utils.parse.url_assembly(
+            **utils.parse.parse_url("schema://hostname:0", verify_host=False)
+        )
+        == "schema://hostname:0"
+    )
+
 
 def test_parse_bool():
     "utils: parse_bool() testing"
@@ -1707,6 +1748,36 @@ def test_is_hostname():
         == "cloud.a.example.com"
     )
 
+    # Test hostnames with a single digit label (RFC 1123)
+    assert utils.parse.is_hostname("0.pool.ntp.org") == "0.pool.ntp.org"
+    assert (
+        utils.parse.is_hostname("1.debian.pool.ntp.org", underscore=False)
+        == "1.debian.pool.ntp.org"
+    )
+
+    # A lone number is still a hostname (a GitHub owner can be all digits)
+    assert utils.parse.is_hostname("12345") == "12345"
+    assert utils.parse.is_hostname("foo.123") == "foo.123"
+
+    # A single digit on its own is still not a hostname
+    assert utils.parse.is_hostname("7") is False
+    assert utils.parse.is_hostname("1.2") is False
+
+    # A trailing newline is not part of a hostname
+    assert utils.parse.is_hostname("yahoo.ca\n") is False
+    assert utils.parse.is_hostname("localhost\n") is False
+    assert utils.parse.is_hostname("yahoo.ca\n", underscore=False) is False
+    assert utils.parse.is_hostname("127.0.0.1\n") is False
+
+    # Nor is any other whitespace, so a host that passes can be used as is
+    assert utils.parse.is_hostname("yahoo.ca\r\n") is False
+    assert utils.parse.is_hostname("yahoo.ca.\n") is False
+    assert utils.parse.is_hostname("\tyahoo.ca") is False
+    assert utils.parse.is_hostname("\xa0yahoo.ca") is False
+    assert utils.parse.is_hostname("yahoo\n.ca") is False
+    assert utils.parse.is_hostname("[2001:db8::1]\n") is False
+    assert utils.parse.is_hostname("\n") is False
+
 
 def test_is_ipaddr():
     """
@@ -1724,6 +1795,8 @@ def test_is_ipaddr():
     assert utils.parse.is_ipaddr("999.0.0.0") is False
     assert utils.parse.is_ipaddr("1.2.3.4.5") is False
     assert utils.parse.is_ipaddr("    127.0.0.1   ") is False
+    assert utils.parse.is_ipaddr("127.0.0.1\n") is False
+    assert utils.parse.is_ipaddr("2001:db8::1\n") is False
     assert utils.parse.is_ipaddr("       ") is False
     assert utils.parse.is_ipaddr("") is False
 
@@ -1808,6 +1881,15 @@ def test_is_ipaddr():
     # An IPv4 address is not an IPv6 one, brackets or not
     assert utils.parse.is_ipaddr("[127.0.0.1]") is False
 
+    # Whitespace is never part of an address, so one that passes can be
+    # used as is
+    assert utils.parse.is_ipaddr("127.0.0.1\r\n") is False
+    assert utils.parse.is_ipaddr("\t127.0.0.1") is False
+    assert utils.parse.is_ipaddr("\xa0127.0.0.1") is False
+    assert utils.parse.is_ipaddr("[2001:db8::1]\n") is False
+    assert utils.parse.is_ipaddr("[2001:db8::1\n]") is False
+    assert utils.parse.is_ipaddr("[::1]\r\n") is False
+
 
 def test_parse_url_ipv6_host():
     """
@@ -1882,6 +1964,31 @@ def test_parse_url_ipv6_round_trip():
         second = utils.parse.parse_url(first["url"])
         assert second["host"] == host
         assert second["url"] == first["url"]
+
+
+def test_is_email_never_reads_part_of_an_address():
+    """An address must be read whole, or it is no address at all."""
+    # A letter the address can't hold would otherwise cut the domain short
+    assert utils.parse.is_email("me@test.exämple") is False
+    assert utils.parse.is_email("me@test.exampleé") is False
+    assert utils.parse.is_email("victim@example.com@evil.com") is False
+
+    # A look-alike letter (the Kelvin sign, the long s or the dotless i)
+    # is not the plain letter it resembles
+    assert utils.parse.is_email("\u212aelvin@example.com") is False
+    assert utils.parse.is_email("\u017fam@example.com") is False
+    assert utils.parse.is_email("me@exam\u0131ple.com") is False
+
+    # The label before the + is plain ASCII too; the display name is not
+    assert utils.parse.is_email("caf\u00e9+owner@example.com") is False
+    results = utils.parse.is_email("Caf\u00e9 <tag+owner@example.com>")
+    assert results["name"] == "Caf\u00e9"
+    assert results["full_email"] == "tag+owner@example.com"
+    assert results["label"] == "tag"
+
+    # Spaces after the address are fine
+    results = utils.parse.is_email("Me <me@test.example>  ")
+    assert results["full_email"] == "me@test.example"
 
 
 def test_is_email():
@@ -2456,6 +2563,66 @@ def test_parse_phone_no():
     results = utils.parse.parse_phone_no("+12345678901" + " " * 1000)
     assert time.monotonic() - t0 < 5.0
     assert results == ["+12345678901"]
+
+
+def test_parse_phone_no_mixed_entries():
+    """utils: parse_phone_no() keeps every entry of a mixed list."""
+
+    # A bad entry no longer hides the phone number before it, and is kept
+    # (in order) so the caller can report it
+    mixed = "+12025550123, rubbish, +12025550124"
+    assert utils.parse.parse_phone_no(mixed) == [
+        "+12025550123",
+        "rubbish",
+        "+12025550124",
+    ]
+    assert utils.parse.parse_phone_no(mixed, store_unparseable=False) == [
+        "+12025550123",
+        "+12025550124",
+    ]
+    assert utils.parse.parse_phone_no("rubbish, +12025550123") == [
+        "rubbish",
+        "+12025550123",
+    ]
+
+    # A number followed by a separator and nothing else
+    assert utils.parse.parse_phone_no(
+        "+12025550123,", store_unparseable=False
+    ) == ["+12025550123"]
+
+    # Semicolons and brackets separate numbers just as commas do
+    assert utils.parse.parse_phone_no(
+        "+12025550123,+12025550124;+12025550125"
+    ) == ["+12025550123", "+12025550124", "+12025550125"]
+    assert utils.parse.parse_phone_no(
+        "[+12025550123][+12025550124]", store_unparseable=False
+    ) == ["+12025550123", "+12025550124"]
+
+    # A number written with spaces is kept whole beside other targets
+    assert utils.parse.parse_phone_no("+1 202 555 0123, @group, #chan") == [
+        "+1 202 555 0123",
+        "@group",
+        "#chan",
+    ]
+
+    # The same holds when numbers carry a prefix
+    assert utils.parse.parse_phone_no(
+        "sms:+12025550123, bogus, tel:+12025550124", prefix=True
+    ) == ["sms:+12025550123", "bogus", "tel:+12025550124"]
+
+    # Numbers separated by spaces alone still read as before
+    assert utils.parse.parse_phone_no("+12025550123 +12025550124") == [
+        "+12025550123",
+        "+12025550124",
+    ]
+
+    # Many short entries are still read in reasonable time
+    t0 = time.monotonic()
+    results = utils.parse.parse_phone_no(
+        "+12025550123, rubbish; " * 20000, store_unparseable=False
+    )
+    assert time.monotonic() - t0 < 5.0
+    assert len(results) == 20000
 
 
 def test_parse_emails():
@@ -4038,6 +4205,42 @@ def test_dict_base64_codec(tmpdir):
     decoded = utils.base64.decode_b64_dict(encoded)
     assert decoded == original
 
+    # Values whose encoding holds the URL-safe "-" and "_" decode back too
+    original_url_safe = {"dict": {"k": "???>>>"}}
+    encoded, needs_decoding = utils.base64.encode_b64_dict(original_url_safe)
+    assert encoded == {"dict": "b64:eyJrIjogIj8_Pz4-PiJ9"}
+    assert utils.base64.decode_b64_dict(encoded) == original_url_safe
+
+    # Values whose encoding holds "-" only or "_" only, with no padding,
+    # "=" or "==", also round trip
+    samples = {
+        "dash": [">?", 1],
+        "dash_pad2": [">>>"],
+        "underscore": ["??"],
+        "underscore_pad1": {"k": "~?"},
+        "underscore_pad2": ["???"],
+    }
+    encoded, needs_decoding = utils.base64.encode_b64_dict(samples)
+    assert needs_decoding is True
+    assert encoded == {
+        "dash": "b64:WyI-PyIsIDFd",
+        "dash_pad2": "b64:WyI-Pj4iXQ==",
+        "underscore": "b64:WyI_PyJd",
+        "underscore_pad1": "b64:eyJrIjogIn4_In0=",
+        "underscore_pad2": "b64:WyI_Pz8iXQ==",
+    }
+    assert utils.base64.decode_b64_dict(encoded) == samples
+
+    # The standard "+" and "/" alphabet still decodes
+    assert (
+        utils.base64.decode_b64_dict({"dict": "b64:eyJrIjogIj8/Pz4+PiJ9"})
+        == original_url_safe
+    )
+
+    # Missing padding is still refused, so the value is left as it was
+    unpadded = {"dict": "b64:eyJhIjoxLCJiIjoyfQ"}
+    assert utils.base64.decode_b64_dict(unpadded) == unpadded
+
     with mock.patch("json.dumps", side_effect=TypeError()):
         encoded, needs_decoding = utils.base64.encode_b64_dict(original)
         # we failed
@@ -4233,3 +4436,49 @@ def test_time_zoneinfo():
     assert utils.time.zoneinfo(1) is None
     assert utils.time.zoneinfo("") is None
     assert utils.time.zoneinfo("invalid") is None
+
+
+def test_time_zoneinfo_path_not_searched():
+    """A file path is refused without searching every timezone."""
+    with mock.patch("zoneinfo.available_timezones") as scan:
+        assert utils.time.zoneinfo("/etc/passwd") is None
+        assert utils.time.zoneinfo("../../etc/passwd") is None
+    assert scan.call_count == 0
+
+    # A file path is never a timezone, and is never read
+    assert utils.time.zoneinfo("/etc/passwd") is None
+    assert utils.time.zoneinfo("../../etc/passwd") is None
+
+
+def test_formataddr():
+    """A display name and address are written as one sender."""
+    # The name is quoted where email needs it
+    assert (
+        utils.parse.formataddr(("Doe, J", "a@test.example"))
+        == '"Doe, J" <a@test.example>'
+    )
+
+    # An accented address is joined as written instead of raising
+    assert (
+        utils.parse.formataddr(("Me", "é@test.example"))
+        == "Me <é@test.example>"
+    )
+
+    # Its name is still quoted or encoded the way email needs
+    assert (
+        utils.parse.formataddr(("Doe, J", "é@test.example"))
+        == '"Doe, J" <é@test.example>'
+    )
+
+    # An accented name is encoded (as base64 or quoted-printable, whichever
+    # the email module is set up for) and reads back as written
+    named = utils.parse.formataddr(("Jöhn", "é@test.example"))
+    name, address = named.rsplit(" ", 1)
+    assert name.startswith("=?utf-8?")
+    assert str(make_header(decode_header(name))) == "Jöhn"
+    assert address == "<é@test.example>"
+
+    # Without a name, the address is given alone
+    assert (
+        utils.parse.formataddr((False, "é@test.example")) == "é@test.example"
+    )

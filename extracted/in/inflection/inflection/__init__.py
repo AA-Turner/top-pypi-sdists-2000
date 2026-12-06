@@ -13,7 +13,7 @@ import re
 import typing
 import unicodedata
 
-__version__ = '0.6.0'
+__version__ = '0.6.1'
 
 RegexReplaceList = typing.List[typing.Tuple[str, str]]
 
@@ -35,7 +35,7 @@ PLURALS: RegexReplaceList = [
     (r"(?i)([ti])um$", r'\1a'),
     (r"(?i)(buffal|potat|tomat)o$", r'\1oes'),
     (r"(?i)(bu)s$", r'\1ses'),
-    (r"(?i)(alias|status)$", r'\1es'),
+    (r"(?i)(alias|status|bias|atlas|(?:^|_)gas)$", r'\1es'),
     (r"(?i)(octop|vir)i$", r'\1i'),
     (r"(?i)(octop|vir)us$", r'\1i'),
     (r"(?i)^(ax|test)is$", r'\1es'),
@@ -50,7 +50,7 @@ SINGULARS: RegexReplaceList = [
     (r"(?i)(vert|ind)ices$", r'\1ex'),
     (r"(?i)(passer)sby$", r'\1by'),
     (r"(?i)^(ox)en", r'\1'),
-    (r"(?i)(alias|status)(es)?$", r'\1'),
+    (r"(?i)(alias|status|bias|atlas|(?:^|_)gas)(es)?$", r'\1'),
     (r"(?i)(octop|vir)(us|i)$", r'\1us'),
     (r"(?i)^(a)x[ie]s$", r'\1xis'),
     (r"(?i)(cris|test)(is|es)$", r'\1is'),
@@ -62,6 +62,7 @@ SINGULARS: RegexReplaceList = [
     (r"(?i)(m)ovies$", r'\1ovie'),
     (r"(?i)(s)eries$", r'\1eries'),
     (r"(?i)([^aeiouy]|qu)ies$", r'\1y'),
+    (r"(?i)(reserve)s$", r'\1'),
     (r"(?i)([lr])ves$", r'\1f'),
     (r"(?i)(tive)s$", r'\1'),
     (r"(?i)(hive)s$", r'\1'),
@@ -85,10 +86,12 @@ UNCOUNTABLES: typing.Set[str] = {
     'information',
     'jeans',
     'money',
+    'pasta',
     'rice',
     'series',
     'sheep',
-    'species'}
+    'species',
+    'diabetes'}
 
 
 def _irregular(singular: str, plural: str) -> None:
@@ -168,7 +171,7 @@ def camelize(string: str, uppercase_first_letter: bool = True) -> str:
     if uppercase_first_letter:
         return re.sub(r"(?:^|_)(.)", lambda m: m.group(1).upper(), string)
     else:
-        return string[0].lower() + camelize(string)[1:]
+        return string[:1].lower() + camelize(string)[1:]
 
 
 def dasherize(word: str) -> str:
@@ -273,11 +276,11 @@ def parameterize(string: str, separator: str = '-') -> str:
     """
     string = transliterate(string)
     # Turn unwanted chars into the separator
-    string = re.sub(r"(?i)[^a-z0-9\-_]+", separator, string)
+    string = re.sub(r"(?i)[^a-z0-9\-_]+", lambda match: separator, string)
     if separator:
         re_sep = re.escape(separator)
         # No more than one of the separator in a row.
-        string = re.sub(r'%s{2,}' % re_sep, separator, string)
+        string = re.sub(r'%s{2,}' % re_sep, lambda match: separator, string)
         # Remove leading/trailing separator.
         string = re.sub(r"(?i)^{sep}|{sep}$".format(sep=re_sep), '', string)
 
@@ -370,13 +373,18 @@ def titleize(word: str) -> str:
       'The Man Without A Past'
       >>> titleize("raiders_of_the_lost_ark")
       'Raiders Of The Lost Ark'
+      >>> titleize("2ND PART")
+      '2nd Part'
 
     """
-    return re.sub(
+    ordinal = r"(?<!\d)\d+(?i:st|nd|rd|th)(?=$|[\W_]|[A-Z][a-z])"
+    word = re.sub(ordinal, lambda match: match.group(0).lower(), word)
+    title = re.sub(
         r"\b('?\w)",
         lambda match: match.group(1).capitalize(),
         humanize(underscore(word)).title()
     )
+    return re.sub(ordinal, lambda match: match.group(0).lower(), title)
 
 
 def transliterate(string: str) -> str:
@@ -427,3 +435,6 @@ _irregular('sex', 'sexes')
 _irregular('move', 'moves')
 _irregular('cow', 'kine')
 _irregular('zombie', 'zombies')
+_irregular('goose', 'geese')
+_irregular('mongoose', 'mongooses')
+_irregular('foot', 'feet')
