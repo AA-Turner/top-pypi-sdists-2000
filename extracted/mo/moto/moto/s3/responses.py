@@ -32,6 +32,7 @@ from moto.utilities.utils import PARTITION_NAMES, get_partition
 from ..core.exceptions import SignatureDoesNotMatchError
 from .exceptions import (
     AccessForbidden,
+    BadRequest,
     BucketAccessDeniedError,
     BucketAlreadyExists,
     BucketAlreadyOwnedByYou,
@@ -231,6 +232,12 @@ class S3Response(BaseResponse):
             self.body = self._handle_v4_chunk_signatures(
                 self.raw_body, int(request.headers["x-amz-decoded-content-length"])
             )
+
+    def _get_iam_action(self) -> str:
+        # data["Action"] is actually the IAM action required to execute a
+        # particular API method, and in S3 the two names don't always match,
+        # e.g. IAM action s3:PutObject is required for S3:CreateMultipartUpload.
+        return self.data["Action"]
 
     def get_safe_path(self) -> str:
         return unquote(self.raw_path)
@@ -432,6 +439,16 @@ class S3Response(BaseResponse):
         method = request.method
         bucket_name = self.parse_bucket_name_from_url(request, full_url)
         if not bucket_name:
+            if method == "OPTIONS":
+                if "Origin" not in request.headers:
+                    raise BadRequest(
+                        "Insufficient information. Origin request header needed."
+                    )
+                raise AccessForbidden(
+                    "CORSResponse: Bucket not found",
+                    method="OPTIONS",
+                    resource_type="BUCKET",
+                )
             # If no bucket specified, list all buckets
             return self.all_buckets()
 

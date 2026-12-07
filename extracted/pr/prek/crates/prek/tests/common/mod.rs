@@ -13,7 +13,7 @@ use assert_fs::fixture::{ChildPath, FileWriteBin, PathChild, PathCreateDir};
 use etcetera::BaseStrategy;
 use rustc_hash::FxHashSet;
 
-use prek_consts::env_vars::{EnvVars, EnvVarsRead};
+use prek_consts::env_vars::EnvVars;
 use prek_consts::{PRE_COMMIT_CONFIG_YAML, PRE_COMMIT_HOOKS_YAML};
 
 #[cfg(unix)]
@@ -86,6 +86,23 @@ impl<'a> TestGit<'a> {
     {
         self.command().args(args).assert().success();
         self
+    }
+
+    pub fn supports_config_hooks(&self) -> bool {
+        self.command()
+            .args([
+                "-c",
+                "hook.probe.event=pre-commit",
+                "-c",
+                "hook.probe.command=true",
+                "hook",
+                "list",
+                "pre-commit",
+            ])
+            .output()
+            .expect("Failed to probe Git hook support")
+            .status
+            .success()
     }
 
     pub fn init(&self) -> &Self {
@@ -246,8 +263,8 @@ impl TestEnv {
     }
 
     fn test_bucket_dir() -> PathBuf {
-        EnvVars
-            .var(EnvVars::PREK_INTERNAL__TEST_DIR)
+        EnvVars::PREK_INTERNAL__TEST_DIR
+            .str()
             .map(PathBuf::from)
             .unwrap_or_else(|_| {
                 etcetera::base_strategy::choose_base_strategy()
@@ -395,6 +412,13 @@ impl TestEnv {
 
     pub fn install(&self) -> Command {
         self.subcommand("install")
+    }
+
+    /// Install directory hooks even on versions of Git that support configured hooks.
+    pub fn install_shims(&self) -> Command {
+        let mut cmd = self.install();
+        cmd.arg("--git-dir").arg(self.work_dir.join(".git"));
+        cmd
     }
 
     pub fn prepare_hooks(&self) -> Command {
@@ -615,7 +639,7 @@ macro_rules! snapshot {
 pub(crate) use snapshot;
 
 pub fn remove_bin_from_path(bin: &str, path: Option<OsString>) -> anyhow::Result<OsString> {
-    let path = path.unwrap_or(EnvVars.var_os(EnvVars::PATH).expect("Path must be set"));
+    let path = path.unwrap_or(EnvVars::PATH.os_str().expect("Path must be set"));
     let Ok(dirs) = which::which_all(bin) else {
         return Ok(path);
     };

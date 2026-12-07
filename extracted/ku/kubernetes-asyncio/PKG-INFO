@@ -1,6 +1,6 @@
-Metadata-Version: 2.4
+Metadata-Version: 2.5
 Name: kubernetes_asyncio
-Version: 36.1.0
+Version: 37.3.0
 Summary: Kubernetes Asynchronous Python Client
 Author-email: Tomasz Prus <tomasz.prus@gmail.com>
 License-Expression: Apache-2.0
@@ -80,7 +80,7 @@ async def main():
             print(i.status.pod_ip, i.metadata.namespace, i.metadata.name)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     asyncio.run(main())
 ```
 

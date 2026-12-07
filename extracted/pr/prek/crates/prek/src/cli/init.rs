@@ -6,7 +6,7 @@ use owo_colors::OwoColorize;
 use prek_consts::{PRE_COMMIT_CONFIG_YAML, PREK_TOML};
 
 use crate::cli::sample_config::write_sample_config;
-use crate::cli::{ExitStatus, SampleConfigFormat, install};
+use crate::cli::{ExitStatus, InstallArgs, SampleConfigFormat, install};
 use crate::fs::Simplified;
 use crate::git;
 use crate::printer::Printer;
@@ -51,22 +51,15 @@ pub(crate) async fn init(
         anyhow::bail!("Failed to find the initialized configuration");
     };
 
-    // Git has one effective hooks directory for the repository. Installing from the outermost
-    // configured ancestor keeps the shim responsible for every nested project.
+    // Install from the outermost configured ancestor so a commit can run
+    // hooks for every nested project in this workspace.
     install(
         store,
         install_root,
         None,
-        vec![],
-        vec![],
-        vec![],
-        None,
-        false,
-        false,
-        false,
+        InstallArgs::default(),
         false,
         printer,
-        None,
     )
     .await
 }

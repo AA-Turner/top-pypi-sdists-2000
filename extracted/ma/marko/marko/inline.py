@@ -95,7 +95,11 @@ class Literal(InlineElement):
 
     @classmethod
     def strip_backslash(cls, text: str) -> str:
-        return cls.pattern.sub(r"\1", text)
+        # Renderers decode entities in destinations, titles and info strings
+        # later, so an escaped "&" is kept as "&amp;" to stay a literal "&".
+        return cls.pattern.sub(
+            lambda m: "&amp;" if m.group(1) == "&" else m.group(1), text
+        )
 
     def _syntax_spans(self, match: _Match) -> list[tuple[int, int]]:
         # The backslash.
@@ -111,6 +115,7 @@ class LineBreak(InlineElement):
 
     priority = 2
     pattern = r"( *|\\)\n(?!\Z)"
+    _SOFT = re.compile(r"()\n(?!\Z)")
 
     def __init__(self, match: _Match) -> None:
         self.soft = not match.group(1).startswith(("  ", "\\"))
@@ -123,12 +128,31 @@ class LineBreak(InlineElement):
     @classmethod
     def find(cls, text: str, *, source: Source) -> Iterator[_Match]:
         """This method should return an iterable containing matches of this element."""
-        # HACK: short circuit to avoid quadratic runtime when text doesn't have a linebreak.
-        # ideally the regex pattern should be rewritten, but this works for now.
-        # see issue #219
-        if "\n" not in text:
-            return iter(())
-        return super().find(text, source=source)
+        # Searching with the pattern would try ` *` at every space of a run
+        # that is not followed by a newline, which is quadratic in the run
+        # length (issue #219). Find each newline instead, step back over the
+        # spaces or the backslash before it, and match the pattern from there.
+        pattern = re.compile(cls.pattern)
+        last = len(text) - 1
+        i = text.find("\n")
+        while 0 <= i < last:
+            start = i
+            break_pattern = pattern
+            while start > 0 and text[start - 1] == " ":
+                start -= 1
+            if start == i and i > 0 and text[i - 1] == "\\":
+                start -= 1
+                backslashes = start
+                while backslashes > 0 and text[backslashes - 1] == "\\":
+                    backslashes -= 1
+                if (start - backslashes) % 2:
+                    # The backslash is escaped, leaving only a soft break.
+                    start = i
+                    break_pattern = cls._SOFT
+            match = break_pattern.match(text, start)
+            if match:
+                yield match
+            i = text.find("\n", i + 1)
 
 
 class InlineHTML(InlineElement):
@@ -138,7 +162,7 @@ class InlineHTML(InlineElement):
         r"|</%s *>"  # closing tag
         r"|<!--(?:>|->|[\s\S]*?-->)"  # HTML comment
         r"|<\?[\s\S]*?\?>"  # processing instruction
-        r"|<![A-Z]+ +[\s\S]*?>"  # declaration
+        r"|<![a-zA-Z][^>]*>"  # declaration
         r"|<!\[CDATA\[[\s\S]*?\]\]>)"  # CDATA section
         % (patterns.tag_name, patterns.attribute, patterns.tag_name)
     )
@@ -213,6 +237,10 @@ class CodeSpan(InlineElement):
 
     priority = 7
     pattern = re.compile(r"(?<!`)(`+)(?!`)([\s\S]+?)(?<!`)\1(?!`)")
+
+    @classmethod
+    def find(cls, text: str, *, source: Source) -> Iterator[_Match]:
+        return patterns.find_code_spans(text)
 
     def __init__(self, match: _Match) -> None:
         self.children = match.group(2).replace("\n", " ")

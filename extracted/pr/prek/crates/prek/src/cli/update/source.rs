@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
-use tracing::{debug, warn};
+use tracing::debug;
 
 use crate::cli::update::config::read_frozen_refs;
 use crate::cli::update::repository::{
@@ -8,12 +8,13 @@ use crate::cli::update::repository::{
     is_commit_present, resolve_revision_to_commit, select_best_tag, select_update_revision,
 };
 use crate::cli::update::{
-    CommitPresence, FrozenMismatch, FrozenMismatchAction, FrozenMismatchReason, RepoSource,
-    RepoTarget, RepoUpdate, RepoUsage, ResolvedRepoUpdate, Revision, RevisionSelection, TagFilters,
+    FrozenMismatch, FrozenMismatchAction, FrozenMismatchReason, PinCheck, RepoSource, RepoTarget,
+    RepoUpdate, RepoUsage, ResolvedRepoUpdate, Revision, RevisionSelection, TagFilters,
     TagTimestamp,
 };
-use crate::config::{Repo, looks_like_sha};
+use crate::config::Repo;
 use crate::fs::Simplified;
+use crate::git::GitOid;
 use crate::settings::{CliTagFilterOptions, FilesystemOptions, TagFilterOptions, UpdateSettings};
 use crate::store::Store;
 use crate::workspace::Workspace;
@@ -140,38 +141,30 @@ pub(super) fn collect_repo_sources<'a>(
         .collect()
 }
 
-/// Collects stale `# frozen:` comments for one configured `repo + rev + hook set` target.
-async fn collect_frozen_mismatches<'a>(
+/// Checks the configured SHA against all fetched refs, including tags ineligible for updates.
+async fn check_pinned_revision<'a>(
     repo: &UpdateRepository<'_>,
     target: &'a RepoTarget<'a>,
     tag_timestamps: &[TagTimestamp],
-) -> Result<Vec<FrozenMismatch<'a>>> {
-    if !(target.current_rev.len() == 40 && looks_like_sha(target.current_rev)) {
-        return Ok(Vec::new());
-    }
+) -> Result<PinCheck<'a>> {
+    let Some(pin) = GitOid::parse(target.current_rev) else {
+        return Ok(PinCheck::default());
+    };
 
+    let rev_tags = get_tags_pointing_at_revision(tag_timestamps, pin.as_str());
+    let pin_is_present = !rev_tags.is_empty() || is_commit_present(repo, pin).await?;
     let frozen_refs_to_check = target
         .usages
         .iter()
         .filter_map(|usage| usage.current_frozen.as_deref())
         .collect::<FxHashSet<_>>();
-    if frozen_refs_to_check.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let rev_tags = get_tags_pointing_at_revision(tag_timestamps, target.current_rev);
-    let current_rev_presence = if rev_tags.is_empty() {
-        is_commit_present(repo, target.current_rev).await?
-    } else {
-        CommitPresence::Present
-    };
     let mut resolved_frozen_refs = FxHashMap::default();
     for frozen_ref in frozen_refs_to_check {
         let resolved = resolve_revision_to_commit(repo, frozen_ref).await.ok();
         resolved_frozen_refs.insert(frozen_ref, resolved);
     }
 
-    Ok(target
+    let frozen_mismatches = target
         .usages
         .iter()
         .filter_map(|usage| {
@@ -181,7 +174,7 @@ async fn collect_frozen_mismatches<'a>(
                 .and_then(|commit| commit.as_deref());
 
             let reason = match frozen_commit {
-                Some(frozen_commit) if frozen_commit.eq_ignore_ascii_case(target.current_rev) => {
+                Some(frozen_commit) if frozen_commit.eq_ignore_ascii_case(pin.as_str()) => {
                     return None;
                 }
                 Some(_) => FrozenMismatchReason::ResolvesToDifferentCommit,
@@ -189,12 +182,8 @@ async fn collect_frozen_mismatches<'a>(
             };
             let action = match select_best_tag(&rev_tags, current_frozen, true) {
                 Some(replacement) => FrozenMismatchAction::ReplaceWith(replacement.to_string()),
-                None => match current_rev_presence {
-                    CommitPresence::Present => FrozenMismatchAction::Remove,
-                    CommitPresence::Absent | CommitPresence::Unknown => {
-                        FrozenMismatchAction::NoReplacement
-                    }
-                },
+                None if pin_is_present => FrozenMismatchAction::Remove,
+                None => FrozenMismatchAction::NoReplacement,
             };
             Some(FrozenMismatch {
                 project: usage.project,
@@ -204,11 +193,15 @@ async fn collect_frozen_mismatches<'a>(
                 current_frozen: current_frozen.to_string(),
                 frozen_site: usage.current_frozen_site.clone(),
                 reason,
-                current_rev_presence,
                 action,
             })
         })
-        .collect())
+        .collect();
+
+    Ok(PinCheck {
+        missing_commit: !pin_is_present,
+        frozen_mismatches,
+    })
 }
 
 /// Fetches a remote repository once, then evaluates all configured revisions that use it.
@@ -266,16 +259,7 @@ async fn evaluate_repo_target<'a>(
     tag_timestamps: &[TagTimestamp],
     update_tag_timestamps: &[TagTimestamp],
 ) -> Result<ResolvedRepoUpdate<'a>> {
-    let frozen_mismatches = match collect_frozen_mismatches(repo, target, tag_timestamps).await {
-        Ok(mismatches) => mismatches,
-        Err(e) => {
-            warn!(
-                "Failed to collect frozen comment context for repo `{}`: {e}",
-                target.repo
-            );
-            Vec::new()
-        }
-    };
+    let pin_check = check_pinned_revision(repo, target, tag_timestamps).await?;
 
     let rev = select_update_revision(
         repo,
@@ -297,7 +281,7 @@ async fn evaluate_repo_target<'a>(
                     frozen: None,
                 },
                 skipped_downgrade: None,
-                frozen_mismatches,
+                pin_check,
             });
         }
         RevisionSelection::SkippedDowngrade(skipped_downgrade) => {
@@ -323,6 +307,6 @@ async fn evaluate_repo_target<'a>(
     Ok(ResolvedRepoUpdate {
         revision: Revision { rev, frozen },
         skipped_downgrade,
-        frozen_mismatches,
+        pin_check,
     })
 }

@@ -445,11 +445,12 @@ def cmd_open(args, state):
     if c.returncode:
         console.print("Module not found!", style="red")
         sys.exit(1)
-    if "__init__.py" in c.stdout:
-        p = Path(c.stdout.strip().rstrip("cdo")).parent
-    else:
-        p = c.stdout.strip().rstrip("cdo")
-    console.print(f"Opening {p!r} in your EDITOR.", style="bold")
+    p = Path(c.stdout.strip())
+    if p.suffix in {".pyc", ".pyo"}:
+        p = p.with_suffix(".py")
+    if p.name == "__init__.py":
+        p = p.parent
+    console.print(f"Opening {str(p)!r} in your EDITOR.", style="bold")
     inline_activate_virtual_environment(state.project)
     _open_editor(p)
     return 0
@@ -491,6 +492,7 @@ def cmd_clean(args, state):
         python=state.python,
         dry_run=args.dry_run,
         bare=args.bare,
+        pypi_mirror=state.pypi_mirror,
         system=state.system,
     )
 
@@ -519,7 +521,7 @@ def cmd_scripts(args, state):
     lines.extend(
         f"{name:<{first_column_width}}  {script}" for name, script in scripts_dict.items()
     )
-    console.print("\n".join(lines))
+    console.print("\n".join(lines), markup=False)
 
 
 def cmd_verify(args, state):

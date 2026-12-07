@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: python-utils
-Version: 4.2.2
+Version: 5.0.0
 Summary: Python Utils is a module with some convenient utilities not included with the standard Python install
 Keywords: utils,utilities,helpers,typing,typed,async,lazy-imports
 Author: Rick van Hattem
@@ -371,12 +371,6 @@ Full API reference and guides live at
 - 📦 PyPI: <https://pypi.python.org/pypi/python-utils>
 - 🐛 Issues: <https://github.com/WoLpH/python-utils/issues>
 - ✍️ Author's blog: <https://wol.ph/>
-
-## 🔒 Security
-
-To report a security vulnerability, please use the
-[Tidelift security contact](https://tidelift.com/security). Tidelift will
-coordinate the fix and disclosure.
 
 ## 🤝 Contributing
 

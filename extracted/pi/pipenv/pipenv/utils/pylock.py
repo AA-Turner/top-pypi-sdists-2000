@@ -16,6 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Union
 from urllib.parse import urljoin
 
 from pipenv.utils import err
+from pipenv.utils.fileutils import path_to_url
 from pipenv.utils.locking import atomic_open_for_write
 from pipenv.vendor import tomlkit
 
@@ -136,10 +137,13 @@ class PylockFile:
         # Add Python version requirement if present
         meta = lockfile_data.get("_meta", {})
         requires = meta.get("requires", {})
-        if "python_version" in requires:
-            pylock_data["requires-python"] = f">={requires['python_version']}"
-        elif "python_full_version" in requires:
+        if requires.get("python_full_version"):
             pylock_data["requires-python"] = f"=={requires['python_full_version']}"
+        elif "python_version" in requires:
+            version = str(requires["python_version"])
+            # A pylock import can store an entire specifier in python_version.
+            has_operator = version.lstrip().startswith(("<", ">", "=", "!", "~"))
+            pylock_data["requires-python"] = version if has_operator else f">={version}"
 
         # Ensure all values are properly formatted for TOML
         # Convert None values to empty strings or arrays
@@ -425,22 +429,28 @@ class PylockFile:
                         package["marker"] = extra_marker
                     pylock_data["packages"].append(package)
 
-        # Parse dependency groups (PEP 735)
-        for group_name, group_deps in dependency_groups_data.items():
-            for dep in group_deps:
-                # Skip include directives like {include-group = "..."}
-                if isinstance(dep, dict):
-                    continue
-                package = cls._parse_dependency_string(dep)
-                if package:
-                    # Add marker for dependency group
-                    existing_marker = package.get("marker", "")
-                    group_marker = f"'{group_name}' in dependency_groups"
-                    if existing_marker:
-                        package["marker"] = f"({group_marker}) and ({existing_marker})"
-                    else:
-                        package["marker"] = group_marker
-                    pylock_data["packages"].append(package)
+        # Resolve PEP 735 includes and share one entry across the groups that
+        # select it, so selecting both an include and its parent is unambiguous.
+        from pipenv.patched.pip._vendor.packaging.dependency_groups import (
+            DependencyGroupResolver,
+        )
+        from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
+
+        resolver = DependencyGroupResolver(dependency_groups_data)
+        groups_by_package: dict[tuple[str, str], set[str]] = {}
+        for group_name in dependency_groups:
+            for requirement in resolver.resolve(group_name):
+                name = canonicalize_name(requirement.name)
+                marker = str(requirement.marker) if requirement.marker else ""
+                groups_by_package.setdefault((name, marker), set()).add(group_name)
+
+        for (name, marker), groups in groups_by_package.items():
+            group_marker = " or ".join(
+                f"'{group}' in dependency_groups" for group in sorted(groups)
+            )
+            if marker:
+                group_marker = f"({group_marker}) and ({marker})"
+            pylock_data["packages"].append({"name": name, "marker": group_marker})
 
         # Add tool.pipenv section with metadata
         pylock_data["tool"] = {
@@ -471,9 +481,10 @@ class PylockFile:
         try:
             # Use pip's requirement parser
             from pipenv.patched.pip._vendor.packaging.requirements import Requirement
+            from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 
             req = Requirement(dep_string)
-            package: Dict[str, Any] = {"name": req.name}
+            package: Dict[str, Any] = {"name": canonicalize_name(req.name)}
 
             # Add marker if present
             if req.marker:
@@ -999,7 +1010,7 @@ class PylockFile:
             lockfile[category] = {}
             packages = self._packages_for_category(category, groups, selected_groups)
             for package in self._narrow_package_entries(environment, packages=packages):
-                lockfile[category][package["name"]] = _pipfile_package(package)
+                lockfile[category][package["name"]] = _pipfile_package(package, self.path.parent)
 
         return lockfile
 
@@ -1080,10 +1091,10 @@ def _project_marker(marker, groups, extras):
     return str(Marker._from_markers(projected))
 
 
-def _pipfile_package(package):
+def _pipfile_package(package, lock_directory):
     """Convert an already selected package, including its remaining marker."""
     # Create the package entry
-    package_entry = _lockfile_source_from_pylock_package(package)
+    package_entry = _lockfile_source_from_pylock_package(package, lock_directory)
 
     # Add version if present, otherwise use wildcard for Pipfile.lock compatibility
     if package_entry:
@@ -1242,6 +1253,8 @@ def _pylock_source_from_lockfile_entry(package_data: Dict[str, Any]) -> Dict[str
     location = package_data.get("path") or package_data["file"]
     if "file" in package_data or location.lower().endswith(ARCHIVE_SUFFIXES):
         archive = {"path" if "path" in package_data else "url": location}
+        if package_data.get("subdirectory"):
+            archive["subdirectory"] = package_data["subdirectory"]
         hashes = {
             algorithm: digest
             for algorithm, _, digest in (
@@ -1272,11 +1285,16 @@ def _lockfile_path(path: str) -> str:
     return f"./{path}"
 
 
-def _lockfile_source_from_pylock_package(package: Dict[str, Any]) -> Dict[str, Any]:
+def _lockfile_source_from_pylock_package(
+    package: Dict[str, Any], lock_directory: Path
+) -> Dict[str, Any]:
     """Map PEP 751 directory, VCS and archive fields to a Pipfile.lock entry."""
     if "vcs" in package:
         vcs = package["vcs"]
-        entry = {vcs["type"]: vcs.get("url") or vcs.get("path")}
+        url = vcs.get("url")
+        if not url and vcs.get("path"):
+            url = path_to_url(lock_directory / vcs["path"])
+        entry = {vcs["type"]: url}
         ref = vcs.get("commit-id") or vcs.get("requested-revision")
         if ref:
             entry["ref"] = ref
@@ -1300,6 +1318,8 @@ def _lockfile_source_from_pylock_package(package: Dict[str, Any]) -> Dict[str, A
             if "url" in archive
             else {"path": _lockfile_path(archive["path"])}
         )
+        if archive.get("subdirectory"):
+            entry["subdirectory"] = archive["subdirectory"]
         if archive.get("hashes"):
             entry["hashes"] = [
                 f"{algorithm}:{digest}" for algorithm, digest in archive["hashes"].items()

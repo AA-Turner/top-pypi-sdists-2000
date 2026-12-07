@@ -6,8 +6,7 @@ use std::sync::{Arc, LazyLock};
 
 use anyhow::{Context, Result};
 use asyncband::once::OnceMap;
-use itertools::Itertools;
-use prek_consts::env_vars::{EnvVars, EnvVarsRead};
+use prek_consts::env_vars::EnvVars;
 use rustc_hash::FxBuildHasher;
 use serde::Deserialize;
 use target_lexicon::{Architecture, HOST, OperatingSystem, Triple};
@@ -40,7 +39,7 @@ impl Display for NodeResult {
 
 /// Override the Node binary name for testing.
 static NODE_BINARY_NAME: LazyLock<String> = LazyLock::new(|| {
-    if let Ok(name) = EnvVars.var(EnvVars::PREK_INTERNAL__NODE_BINARY_NAME) {
+    if let Ok(name) = EnvVars::PREK_INTERNAL__NODE_BINARY_NAME.str() {
         name
     } else {
         "node".to_string()
@@ -48,7 +47,7 @@ static NODE_BINARY_NAME: LazyLock<String> = LazyLock::new(|| {
 });
 
 impl NodeResult {
-    pub(crate) fn from_dir(dir: &Path, version: NodeVersion) -> Self {
+    fn from_dir(dir: &Path, version: NodeVersion) -> Self {
         let node = bin_dir(dir).join("node").with_extension(EXE_EXTENSION);
         let npm = bin_dir(dir)
             .join("npm")
@@ -192,15 +191,14 @@ impl NodeInstaller {
         let (resolved_version, filename) = Self::resolve_version(request, releases, &HOST)?;
         trace!(version = %resolved_version, "Downloading node");
 
-        self.download(store, &resolved_version, &filename).await
+        self.download(store, resolved_version, &filename).await
     }
 
     /// Get the installed version of Node.js.
     fn find_installed(&self, req: &NodeRequest) -> Result<NodeResult> {
         installed_version_dirs::<NodeVersion>(&self.root)
-            .sorted_unstable_by(|(a, _), (b, _)| a.version.cmp(&b.version))
-            .rev()
-            .find(|(version, _)| req.matches(version))
+            .filter(|(version, _)| req.matches(version))
+            .max_by(|(a, _), (b, _)| a.version.cmp(&b.version))
             .map(|(version, path)| NodeResult::from_dir(&path, version))
             .context("No installed node version matches the request")
     }
@@ -213,11 +211,6 @@ impl NodeInstaller {
         // Latest versions come first, so we can find the latest matching version.
         for release in releases {
             let version = &release.version;
-            // Only Range requests can name a prerelease, e.g. `=27.0.0-alpha.0.0.0`.
-            // Let `req.matches` check those; reject prereleases for other requests.
-            if !version.version.pre.is_empty() && !matches!(req, NodeRequest::Range(_)) {
-                continue;
-            }
             if !req.matches(version) {
                 continue;
             }
@@ -240,7 +233,7 @@ impl NodeInstaller {
     async fn download(
         &self,
         store: &Store,
-        version: &NodeVersion,
+        version: NodeVersion,
         filename: &str,
     ) -> Result<NodeResult> {
         let url = format!("https://nodejs.org/dist/v{}/{filename}", version.version());
@@ -248,7 +241,7 @@ impl NodeInstaller {
             "https://nodejs.org/dist/v{}/SHASUMS256.txt",
             version.version()
         );
-        let target = self.root.join(version.to_string());
+        let target = self.root.join(version.cache_dir_name());
 
         let download = download_artifact(&url, filename, store, async || {
             let Some(checksums) = fetch_checksum(&checksum_url).await? else {
@@ -269,7 +262,7 @@ impl NodeInstaller {
         debug!(extracted = ?extracted.path(), target = %target.display(), "Moving node to target");
         crate::fs::rename_with_retry(extracted.path(), &target).await?;
 
-        Ok(NodeResult::from_dir(&target, version.clone()))
+        Ok(NodeResult::from_dir(&target, version))
     }
 
     /// Find a suitable system Node.js installation that matches the request.

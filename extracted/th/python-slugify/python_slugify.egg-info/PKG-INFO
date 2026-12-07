@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: python-slugify
-Version: 9.2.0
+Version: 9.2.1
 Summary: A Python slugify application that also handles Unicode
 Author-email: Val Neekman <info@neekware.com>
 License-Expression: MIT
@@ -127,7 +127,7 @@ slugify(
 - `save_order`: with word boundaries, stop at the first oversized word instead of skipping it.
 - `separator`: literal emitted delimiter; may be empty or multiple characters. Existing dashes also map to this delimiter for compatibility. Modern truncation preserves word characters even when they match the output delimiter.
 - `stopwords`: iterable of whole normalized, internal dash-separated tokens. Matching is case-insensitive when `lowercase=True`; stopwords themselves are not transliterated. Legacy case-sensitive membership consumes iterators; modern snapshots them once.
-- `regex_pattern`: string or compiled regular expression matching **disallowed** characters, not allowed ones. It overrides default filtering. Empty strings retain historical default-pattern behavior.
+- `regex_pattern`: string or compiled regular expression matching **disallowed** characters, not allowed ones. It overrides default filtering. Empty strings retain historical default-pattern behavior. On modern, an empty compiled pattern does too; legacy still applies a compiled empty pattern.
 - `lowercase`: apply `str.lower()`; false preserves case.
 - `replacements`: ordered iterable of `(old, new)` literal string rules. Legacy preserves iterator consumption across passes. Modern materializes outer and inner iterables once so generators behave like lists.
 - `replacement_stage`: `both` preserves two passes; `pre` runs only before normalization; `post` runs after cleanup and stopword removal, before separator mapping and truncation. Post replacements are **not** re-sanitized. Replacements need not be idempotent.
@@ -135,7 +135,7 @@ slugify(
 - `backend`: select a backend from the table above. Ignored for transliteration in Unicode mode, but still validated.
 
 `smart_truncate(string, max_length=0, word_boundary=False, separator=' ', save_order=False)`
-is also public and retains legacy behavior: `str.strip(separator)` strips a character set, empty separators raise `ValueError`, zero is unlimited, and negative limits retain slicing semantics. Modern slugify uses a separate private token-budget helper; it does not change this public function.
+is also public and retains legacy behavior: `str.strip(separator)` strips a character set, an empty separator raises `ValueError` only on the word-boundary path (`word_boundary=True` and the string at least `max_length` long; otherwise it is a plain cut), zero is unlimited, and negative limits retain slicing semantics. Modern slugify uses a separate private token-budget helper; it does not change this public function.
 
 ```python
 from slugify import slugify
@@ -219,6 +219,6 @@ accepted, we'll fix it or welcome a pull request for it. See
 
 ## Sponsors
 
-[Neekware Inc.](https://neekware.com) — creator of [Dojo Workspace](https://heydojo.ai), your AI workspace for building, learning, and getting things done.
+[HeyDojo AI](https://heydojo.ai) — creator of [Dojo Workspace](https://heydojo.ai), your AI workspace for building, learning, and getting things done.
 
 🚀 Created with [Dojo](https://heydojo.ai) ⛩️

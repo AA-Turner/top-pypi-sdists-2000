@@ -635,8 +635,6 @@ fn restore_when_interrupted_during_git_operations() -> Result<()> {
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
-    use prek_consts::env_vars::EnvVarsRead;
-
     for operation in ["rm", "write-tree", "checkout-index", "apply", "add"] {
         let context = TestEnv::new()
             .with_config(indoc::indoc! {r"
@@ -682,7 +680,7 @@ fn restore_when_interrupted_during_git_operations() -> Result<()> {
         listener.set_nonblocking(true)?;
         let path = std::env::join_paths(
             std::iter::once(context.child(".git/bin").path().to_path_buf()).chain(
-                std::env::split_paths(&EnvVars.var_os(EnvVars::PATH).unwrap_or_default()),
+                std::env::split_paths(&EnvVars::PATH.os_str().unwrap_or_default()),
             ),
         )?;
         let mut child = context
@@ -1030,7 +1028,7 @@ fn git_commit_a() {
         .with_file("file.txt", "Hello, world!\n")
         .init_git();
 
-    cmd_snapshot!(context, context.install(), @r#"
+    cmd_snapshot!(context, context.install_shims(), @r#"
     success: true
     exit_code: 0
     ----- stdout -----
@@ -1108,7 +1106,7 @@ fn git_commit_a_currently_fails_when_hook_writes_to_temp_git_index() {
         .with_file("file.txt", "Hello, world!\n")
         .init_git();
 
-    cmd_snapshot!(context, context.install(), @r#"
+    cmd_snapshot!(context, context.install_shims(), @r#"
     success: true
     exit_code: 0
     ----- stdout -----

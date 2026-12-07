@@ -457,6 +457,20 @@ CONFIGS = {
         [parameters]
         user_id = { dictionary = "missing" }
     """,
+    "dictionaries.error_parameter_misspelled_dictionary_key": """
+        [dictionaries.users]
+        values = [1]
+
+        [parameters]
+        "path.userId" = { dictionry = "users" }
+    """,
+    "dictionaries.error_parameter_probability_without_dictionary": """
+        [dictionaries.users]
+        values = [1]
+
+        [parameters]
+        "path.userId" = { from = "users", probability = 0.5 }
+    """,
     "dictionaries.error_parameter_unknown_location_prefix": """
         [dictionaries.ids]
         values = [1]
@@ -509,6 +523,7 @@ CONFIGS = {
     "dictionaries.object_override_passthrough": """
         [parameters]
         "query.filter" = { kind = "active", limit = 10 }
+        "query.sort" = { field = "name" }
     """,
     "dictionaries.parameter_specific_binding": """
         [dictionaries.ids]
@@ -585,6 +600,21 @@ def test_env_substitution_only_replaces_braced_placeholders(monkeypatch, value, 
     monkeypatch.setenv("TEST_STRING_1", "foo")
     config = SchemathesisConfig.from_dict({"parameters": {"body.password": value}})
     assert config.projects.default.parameters == {"body.password": expected}
+
+
+def test_env_substitution_in_structured_parameter_values(monkeypatch):
+    monkeypatch.setenv("TEST_STRING_1", "admin")
+    config = SchemathesisConfig.from_str(
+        """
+[parameters]
+"query.filter" = { role = "${TEST_STRING_1}", tags = ["${TEST_STRING_1}", 1] }
+"query.ids" = ["${TEST_STRING_1}", 2]
+"""
+    )
+    assert config.projects.default.parameters == {
+        "query.filter": {"role": "admin", "tags": ["admin", 1]},
+        "query.ids": ["admin", 2],
+    }
 
 
 def test_escaped_placeholder_is_resolved_once(monkeypatch):

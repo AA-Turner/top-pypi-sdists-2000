@@ -724,6 +724,7 @@ class TransformClient(NamespacedClient):
         filter_path: t.Optional[t.Union[str, t.Sequence[str]]] = None,
         from_: t.Optional[str] = None,
         human: t.Optional[bool] = None,
+        initial_delay: t.Optional[t.Union[str, t.Literal[-1], t.Literal[0]]] = None,
         pretty: t.Optional[bool] = None,
         timeout: t.Optional[t.Union[str, t.Literal[-1], t.Literal[0]]] = None,
     ) -> ObjectApiResponse[t.Any]:
@@ -752,6 +753,10 @@ class TransformClient(NamespacedClient):
         :param from_: Restricts the set of transformed entities to those changed after
             this time. Relative times like now-30d are supported. Only applicable for
             continuous transforms.
+        :param initial_delay: A one-time, reduced sync delay that applies until the transform
+            has processed its first document. It then reverts to the `sync.time.delay`
+            of the transform. Only applicable for continuous transforms, and it can't
+            be greater than `sync.time.delay`.
         :param timeout: Period to wait for a response. If no response is received before
             the timeout expires, the request fails and returns an error.
         """
@@ -768,6 +773,8 @@ class TransformClient(NamespacedClient):
             __query["from"] = from_
         if human is not None:
             __query["human"] = human
+        if initial_delay is not None:
+            __query["initial_delay"] = initial_delay
         if pretty is not None:
             __query["pretty"] = pretty
         if timeout is not None:
@@ -865,6 +872,7 @@ class TransformClient(NamespacedClient):
         body_fields=(
             "description",
             "dest",
+            "force_rekeying",
             "frequency",
             "meta",
             "retention_policy",
@@ -872,7 +880,7 @@ class TransformClient(NamespacedClient):
             "source",
             "sync",
         ),
-        parameter_aliases={"_meta": "meta"},
+        parameter_aliases={"_force_rekeying": "force_rekeying", "_meta": "meta"},
     )
     async def update_transform(
         self,
@@ -883,6 +891,7 @@ class TransformClient(NamespacedClient):
         dest: t.Optional[t.Mapping[str, t.Any]] = None,
         error_trace: t.Optional[bool] = None,
         filter_path: t.Optional[t.Union[str, t.Sequence[str]]] = None,
+        force_rekeying: t.Optional[bool] = None,
         frequency: t.Optional[t.Union[str, t.Literal[-1], t.Literal[0]]] = None,
         human: t.Optional[bool] = None,
         meta: t.Optional[t.Mapping[str, t.Any]] = None,
@@ -914,6 +923,10 @@ class TransformClient(NamespacedClient):
             transform is created.
         :param description: Free text description of the transform.
         :param dest: The destination for the transform.
+        :param force_rekeying: When true, force reminting of the transform's internal
+            cloud API key from the caller's cloud credential without requiring other
+            configuration changes. Requires a cloud-authenticated caller and an environment
+            that supports cross-project calls. Rejected with 400 otherwise.
         :param frequency: The interval between checks for changes in the source indices
             when the transform is running continuously. Also determines the retry interval
             in the event of transient failures while the transform is searching or indexing.
@@ -950,6 +963,8 @@ class TransformClient(NamespacedClient):
                 __body["description"] = description
             if dest is not None:
                 __body["dest"] = dest
+            if force_rekeying is not None:
+                __body["_force_rekeying"] = force_rekeying
             if frequency is not None:
                 __body["frequency"] = frequency
             if meta is not None:

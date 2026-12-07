@@ -2115,8 +2115,7 @@ class IndicesClient(NamespacedClient):
           <p><strong>Running force merge asynchronously</strong></p>
           <p>If the request contains <code>wait_for_completion=false</code>, Elasticsearch performs some preflight checks, launches the request, and returns a task you can use to get the status of the task.
           However, you can not cancel this task as the force merge task is not cancelable.
-          Elasticsearch creates a record of this task as a document at <code>_tasks/&lt;task_id&gt;</code>.
-          When you are done with a task, you should delete the task document so Elasticsearch can reclaim the space.</p>
+          Elasticsearch creates a record of this task as a document at <code>_tasks/&lt;task_id&gt;</code>.</p>
           <p><strong>Force merging multiple indices</strong></p>
           <p>You can force merge multiple indices with a single request by targeting:</p>
           <ul>
@@ -2125,9 +2124,9 @@ class IndicesClient(NamespacedClient):
           <li>One or more aliases</li>
           <li>All data streams and indices in a cluster</li>
           </ul>
-          <p>Each targeted shard is force-merged separately using the force_merge threadpool.
-          By default each node only has a single <code>force_merge</code> thread which means that the shards on that node are force-merged one at a time.
-          If you expand the <code>force_merge</code> threadpool on a node then it will force merge its shards in parallel</p>
+          <p>Each targeted shard is force-merged separately using the <code>force_merge</code> threadpool.
+          The <code>force_merge</code> threadpool has a fixed size of <code>max(1, allocatedProcessors / 8)</code> per node, which means multiple shards on a node may be force-merged in parallel.
+          If you expand the <code>force_merge</code> threadpool on a node then it will force merge its shards with more parallelism.</p>
           <p>Force merge makes the storage for the shard being merged temporarily increase, as it may require free space up to triple its size in case <code>max_num_segments parameter</code> is set to <code>1</code>, to rewrite all segments into a new one.</p>
           <p><strong>Data streams and time-based indices</strong></p>
           <p>Force-merging is useful for managing a data stream's older backing indices and other time-based indices, particularly after a rollover.
@@ -2778,7 +2777,7 @@ class IndicesClient(NamespacedClient):
         """
         .. raw:: html
 
-          <p>Get mapping definitions.</p>
+          <p>Get field mapping definitions.</p>
           <p>Retrieves mapping definitions for one or more fields.
           For data streams, the API retrieves field mappings for the stream’s backing indices.</p>
           <p>This API is useful if you don't need a complete mapping or if an index mapping contains a large number of fields.</p>
@@ -2855,6 +2854,7 @@ class IndicesClient(NamespacedClient):
         flat_settings: t.Optional[bool] = None,
         human: t.Optional[bool] = None,
         include_defaults: t.Optional[bool] = None,
+        include_managed_fields: t.Optional[bool] = None,
         local: t.Optional[bool] = None,
         master_timeout: t.Optional[t.Union[str, t.Literal[-1], t.Literal[0]]] = None,
         pretty: t.Optional[bool] = None,
@@ -2873,6 +2873,8 @@ class IndicesClient(NamespacedClient):
         :param flat_settings: If true, returns settings in flat format.
         :param include_defaults: If true, returns all relevant default configurations
             for the index template.
+        :param include_managed_fields: If true, the response includes internally managed
+            fields, such as `registry_installed`, that are hidden by default.
         :param local: If true, the request retrieves information from the local node
             only. Defaults to false, which means information is retrieved from the master
             node.
@@ -2898,6 +2900,8 @@ class IndicesClient(NamespacedClient):
             __query["human"] = human
         if include_defaults is not None:
             __query["include_defaults"] = include_defaults
+        if include_managed_fields is not None:
+            __query["include_managed_fields"] = include_managed_fields
         if local is not None:
             __query["local"] = local
         if master_timeout is not None:
@@ -4675,7 +4679,8 @@ class IndicesClient(NamespacedClient):
         :param index: Comma-separated list of data streams, indices, and aliases used
             to limit the request. Supports wildcards (`*`). To target all data streams
             and indices, omit this parameter or use `*` or `_all`.
-        :param active_only: If `true`, the response only includes ongoing shard recoveries.
+        :param active_only: If `true`, the response only includes shard recoveries that
+            have not yet completed (excludes `DONE` stage).
         :param allow_no_indices: A setting that does two separate checks on the index
             expression. If `false`, the request returns an error (1) if any wildcard
             expression (including `_all` and `*`) resolves to zero matching indices or
@@ -5279,7 +5284,8 @@ class IndicesClient(NamespacedClient):
         .. raw:: html
 
           <p>Roll over to a new index.</p>
-          <p>TIP: We recommend using the index lifecycle rollover action to automate rollovers. However, Serverless does not support Index Lifecycle Management (ILM), so don't use this approach in the Serverless context.</p>
+          <p>TIP: To automate rollovers, use index lifecycle management (ILM) in deployments that support it.
+          Serverless does not support ILM. For data streams in Serverless, use data stream lifecycle instead.</p>
           <p>The rollover API creates a new index for a data stream or index alias.
           The API behavior depends on the rollover target.</p>
           <p><strong>Roll over a data stream</strong></p>
@@ -5408,7 +5414,9 @@ class IndicesClient(NamespacedClient):
         filter_path: t.Optional[t.Union[str, t.Sequence[str]]] = None,
         human: t.Optional[bool] = None,
         ignore_unavailable: t.Optional[bool] = None,
+        include_auto_calibration: t.Optional[bool] = None,
         pretty: t.Optional[bool] = None,
+        vector_formats: t.Optional[bool] = None,
     ) -> ObjectApiResponse[t.Any]:
         """
         .. raw:: html
@@ -5437,6 +5445,10 @@ class IndicesClient(NamespacedClient):
             a concrete (non-wildcarded) index, alias, or data stream that is missing,
             closed, or otherwise unavailable. If `true`, unavailable concrete targets
             are silently ignored.
+        :param include_auto_calibration: If `true`, the response includes the auto-calibration
+            information of each segment, for the `dense_vector` fields that support auto-calibration.
+        :param vector_formats: If `true`, the response includes the vector formats used
+            by the fields of each segment, in `attributes`.
         """
         __path_parts: t.Dict[str, str]
         if index not in SKIP_IN_PATH:
@@ -5458,8 +5470,12 @@ class IndicesClient(NamespacedClient):
             __query["human"] = human
         if ignore_unavailable is not None:
             __query["ignore_unavailable"] = ignore_unavailable
+        if include_auto_calibration is not None:
+            __query["include_auto_calibration"] = include_auto_calibration
         if pretty is not None:
             __query["pretty"] = pretty
+        if vector_formats is not None:
+            __query["vector_formats"] = vector_formats
         __headers = {"accept": "application/json"}
         return self.perform_request(  # type: ignore[return-value]
             "GET",
@@ -6106,6 +6122,7 @@ class IndicesClient(NamespacedClient):
         forbid_closed_indices: t.Optional[bool] = None,
         groups: t.Optional[t.Union[str, t.Sequence[str]]] = None,
         human: t.Optional[bool] = None,
+        include_auto_calibration: t.Optional[bool] = None,
         include_segment_file_sizes: t.Optional[bool] = None,
         include_unloaded_segments: t.Optional[bool] = None,
         level: t.Optional[
@@ -6145,6 +6162,9 @@ class IndicesClient(NamespacedClient):
             indices.
         :param groups: Comma-separated list of search groups to include in the search
             statistics.
+        :param include_auto_calibration: If `true`, the response includes the auto-calibration
+            information of each `dense_vector` field that supports auto-calibration.
+            Only applies at the `indices` and `shards` levels.
         :param include_segment_file_sizes: If true, the call reports the aggregated disk
             usage of each one of the Lucene index files (only applies if segment stats
             are requested).
@@ -6185,6 +6205,8 @@ class IndicesClient(NamespacedClient):
             __query["groups"] = groups
         if human is not None:
             __query["human"] = human
+        if include_auto_calibration is not None:
+            __query["include_auto_calibration"] = include_auto_calibration
         if include_segment_file_sizes is not None:
             __query["include_segment_file_sizes"] = include_segment_file_sizes
         if include_unloaded_segments is not None:
@@ -6221,8 +6243,15 @@ class IndicesClient(NamespacedClient):
         """
         .. raw:: html
 
-          <p>Create or update an alias.</p>
-          <p>Adds a data stream or index to an alias.</p>
+          <p>Update aliases and delete indices atomically.</p>
+          <p>Applies one or more actions in a single request:</p>
+          <ul>
+          <li>Add a data stream or index to an alias.</li>
+          <li>Remove a data stream or index from an alias.</li>
+          <li>Delete an index in that same request, so the deletion and the alias changes are applied together.</li>
+          </ul>
+          <p>For example, you can replace an index with an alias of the same name.</p>
+          <p>NOTE: Every <code>remove_index</code> action in the request runs first, before any <code>add</code> or <code>remove</code> actions, no matter where it sits in the <code>actions</code> array.</p>
 
 
         `<https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-indices-update-aliases>`_
@@ -6295,7 +6324,7 @@ class IndicesClient(NamespacedClient):
         q: t.Optional[str] = None,
         query: t.Optional[t.Mapping[str, t.Any]] = None,
         rewrite: t.Optional[bool] = None,
-        route_slice: t.Optional[str] = None,
+        route_slice: t.Optional[t.Union[str, t.Sequence[str]]] = None,
         routing: t.Optional[t.Union[str, t.Sequence[str]]] = None,
         body: t.Optional[t.Dict[str, t.Any]] = None,
     ) -> ObjectApiResponse[t.Any]:
@@ -6345,8 +6374,7 @@ class IndicesClient(NamespacedClient):
             Lucene query that will be executed.
         :param route_slice: The slice identifier used to route the operation to a specific
             slice. Use the special value `_all` to target all slices without restricting
-            to a routing value. Required when `index.slice.enabled` is `true` for the
-            target index; not allowed when `index.slice.enabled` is `false`.
+            to a routing value. When omitted, all slices are targeted.
         :param routing: A custom value used to route operations to a specific shard.
             Not allowed when `index.slice.enabled` is `true` for the target index; use
             `_slice` instead.

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -16,10 +16,10 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True)
 class Override:
-    query: dict[str, str] = field(default_factory=dict)
-    headers: dict[str, str] = field(default_factory=dict)
-    cookies: dict[str, str] = field(default_factory=dict)
-    path_parameters: dict[str, str] = field(default_factory=dict)
+    query: dict[str, Any] = field(default_factory=dict)
+    headers: dict[str, Any] = field(default_factory=dict)
+    cookies: dict[str, Any] = field(default_factory=dict)
+    path_parameters: dict[str, Any] = field(default_factory=dict)
     body: dict[str, str] = field(default_factory=dict)
 
     @classmethod
@@ -33,7 +33,7 @@ class Override:
             body={},
         )
 
-    def items(self) -> Iterator[tuple[ParameterLocation, dict[str, str]]]:
+    def items(self) -> Iterator[tuple[ParameterLocation, dict[str, Any]]]:
         for key, value in (
             (ParameterLocation.QUERY, self.query),
             (ParameterLocation.HEADER, self.headers),
@@ -94,8 +94,22 @@ def for_operation(config: ProjectConfig, *, operation: APIOperation) -> Override
                 value = _get_override_value(param, config.parameters)
             if value is not None:
                 container[param.name] = value
+    for location, container in output.items():
+        _serialize_structured(container, operation.get_parameter_serializer(location.value))
 
     return output
+
+
+def _serialize_structured(container: dict[str, Any], serialize: Callable | None) -> None:
+    # Objects and arrays take the wire form of the parameter's `style`, as generated values do.
+    if serialize is None:
+        return
+    for name, value in container.items():
+        if isinstance(value, (dict, list)):
+            serialized = serialize({name: value})
+            # Exploded query and cookie objects spread over one key per property, which a name-keyed override can't hold.
+            if serialized.keys() == {name}:
+                container[name] = serialized[name]
 
 
 def _get_override_value(param: OperationParameter, parameters: dict[str, Any]) -> Any:

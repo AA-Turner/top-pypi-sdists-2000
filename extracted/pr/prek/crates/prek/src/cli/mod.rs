@@ -43,7 +43,9 @@ pub(crate) use exec::exec;
 pub(crate) use hook_impl::hook_impl;
 pub(crate) use identify::identify;
 pub(crate) use init::init;
-pub(crate) use install::{HookCommand, init_template_dir, install, prepare_hooks, uninstall};
+pub(crate) use install::{
+    HookCommand, HookTarget, init_template_dir, install, prepare_hooks, uninstall,
+};
 pub(crate) use list::list;
 pub(crate) use list_builtins::list_builtins;
 pub(crate) use run::{RunOrigin, run};
@@ -182,7 +184,7 @@ pub(crate) struct GlobalArgs {
         global = true,
         long,
         value_enum,
-        env = EnvVars::PREK_COLOR,
+        env = EnvVars::PREK_COLOR.name(),
         default_value_t = ColorChoice::Auto,
     )]
     pub(crate) color: ColorChoice,
@@ -205,7 +207,7 @@ pub(crate) struct GlobalArgs {
     ///
     /// Repeating this option, e.g., `-qq`, will enable a silent mode in which
     /// prek will write no output to stdout.
-    #[arg(global = true, short, long, env = EnvVars::PREK_QUIET, conflicts_with = "verbose", action = ArgAction::Count)]
+    #[arg(global = true, short, long, env = EnvVars::PREK_QUIET.name(), conflicts_with = "verbose", action = ArgAction::Count)]
     pub quiet: u8,
 
     /// Use verbose output.
@@ -234,26 +236,27 @@ pub(crate) struct GlobalArgs {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
-    /// Create a prek configuration and install Git hook shims.
+    /// Create a prek configuration and install Git hooks.
     Init(InitArgs),
-    /// Install prek Git hook shims.
+    /// Install prek Git hooks.
     ///
-    /// The effective hooks directory defaults to `.git/hooks/`, but repo-local
-    /// or worktree-local `core.hooksPath` is honored when set.
+    /// Register new hooks in Git config on Git 2.54 or later. Older Git versions
+    /// install repository shims in the effective hooks directory. Existing shims are updated in place.
+    /// A linked worktree defaults to a private installation, which requires Git 2.54 or later.
     ///
-    /// The Git shims installed by this command are determined by `--hook-type`
+    /// The Git hooks installed by this command are determined by `--hook-type`
     /// or `default_install_hook_types` in the config file, falling back to
     /// `pre-commit` when neither is set.
     ///
-    /// A hook's `stages` field does not affect which Git shims this
+    /// A hook's `stages` field does not affect which Git hooks this
     /// command installs.
     Install(InstallArgs),
     /// Prepare environments for configured hooks.
     ///
-    /// This command does not install Git shims. To install the Git shims
+    /// This command does not install Git hooks. To install the Git hooks
     /// along with the hook environments in one command, use `prek install --prepare-hooks`.
     #[command(alias = "install-hooks")]
-    PrepareHooks(PrepareHooksArgs),
+    PrepareHooks(HookSelectorArgs),
     /// Run configured hooks.
     Run(Box<RunArgs>),
     /// Run a command in the environment prepared for a configured hook.
@@ -272,7 +275,7 @@ pub(crate) enum Command {
     Exec(ExecArgs),
     /// List configured hooks.
     List(ListArgs),
-    /// Uninstall prek Git hook shims.
+    /// Uninstall prek Git hooks.
     Uninstall(UninstallArgs),
     /// Validate prek configuration files.
     ValidateConfig(ValidateConfigArgs),
@@ -297,7 +300,7 @@ pub(crate) enum Command {
     InitTemplateDir(InitTemplateDirArgs),
     /// Try hooks from a repository.
     TryRepo(Box<TryRepoArgs>),
-    /// The implementation of the prek Git shim that is installed in Git's effective hooks directory.
+    /// Run prek as an installed Git hook.
     #[command(hide = true)]
     HookImpl(HookImplArgs),
     /// Run utility commands.
@@ -325,7 +328,7 @@ pub(crate) struct InitArgs {
     #[arg(long, value_enum, default_value_t = SampleConfigFormat::Toml)]
     pub(crate) format: SampleConfigFormat,
 
-    /// Do not install Git hook shims.
+    /// Do not install Git hooks.
     #[arg(long)]
     pub(crate) no_install: bool,
 }
@@ -354,41 +357,12 @@ pub(crate) struct ExecArgs {
     pub(crate) command: Vec<OsString>,
 }
 
-#[derive(Debug, Args)]
+#[derive(Debug, Default, Args)]
 pub(crate) struct InstallArgs {
-    /// Include the specified hooks or projects.
-    ///
-    /// Supports flexible selector syntax:
-    ///
-    /// - `hook-id`: Run all hooks with the specified ID across all projects
-    ///
-    /// - `project-path/`: Run all hooks from the specified project
-    ///
-    /// - `project-path:hook-id`: Run only the specified hook from the specified project
-    ///
-    /// Can be specified multiple times to select multiple hooks/projects.
-    #[arg(
-        value_name = "HOOK|PROJECT",
-        value_hint = ValueHint::Other,
-        add = ArgValueCompleter::new(selector_completer)
-    )]
-    pub(crate) includes: Vec<String>,
+    #[command(flatten)]
+    pub(crate) selectors: HookSelectorArgs,
 
-    /// Skip the specified hooks or projects.
-    ///
-    /// Supports flexible selector syntax:
-    ///
-    /// - `hook-id`: Skip all hooks with the specified ID across all projects
-    ///
-    /// - `project-path/`: Skip all hooks from the specified project
-    ///
-    /// - `project-path:hook-id`: Skip only the specified hook from the specified project
-    ///
-    /// Can be specified multiple times. Also accepts `PREK_SKIP` or `SKIP` environment variables (comma-delimited).
-    #[arg(long = "skip", value_name = "HOOK|PROJECT", add = ArgValueCompleter::new(selector_completer))]
-    pub(crate) skips: Vec<String>,
-
-    /// Force installation and overwrite existing Git shims.
+    /// Overwrite existing hook files when installing shims.
     ///
     /// If `core.hooksPath` is configured outside this repository, install the
     /// shims into this repository's default hooks directory.
@@ -399,10 +373,10 @@ pub(crate) struct InstallArgs {
     #[arg(long, alias = "install-hooks")]
     pub(crate) prepare_hooks: bool,
 
-    /// Which Git shim(s) to install.
+    /// Which Git hook type(s) to install.
     ///
-    /// Specifies which Git hook type(s) you want to install shims for.
-    /// Can be specified multiple times to install shims for multiple hook types.
+    /// Selects the Git events to install.
+    /// Can be specified multiple times.
     ///
     /// If not specified, uses `default_install_hook_types` from the config file,
     /// or defaults to `pre-commit` if that is also not set.
@@ -412,7 +386,7 @@ pub(crate) struct InstallArgs {
     #[arg(short = 't', long = "hook-type", value_name = "HOOK_TYPE", value_enum)]
     pub(crate) hook_types: Vec<HookType>,
 
-    /// Command used by the installed Git shims to launch prek.
+    /// Command used by the installed Git hooks to launch prek.
     ///
     /// For example, `--hook-command 'mise exec -- prek'` or
     /// `--hook-command 'uv tool run prek'`.
@@ -422,6 +396,16 @@ pub(crate) struct InstallArgs {
     /// Allow a missing configuration file.
     #[arg(long)]
     pub(crate) allow_missing_config: bool,
+
+    /// Choose where to register the hooks.
+    ///
+    /// Defaults to `repo` in the main checkout and `worktree` in a linked worktree.
+    /// Use `global` to install for every repository on Git 2.54 or later. Without an
+    /// explicit `--config`, global hooks discover each repository's config and skip
+    /// repositories without one. Worktree hooks override repository hooks, which
+    /// override global hooks for the same event.
+    #[arg(long, value_enum, conflicts_with = "git_dir")]
+    pub(crate) scope: Option<install::HookScope>,
 
     /// Install Git shims into the `hooks` subdirectory of the given git directory (`<GIT_DIR>/hooks/`).
     ///
@@ -438,8 +422,8 @@ pub(crate) struct InstallArgs {
     pub(crate) git_dir: Option<PathBuf>,
 }
 
-#[derive(Debug, Args)]
-pub(crate) struct PrepareHooksArgs {
+#[derive(Debug, Default, Args)]
+pub(crate) struct HookSelectorArgs {
     /// Include the specified hooks or projects.
     ///
     /// Supports flexible selector syntax:
@@ -475,23 +459,28 @@ pub(crate) struct PrepareHooksArgs {
 
 #[derive(Debug, Args)]
 pub(crate) struct UninstallArgs {
-    /// Uninstall all prek-managed Git shims.
-    ///
-    /// Scans the hooks directory and removes every hook managed by prek,
-    /// regardless of hook type.
+    /// Uninstall every prek-managed hook in this repository.
     #[arg(long, conflicts_with = "hook_types")]
     pub(crate) all: bool,
 
-    /// Which Git shim(s) to uninstall.
+    /// Which Git hook type(s) to uninstall.
     ///
-    /// Specifies which Git hook type(s) you want to uninstall shims for.
-    /// Can be specified multiple times to uninstall shims for multiple hook types.
+    /// Selects the Git events to uninstall.
+    /// Can be specified multiple times.
     ///
     /// If not specified, uses `default_install_hook_types` from the config file,
     /// or defaults to `pre-commit` if that is also not set.
     /// Use `--all` to remove all prek-managed hooks.
     #[arg(short = 't', long = "hook-type", value_name = "HOOK_TYPE", value_enum)]
     pub(crate) hook_types: Vec<HookType>,
+
+    /// Choose which hook registrations to remove.
+    ///
+    /// Defaults to `repo` in the main checkout and `worktree` in a linked worktree.
+    /// Use `global` to remove a user-wide registration. Removing a repository or
+    /// worktree registration restores any inherited hook for the same event.
+    #[arg(long, value_enum, conflicts_with = "git_dir")]
+    pub(crate) scope: Option<install::HookScope>,
 
     /// Uninstall Git shims from the `hooks` subdirectory of the given git directory (`<GIT_DIR>/hooks/`).
     ///
@@ -1056,7 +1045,8 @@ pub(crate) struct UpdateArgs {
     /// Do not write changes to the config file, only display what would be changed.
     #[arg(long, help_heading = "Update options")]
     pub(crate) dry_run: bool,
-    /// Exit with status 1 if updates are available.
+    /// Exit with status 1 if updates are available or a pinned commit is unreachable from
+    /// upstream HEAD and tags.
     #[arg(long, help_heading = "Update options")]
     pub(crate) exit_code: bool,
     /// Alias of `--dry-run --exit-code`.
@@ -1132,6 +1122,10 @@ pub(crate) struct HookImplArgs {
     pub(crate) hook_type: HookType,
     #[arg(long)]
     pub(crate) hook_dir: Option<PathBuf>,
+
+    /// Set by hooks installed with `prek install --scope global`.
+    #[arg(long, hide = true)]
+    pub(crate) from_global: bool,
     #[arg(long)]
     pub(crate) skip_on_missing_config: bool,
     /// The prek version that installs the hook.
@@ -1253,7 +1247,7 @@ pub(crate) struct SelfUpdateArgs {
 
     /// A GitHub token for authentication.
     /// A token is not required but can be used to reduce the chance of encountering rate limits.
-    #[arg(long, env = EnvVars::GITHUB_TOKEN)]
+    #[arg(long, env = EnvVars::GITHUB_TOKEN.name())]
     pub token: Option<String>,
 }
 
@@ -1335,7 +1329,7 @@ mod _gen {
     use anyhow::{Result, bail};
     use clap::{Command, CommandFactory};
     use itertools::Itertools;
-    use prek_consts::env_vars::{EnvVars, EnvVarsRead};
+    use prek_consts::env_vars::EnvVars;
     use pretty_assertions::StrComparison;
     use std::cmp::max;
     use std::path::PathBuf;
@@ -1621,7 +1615,7 @@ mod _gen {
 
     #[test]
     fn generate_cli_reference() -> Result<()> {
-        let mode = if EnvVars.is_set(EnvVars::PREK_GENERATE) {
+        let mode = if EnvVars::PREK_GENERATE.is_set() {
             Mode::Write
         } else {
             Mode::Check

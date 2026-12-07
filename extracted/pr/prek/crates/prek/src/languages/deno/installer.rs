@@ -6,8 +6,7 @@ use std::sync::LazyLock;
 
 use anyhow::{Context, Result};
 use asyncband::once::OnceMap;
-use itertools::Itertools;
-use prek_consts::env_vars::{EnvVars, EnvVarsRead};
+use prek_consts::env_vars::EnvVars;
 use rustc_hash::FxBuildHasher;
 use serde::Deserialize;
 use target_lexicon::{Architecture, HOST, OperatingSystem};
@@ -39,7 +38,7 @@ impl Display for DenoResult {
 
 /// Override the Deno binary name for testing.
 static DENO_BINARY_NAME: LazyLock<String> = LazyLock::new(|| {
-    if let Ok(name) = EnvVars.var(EnvVars::PREK_INTERNAL__DENO_BINARY_NAME) {
+    if let Ok(name) = EnvVars::PREK_INTERNAL__DENO_BINARY_NAME.str() {
         name
     } else {
         "deno".to_string()
@@ -134,9 +133,8 @@ impl DenoInstaller {
     /// Get the installed version of Deno.
     fn find_installed(&self, req: &DenoRequest) -> Result<DenoResult> {
         installed_version_dirs::<DenoVersion>(&self.root)
-            .sorted_unstable_by(|(a, _), (b, _)| a.cmp(b))
-            .rev()
-            .find(|(version, path)| req.matches(version, Some(path)))
+            .filter(|(version, path)| req.matches(version, Some(path)))
+            .max_by(|(a, _), (b, _)| a.cmp(b))
             .map(|(version, path)| DenoResult::from_dir(&path, version))
             .context("No installed deno version matches the request")
     }

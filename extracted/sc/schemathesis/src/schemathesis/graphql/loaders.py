@@ -51,7 +51,7 @@ def from_asgi(path: str, app: Any, *, config: SchemathesisConfig | None = None, 
             response = load_from_url(client.post, url=path, **request_kwargs)
             return extract_schema_from_response(response, lambda r: load_json_lossy(r.content, r.encoding))
 
-        schema = _introspect(fetch, kwargs)
+        schema = _introspect(fetch, kwargs, path)
     loaded = _from_dict(schema, config=config, app=app)
     loaded.location = path
     return loaded
@@ -89,7 +89,7 @@ def from_wsgi(path: str, app: Any, *, config: SchemathesisConfig | None = None, 
         )
 
     with inside_application():
-        schema = _introspect(fetch, kwargs)
+        schema = _introspect(fetch, kwargs, path)
     loaded = _from_dict(schema, config=config, app=app)
     loaded.location = path
     return loaded
@@ -135,7 +135,7 @@ def from_url(
         response = load_from_url(requests.post, url=url, wait_for_schema=wait_for_schema, **request_kwargs)
         return extract_schema_from_response(response, lambda r: load_json_lossy(r.content, r.encoding))
 
-    schema = _introspect(fetch, kwargs)
+    schema = _introspect(fetch, kwargs, url)
     loaded = from_dict(schema, config=config)
     loaded.location = url
     return loaded
@@ -215,7 +215,7 @@ def from_file(file: IO[str] | str, *, config: SchemathesisConfig | None = None) 
     except Exception as exc:
         try:
             schema = json.loads(data)
-            if not isinstance(schema, dict) or "__schema" not in schema:
+            if not is_introspection_result(schema):
                 _on_invalid_schema(exc)
         except json.JSONDecodeError:
             _on_invalid_schema(exc, extras=[entry for entry in str(exc).splitlines() if entry])
@@ -259,6 +259,13 @@ def from_dict(schema: dict[str, Any], *, config: SchemathesisConfig | None = Non
     return _from_dict(schema, config=config)
 
 
+def is_introspection_result(document: object) -> bool:
+    """Whether `document` is a GraphQL introspection result, bare or wrapped in `data`."""
+    if isinstance(document, dict) and isinstance(document.get("data"), dict):
+        document = document["data"]
+    return isinstance(document, dict) and "__schema" in document
+
+
 def _from_dict(schema: dict[str, Any], *, config: SchemathesisConfig | None, app: Any = None) -> GraphQLSchema:
     from schemathesis.specs.graphql.schemas import GraphQLSchema
 
@@ -273,7 +280,7 @@ def _from_dict(schema: dict[str, Any], *, config: SchemathesisConfig | None, app
     return load_with_hooks(schema, config, build)
 
 
-def _introspect(fetch: Callable[[dict[str, Any]], Any], kwargs: dict[str, Any]) -> Any:
+def _introspect(fetch: Callable[[dict[str, Any]], Any], kwargs: dict[str, Any], location: str) -> Any:
     if "json" in kwargs:
         return fetch(kwargs)
     try:
@@ -284,7 +291,20 @@ def _introspect(fetch: Callable[[dict[str, Any]], Any], kwargs: dict[str, Any]) 
         if exc.kind != LoaderErrorKind.HTTP_CLIENT_ERROR:
             raise
     # Servers that predate `@oneOf` reject the `isOneOf` field
-    return fetch({**kwargs, "json": {"query": get_introspection_query(one_of=False)}})
+    schema = fetch({**kwargs, "json": {"query": get_introspection_query(one_of=False)}})
+    return _check_introspection_result(schema, location)
+
+
+def _check_introspection_result(schema: Any, location: str) -> Any:
+    if isinstance(schema, dict) and schema.get("errors") and not schema.get("data"):
+        messages = [error["message"] for error in schema["errors"] if isinstance(error, dict) and "message" in error]
+        reason = f": {'; '.join(messages)}" if messages else ""
+        raise LoaderError(
+            LoaderErrorKind.GRAPHQL_INVALID_SCHEMA,
+            f"GraphQL introspection failed{reason}. If the server has introspection disabled, save the schema "
+            f"as an SDL file and run `schemathesis run schema.graphql --url {location}`",
+        )
+    return schema
 
 
 @lru_cache

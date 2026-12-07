@@ -15,6 +15,8 @@ if TYPE_CHECKING:
 
     import pytest_mock
 
+    from pyproject_api import SdistResult
+
 
 @pytest.mark.parametrize(
     "error_type",
@@ -40,14 +42,14 @@ def test_interrupted_frontend_cleans_up_backend(
         """),
         encoding="utf-8",
     )
-    process_constructor: Final = mocker.spy(sys.modules[SubprocessFrontend.__module__], "Popen")
+    process_constructor: Final[pytest_mock.SpyType] = mocker.spy(sys.modules[SubprocessFrontend.__module__], "Popen")
     mocker.patch("pyproject_api._frontend.sleep", autospec=True, side_effect=error_type("build interrupted"))
-    threads_before: Final = set(threading.enumerate())
+    threads_before: Final[set[threading.Thread]] = set(threading.enumerate())
 
     with pytest.raises(error_type):
         SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1]).build_wheel(tmp_path / "dist")
 
-    process: Final = process_constructor.spy_return
+    process: Final[Popen[str]] = process_constructor.spy_return
     assert isinstance(process, Popen)
     try:
         assert process.poll() is not None
@@ -59,12 +61,12 @@ def test_interrupted_frontend_cleans_up_backend(
 
 
 def test_backend_path_keeps_existing_pythonpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    deps: Final = tmp_path / "deps"
+    deps: Final[Path] = tmp_path / "deps"
     deps.mkdir()
     (deps / "helper.py").write_text('NAME = "demo-1.0.tar.gz"\n', encoding="utf-8")
     # same name as the in-tree backend, so it would shadow it if PYTHONPATH came before backend-path
     (deps / "build_tester.py").write_text('raise ImportError("PYTHONPATH shadowed backend-path")\n', encoding="utf-8")
-    project: Final = tmp_path / "project"
+    project: Final[Path] = tmp_path / "project"
     (project / "_build").mkdir(parents=True)
     (project / "pyproject.toml").write_text(
         '[build-system]\nrequires=[]\nbuild-backend = "build_tester"\nbackend-path=["_build"]', encoding="utf-8"
@@ -80,7 +82,27 @@ def test_backend_path_keeps_existing_pythonpath(tmp_path: Path, monkeypatch: pyt
     )
     monkeypatch.setenv("PYTHONPATH", str(deps))
 
-    frontend: Final = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(project)[:-1])
-    result: Final = frontend.build_sdist(tmp_path / "dist")
+    frontend: Final[SubprocessFrontend] = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(project)[:-1])
+    result: Final[SdistResult] = frontend.build_sdist(tmp_path / "dist")
+
+    assert result.sdist == tmp_path / "dist" / "demo-1.0.tar.gz"
+
+
+@pytest.mark.parametrize("name", ["_backend", "_util"])
+def test_backend_path_module_not_shadowed_by_frontend_files(tmp_path: Path, name: str) -> None:
+    # the backend runs as a script, so Python puts the pyproject_api folder first on sys.path
+    (tmp_path / "pyproject.toml").write_text(
+        f'[build-system]\nrequires=[]\nbuild-backend = "{name}"\nbackend-path=["."]', encoding="utf-8"
+    )
+    (tmp_path / f"{name}.py").write_text(
+        dedent("""\
+            def build_sdist(sdist_directory, config_settings=None):
+                return "demo-1.0.tar.gz"
+        """),
+        encoding="utf-8",
+    )
+
+    frontend: Final[SubprocessFrontend] = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
+    result: Final[SdistResult] = frontend.build_sdist(tmp_path / "dist")
 
     assert result.sdist == tmp_path / "dist" / "demo-1.0.tar.gz"

@@ -196,6 +196,58 @@ def test_type3_font_malformed_bbox(bbox: ArrayObject) -> None:
     assert font.font_descriptor.bbox == FontDescriptor._DEFAULT_BBOX
 
 
+@pytest.mark.parametrize(
+    ("font_matrix", "width"),
+    [
+        pytest.param([0.001, 0, 0, 0.001, 0, 0], 500, id="thousandths-of-a-text-space-unit"),
+        pytest.param([1, 0, 0, 1, 0, 0], 0.5, id="text-space-units"),
+        pytest.param([1 / 2048, 0, 0, 1 / 2048, 0, 0], 1024, id="2048-units-per-em"),
+        pytest.param(None, 500, id="no-font-matrix"),
+    ],
+)
+def test_type3_font_widths_follow_the_font_matrix(font_matrix: list[float] | None, width: float) -> None:
+    """The /Widths of a Type3 font are in its glyph space, which /FontMatrix maps to text space."""
+    font_res = DictionaryObject({
+        NameObject("/Subtype"): NameObject("/Type3"),
+        NameObject("/ToUnicode"): NumberObject(0),
+        NameObject("/FirstChar"): NumberObject(65),
+        NameObject("/LastChar"): NumberObject(65),
+        NameObject("/Widths"): ArrayObject([FloatObject(width)]),
+    })
+    if font_matrix is not None:
+        font_res[NameObject("/FontMatrix")] = ArrayObject(FloatObject(value) for value in font_matrix)
+
+    font = Font.from_font_resource(font_res)
+
+    # Text extraction uses widths in thousandths of a text space unit, as for the other fonts
+    assert font.character_widths["A"] == pytest.approx(500)
+
+
+@pytest.mark.parametrize(
+    "font_matrix",
+    [
+        pytest.param(ArrayObject(NumberObject(value) for value in [0, 0, 0, 1, 0, 0]), id="zero-scale"),
+        pytest.param(
+            ArrayObject([NameObject("/x"), *(NumberObject(value) for value in [0, 0, 1, 0, 0])]), id="non-numeric"
+        ),
+        pytest.param(ArrayObject([FloatObject(0.001)]), id="too-short"),
+        pytest.param(NumberObject(1), id="not-an-array"),
+    ],
+)
+def test_type3_font_with_an_invalid_font_matrix_keeps_its_widths(font_matrix: PdfObject) -> None:
+    """A /FontMatrix that cannot scale the widths is treated like the usual [0.001 0 0 0.001 0 0]."""
+    font_res = DictionaryObject({
+        NameObject("/Subtype"): NameObject("/Type3"),
+        NameObject("/ToUnicode"): NumberObject(0),
+        NameObject("/FirstChar"): NumberObject(65),
+        NameObject("/LastChar"): NumberObject(65),
+        NameObject("/Widths"): ArrayObject([NumberObject(500)]),
+        NameObject("/FontMatrix"): font_matrix,
+    })
+
+    assert Font.from_font_resource(font_res).character_widths["A"] == pytest.approx(500)
+
+
 def test_font_file() -> None:
     reader = PdfReader(RESOURCE_ROOT / "multilang.pdf")
 
@@ -690,3 +742,32 @@ def test_simple_font_space_char_with_tounicode_cmap() -> None:
     })
     font = Font.from_font_resource(font_resource)
     assert font.space_char == "%"
+
+
+@pytest.mark.parametrize(
+    ("encoding", "data", "expected"),
+    [
+        pytest.param(
+            {65: "A", 66: "ß"}, b"AB", ("AB", "Aß"), id="simple-font-codes-differ-from-text"
+        ),
+        pytest.param({}, b"A\x01", ("A\x01", "A\x01"), id="simple-font-code-without-encoding-entry"),
+        pytest.param("utf-16-be", b"\x4e\x2d\x65\x87", ("中文",) * 2, id="two-byte-codes"),
+        pytest.param(
+            "utf-16-be", b"\xd8\x00\xdc\x00", ("\U00010000",) * 2, id="two-byte-codes-forming-a-surrogate-pair"
+        ),
+        pytest.param("utf-16-be", b"\x4e\x2d\x41", ("中�",) * 2, id="odd-byte-count"),
+        pytest.param("cp932", b"\x82\xa0 A", ("あ A",) * 2, id="mixed-single-and-two-byte-codes"),
+    ],
+)
+def test_font_decode(encoding: str | dict[int, str], data: bytes, expected: tuple[str, str]) -> None:
+    """
+    A shown string is split into character codes and decoded with the encoding.
+
+    The codes are the keys of the glyph widths, the decoded text is the input
+    of the /ToUnicode map. They differ for a simple font whose encoding maps a
+    code to another character. ISO 32000-2:2020, 9.6.5 (simple fonts) and
+    9.7.5 (CMaps of composite fonts).
+    """
+    font = Font(name="Test", encoding=encoding)
+
+    assert font.decode(data) == expected

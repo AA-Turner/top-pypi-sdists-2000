@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: httpx2
-Version: 2.18.0
+Version: 2.18.1
 Summary: The next generation HTTP client.
 Project-URL: Changelog, https://github.com/pydantic/httpx2/blob/main/src/httpx2/CHANGELOG.md
 Project-URL: Homepage, https://github.com/pydantic/httpx2
@@ -26,7 +26,7 @@ Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Internet :: WWW/HTTP
 Requires-Python: >=3.11
 Requires-Dist: anyio>=4.10; sys_platform != 'emscripten'
-Requires-Dist: httpcore2==2.18.0; sys_platform != 'emscripten'
+Requires-Dist: httpcore2==2.18.1; sys_platform != 'emscripten'
 Requires-Dist: httpx2-jsfetch; sys_platform == 'emscripten' and python_version >= '3.12'
 Requires-Dist: idna>=3.18
 Requires-Dist: truststore>=0.10; sys_platform != 'emscripten'
@@ -214,19 +214,9 @@ inspiration around the lower-level networking details.
 
 ## Release Information
 
-## 2.18.0 (December 4th, 2026)
+## 2.18.1 (December 7th, 2026)
 
-### Changed
-
-* Limit the length of a single line buffered by `Response.iter_lines()` and `Response.aiter_lines()` to 1,048,576 characters by default, raising `DecodingError` once the limit is exceeded and closing the underlying response stream. Pass `max_line_length` to adjust the cap, or `max_line_length=None` to disable it.
-  ([#1391](https://github.com/pydantic/httpx2/pull/1391))
-
-### Fixed
-
-* Strip the `Proxy-Authorization` header when following a redirect to a different origin, including same-host HTTP-to-HTTPS redirects.
-  ([#1389](https://github.com/pydantic/httpx2/pull/1389))
-* Reassemble fragmented WebSocket messages with a single join instead of repeated concatenation, avoiding quadratic copying on multi-frame messages.
-  ([#1272](https://github.com/pydantic/httpx2/pull/1272), [#1392](https://github.com/pydantic/httpx2/pull/1392))
+No changes since `2.18.0`. Version bumped to stay in lockstep with `httpcore2`.
 
 ---
 

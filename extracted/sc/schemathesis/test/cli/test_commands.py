@@ -503,6 +503,12 @@ def test_schema_without_required_paths(ctx, cli, snapshot_cli, version):
     assert cli.run_openapi_app(app) == snapshot_cli
 
 
+def test_yaml_schema_file_without_version(cli, snapshot_cli, tmp_path):
+    schema_path = tmp_path / "schema.yaml"
+    schema_path.write_text("paths: {}\n")
+    assert cli.run(str(schema_path), "--url=http://127.0.0.1:1") == snapshot_cli
+
+
 def test_workers_beyond_operations_start_no_extra_threads(ctx, cli, tmp_path):
     # Every started thread costs memory, so a huge `workers` value with a small API must not start them all.
     schema_path = tmp_path / "schema.json"
@@ -2598,6 +2604,16 @@ def test_graphql_url(ctx, cli, endpoint, args, snapshot_cli):
     assert cli.run(api.schema_url, "--max-examples=5", "--mode=positive", *args) == snapshot_cli
 
 
+def test_graphql_introspection_disabled(cli, app_runner, snapshot_cli):
+    app = Flask(__name__)
+
+    @app.route("/graphql", methods=["POST"])
+    def graphql_endpoint():
+        return jsonify(errors=[{"message": "GraphQL introspection is not allowed"}], data=None)
+
+    assert cli.run(app_runner.openapi_url(app, path="/graphql")) == snapshot_cli
+
+
 def test_graphql_auth_wfc(ctx, cli, tmp_path):
     api = ctx.graphql.apps.books()
     headers = []
@@ -3518,6 +3534,98 @@ def test_header_parameter_override_with_configured_headers(ctx, cli):
         for request in api.requests
         if request.path.startswith("/api/")
     } == {("ABCDEFGH", "value")}
+
+
+@pytest.mark.parametrize(
+    ["location", "sent", "expected"],
+    [
+        ("path", lambda request: request.path, "/api/users/role,admin"),
+        ("query", lambda request: request.query.get("filter"), "role,admin"),
+        ("header", lambda request: request.headers.get("Filter"), "role,admin"),
+    ],
+    ids=["path", "query", "header"],
+)
+def test_object_parameter_override_serialized_by_style(ctx, cli, location, sent, expected):
+    path = "/api/users/{filter}" if location == "path" else "/api/users"
+    filter_schema = {"type": "object", "properties": {"role": {"type": "string"}}}
+    app = ctx.openapi.make_flask_app(
+        {
+            path: {
+                "get": {
+                    "parameters": [
+                        {"name": "filter", "in": location, "required": True, "explode": False, "schema": filter_schema}
+                    ],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            }
+        }
+    )
+
+    @app.route("/api/users", defaults={"value": None})
+    @app.route("/api/users/<value>")
+    def users(value):
+        return jsonify({})
+
+    api = ctx.openapi.serve(app)
+    cli.run(
+        api.schema_url,
+        "--phases=fuzzing",
+        "--mode=positive",
+        "--max-examples=10",
+        config={"parameters": {f"{location}.filter": {"role": "admin"}}},
+    )
+    assert {sent(request) for request in api.requests if request.path.startswith("/api/")} == {expected}
+
+
+def test_exploded_object_query_parameter_override_replaces_parameter(ctx, cli):
+    filter_schema = {"type": "object", "properties": {"role": {"type": "string"}, "active": {"type": "string"}}}
+    app = ctx.openapi.make_flask_app(
+        {
+            "/api/users": {
+                "get": {
+                    "parameters": [{"name": "filter", "in": "query", "required": True, "schema": filter_schema}],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            }
+        }
+    )
+
+    @app.route("/api/users")
+    def users():
+        return jsonify({})
+
+    api = ctx.openapi.serve(app)
+    cli.run(
+        api.schema_url,
+        "--phases=coverage,fuzzing",
+        "--max-examples=10",
+        config={"parameters": {"query.filter": {"role": "admin", "active": "true"}}},
+    )
+    assert {
+        tuple(sorted(request.raw_query.split("&"))) for request in api.requests if request.path.startswith("/api/")
+    } == {("active=true", "role=admin")}
+
+
+def test_partial_exploded_object_override_sends_no_generated_properties_in_coverage(ctx, cli):
+    filter_schema = {"type": "object", "properties": {"role": {"type": "string"}, "active": {"type": "string"}}}
+    app = ctx.openapi.make_flask_app(
+        {
+            "/api/users": {
+                "get": {
+                    "parameters": [{"name": "filter", "in": "query", "required": True, "schema": filter_schema}],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            }
+        }
+    )
+
+    @app.route("/api/users")
+    def users():
+        return jsonify({})
+
+    api = ctx.openapi.serve(app)
+    cli.run(api.schema_url, "--phases=coverage", config={"parameters": {"query.filter": {"role": "admin"}}})
+    assert {request.raw_query for request in api.requests if request.path.startswith("/api/")} == {"role=admin"}
 
 
 @pytest.mark.parametrize(

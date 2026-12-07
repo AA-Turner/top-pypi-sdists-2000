@@ -2,7 +2,6 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
@@ -13,9 +12,9 @@ use rustc_hash::FxHashSet;
 use semver::Version;
 use tracing::{debug, trace};
 
-use crate::cli::update::{CommitPresence, RevisionSelection, SkippedDowngrade, TagTimestamp};
+use crate::cli::update::{RevisionSelection, SkippedDowngrade, TagTimestamp};
 use crate::fs::LockedFile;
-use crate::git::GitCommandExt;
+use crate::git::{GitCommandExt, GitOid};
 use crate::process::Cmd;
 use crate::store::{REPO_MARKER, Store};
 use crate::{config, git};
@@ -114,6 +113,9 @@ impl<'a> UpdateRepository<'a> {
         else {
             return Ok(());
         };
+        if !git_supports_no_lazy_fetch() {
+            return Ok(());
+        }
 
         // Hook installation may have modified the working copy. Read the committed bytes.
         let manifest = tempfile::NamedTempFile::new_in(self.scratch)?;
@@ -138,6 +140,12 @@ impl<'a> UpdateRepository<'a> {
     }
 }
 
+fn git_supports_no_lazy_fetch() -> bool {
+    git::GIT_VERSION
+        .as_ref()
+        .is_some_and(|version| *version >= Version::new(2, 45, 0))
+}
+
 /// Resolves any revision-like string to the underlying commit SHA.
 pub(super) async fn resolve_revision_to_commit(
     repo: &UpdateRepository<'_>,
@@ -155,51 +163,23 @@ pub(super) async fn resolve_revision_to_commit(
 }
 
 /// Old objects can survive a retag or a force push. Only commits reachable
-/// from the current upstream HEAD or tags count as present. Disable lazy
-/// fetching so looking up an unknown SHA never requests it from the remote.
+/// from the current upstream HEAD or tags count as present. `--missing=print`
+/// prevents Git from fetching an unknown pin while resolving it.
 pub(super) async fn is_commit_present(
     repo: &UpdateRepository<'_>,
-    commit: &str,
-) -> Result<CommitPresence> {
-    static GIT_SUPPORTS_NO_LAZY_FETCH: OnceLock<bool> = OnceLock::new();
-
-    if matches!(GIT_SUPPORTS_NO_LAZY_FETCH.get(), Some(false)) {
-        return Ok(CommitPresence::Unknown);
-    }
-
+    commit: GitOid<'_>,
+) -> Result<bool> {
     let output = repo
         .command()?
-        .arg("--no-lazy-fetch")
         // The difference is empty exactly when HEAD or a current tag reaches the pin.
-        .args(["rev-list", "--max-count=1"])
-        .arg(format!("{commit}^{{commit}}"))
+        .args(["rev-list", "--missing=print", "--max-count=1"])
+        .arg(format!("{}^{{commit}}", commit.as_str()))
         .args(["--not", "FETCH_HEAD", "--tags", "--"])
-        .env(EnvVars::LC_ALL, "C")
         .check(false)
         .output()
         .await?;
 
-    if output.status.success() {
-        let _ = GIT_SUPPORTS_NO_LAZY_FETCH.set(true);
-        return Ok(if output.stdout.is_empty() {
-            CommitPresence::Present
-        } else {
-            CommitPresence::Absent
-        });
-    }
-
-    if no_lazy_fetch_unsupported(&output.stderr) {
-        let _ = GIT_SUPPORTS_NO_LAZY_FETCH.set(false);
-        return Ok(CommitPresence::Unknown);
-    }
-
-    let _ = GIT_SUPPORTS_NO_LAZY_FETCH.set(true);
-    Ok(CommitPresence::Absent)
-}
-
-pub(super) fn no_lazy_fetch_unsupported(stderr: &[u8]) -> bool {
-    let stderr = String::from_utf8_lossy(stderr);
-    stderr.contains("--no-lazy-fetch") && stderr.contains("unknown option")
+    Ok(output.status.success() && output.stdout.is_empty())
 }
 
 pub(super) fn get_tags_pointing_at_revision<'a>(
@@ -297,8 +277,8 @@ async fn current_tag_metadata<'a>(
         return Some(tag);
     }
 
-    let current_commit = if current_rev.len() == 40 && config::looks_like_sha(current_rev) {
-        Cow::Borrowed(current_rev)
+    let current_commit = if let Some(oid) = GitOid::parse(current_rev) {
+        Cow::Borrowed(oid.as_str())
     } else {
         Cow::Owned(resolve_revision_to_commit(repo, current_rev).await.ok()?)
     };
@@ -509,8 +489,8 @@ pub(super) async fn checkout_and_validate_manifest(
 #[cfg(test)]
 mod tests {
     use super::{
-        UpdateRepository, levenshtein_distance, list_tag_metadata, no_lazy_fetch_unsupported,
-        resolve_bleeding_edge, select_best_tag, select_update_revision,
+        UpdateRepository, levenshtein_distance, list_tag_metadata, resolve_bleeding_edge,
+        select_best_tag, select_update_revision,
     };
     use crate::cli::update::{RevisionSelection, SkippedDowngrade};
     use crate::git;
@@ -922,15 +902,5 @@ mod tests {
             .unwrap();
         let tags: Vec<&str> = timestamps.iter().map(|tag| tag.tag.as_str()).collect();
         assert_eq!(tags, vec!["alpha", "beta", "gamma"]);
-    }
-
-    #[test]
-    fn test_no_lazy_fetch_unsupported() {
-        assert!(no_lazy_fetch_unsupported(
-            b"unknown option: --no-lazy-fetch\n"
-        ));
-        assert!(!no_lazy_fetch_unsupported(
-            b"fatal: Not a valid object name 1234567890abcdef1234567890abcdef12345678^{commit}\n"
-        ));
     }
 }

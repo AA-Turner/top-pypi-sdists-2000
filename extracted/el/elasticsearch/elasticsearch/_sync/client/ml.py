@@ -3468,7 +3468,9 @@ class MlClient(NamespacedClient):
             "indices",
             "indices_options",
             "job_id",
+            "max_consecutive_extraction_failures",
             "max_empty_searches",
+            "project_routing",
             "query",
             "query_delay",
             "runtime_mappings",
@@ -3505,8 +3507,10 @@ class MlClient(NamespacedClient):
         indices: t.Optional[t.Union[str, t.Sequence[str]]] = None,
         indices_options: t.Optional[t.Mapping[str, t.Any]] = None,
         job_id: t.Optional[str] = None,
+        max_consecutive_extraction_failures: t.Optional[int] = None,
         max_empty_searches: t.Optional[int] = None,
         pretty: t.Optional[bool] = None,
+        project_routing: t.Optional[str] = None,
         query: t.Optional[t.Mapping[str, t.Any]] = None,
         query_delay: t.Optional[t.Union[str, t.Literal[-1], t.Literal[0]]] = None,
         runtime_mappings: t.Optional[t.Mapping[str, t.Mapping[str, t.Any]]] = None,
@@ -3584,12 +3588,23 @@ class MlClient(NamespacedClient):
         :param indices_options: Specifies index expansion options that are used during
             search
         :param job_id: Identifier for the anomaly detection job.
+        :param max_consecutive_extraction_failures: The maximum number of consecutive
+            real-time data extraction failures the datafeed tolerates before it automatically
+            stops itself, leaving the associated job open. The consecutive-failure counter
+            resets on any cycle that extracts successfully, including empty-data cycles.
+            If not set, the threshold defaults to roughly one day's worth of searches
+            based on the datafeed `frequency` (floored at 1). Set to `-1` to disable
+            auto-stop and retry indefinitely. Values of `0` or less than `-1` are rejected.
         :param max_empty_searches: If a real-time datafeed has never seen any data (including
             during any initial training period), it automatically stops and closes the
             associated job after this many real-time searches return no documents. In
             other words, it stops after `frequency` times `max_empty_searches` of real-time
             operation. If not set, a datafeed with no end time that sees no data remains
             started until it is explicitly stopped. By default, it is not set.
+        :param project_routing: A Lucene-style expression that limits which linked projects
+            the datafeed searches when cross-project search is enabled. Examples: `_alias:_origin`,
+            `_alias:prod-*`. If omitted, searches all linked projects within the cross-project
+            search scope. Rejected when CPS is not enabled for datafeeds.
         :param query: The Elasticsearch query domain-specific language (DSL). This value
             corresponds to the query object in an Elasticsearch search POST body. All
             the options that are supported by Elasticsearch can be used, as this object
@@ -3650,8 +3665,14 @@ class MlClient(NamespacedClient):
                 __body["indices_options"] = indices_options
             if job_id is not None:
                 __body["job_id"] = job_id
+            if max_consecutive_extraction_failures is not None:
+                __body["max_consecutive_extraction_failures"] = (
+                    max_consecutive_extraction_failures
+                )
             if max_empty_searches is not None:
                 __body["max_empty_searches"] = max_empty_searches
+            if project_routing is not None:
+                __body["project_routing"] = project_routing
             if query is not None:
                 __body["query"] = query
             if query_delay is not None:
@@ -5055,18 +5076,22 @@ class MlClient(NamespacedClient):
             "aggregations",
             "chunking_config",
             "delayed_data_check_config",
+            "force_rekeying",
             "frequency",
             "indexes",
             "indices",
             "indices_options",
             "job_id",
+            "max_consecutive_extraction_failures",
             "max_empty_searches",
+            "project_routing",
             "query",
             "query_delay",
             "runtime_mappings",
             "script_fields",
             "scroll_size",
         ),
+        parameter_aliases={"_force_rekeying": "force_rekeying"},
     )
     def update_datafeed(
         self,
@@ -5086,6 +5111,7 @@ class MlClient(NamespacedClient):
             ]
         ] = None,
         filter_path: t.Optional[t.Union[str, t.Sequence[str]]] = None,
+        force_rekeying: t.Optional[bool] = None,
         frequency: t.Optional[t.Union[str, t.Literal[-1], t.Literal[0]]] = None,
         human: t.Optional[bool] = None,
         ignore_throttled: t.Optional[bool] = None,
@@ -5094,8 +5120,10 @@ class MlClient(NamespacedClient):
         indices: t.Optional[t.Sequence[str]] = None,
         indices_options: t.Optional[t.Mapping[str, t.Any]] = None,
         job_id: t.Optional[str] = None,
+        max_consecutive_extraction_failures: t.Optional[int] = None,
         max_empty_searches: t.Optional[int] = None,
         pretty: t.Optional[bool] = None,
+        project_routing: t.Optional[str] = None,
         query: t.Optional[t.Mapping[str, t.Any]] = None,
         query_delay: t.Optional[t.Union[str, t.Literal[-1], t.Literal[0]]] = None,
         runtime_mappings: t.Optional[t.Mapping[str, t.Mapping[str, t.Any]]] = None,
@@ -5143,6 +5171,11 @@ class MlClient(NamespacedClient):
         :param expand_wildcards: Type of index that wildcard patterns can match. If the
             request can target data streams, this argument determines whether wildcard
             expressions match hidden data streams. Supports comma-separated values.
+        :param force_rekeying: When true, force reminting of the datafeed's internal
+            cloud API key from the caller's cloud credential without requiring other
+            configuration changes. Requires a cloud-authenticated caller and an environment
+            that supports cross-project calls. Rejected with 400 otherwise. The datafeed
+            must be stopped.
         :param frequency: The interval at which scheduled queries are made while the
             datafeed runs in real time. The default value is either the bucket span for
             short bucket spans, or, for longer bucket spans, a sensible fraction of the
@@ -5165,12 +5198,23 @@ class MlClient(NamespacedClient):
         :param indices_options: Specifies index expansion options that are used during
             search.
         :param job_id:
+        :param max_consecutive_extraction_failures: The maximum number of consecutive
+            real-time data extraction failures the datafeed tolerates before it automatically
+            stops itself, leaving the associated job open. The consecutive-failure counter
+            resets on any cycle that extracts successfully, including empty-data cycles.
+            If not set, the threshold defaults to roughly one day's worth of searches
+            based on the datafeed `frequency` (floored at 1). Set to `-1` to disable
+            auto-stop and retry indefinitely. Values of `0` or less than `-1` are rejected.
         :param max_empty_searches: If a real-time datafeed has never seen any data (including
             during any initial training period), it automatically stops and closes the
             associated job after this many real-time searches return no documents. In
             other words, it stops after `frequency` times `max_empty_searches` of real-time
             operation. If not set, a datafeed with no end time that sees no data remains
             started until it is explicitly stopped. By default, it is not set.
+        :param project_routing: A Lucene-style expression that limits which linked projects
+            the datafeed searches when cross-project search is enabled. Examples: `_alias:_origin`,
+            `_alias:prod-*`. If omitted, searches all linked projects within the cross-project
+            search scope. Rejected when CPS is not enabled for datafeeds.
         :param query: The Elasticsearch query domain-specific language (DSL). This value
             corresponds to the query object in an Elasticsearch search POST body. All
             the options that are supported by Elasticsearch can be used, as this object
@@ -5223,6 +5267,8 @@ class MlClient(NamespacedClient):
                 __body["chunking_config"] = chunking_config
             if delayed_data_check_config is not None:
                 __body["delayed_data_check_config"] = delayed_data_check_config
+            if force_rekeying is not None:
+                __body["_force_rekeying"] = force_rekeying
             if frequency is not None:
                 __body["frequency"] = frequency
             if indexes is not None:
@@ -5233,8 +5279,14 @@ class MlClient(NamespacedClient):
                 __body["indices_options"] = indices_options
             if job_id is not None:
                 __body["job_id"] = job_id
+            if max_consecutive_extraction_failures is not None:
+                __body["max_consecutive_extraction_failures"] = (
+                    max_consecutive_extraction_failures
+                )
             if max_empty_searches is not None:
                 __body["max_empty_searches"] = max_empty_searches
+            if project_routing is not None:
+                __body["project_routing"] = project_routing
             if query is not None:
                 __body["query"] = query
             if query_delay is not None:
@@ -5350,7 +5402,9 @@ class MlClient(NamespacedClient):
         custom_settings: t.Optional[t.Mapping[str, t.Any]] = None,
         daily_model_snapshot_retention_after_days: t.Optional[int] = None,
         description: t.Optional[str] = None,
-        detectors: t.Optional[t.Sequence[t.Mapping[str, t.Any]]] = None,
+        detectors: t.Optional[
+            t.Union[t.Mapping[str, t.Any], t.Sequence[t.Mapping[str, t.Any]]]
+        ] = None,
         error_trace: t.Optional[bool] = None,
         filter_path: t.Optional[t.Union[str, t.Sequence[str]]] = None,
         groups: t.Optional[t.Sequence[str]] = None,
@@ -5405,7 +5459,7 @@ class MlClient(NamespacedClient):
             recent snapshot for this job. Valid values range from 0 to `model_snapshot_retention_days`.
             For jobs created before version 7.8.0, the default value matches `model_snapshot_retention_days`.
         :param description: A description of the job.
-        :param detectors: An array of detector update objects.
+        :param detectors: A detector update object or an array of detector update objects.
         :param groups: A list of job groups. A job can belong to no groups or many.
         :param model_plot_config:
         :param model_prune_window:
@@ -5725,7 +5779,7 @@ class MlClient(NamespacedClient):
           <p>Validate an anomaly detection job.</p>
 
 
-        `<https://www.elastic.co/guide/en/machine-learning/9.5/ml-jobs.html>`_
+        `<https://www.elastic.co/guide/en/machine-learning/9.6/ml-jobs.html>`_
 
         :param analysis_config:
         :param analysis_limits:

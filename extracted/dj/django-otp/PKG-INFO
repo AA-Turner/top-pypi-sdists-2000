@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: django-otp
-Version: 1.7.6
+Version: 1.8.0
 Summary: A pluggable framework for adding two-factor authentication to Django using one-time passwords.
 Project-URL: Homepage, https://github.com/django-otp/django-otp
 Project-URL: Documentation, https://django-otp-official.readthedocs.io/
@@ -16,7 +16,7 @@ Classifier: Programming Language :: Python :: 3 :: Only
 Classifier: Topic :: Security
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Requires-Python: >=3.8
-Requires-Dist: django>=4.2
+Requires-Dist: django>=5.2
 Provides-Extra: qrcode
 Requires-Dist: qrcode; extra == 'qrcode'
 Provides-Extra: segno

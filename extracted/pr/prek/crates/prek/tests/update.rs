@@ -1449,6 +1449,41 @@ fn update_updates_mismatched_frozen_comment() -> Result<()> {
 }
 
 #[test]
+fn update_repairs_frozen_comment_for_sha256_pin() -> Result<()> {
+    let context = TestEnv::new().init_git();
+    context
+        .git()
+        .run(["init", "--object-format=sha256", "upstream"]);
+    context.write_file(
+        "upstream/.pre-commit-hooks.yaml",
+        "- {id: test-hook, name: Test, entry: echo, language: system}",
+    );
+    let upstream = context.git_at(context.child("upstream"));
+    upstream.add(".").commit("Release").tag("v1");
+    let pin = upstream.rev_parse("HEAD")?;
+
+    // The revision is already current. Only the stale frozen comment needs repair.
+    let config = |tag: &str| {
+        indoc::formatdoc! {"
+            repos:
+              - repo: ./upstream
+                rev: {pin}  # frozen: {tag}
+                hooks: [{{id: test-hook}}]
+        "}
+    };
+    context.write_config(config("old"));
+    // Git requires the update cache to use the same object format as the remote.
+    context
+        .update()
+        .env("GIT_DEFAULT_HASH", "sha256")
+        .arg("--freeze")
+        .assert()
+        .success();
+    assert_eq!(context.read(PRE_COMMIT_CONFIG_YAML), config("v1"));
+    Ok(())
+}
+
+#[test]
 fn update_updates_unresolvable_frozen_comment() -> Result<()> {
     let context = TestEnv::new().init_git();
 
@@ -1693,6 +1728,47 @@ fn update_warns_for_invalid_pinned_commit_with_frozen_comment() {
                 hooks:
                   - id: test-hook
             ");
+}
+
+#[test]
+fn update_check_rejects_missing_pins_during_cooldown() -> Result<()> {
+    let context = context_with_commit_sha_filter().init_git();
+    let repo = create_local_git_repo_with_tag_ages(&context, "pinned-repo", &[("v1.0.0", 0)])?;
+    let check = |rev: &str, flag: &str| {
+        context.write_config(indoc::formatdoc! {"
+            repos:
+              - repo: {repo}
+                rev: {rev}
+                hooks:
+                  - id: test-hook
+        "});
+        let mut cmd = context.update();
+        cmd.args([flag, "--cooldown-days", "7"]);
+        cmd
+    };
+
+    // No release is eligible. An untagged ancestor of a release is still a valid pin.
+    let ancestor = context.git_at(&repo).rev_parse("v1.0.0^")?;
+    check(&ancestor, "--check").assert().success();
+
+    let missing = "1234567890abcdef1234567890abcdef12345678";
+    for tag in ["v1.0.0", "unknown"] {
+        check(&format!("{missing}  # frozen: {tag}"), "--exit-code")
+            .assert()
+            .code(1);
+    }
+
+    // A bare SHA must also explain the failure when there is no update to report.
+    cmd_snapshot!(context, check(missing, "--check"), @"
+    success: false
+    exit_code: 1
+    ----- stdout -----
+
+    ----- stderr -----
+    warning: [[HOME]/test-repos/pinned-repo] pinned commit `[COMMIT_SHA]` is not present in the repo
+    --> .pre-commit-config.yaml:3
+    ");
+    Ok(())
 }
 
 #[test]

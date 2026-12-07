@@ -17,6 +17,7 @@ import atexit
 import base64
 import copy
 import datetime
+import inspect
 import json
 import logging
 import os
@@ -260,7 +261,7 @@ class KubeConfigLoader:
             "expiry" in config and _is_expired(str(config["expiry"]))
         ):
             if self._get_google_credentials is not None:
-                if asyncio.iscoroutinefunction(self._get_google_credentials):
+                if inspect.iscoroutinefunction(self._get_google_credentials):
                     credentials = await self._get_google_credentials()
                 else:
                     credentials = self._get_google_credentials()
@@ -440,7 +441,7 @@ class KubeConfigLoader:
                     file_base_path=base_path,
                     temp_file_path=self._temp_file_path,
                 ).as_file()
-                if "cert_file" not in self.__dict__:
+                if "cert_file" not in self.__dict__ and self._user is not None:
                     # cert_file could have been provided by
                     # _load_from_exec_plugin; only load from the _user
                     # section if we need it.

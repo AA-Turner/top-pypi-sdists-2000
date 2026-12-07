@@ -11,7 +11,13 @@ from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from . import inline, inline_parser, patterns
 from .element import Element, _SourceMap
-from .helpers import find_next, normalize_label, partition_by_spaces
+from .helpers import (
+    compile_prefix,
+    find_next,
+    normalize_label,
+    partition_by_spaces,
+    raw_index_of_column,
+)
 
 if TYPE_CHECKING:
     from .source import Source
@@ -37,7 +43,7 @@ class BlockElement(Element):
     """Any block element should inherit this class"""
 
     #: An attribute to hold the children
-    children: Sequence[Element] = []
+    children: Sequence[Element]
     #: Use to denote the precedence in parsing
     priority = 5
     #: if True, it won't be included in parsing process but produced by other elements
@@ -50,6 +56,13 @@ class BlockElement(Element):
     #: If true, the element can break (end) a Paragraph block.
     breaks_paragraph = False
     _prefix = ""
+
+    def __new__(cls, *args: Any, **kwargs: Any) -> BlockElement:
+        # Give each element its own list so that mutating one element's
+        # children can't leak into the others.
+        self = super().__new__(cls)
+        self.children = []
+        return self
 
     @classmethod
     def match(cls, source: Source) -> Any:
@@ -94,6 +107,10 @@ class _ParsedLines(list[str]):
         self.line_starts = list(line_starts)
 
 
+def _is_blank_line(line: str) -> bool:
+    return not line.strip(" \t\n")
+
+
 def _build_inline_positions(
     lines: Sequence[str], line_starts: Sequence[int]
 ) -> _SourceMap:
@@ -102,8 +119,8 @@ def _build_inline_positions(
     positions in the source text.
     """
     runs: list[tuple[int, int]] = []
-    for line, base in zip(lines, line_starts):
-        stripped = line.lstrip()
+    for i, (line, base) in enumerate(zip(lines, line_starts)):
+        stripped = line.lstrip() if i == 0 else line.lstrip(" \t")
         leading = len(line) - len(stripped)
         runs.append((base + leading, len(stripped)))
     return _SourceMap(runs)
@@ -121,7 +138,7 @@ class BlankLine(BlockElement):
     @classmethod
     def match(cls, source: Source) -> bool:
         line = source.next_line()
-        return line is not None and not line.strip()
+        return line is not None and _is_blank_line(line)
 
     @classmethod
     def parse(cls, source: Source) -> int:
@@ -135,22 +152,27 @@ class Heading(BlockElement):
     """Heading element: (### Hello\n)"""
 
     priority = 6
+    # The lazy content grows by a whole run of spaces or one other character at a
+    # time. It never ends inside a run of spaces, and growing it one space at a
+    # time would rescan the rest of the run for the closing sequence at each step,
+    # quadratic in the length of the run.
     pattern = re.compile(
-        r" {0,3}(#{1,6})((?=\s)[^\n]*?|[^\n\S]*)(?:(?<=\s)(?<!\\)#+)?[^\n\S]*$\n?",
+        r" {0,3}(#{1,6})((?=[ \t])(?:[ \t]+(?![ \t])|[^ \t\n])*?|[ \t]*)"
+        r"(?:(?<=[ \t])(?<!\\)#+)?[ \t]*$\n?",
         flags=re.MULTILINE,
     )
     breaks_paragraph = True
 
     def __init__(self, match: Match[str]) -> None:
         self.level = len(match.group(1))
-        self.inline_body = match.group(2).strip()
+        self.inline_body = match.group(2).strip(" \t")
         group = match.group(2)
         start = match.start(2)
         a = 0
-        while a < len(group) and group[a].isspace():
+        while a < len(group) and group[a] in " \t":
             a += 1
         b = len(group)
-        while b > a and group[b - 1].isspace():
+        while b > a and group[b - 1] in " \t":
             b -= 1
         self._inline_positions = _SourceMap([(start + a, b - a)])
 
@@ -200,7 +222,7 @@ class CodeBlock(BlockElement):
         prefix = source.prefix + " {4}"
         if isinstance(source.state, Quote):
             # requires five spaces to prefix
-            prefix = source.prefix[:-1] + " {4}"
+            prefix = source.prefix[: -len(Quote._prefix)] + r" {,3}>[^\n\S] {4}"
         line = cls.strip_prefix(line, prefix)
         source.context.code_line = line
         return line
@@ -213,7 +235,7 @@ class CodeBlock(BlockElement):
         source.anchor()
         while not source.exhausted:
             line = source.next_line()
-            if line is not None and not line.strip():
+            if line is not None and _is_blank_line(line):
                 source.consume()
                 stripped_line = cls.strip_prefix(line, prefix)
                 if stripped_line:
@@ -229,25 +251,24 @@ class CodeBlock(BlockElement):
                 break
         # Blank lines following the code block are not part of it, even if they
         # carry more indentation than the code block prefix.
-        while len(lines) > 1 and not lines[-1].strip():
+        while len(lines) > 1 and _is_blank_line(lines[-1]):
             lines.pop()
         return "".join(lines).rstrip("\n") + "\n"
 
     @staticmethod
     def strip_prefix(line: str, prefix: str) -> str:
-        match = re.match(prefix, line.expandtabs(4))
+        match = compile_prefix(prefix).match(line.expandtabs(4))
         if not match:
             return ""
-        end = match.end()
-        for i in range(len(line)):
-            expanded = line[: i + 1].expandtabs(4)
-            if len(expanded) < end:
-                continue
-            d = len(expanded) - end
-            if d == 0:
-                return line[i + 1 :]
-            return expanded[-d:] + line[i + 1 :]
-        return ""
+        i, d = raw_index_of_column(line, match.end())
+        if i < 0:
+            return ""
+        if d == 0:
+            return line[i:]
+        if line[i - 1] == "\t":
+            # The part of the tab beyond the prefix is kept as spaces.
+            return " " * d + line[i:]
+        return line[i - 1 :]
 
 
 class FencedCode(BlockElement):
@@ -334,6 +355,8 @@ class HTMLBlock(BlockElement):
     @classmethod
     def match(cls, source: Source) -> int | bool:
         source.context.html_end = None
+        if not source.expect_re(r" {,3}<"):
+            return False
         if source.expect_re(r"(?i) {,3}<(script|pre|style|textarea)[>\s]"):
             assert source.match
             source.context.html_end = re.compile(rf"(?i)</{source.match.group(1)}>")
@@ -344,7 +367,7 @@ class HTMLBlock(BlockElement):
         if source.expect_re(r" {,3}<\?"):
             source.context.html_end = re.compile(r"\?>")
             return 3
-        if source.expect_re(r" {,3}<!"):
+        if source.expect_re(r" {,3}<![a-zA-Z]"):
             source.context.html_end = re.compile(r">")
             return 4
         if source.expect_re(r" {,3}<!\[CDATA\["):
@@ -375,7 +398,7 @@ class HTMLBlock(BlockElement):
                 if source.context.html_end.search(line):
                     source.consume()
                     break
-            elif line.strip() == "":
+            elif _is_blank_line(line):
                 lines.pop()
                 break
             source.consume()
@@ -389,7 +412,10 @@ class Paragraph(BlockElement):
     pattern = re.compile(r"[^\n]+$\n?", flags=re.MULTILINE)
 
     def __init__(self, lines: list[str]) -> None:
-        str_lines = "".join(line.lstrip() for line in lines).rstrip("\n")
+        str_lines = "".join(
+            line.lstrip() if i == 0 else line.lstrip(" \t")
+            for i, line in enumerate(lines)
+        ).rstrip(" \t\n")
         self.inline_body = str_lines
         self._tight = False
         line_starts = getattr(lines, "line_starts", None)
@@ -469,6 +495,21 @@ class Paragraph(BlockElement):
             else:
                 # check lazy continuation, store the previous state stack
                 states = source._states[:]
+                # Drop the states whose prefixes cannot match the line at once: if
+                # the prefix of the first k states matches, so does that of the
+                # first k - 1, so the deepest match can be found by bisection
+                # instead of trying every depth from the top.
+                whole_line = source.next_line(require_prefix=False)
+                low, high = 1, len(states) - 1
+                while low < high:
+                    mid = (low + high + 1) // 2
+                    prefix = "".join(s._prefix for s in states[:mid])
+                    if source.match_prefix(prefix, whole_line) >= 0:
+                        low = mid
+                    else:
+                        high = mid - 1
+                while len(source._states) > low + 1:
+                    source.pop_state()
                 while len(source._states) > 1:
                     source.pop_state()
                     next_line = source.next_line()
@@ -484,7 +525,8 @@ class Paragraph(BlockElement):
                             )
                             source.consume()
                         break
-                source._states = states
+                for state in states[len(source._states) :]:
+                    source.push_state(state)
         return lines
 
 
@@ -493,11 +535,24 @@ class Quote(BlockElement):
 
     priority = 6
     breaks_paragraph = True
-    _prefix = r" {,3}>[^\n\S]?"
+    # The space after ">" is taken whenever there is one, so that a line with fewer
+    # ">" than the nesting depth fails at once instead of in 2 ** depth attempts
+    _prefix = r" {,3}>(?:[^\n\S]|(?![^\n\S]))"
 
     @classmethod
     def match(cls, source: Source) -> Match[str] | None:
-        return source.expect_re(r" {,3}>")
+        m = source.expect_re(r" {,3}>")
+        if m is None:
+            return None
+        # When the enclosing prefix ends inside a tab, the rest of that tab is not
+        # part of the text matched above, and the ">" may sit too far in to open a
+        # quote. Refuse it then, or the quote could not read its own first line and
+        # the parse would never advance.
+        line = source.next_line(require_prefix=False)
+        source.match = m
+        if source.match_prefix(source.prefix + cls._prefix, line) < 0:
+            return None
+        return m
 
     @classmethod
     def parse(cls, source: Source) -> Quote:
@@ -512,7 +567,7 @@ class List(BlockElement):
 
     priority = 6
     _prefix = ""
-    pattern = re.compile(r" {,3}(\d{1,9}[.)]|[*\-+])(?:[ \t\n\r\f]|$)")
+    pattern = re.compile(r" {,3}(\d{1,9}[.)]|[*\-+])(?:[ \t\n]|$)")
 
     class ParseInfo(NamedTuple):
         bullet: str
@@ -581,7 +636,7 @@ class ListItem(BlockElement):
 
     virtual = True
     _tight = False
-    pattern = re.compile(r" {,3}(\d{1,9}[.)]|[*\-+])(?:[ \t\n\r\f]|$)")
+    pattern = re.compile(r" {,3}(\d{1,9}[.)]|[*\-+])(?:[ \t\n]|$)")
 
     class ParseInfo(NamedTuple):
         indent: int
@@ -611,7 +666,7 @@ class ListItem(BlockElement):
             return False
         next_line = source.next_line(False).expandtabs(4)
         prefix_pos = 0
-        m = re.match(source.prefix, next_line)
+        m = compile_prefix(source.prefix).match(next_line)
         if m is not None:
             prefix_pos = m.end()
         indent, bullet, mid, _ = cls.parse_leading(next_line.rstrip(), prefix_pos)
@@ -633,9 +688,9 @@ class ListItem(BlockElement):
         state = cls(source.context.list_item_info)
         state.children = []
         with source.under_state(state):
-            if not source.next_line().strip():
+            if _is_blank_line(source.next_line()):
                 source.consume()
-                if not source.next_line() or not source.next_line().strip():
+                if not source.next_line() or _is_blank_line(source.next_line()):
                     return state
             state.children = source.parser.parse_source(source)
         if isinstance(state.children[-1], BlankLine):
@@ -677,6 +732,11 @@ class LinkRefDef(BlockElement):
             # no colon after the ending bracket
             return False
         i = inline_parser._parse_link_separator(text, link_label.end + 1)
+        newline = text.find("\n", link_label.end + 1, i)
+        if newline >= 0 and cls._breaks_paragraph_at(source, newline + 1):
+            # The destination is on the next line, which is not a continuation of
+            # the paragraph that the definition is in
+            return False
         try:
             link_dest, link_title = inline_parser._parse_link_dest_title(text, i)
         except inline_parser.ParseError:
@@ -699,6 +759,21 @@ class LinkRefDef(BlockElement):
         )
         return True
 
+    @staticmethod
+    def _breaks_paragraph_at(source: Source, pos: int) -> bool:
+        """Tell whether the line at pos starts a block that ends a paragraph."""
+        states = [s for s in source._states if hasattr(s, "_second_prefix")]
+        saved = (source.pos, source.match, [s._prefix for s in states])
+        try:
+            source.pos = pos
+            source._update_prefix()
+            return Paragraph.break_paragraph(source)
+        finally:
+            source.pos, source.match = saved[0], saved[1]
+            for state, prefix in zip(states, saved[2]):
+                state._prefix = prefix
+            source._prefix_cache = None
+
     @classmethod
     def parse(cls, source: Source) -> LinkRefDef:
         label, dest, title, pos = source.context.linkref_info
@@ -707,4 +782,7 @@ class LinkRefDef(BlockElement):
         if normalized_label not in link_ref_defs:
             link_ref_defs[normalized_label] = (dest.text, title.text)
         source.pos = pos
+        # The definition took the first line of a list item: the lines that come
+        # next have the prefix of the following lines, as after consume()
+        source._update_prefix()
         return cls(normalized_label, dest.text, title.text)

@@ -441,7 +441,7 @@ def test_layout_mode_space_vertically_font_height_weight():
         text = page.extract_text(extraction_mode="layout", layout_mode_space_vertically=True).encode("utf-8")
 
         # Compare the text of the PDF to a known source
-        for expected_line, actual_line in zip(text.splitlines(), pdftext.splitlines()):
+        for expected_line, actual_line in zip(text.splitlines(), pdftext.splitlines(), strict=True):
             assert expected_line == actual_line
 
         pdftext = pdftext.replace(b"\r\n", b"\n")  # fix for windows
@@ -455,7 +455,7 @@ def test_layout_mode_space_vertically_font_height_weight():
                                  layout_mode_font_height_weight=0.85).encode("utf-8")
 
         # Compare the text of the PDF to a known source
-        for expected_line, actual_line in zip(text.splitlines(), pdftext.splitlines()):
+        for expected_line, actual_line in zip(text.splitlines(), pdftext.splitlines(), strict=True):
             assert expected_line == actual_line
 
         pdftext = pdftext.replace(b"\r\n", b"\n")  # fix for windows
@@ -864,6 +864,23 @@ def test_process_operation__cm_multiplication_issue():
     stream.set_data(content)
     page.replace_contents(stream)
     assert page.extract_text().startswith("The Crazy Ones\nOctober 14, 1998\n")
+
+
+def test_mult__concatenates_matrices_in_pdf_order() -> None:
+    """
+    mult() concatenates two transformation matrices as the product m × n.
+
+    ISO 32000-2:2020, 8.3.4: [a b c d e f] stands for the 3-by-3 matrix
+    [[a b 0] [c d 0] [e f 1]]. All twelve entries differ, so a product
+    that reads a wrong entry gives another result.
+    """
+    m = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    n = [7.0, 8.0, 9.0, 10.0, 11.0, 12.0]
+
+    # [1 2 0]   [ 7  8 0]   [1*7 + 2*9       1*8 + 2*10       0]   [ 25  28 0]
+    # [3 4 0] * [ 9 10 0] = [3*7 + 4*9       3*8 + 4*10       0] = [ 57  64 0]
+    # [5 6 1]   [11 12 1]   [5*7 + 6*9 + 11  5*8 + 6*10 + 12  1]   [100 112 1]
+    assert mult(m, n) == [25.0, 28.0, 57.0, 64.0, 100.0, 112.0]
 
 
 @pytest.mark.enable_socket
@@ -1588,6 +1605,36 @@ def test_get_text_operands__counts_character_codes(
     )
 
     assert (glyph_count, space_count) == expected
+
+
+@pytest.mark.enable_socket
+@pytest.mark.parametrize(
+    ("url", "name", "page_number", "expected"),
+    [
+        # Type3 fonts with /FontMatrix [1 0 0 1 0 0]
+        pytest.param(
+            "https://github.com/py-pdf/pypdf/files/12543290/whitepaper.WBT.token.blockchain.whitepaper.pdf",
+            "iss2165.pdf",
+            5,
+            "is visible and accessible. Users can verify",
+            id="font-matrix-of-text-space-units",
+        ),
+        # A Type3 font with /FontMatrix [0.0120482 0 0 0.0120482 0 0]
+        pytest.param(
+            "https://github.com/py-pdf/pypdf/files/13307713/missing-base-font.pdf",
+            "missing-base-font.pdf",
+            0,
+            "JAHRES-REISESCHUTZ 1PLUS",
+            id="other-font-matrix",
+        ),
+        # TeX's Type3 fonts, with matrices from [0.00581 ...] to [0.01721 ...]
+        pytest.param(None, "ascii charset.pdf", 18, "notazione asintotica, ma", id="tex-type3-fonts"),
+    ],
+)
+def test_type3_font_widths_keep_words_whole(url: str | None, name: str, page_number: int, expected: str) -> None:
+    """The glyph widths of a Type3 font are scaled by its /FontMatrix, so no space is added inside words."""
+    reader = PdfReader(BytesIO(get_data_from_url(url=url, name=name)))
+    assert expected in reader.pages[page_number].extract_text()
 
 
 def test_wrapped_table_cell_line_is_not_split():

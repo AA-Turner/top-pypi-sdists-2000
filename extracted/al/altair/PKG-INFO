@@ -1,38 +1,11 @@
 Metadata-Version: 2.5
 Name: altair
-Version: 6.3.0
+Version: 6.4.0
 Summary: Vega-Altair: A declarative statistical visualization library for Python.
 Project-URL: Documentation, https://altair-viz.github.io
 Project-URL: Source, https://github.com/vega/altair
 Author: Vega-Altair Contributors
-License: Copyright (c) 2015-2025, Vega-Altair Developers
-        All rights reserved.
-        
-        Redistribution and use in source and binary forms, with or without
-        modification, are permitted provided that the following conditions are met:
-        
-        * Redistributions of source code must retain the above copyright notice, this
-          list of conditions and the following disclaimer.
-        
-        * Redistributions in binary form must reproduce the above copyright notice,
-          this list of conditions and the following disclaimer in the documentation
-          and/or other materials provided with the distribution.
-        
-        * Neither the name of vega-altair nor the names of its
-          contributors may be used to endorse or promote products derived from
-          this software without specific prior written permission.
-        
-        THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-        AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-        IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-        DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-        FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-        DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-        SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-        CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-        OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-        OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-        
+License-Expression: BSD-3-Clause
 License-File: LICENSE
 Keywords: declarative,interactive,json,statistics,vega-lite,visualization
 Classifier: Development Status :: 5 - Production/Stable
@@ -47,7 +20,7 @@ Classifier: Programming Language :: Python :: 3.14
 Classifier: Typing :: Typed
 Requires-Python: >=3.11
 Requires-Dist: jinja2
-Requires-Dist: jsonschema>=3.0
+Requires-Dist: jsonschema>=4.18.0
 Requires-Dist: narwhals>=2.4.0
 Requires-Dist: packaging
 Requires-Dist: typing-extensions>=4.12.0; python_version < '3.15'
@@ -69,25 +42,29 @@ Requires-Dist: mistune; extra == 'dev'
 Requires-Dist: mypy; extra == 'dev'
 Requires-Dist: pandas-stubs>=3.0.3.260530; extra == 'dev'
 Requires-Dist: pandas>=1.5.3; extra == 'dev'
+Requires-Dist: polars-st>=0.1.0a27; extra == 'dev'
 Requires-Dist: polars>=0.20.3; extra == 'dev'
 Requires-Dist: pyarrow-stubs; extra == 'dev'
 Requires-Dist: pytest; extra == 'dev'
 Requires-Dist: pytest-cov; extra == 'dev'
 Requires-Dist: pytest-xdist[psutil]~=3.5; extra == 'dev'
 Requires-Dist: ruff>=0.9.5; extra == 'dev'
+Requires-Dist: scipy; extra == 'dev'
+Requires-Dist: scipy-stubs; extra == 'dev'
 Requires-Dist: taskipy>=1.14.1; extra == 'dev'
 Requires-Dist: ty; extra == 'dev'
+Requires-Dist: types-geopandas; extra == 'dev'
 Requires-Dist: types-jsonschema; extra == 'dev'
+Requires-Dist: types-pyyaml; extra == 'dev'
 Requires-Dist: types-setuptools; extra == 'dev'
 Provides-Extra: doc
 Requires-Dist: docutils; extra == 'doc'
 Requires-Dist: jinja2; extra == 'doc'
+Requires-Dist: lzstring>=1.0.4; extra == 'doc'
 Requires-Dist: myst-parser; extra == 'doc'
 Requires-Dist: numpydoc; extra == 'doc'
 Requires-Dist: pillow; extra == 'doc'
 Requires-Dist: pydata-sphinx-theme>=0.14.1; extra == 'doc'
-Requires-Dist: scipy; extra == 'doc'
-Requires-Dist: scipy-stubs; extra == 'doc'
 Requires-Dist: sphinx; extra == 'doc'
 Requires-Dist: sphinx-autobuild; extra == 'doc'
 Requires-Dist: sphinx-copybutton; extra == 'doc'

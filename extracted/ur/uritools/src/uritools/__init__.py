@@ -34,7 +34,7 @@ __all__ = (
     "uriunsplit",
 )
 
-__version__ = "7.0.1"
+__version__ = "7.0.2"
 
 
 # RFC 3986 2.2.  Reserved Characters
@@ -91,8 +91,10 @@ def uriencode(uristring, safe="", encoding="utf-8", errors="strict"):
 
 def uridecode(uristring, encoding="utf-8", errors="strict"):
     """Decode a URI string or string component."""
-    if not isinstance(uristring, bytes):
+    if isinstance(uristring, str):
         uristring = uristring.encode(encoding or "ascii", errors)
+    elif not isinstance(uristring, bytes):
+        raise TypeError("Invalid URI string type: %r" % type(uristring))
     parts = uristring.split(b"%")
     result = [parts[0]]
     append = result.append
@@ -173,26 +175,23 @@ class SplitResult(
 
     @property
     def host(self):
-        authority = self.authority
-        if authority is None:
-            return None
-        _, _, hostinfo = authority.rpartition(self._AT)
-        host, present, port = hostinfo.rpartition(self._COLON)
-        if not present or port.lstrip(self._DIGITS):
-            return hostinfo
-        else:
-            return host
+        return self.__hostport()[0]
 
     @property
     def port(self):
+        return self.__hostport()[1]
+
+    def __hostport(self):
+        # a trailing ":" with nothing but ASCII digits after it is the port
         authority = self.authority
         if authority is None:
-            return None
-        _, present, port = authority.rpartition(self._COLON)
+            return None, None
+        _, _, hostinfo = authority.rpartition(self._AT)
+        host, present, port = hostinfo.rpartition(self._COLON)
         if present and not port.lstrip(self._DIGITS):
-            return port
+            return host, port
         else:
-            return None
+            return hostinfo, None
 
     def geturi(self):
         """Return the re-combined version of the original URI reference as a
@@ -272,8 +271,8 @@ class SplitResult(
             return self.__parse_ip_literal(host[1:-1])
         elif host.startswith(self._LBRACKET) or host.endswith(self._RBRACKET):
             raise ValueError("Invalid host %r: mismatched brackets" % host)
-        # RFC 3986 3.2.2: an IPv4address starts with a digit, so other
-        # registered names skip the (failing) parse
+        # RFC 3986 3.2.2: An IPv4address starts with a digit, so other
+        # registered names skip the (failing) parse.
         if host and host[0] in self._DIGITS:
             try:
                 if isinstance(host, bytes):
@@ -308,8 +307,8 @@ class SplitResult(
             # RFC 3986 2.3: "%2E" is equivalent to "."
             path = path.replace(self._DOT_UPPER, self._DOT)
             path = path.replace(self._DOT_LOWER, self._DOT)
-        # RFC 3986 3.3: a dot-segment is a complete segment "." or "..", so
-        # it follows a "/" or starts the path; other paths skip the removal
+        # RFC 3986 3.3: A dot-segment is a complete segment "." or "..", so
+        # it follows a "/" or starts the path.  Other paths skip the removal.
         if self._SLASHDOT in path or path.startswith(self._DOT):
             path = self.__remove_dot_segments(path)
         path = uridecode(path, encoding, errors)
@@ -358,8 +357,10 @@ class SplitResult(
             qsl = self.query.split(sep)
         elif isinstance(sep, bytes):
             qsl = self.query.split(sep.decode("ascii"))
-        else:
+        elif isinstance(sep, str):
             qsl = self.query.split(sep.encode("ascii"))
+        else:
+            raise TypeError("Invalid separator type: %r" % type(sep))
         result = []
         for parts in [qs.partition(self._EQ) for qs in qsl if qs]:
             name = uridecode(parts[0], encoding, errors)
@@ -425,8 +426,8 @@ class SplitResult(
         """
         scheme, authority, path, query, fragment = self._match(ref).groups()
 
-        # RFC 3986 5.2.2. Transform References; scheme names are
-        # case-insensitive (RFC 3986 3.1)
+        # RFC 3986 5.2.2. Transform References.  Scheme names are
+        # case-insensitive (RFC 3986 3.1).
         if scheme is not None and (
             strict or self.scheme is None or scheme.lower() != self.scheme.lower()
         ):
@@ -504,7 +505,11 @@ class SplitResult(
             address = address.decode("ascii")
         if address.startswith(("v", "V")):
             raise ValueError("Address mechanism not supported")
-        return ipaddress.IPv6Address(address)
+        result = ipaddress.IPv6Address(address)
+        # RFC 3986 3.2.2: an IPv6address has no zone identifier
+        if result.scope_id is not None:
+            raise ValueError("Zone identifier not supported")
+        return result
 
 
 # TODO: make private?
@@ -583,10 +588,12 @@ class SplitResultString(SplitResult):
 
 def uridefrag(uristring):
     """Remove an existing fragment component from a URI reference string."""
-    if isinstance(uristring, bytes):
+    if isinstance(uristring, str):
+        parts = uristring.partition("#")
+    elif isinstance(uristring, bytes):
         parts = uristring.partition(b"#")
     else:
-        parts = uristring.partition("#")
+        raise TypeError("Invalid URI string type: %r" % type(uristring))
     return DefragResult(parts[0], parts[2] if parts[1] else None)
 
 
@@ -622,12 +629,11 @@ def urijoin(base, ref, strict=False):
     string.
 
     """
-    if isinstance(base, type(ref)):
-        return urisplit(base).transform(ref, strict).geturi()
-    elif isinstance(base, bytes):
-        return urisplit(base.decode()).transform(ref, strict).geturi()
-    else:
-        return urisplit(base).transform(ref.decode(), strict).geturi()
+    if isinstance(base, bytes) and not isinstance(ref, bytes):
+        base = base.decode()
+    elif isinstance(ref, bytes) and not isinstance(base, bytes):
+        ref = ref.decode()
+    return urisplit(base).transform(ref, strict).geturi()
 
 
 def isuri(uristring):
@@ -668,6 +674,7 @@ _SAFE_USERINFO = SUB_DELIMS + ":"
 _SAFE_HOST = SUB_DELIMS
 _SAFE_PATH = SUB_DELIMS + ":@/"
 _SAFE_QUERY = SUB_DELIMS + ":@/?"
+_SAFE_QUERY_NAME = (SUB_DELIMS + ":@/?").replace("=", "")
 _SAFE_FRAGMENT = SUB_DELIMS + ":@/?"
 
 
@@ -701,7 +708,7 @@ def _authority(userinfo, host, port, encoding):
         authority.append(b"@")
 
     if isinstance(host, ipaddress.IPv6Address):
-        authority.append(b"[" + host.compressed.encode() + b"]")
+        authority.append(_ipv6address(host))
     elif isinstance(host, ipaddress.IPv4Address):
         authority.append(host.compressed.encode())
     elif isinstance(host, bytes):
@@ -723,11 +730,18 @@ def _authority(userinfo, host, port, encoding):
     return b"".join(authority) if authority else None
 
 
+def _ipv6address(address):
+    # RFC 3986 3.2.2: an IPv6address has no zone identifier
+    if address.scope_id is not None:
+        raise ValueError("Zone identifier not supported")
+    return b"[" + address.compressed.encode() + b"]"
+
+
 def _ip_literal(address):
     if address.startswith(("v", "V")):
         raise ValueError("Address mechanism not supported")
     else:
-        return b"[" + ipaddress.IPv6Address(address).compressed.encode() + b"]"
+        return _ipv6address(ipaddress.IPv6Address(address))
 
 
 def _host(host):
@@ -737,13 +751,15 @@ def _host(host):
     # using uppercase letters for percent-encodings.
     if host.startswith(b"[") and host.endswith(b"]"):
         return _ip_literal(host[1:-1].decode())
-    # check for IPv6 addresses as returned by SplitResult.gethost(); any
-    # IPv6 text form contains a ":", so other hosts skip the (failing) parse
+    # Check for IPv6 addresses as returned by SplitResult.gethost().  Any
+    # IPv6 text form contains a ":", so other hosts skip the (failing) parse.
     if b":" in host:
         try:
-            return _ip_literal(host.decode("utf-8"))
+            address = ipaddress.IPv6Address(host.decode("utf-8"))
         except ValueError:
             pass
+        else:
+            return _ipv6address(address)
     return uriencode(host.lower(), _SAFE_HOST, "utf-8")
 
 
@@ -760,11 +776,16 @@ def _port(port):
 
 
 def _querylist(items, sep, encoding):
+    if not isinstance(sep, str):
+        raise TypeError("Invalid separator type")
+    elif len(sep) != 1:
+        raise ValueError("Invalid separator length")
     terms = []
     append = terms.append
     safe = _SAFE_QUERY.replace(sep, "")
+    namesafe = _SAFE_QUERY_NAME.replace(sep, "")
     for key, value in items:
-        name = uriencode(key, safe, encoding)
+        name = uriencode(key, namesafe, encoding)
         if value is None:
             append(name)
         elif isinstance(value, (bytes, str)):

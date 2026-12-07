@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use anyhow::{Context, Result, bail};
-use itertools::Itertools;
-use prek_consts::env_vars::{EnvVars, EnvVarsRead};
+use prek_consts::env_vars::EnvVars;
 use tracing::{debug, trace, warn};
 
 use super::version::DotnetVersion;
@@ -18,7 +17,7 @@ use crate::languages::version::{
 use crate::process::Cmd;
 
 static DOTNET_BINARY_NAME: LazyLock<String> = LazyLock::new(|| {
-    if let Ok(name) = EnvVars.var(EnvVars::PREK_INTERNAL__DOTNET_BINARY_NAME) {
+    if let Ok(name) = EnvVars::PREK_INTERNAL__DOTNET_BINARY_NAME.str() {
         name
     } else {
         "dotnet".to_string()
@@ -115,9 +114,8 @@ impl DotnetInstaller {
     /// Finds the newest managed SDK installation that satisfies the request.
     fn find_installed(&self, request: &DotnetRequest) -> Result<DotnetResult> {
         installed_version_dirs::<DotnetVersion>(&self.root)
-            .sorted_unstable_by(|(a, _), (b, _)| a.cmp(b))
-            .rev()
-            .find(|(version, _)| request.matches(version))
+            .filter(|(version, _)| request.matches(version))
+            .max_by(|(a, _), (b, _)| a.cmp(b))
             .map(|(version, path)| DotnetResult::from_dir(&path, version))
             .context("No installed dotnet version matches the request")
     }

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: browser-harness
-Version: 0.1.15
+Version: 0.1.16
 Summary: The simplest, thinnest, and most powerful harness to control your real browser with your agent.
 License-Expression: MIT
 Project-URL: Homepage, https://github.com/browser-use/browser-harness
@@ -23,7 +23,7 @@ Requires-Dist: fetch-use==0.4.0
 Requires-Dist: pillow==13.0.0
 Requires-Dist: websockets==15.0.1
 Provides-Extra: mcp
-Requires-Dist: mcp==2.1.1; extra == "mcp"
+Requires-Dist: mcp==2.2.0; extra == "mcp"
 Dynamic: license-file
 
 <img src="https://raw.githubusercontent.com/browser-use/media/main/browser-harness/banner-ink.svg" alt="Browser Harness" width="100%" />
