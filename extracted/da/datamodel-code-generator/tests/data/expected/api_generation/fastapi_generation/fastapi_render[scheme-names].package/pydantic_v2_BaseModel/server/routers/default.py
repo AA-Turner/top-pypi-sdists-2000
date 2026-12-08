@@ -4,13 +4,12 @@
 """Endpoints of the default operations; regenerate them instead of editing."""
 
 from collections.abc import Sequence
-from typing import Annotated, Final
+from typing import Annotated, Final, Generic, TypedDict
 
 from fastapi import APIRouter, Depends, Security, params
 from fastapi.responses import Response
 from fastapi.security import HTTPBasicCredentials
 
-from .. import security
 from .._generated import contract
 from .._generated.contract import OperationDependencies
 from .._runtime.server.application import Wiring, build, checked
@@ -21,14 +20,22 @@ from .._runtime.server.security import (
     PrincipalT,
     authenticate,
 )
+from ..security import api_key, api_key_1, h___o_n
+from ..security import wiring as wiring_1
 from ..services import DefaultService
+
+
+class Services(TypedDict, Generic[PrincipalT]):
+    """The service of each router group, as the route adders read it."""
+
+    default: DefaultService[PrincipalT]
 
 
 def _add_get_keys(
     router: APIRouter,
-    wiring: Wiring,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
 ) -> None:
-    default: DefaultService[object] = wiring.services['default']
+    default: DefaultService[PrincipalT] = wiring.services['default']
     get_keys_handler = checked(
         default.get_keys,
         'The default.get_keys method of GET /keys',
@@ -39,11 +46,11 @@ def _add_get_keys(
 
     async def get_keys_principal(
         *,
-        api_key: Annotated[str | None, Security(security.api_key)],
-        api_key_1: Annotated[str | None, Security(security.api_key_1)],
-        wiring: Annotated[HTTPBasicCredentials | None, Security(security.wiring)],
-        h___o_n: Annotated[object, Security(security.h___o_n)],
-    ) -> object:
+        api_key_2: Annotated[str | None, Security(api_key)],
+        api_key_1_1: Annotated[str | None, Security(api_key_1)],
+        wiring: Annotated[HTTPBasicCredentials | None, Security(wiring_1)],
+        h___o_n_1: Annotated[object, Security(h___o_n)],
+    ) -> PrincipalT:
         return await authenticate(
             (
                 (('api-key', ()),),
@@ -52,10 +59,10 @@ def _add_get_keys(
                 (('h"""o\\N', ()),),
             ),
             {
-                'api-key': api_key,
-                'api_key': api_key_1,
+                'api-key': api_key_2,
+                'api_key': api_key_1_1,
                 'wiring': wiring,
-                'h"""o\\N': h___o_n,
+                'h"""o\\N': h___o_n_1,
             },
             get_keys_authorize,
             'APIKey, Basic charset="UTF-8"',
@@ -63,7 +70,7 @@ def _add_get_keys(
 
     def get_keys(
         *,
-        principal: Annotated[object, Depends(get_keys_principal)],
+        principal: Annotated[PrincipalT, Depends(get_keys_principal)],
     ) -> object:
         return dispatch(
             get_keys_handler(
@@ -100,7 +107,7 @@ def build_router(
     """Register the default operations on a new router, literal paths first."""
     return build(
         (*LITERAL_ROUTES, *TEMPLATED_ROUTES),
-        services={'default': default},
+        services=Services(default=default),
         authorize=authorize,
         dependencies=dependencies,
         operation_dependencies=operation_dependencies,

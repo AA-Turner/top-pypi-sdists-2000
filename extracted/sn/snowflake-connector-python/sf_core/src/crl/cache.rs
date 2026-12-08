@@ -4,20 +4,20 @@ use crate::crl::error::{
     CrlDistributionPointSnafu, CrlDownloadSnafu, CrlError, InvalidCrlSignatureSnafu,
     MutexPoisonedSnafu, TlsConfigBuildSnafu, VerificationTaskSnafu,
 };
-use crate::crl::stats_buffer::CrlStatsBuffer;
+use crate::crl::stats_buffer::PreSessionStatsBuffer;
 use crate::http::retry::{HttpContext, HttpError, execute_bytes_with_retry_capped};
+#[cfg(any(test, feature = "test-utils"))]
 use crate::tls::RootStoreProvider;
 use crate::utils::sync::MutexRecoverExt;
 use aws_lc_rs::digest;
 use chrono::{DateTime, Utc};
-use fs2::FileExt;
 use opentelemetry::metrics::{Counter, Histogram, Meter};
 use opentelemetry::{KeyValue, global};
 use reqwest::Method;
 use snafu::ResultExt;
 use std::collections::HashMap;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tokio_stream::StreamExt;
 use tracing::instrument::WithSubscriber;
@@ -38,6 +38,8 @@ const PROBE_PREFIX: &str = ".crl-probe-";
 /// every 30 minutes, so a one-hour floor still reaps orphans promptly relative
 /// to their (unbounded) lifetime while never threatening a live writer.
 const ORPHAN_AGE_THRESHOLD: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+const MIN_REFRESH_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+const MAX_REFRESH_DELAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Clone)]
 pub struct CachedCrl {
@@ -124,7 +126,7 @@ pub(crate) fn write_crl_atomic(dir: &Path, file_name: &str, data: &[u8]) -> std:
         .prefix(TEMP_PREFIX)
         .suffix(TEMP_SUFFIX)
         .tempfile_in(dir)?;
-    if let Err(e) = tmp.as_file().try_lock_exclusive() {
+    if let Err(e) = crate::fs_lock::try_lock_exclusive(tmp.as_file()) {
         tracing::debug!(
             target: "sf_core::crl",
             error = %e,
@@ -268,7 +270,7 @@ pub(crate) fn sweep_orphan_temp_files(dir: &Path, budget: usize) -> usize {
         let Ok(file) = crate::fs_lock::open_read_nofollow_nonblock(&path) else {
             continue;
         };
-        let lock = match file.try_lock_exclusive() {
+        let lock = match crate::fs_lock::try_lock_exclusive(&file) {
             Ok(()) => LockOutcome::Free,
             Err(ref e) if crate::fs_lock::is_lock_contention(e) => LockOutcome::Contended,
             Err(e) => {
@@ -401,15 +403,29 @@ impl CrlCache {
         }
     }
 
+    fn next_refresh_delay(entry: &CachedCrl, now: DateTime<Utc>) -> Option<std::time::Duration> {
+        let remaining = (entry.expires_at - now).to_std().ok()?;
+        if remaining <= MIN_REFRESH_RETRY {
+            return None;
+        }
+        let delay = Self::compute_half_life_duration(entry, now)?;
+        let delay = if delay.is_zero() {
+            remaining / 2
+        } else {
+            delay
+        };
+        Some(delay.clamp(MIN_REFRESH_RETRY, MAX_REFRESH_DELAY))
+    }
+
     #[cfg(test)]
     pub(crate) fn test_put_outcome(
         &self,
         serial: &[u8],
-        issuer_der: &[u8],
+        cert_der: &[u8],
         outcome: crate::tls::revocation::RevocationOutcome,
         expires_at: DateTime<Utc>,
     ) {
-        if let Some(issuer_hash) = crate::tls::x509_utils::subject_der_hash(issuer_der) {
+        if let Some(issuer_hash) = crate::tls::x509_utils::issuer_der_hash(cert_der) {
             let key = OutcomeKey {
                 serial: serial.to_vec(),
                 issuer_hash,
@@ -426,7 +442,7 @@ impl CrlCache {
         url: &str,
     ) {
         if let Ok(Some(entry)) = self.get_from_memory_cache(url).await
-            && let Some(dur) = Self::compute_half_life_duration(&entry, Utc::now())
+            && let Some(dur) = Self::next_refresh_delay(&entry, Utc::now())
         {
             if let Some(old) = keys.remove(url) {
                 let _ = dq.remove(&old);
@@ -442,11 +458,7 @@ impl CrlCache {
     pub(crate) fn spawn_background_refresher(this: Arc<Self>) -> Option<BackgroundRefresher> {
         use tokio_util::time::DelayQueue;
 
-        let disk_cache_dir = if this.config.enable_disk_caching {
-            this.config.get_cache_dir()
-        } else {
-            None
-        };
+        let disk_cache_dir = this.config.cache_dir.clone();
         if this.memory_cache.is_none() && disk_cache_dir.is_none() {
             return None;
         }
@@ -529,7 +541,7 @@ impl CrlCache {
                         && let Ok(cache) = memory.lock()
                     {
                         for (url, entry) in cache.iter() {
-                            if let Some(dur) = Self::compute_half_life_duration(entry, Utc::now()) {
+                            if let Some(dur) = Self::next_refresh_delay(entry, Utc::now()) {
                                 let key = dq.insert(url.clone(), dur);
                                 keys.insert(url.clone(), key);
                             }
@@ -596,13 +608,14 @@ impl CrlCache {
 
     pub(crate) fn open_cache(
         config: CrlConfig,
+        default_cache_dir: Option<PathBuf>,
         roots: &crate::tls::RootStoreSnapshot<'_>,
     ) -> Result<Arc<CrlCache>, CrlError> {
-        let cache = match CrlCache::from_snapshot(config, roots) {
+        let cache = match CrlCache::from_snapshot(config, default_cache_dir.clone(), roots) {
             Ok(c) => c,
             Err(e) => {
                 tracing::error!(target: "sf_core::crl", "Failed to initialize CRL cache: {e}. Falling back to default config");
-                CrlCache::from_snapshot(CrlConfig::default(), roots).map_err(|e2| {
+                CrlCache::from_snapshot(CrlConfig::default(), default_cache_dir, roots).map_err(|e2| {
                     tracing::error!(target: "sf_core::crl", "Failed to initialize fallback CRL cache: {e2}");
                     e2
                 })?
@@ -636,13 +649,11 @@ impl CrlCache {
     fn record_revocation_outcome(
         &self,
         serial: &[u8],
-        issuer_der: Option<&[u8]>,
+        cert_der: &[u8],
         min_expires: Option<DateTime<Utc>>,
         outcome: &crate::tls::revocation::RevocationOutcome,
     ) {
-        if let Some(issuer) = issuer_der
-            && let Some(issuer_hash) = crate::tls::x509_utils::subject_der_hash(issuer)
-        {
+        if let Some(issuer_hash) = crate::tls::x509_utils::issuer_der_hash(cert_der) {
             let key = OutcomeKey {
                 serial: serial.to_owned(),
                 issuer_hash,
@@ -690,16 +701,14 @@ impl CrlCache {
         issuer_der: Option<&[u8]>,
         issuer_candidates: Option<&[&[u8]]>,
         root_store: Option<Arc<rustls::RootCertStore>>,
-        crl_stats: Option<&CrlStatsBuffer>,
+        crl_stats: Option<&PreSessionStatsBuffer>,
     ) -> Result<crate::tls::revocation::RevocationOutcome, crate::tls::revocation::RevocationError>
     {
         use crate::tls::revocation::RevocationOutcome;
         // Check outcome cache first for a definitive answer (e.g., EE revoked), regardless of CRLDP presence
         let serial = crate::crl::certificate_parser::get_certificate_serial_number(cert_der)
             .context(crate::tls::revocation::CrlOperationSnafu)?;
-        if let Some(issuer) = issuer_der
-            && let Some(issuer_hash) = crate::tls::x509_utils::subject_der_hash(issuer)
-        {
+        if let Some(issuer_hash) = crate::tls::x509_utils::issuer_der_hash(cert_der) {
             let key = OutcomeKey {
                 serial: serial.clone(),
                 issuer_hash,
@@ -777,7 +786,7 @@ impl CrlCache {
             .await
             {
                 Ok(Some(outcome)) => {
-                    self.record_revocation_outcome(&serial, issuer_der, min_expires, &outcome);
+                    self.record_revocation_outcome(&serial, cert_der, min_expires, &outcome);
                     return Ok(outcome);
                 }
                 Ok(None) => {
@@ -818,7 +827,7 @@ impl CrlCache {
         } else {
             RevocationOutcome::NotDetermined
         };
-        self.record_revocation_outcome(&serial, issuer_der, min_expires, &outcome);
+        self.record_revocation_outcome(&serial, cert_der, min_expires, &outcome);
         Ok(outcome)
     }
 
@@ -916,14 +925,18 @@ impl CrlCache {
         }
     }
 
+    #[cfg(any(test, feature = "test-utils"))]
     pub fn new(config: CrlConfig, roots: &RootStoreProvider) -> Result<Self, CrlError> {
-        Self::from_snapshot(config, &roots.snapshot())
+        Self::from_snapshot(config, CrlConfig::default_cache_dir(), &roots.snapshot())
     }
 
     pub(crate) fn from_snapshot(
         config: CrlConfig,
+        default_cache_dir: Option<PathBuf>,
         roots: &crate::tls::RootStoreSnapshot<'_>,
     ) -> Result<Self, CrlError> {
+        // The CRL worker and refresh threads must not read the environment.
+        let config = config.with_resolved_cache_dir(default_cache_dir);
         let memory_cache = if config.enable_memory_caching {
             Some(Arc::new(Mutex::new(HashMap::new())))
         } else {
@@ -1025,12 +1038,18 @@ impl CrlCache {
         if let Some(memory) = &self.memory_cache
             && let Ok(mut cache) = memory.lock()
         {
-            if let Some(prev) = cache.get(&cached_crl.url)
-                && !self.should_replace_cached_crl(prev, &cached_crl)
-            {
-                return Ok(());
+            match cache.get_mut(&cached_crl.url) {
+                Some(prev) if prev.crl == cached_crl.crl => {
+                    prev.download_time = prev.download_time.max(cached_crl.download_time);
+                    prev.expires_at = prev.expires_at.max(cached_crl.expires_at);
+                }
+                Some(prev) if !self.should_replace_cached_crl(prev, &cached_crl) => {
+                    return Ok(());
+                }
+                _ => {
+                    cache.insert(url_key.clone(), cached_crl);
+                }
             }
-            cache.insert(url_key.clone(), cached_crl);
         }
         let tx = {
             let guard = self.scheduler_tx.lock_recover();
@@ -1064,9 +1083,7 @@ impl CrlCache {
     }
 
     async fn get_from_disk_cache(&self, url: &str) -> Result<Option<Vec<u8>>, CrlError> {
-        if self.config.enable_disk_caching
-            && let Some(dir) = self.config.get_cache_dir()
-        {
+        if let Some(dir) = self.config.cache_dir.as_deref() {
             let verify_perms = !self.config.unsafe_skip_file_permissions_check;
             if !verify_perms {
                 tracing::warn!(
@@ -1078,7 +1095,7 @@ impl CrlCache {
             // dir lets another user swap cache files even when the files are
             // 0600. Matches the old Python driver's directory check.
             if verify_perms
-                && let Ok(dir_meta) = tokio::fs::metadata(&dir).await
+                && let Ok(dir_meta) = tokio::fs::metadata(dir).await
                 && !permissions_owner_only(&dir_meta)
             {
                 tracing::warn!(
@@ -1157,10 +1174,8 @@ impl CrlCache {
 
     async fn fetch_from_network_and_cache(&self, url: &str) -> Result<(Vec<u8>, u64), CrlError> {
         let (fetched, download_ms) = self.fetch(url).await?;
-        if self.config.enable_disk_caching
-            && let Some(dir) = self.config.get_cache_dir()
-        {
-            if let Err(e) = create_cache_dir(&dir) {
+        if let Some(dir) = self.config.cache_dir.as_deref() {
+            if let Err(e) = create_cache_dir(dir) {
                 let error_type = std::any::type_name_of_val(&e);
                 tracing::warn!(
                     target: "sf_core::crl",
@@ -1177,7 +1192,7 @@ impl CrlCache {
             }
             let file_name = Self::url_digest(url);
             let data = fetched.clone();
-            let dir_for_write = dir.clone();
+            let dir_for_write = dir.to_path_buf();
             let name_for_write = file_name.clone();
             match tokio::task::spawn_blocking(move || {
                 write_crl_atomic(&dir_for_write, &name_for_write, &data)
@@ -1334,6 +1349,7 @@ impl CrlCache {
                     }),
                     HttpError::DeadlineExceeded { .. }
                     | HttpError::RetryAfterExceeded { .. }
+                    | HttpError::ResponseTimeout { .. }
                     | HttpError::MaxAttempts { .. } => {
                         crate::crl::error::HttpTimeoutSnafu {}.fail()
                     }
@@ -1427,16 +1443,13 @@ impl CrlCache {
     /// `on_disk_cache_removal_delay` ago. Expired files are kept for that delay
     /// to aid debugging. Failures are logged, never fatal.
     async fn cleanup_on_disk_cache(&self) {
-        if !self.config.enable_disk_caching {
-            return;
-        }
-        let Some(dir) = self.config.get_cache_dir() else {
+        let Some(dir) = self.config.cache_dir.as_deref() else {
             return;
         };
         let removal_delay = self.config.on_disk_cache_removal_delay;
         let now = Utc::now();
 
-        let mut entries = match tokio::fs::read_dir(&dir).await {
+        let mut entries = match tokio::fs::read_dir(dir).await {
             Ok(e) => e,
             Err(e) => {
                 tracing::debug!(
@@ -1668,7 +1681,7 @@ mod tests {
         let future = Utc::now() + chrono::Duration::hours(1);
 
         let high = CachedCrl {
-            crl: vec![],
+            crl: vec![1],
             download_time: Utc::now(),
             url: url.clone(),
             expires_at: future,
@@ -1723,6 +1736,67 @@ mod tests {
         assert_eq!(got.crl_number, Some(20));
     }
 
+    #[tokio::test]
+    async fn should_advance_download_time_when_the_same_crl_is_put_again() {
+        let signed_der = crl_fixture(CrlBytes::Signed {
+            revoked_serials: vec![],
+        })
+        .await
+        .crl_der;
+        let cache = CrlCache::new(test_config(), &RootStoreProvider::new()).expect("cache");
+        let now = Utc::now();
+        let crl = |url: &str, crl_number, bytes: &[u8], download_time| CachedCrl {
+            crl: bytes.to_vec(),
+            download_time,
+            url: url.to_string(),
+            expires_at: now + chrono::Duration::days(7),
+            crl_number,
+        };
+        let cached = |url: &str| cache.get_cached(url).expect("ok").expect("present");
+        let downloaded = |url: &str| cached(url).download_time;
+        let earlier = now - chrono::Duration::hours(10);
+
+        let numbered = "http://example/numbered.crl";
+        cache.put(crl(numbered, Some(20), b"a", earlier)).unwrap();
+        cache
+            .put(crl(
+                numbered,
+                Some(19),
+                b"b",
+                now - chrono::Duration::hours(1),
+            ))
+            .unwrap();
+        assert_eq!(downloaded(numbered), earlier);
+        cache.put(crl(numbered, Some(20), b"a", now)).unwrap();
+        assert_eq!(downloaded(numbered), now);
+        cache
+            .put(crl(
+                numbered,
+                Some(20),
+                b"c",
+                now + chrono::Duration::hours(1),
+            ))
+            .unwrap();
+        assert_eq!(downloaded(numbered), now);
+        assert_eq!(cached(numbered).crl, b"a");
+
+        let unnumbered = "http://example/unnumbered.crl";
+        cache
+            .put(crl(unnumbered, None, &signed_der, earlier))
+            .unwrap();
+        cache
+            .put(CachedCrl {
+                expires_at: now + chrono::Duration::days(8),
+                ..crl(unnumbered, None, &signed_der, now)
+            })
+            .unwrap();
+        assert_eq!(downloaded(unnumbered), now);
+        assert_eq!(
+            cached(unnumbered).expires_at,
+            now + chrono::Duration::days(8)
+        );
+    }
+
     #[test]
     fn half_life_helpers_work_before_and_after_threshold() {
         let now = Utc::now();
@@ -1758,6 +1832,95 @@ mod tests {
             CrlCache::compute_half_life_duration(&entry, now + chrono::Duration::seconds(1)),
             Some(std::time::Duration::from_secs(0))
         );
+    }
+
+    #[test]
+    fn should_bound_the_next_refresh_delay() {
+        use chrono::Duration as Age;
+        use std::time::Duration;
+
+        let now = Utc::now();
+        let delay = |downloaded_ago: Age, expires_in: Age| {
+            CrlCache::next_refresh_delay(
+                &CachedCrl {
+                    crl: vec![],
+                    download_time: now - downloaded_ago,
+                    url: "http://example/crl".to_string(),
+                    expires_at: now + expires_in,
+                    crl_number: Some(1),
+                },
+                now,
+            )
+        };
+
+        assert_eq!(
+            delay(Age::hours(1), Age::hours(3)),
+            Some(Duration::from_secs(3600))
+        );
+        assert_eq!(
+            delay(Age::hours(3), Age::hours(1)),
+            Some(Duration::from_secs(1800))
+        );
+        assert_eq!(
+            delay(Age::hours(3), Age::seconds(90)),
+            Some(MIN_REFRESH_RETRY)
+        );
+        assert_eq!(delay(Age::hours(3), Age::seconds(60)), None);
+        assert_eq!(
+            delay(Age::zero(), Age::seconds(90)),
+            Some(MIN_REFRESH_RETRY)
+        );
+        assert_eq!(delay(Age::zero(), Age::seconds(60)), None);
+        assert_eq!(delay(Age::hours(3), Age::hours(-1)), None);
+        assert_eq!(delay(Age::zero(), Age::days(3650)), Some(MAX_REFRESH_DELAY));
+    }
+
+    #[tokio::test]
+    async fn should_back_off_when_a_refresh_leaves_the_entry_unchanged() {
+        use std::time::Duration;
+
+        let cache = CrlCache::new(test_config(), &RootStoreProvider::new()).expect("cache");
+        let now = Utc::now();
+        let mut dq = tokio_util::time::DelayQueue::new();
+        let mut keys = HashMap::new();
+        let tolerance = Duration::from_secs(5);
+
+        for (url, expires_in, expected) in [
+            (
+                "http://example/hours.crl",
+                chrono::Duration::hours(4),
+                Duration::from_secs(2 * 60 * 60),
+            ),
+            (
+                "http://example/seconds.crl",
+                chrono::Duration::seconds(90),
+                MIN_REFRESH_RETRY,
+            ),
+        ] {
+            cache
+                .put(CachedCrl {
+                    crl: vec![],
+                    download_time: now - chrono::Duration::hours(20),
+                    url: url.to_string(),
+                    expires_at: now + expires_in,
+                    crl_number: Some(1),
+                })
+                .expect("put");
+            let before = tokio::time::Instant::now();
+
+            cache.reschedule_url(&mut dq, &mut keys, url).await;
+
+            let key = keys
+                .get(url)
+                .expect("reschedule_url should schedule the entry");
+            let delay = dq.deadline(key) - before;
+            assert!(
+                delay >= MIN_REFRESH_RETRY
+                    && delay + tolerance >= expected
+                    && delay <= expected + tolerance,
+                "{url}: expected about {expected:?}, scheduled after {delay:?}"
+            );
+        }
     }
 
     #[test]
@@ -1978,6 +2141,153 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    struct HomeChangeRun {
+        home_at_creation: tempfile::TempDir,
+        home_later: tempfile::TempDir,
+        default_dir: PathBuf,
+        url: String,
+        from_disk: Option<Vec<u8>>,
+    }
+
+    #[cfg(unix)]
+    async fn fetch_after_home_changes(cache_dir: Option<PathBuf>) -> HomeChangeRun {
+        use crate::crl::CrlManager;
+        use crate::env_vars::{HOME, XDG_CACHE_HOME};
+        use wiremock::matchers::method;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"crl".to_vec()))
+            .mount(&server)
+            .await;
+        let home_at_creation = tempfile::tempdir().unwrap();
+        let home_later = tempfile::tempdir().unwrap();
+
+        let (manager, default_dir) = temp_env::with_vars(
+            [
+                (HOME, Some(home_at_creation.path())),
+                (XDG_CACHE_HOME, None),
+            ],
+            || {
+                (
+                    CrlManager::new(),
+                    CrlConfig::default_cache_dir().expect("default dir"),
+                )
+            },
+        );
+
+        let url = format!("{}/some.crl", server.uri());
+        let from_disk = temp_env::async_with_vars(
+            [(HOME, Some(home_later.path())), (XDG_CACHE_HOME, None)],
+            async {
+                let cache = manager
+                    .cache(
+                        CrlConfig {
+                            enable_disk_caching: true,
+                            cache_dir,
+                            ..test_config()
+                        },
+                        &RootStoreProvider::new().snapshot(),
+                    )
+                    .expect("cache");
+                cache
+                    .fetch_from_network_and_cache(&url)
+                    .await
+                    .expect("fetch");
+                cache.get_from_disk_cache(&url).await.expect("disk read")
+            },
+        )
+        .await;
+
+        HomeChangeRun {
+            home_at_creation,
+            home_later,
+            default_dir,
+            url,
+            from_disk,
+        }
+    }
+
+    #[cfg(unix)]
+    fn dir_is_empty(dir: &Path) -> bool {
+        std::fs::read_dir(dir).unwrap().next().is_none()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn should_use_the_default_disk_cache_dir_resolved_at_manager_creation() {
+        let run = fetch_after_home_changes(None).await;
+
+        assert!(
+            run.default_dir
+                .join(CrlCache::url_digest(&run.url))
+                .exists(),
+            "CRL should be written under the directory resolved at manager creation"
+        );
+        assert_eq!(run.from_disk.as_deref(), Some(b"crl".as_slice()));
+        assert!(
+            dir_is_empty(run.home_later.path()),
+            "nothing should be written under the HOME set after manager creation"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn should_prefer_an_explicit_disk_cache_dir_over_the_default() {
+        let explicit_parent = tempfile::tempdir().unwrap();
+        let explicit = explicit_parent.path().join("crl");
+
+        let run = fetch_after_home_changes(Some(explicit.clone())).await;
+
+        assert!(
+            explicit.join(CrlCache::url_digest(&run.url)).exists(),
+            "CRL should be written under the explicit cache_dir"
+        );
+        assert_eq!(run.from_disk.as_deref(), Some(b"crl".as_slice()));
+        assert!(
+            dir_is_empty(run.home_at_creation.path()),
+            "nothing should be written under the HOME set at manager creation"
+        );
+        assert!(
+            dir_is_empty(run.home_later.path()),
+            "nothing should be written under the HOME set after manager creation"
+        );
+    }
+
+    #[tokio::test]
+    async fn should_not_write_to_disk_when_disk_caching_is_disabled() {
+        use wiremock::matchers::method;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"crl".to_vec()))
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let cache = CrlCache::new(
+            CrlConfig {
+                enable_disk_caching: false,
+                cache_dir: Some(dir.path().to_path_buf()),
+                ..test_config()
+            },
+            &RootStoreProvider::new(),
+        )
+        .expect("cache");
+
+        cache
+            .fetch_from_network_and_cache(&format!("{}/some.crl", server.uri()))
+            .await
+            .expect("fetch");
+
+        assert!(
+            std::fs::read_dir(dir.path()).unwrap().next().is_none(),
+            "disabled disk caching must not write to the configured cache_dir"
+        );
+    }
+
     /// A CRL within the configured cap downloads normally, confirming
     /// `max_download_size` is an upper bound rather than a fixed size.
     #[tokio::test]
@@ -2171,6 +2481,71 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn should_not_retry_crl_download_or_handshake_when_certificate_is_revoked() {
+        use crate::config::retry::{BackoffConfig, Jitter, RetryPolicy};
+        use crate::crl::config::CertRevocationCheckMode;
+        use crate::http::retry::{HttpContext, execute_with_retry};
+        use crate::tls::config::TlsConfig;
+        use crate::tls::create_tls_client_with_config;
+        use crate::tls::test_helpers::tls_server::RevokedLeafFixture;
+        use std::time::Duration;
+
+        let fixture = RevokedLeafFixture::start().await;
+        let client = create_tls_client_with_config(
+            TlsConfig {
+                custom_root_store_path: Some(fixture.root_pem_path().to_path_buf()),
+                crl_config: CrlConfig {
+                    check_mode: CertRevocationCheckMode::Enabled,
+                    enable_memory_caching: false,
+                    enable_disk_caching: false,
+                    allow_certificates_without_crl_url: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            crate::crl::CrlManager::new().connection_crl(),
+            RootStoreProvider::new(),
+        )
+        .unwrap();
+        let policy = RetryPolicy {
+            backoff: BackoffConfig {
+                base: Duration::from_millis(1),
+                factor: 1.0,
+                cap: Duration::from_millis(1),
+                jitter: Jitter::None,
+            },
+            ..RetryPolicy::default()
+        };
+        let target_url = fixture.server.url("/session/v1/login-request");
+        let http_ctx =
+            HttpContext::new(Method::POST, "/session/v1/login-request").allow_post_retry();
+
+        let err = execute_with_retry(
+            || client.post(&target_url),
+            &http_ctx,
+            &policy,
+            |r| async move { Ok(r) },
+        )
+        .await
+        .expect_err("revoked cert must fail");
+
+        assert_eq!(
+            fixture.server.handshakes(),
+            1,
+            "revoked cert must not retry TLS handshakes"
+        );
+        assert_eq!(
+            fixture.crl_downloads().await,
+            1,
+            "revoked cert must download CRL only once"
+        );
+        assert!(
+            format!("{err:?}").contains("end-entity certificate revoked"),
+            "unexpected error: {err:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn should_emit_crl_stats_when_the_download_returns_not_found() {
         let f = crl_fixture_with(
             CrlBytes::Raw(b"missing".to_vec()),
@@ -2248,6 +2623,63 @@ mod tests {
         assert!(stat["crl_revoked_certificates"].is_number());
     }
 
+    #[tokio::test]
+    async fn outcome_cache_keys_a_top_intermediate_by_its_issuer_dn() {
+        use crate::tls::test_helpers::x509 as th;
+        use crate::tls::x509_utils::{issuer_der_hash, subject_der_hash};
+
+        th::test_setup();
+        let root_key = th::gen_key();
+        let root = th::sign_cert(
+            &th::gen_req("Root", &root_key),
+            &th::make_name("Root"),
+            &root_key,
+            true,
+        );
+        let inter_key = th::gen_key();
+        let inter = th::sign_cert(
+            &th::gen_req("Inter", &inter_key),
+            root.subject_name(),
+            &root_key,
+            true,
+        );
+        let root_der = root.to_der().unwrap();
+        let inter_der = inter.to_der().unwrap();
+        assert_eq!(issuer_der_hash(&inter_der), subject_der_hash(&root_der));
+        assert_ne!(issuer_der_hash(&inter_der), subject_der_hash(&inter_der));
+
+        let crl = crate::crl::CrlManager::new();
+        let cache = crl
+            .cache(
+                test_config(),
+                &crate::tls::RootStoreProvider::new().snapshot(),
+            )
+            .unwrap();
+        cache.test_put_outcome(
+            &th::serial_of(&inter),
+            &inter_der,
+            RevocationOutcome::Revoked {
+                reason: None,
+                revocation_time: None,
+            },
+            Utc::now() + chrono::Duration::days(5),
+        );
+
+        let checked = cache
+            .check_revocation(
+                &inter_der,
+                Some(&inter_der),
+                None,
+                Some(Arc::new(th::make_root_store(&root_der))),
+                None,
+            )
+            .await;
+        assert!(
+            matches!(checked, Ok(RevocationOutcome::Revoked { .. })),
+            "a top intermediate whose issuer is in the root store hits the outcome cache, got {checked:?}"
+        );
+    }
+
     enum CrlBytes {
         Raw(Vec<u8>),
         Signed { revoked_serials: Vec<u64> },
@@ -2281,7 +2713,7 @@ mod tests {
 
         fn one_stat(&self) -> serde_json::Value {
             let telemetry = super::super::stats_buffer::disconnected_session_telemetry(1);
-            self.crl.flush_crl_stats(&telemetry, 1);
+            self.crl.flush_stats(&telemetry, 1);
             let messages = telemetry.raw_log_messages(1);
             let [message] = messages.as_slice() else {
                 panic!("expected one client_crl_stats event, got {messages:?}");

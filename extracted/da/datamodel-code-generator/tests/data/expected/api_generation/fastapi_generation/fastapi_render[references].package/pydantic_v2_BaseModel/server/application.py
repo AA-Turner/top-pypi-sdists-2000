@@ -4,11 +4,10 @@
 """Build the router and the application of every selected operation from the services that implement them."""
 
 from collections.abc import Sequence
-from typing import Any, Final
+from typing import Any, Final, Generic, TypedDict
 
 from fastapi import APIRouter, FastAPI, params
 
-from . import routes as routes_1
 from ._generated.contract import OperationDependencies
 from ._generated.openapi import serve_source_openapi
 from ._runtime.server.application import build, error_handlers, validation_error_handler
@@ -19,11 +18,20 @@ from ._runtime.server.security import (
     PrincipalT,
     RequirementSets,
 )
+from .routes import LITERAL_ROUTES as LITERAL_ROUTES_1
+from .routes import TEMPLATED_ROUTES as TEMPLATED_ROUTES_1
 from .services import Service
 
+
+class Services(TypedDict, Generic[PrincipalT]):
+    """The service of each router group, as the route adders read it."""
+
+    service: Service[PrincipalT]
+
+
 ROUTES: Final = (
-    *routes_1.LITERAL_ROUTES,
-    *routes_1.TEMPLATED_ROUTES,
+    *LITERAL_ROUTES_1,
+    *TEMPLATED_ROUTES_1,
 )
 INFO: Final[dict[str, Any]] = {
     'title': 'References',
@@ -43,7 +51,7 @@ def build_router(
     """Register every operation on a new router, literal paths first."""
     return build(
         ROUTES,
-        services={'service': service},
+        services=Services(service=service),
         authorize=authorize,
         dependencies=dependencies,
         operation_dependencies=operation_dependencies,

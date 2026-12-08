@@ -152,6 +152,14 @@ class DatabaseDriver(ABC):
         pass
 
     @abstractmethod
+    def connection_stage_upload(self, request: ConnectionStageUploadRequest) -> ConnectionStageUploadResponse:
+        pass
+
+    @abstractmethod
+    def connection_stage_download(self, request: ConnectionStageDownloadRequest) -> ConnectionStageDownloadResponse:
+        pass
+
+    @abstractmethod
     def connection_download_stream_begin(self, request: ConnectionDownloadStreamBeginRequest) -> ConnectionDownloadStreamBeginResponse:
         pass
 
@@ -224,11 +232,19 @@ class DatabaseDriver(ABC):
         pass
 
     @abstractmethod
+    def result_set_export_stream(self, request: ResultSetExportStreamRequest) -> ResultSetExportStreamResponse:
+        pass
+
+    @abstractmethod
     def result_set_get_chunks(self, request: ResultSetGetChunksRequest) -> ResultSetGetChunksResponse:
         pass
 
     @abstractmethod
     def result_set_release(self, request: ResultSetReleaseRequest) -> ResultSetReleaseResponse:
+        pass
+
+    @abstractmethod
+    def arrow_stream_get_next_batch(self, request: ArrowStreamGetNextBatchRequest) -> ArrowStreamGetNextBatchResponse:
         pass
 
     @abstractmethod
@@ -297,6 +313,8 @@ class DatabaseDriverServer(DatabaseDriver):
                 'connection_upload_stream_chunk': (self.connection_upload_stream_chunk, ConnectionUploadStreamChunkRequest),
                 'connection_upload_stream_finish': (self.connection_upload_stream_finish, ConnectionUploadStreamFinishRequest),
                 'connection_upload_stream_abort': (self.connection_upload_stream_abort, ConnectionUploadStreamAbortRequest),
+                'connection_stage_upload': (self.connection_stage_upload, ConnectionStageUploadRequest),
+                'connection_stage_download': (self.connection_stage_download, ConnectionStageDownloadRequest),
                 'connection_download_stream_begin': (self.connection_download_stream_begin, ConnectionDownloadStreamBeginRequest),
                 'connection_download_stream_chunk': (self.connection_download_stream_chunk, ConnectionDownloadStreamChunkRequest),
                 'connection_download_stream_close': (self.connection_download_stream_close, ConnectionDownloadStreamCloseRequest),
@@ -315,8 +333,10 @@ class DatabaseDriverServer(DatabaseDriver):
                 'statement_read_partition': (self.statement_read_partition, StatementReadPartitionRequest),
                 'statement_execute_async': (self.statement_execute_async, StatementExecuteAsyncRequest),
                 'result_set_get_stream': (self.result_set_get_stream, ResultSetGetStreamRequest),
+                'result_set_export_stream': (self.result_set_export_stream, ResultSetExportStreamRequest),
                 'result_set_get_chunks': (self.result_set_get_chunks, ResultSetGetChunksRequest),
                 'result_set_release': (self.result_set_release, ResultSetReleaseRequest),
+                'arrow_stream_get_next_batch': (self.arrow_stream_get_next_batch, ArrowStreamGetNextBatchRequest),
                 'config_load_all_sections': (self.config_load_all_sections, ConfigLoadAllSectionsRequest),
                 'config_get_paths': (self.config_get_paths, ConfigGetPathsRequest),
                 'wif_create_attestation': (self.wif_create_attestation, WifCreateAttestationRequest),
@@ -844,6 +864,34 @@ class DatabaseDriverClient:
             self._raise_error(ProtoTransportException(str(response_bytes)))
         else:
             self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
+    def connection_stage_upload(self, request: ConnectionStageUploadRequest) -> ConnectionStageUploadResponse:
+        (code, response_bytes) = self._transport.handle_message('DatabaseDriver', 'connection_stage_upload', request.SerializeToString())
+        if code == 0:
+            response = ConnectionStageUploadResponse()
+            response.ParseFromString(response_bytes)
+            return response
+        elif code == 1:
+            error = DriverException()
+            error.ParseFromString(response_bytes)
+            self._raise_error(ProtoApplicationException(error))
+        elif code == 2:
+            self._raise_error(ProtoTransportException(str(response_bytes)))
+        else:
+            self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
+    def connection_stage_download(self, request: ConnectionStageDownloadRequest) -> ConnectionStageDownloadResponse:
+        (code, response_bytes) = self._transport.handle_message('DatabaseDriver', 'connection_stage_download', request.SerializeToString())
+        if code == 0:
+            response = ConnectionStageDownloadResponse()
+            response.ParseFromString(response_bytes)
+            return response
+        elif code == 1:
+            error = DriverException()
+            error.ParseFromString(response_bytes)
+            self._raise_error(ProtoApplicationException(error))
+        elif code == 2:
+            self._raise_error(ProtoTransportException(str(response_bytes)))
+        else:
+            self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
     def connection_download_stream_begin(self, request: ConnectionDownloadStreamBeginRequest) -> ConnectionDownloadStreamBeginResponse:
         (code, response_bytes) = self._transport.handle_message('DatabaseDriver', 'connection_download_stream_begin', request.SerializeToString())
         if code == 0:
@@ -1096,6 +1144,20 @@ class DatabaseDriverClient:
             self._raise_error(ProtoTransportException(str(response_bytes)))
         else:
             self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
+    def result_set_export_stream(self, request: ResultSetExportStreamRequest) -> ResultSetExportStreamResponse:
+        (code, response_bytes) = self._transport.handle_message('DatabaseDriver', 'result_set_export_stream', request.SerializeToString())
+        if code == 0:
+            response = ResultSetExportStreamResponse()
+            response.ParseFromString(response_bytes)
+            return response
+        elif code == 1:
+            error = DriverException()
+            error.ParseFromString(response_bytes)
+            self._raise_error(ProtoApplicationException(error))
+        elif code == 2:
+            self._raise_error(ProtoTransportException(str(response_bytes)))
+        else:
+            self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
     def result_set_get_chunks(self, request: ResultSetGetChunksRequest) -> ResultSetGetChunksResponse:
         (code, response_bytes) = self._transport.handle_message('DatabaseDriver', 'result_set_get_chunks', request.SerializeToString())
         if code == 0:
@@ -1114,6 +1176,20 @@ class DatabaseDriverClient:
         (code, response_bytes) = self._transport.handle_message('DatabaseDriver', 'result_set_release', request.SerializeToString())
         if code == 0:
             response = ResultSetReleaseResponse()
+            response.ParseFromString(response_bytes)
+            return response
+        elif code == 1:
+            error = DriverException()
+            error.ParseFromString(response_bytes)
+            self._raise_error(ProtoApplicationException(error))
+        elif code == 2:
+            self._raise_error(ProtoTransportException(str(response_bytes)))
+        else:
+            self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
+    def arrow_stream_get_next_batch(self, request: ArrowStreamGetNextBatchRequest) -> ArrowStreamGetNextBatchResponse:
+        (code, response_bytes) = self._transport.handle_message('DatabaseDriver', 'arrow_stream_get_next_batch', request.SerializeToString())
+        if code == 0:
+            response = ArrowStreamGetNextBatchResponse()
             response.ParseFromString(response_bytes)
             return response
         elif code == 1:
@@ -1722,6 +1798,34 @@ class AsyncDatabaseDriverClient:
             self._raise_error(ProtoTransportException(str(response_bytes)))
         else:
             self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
+    async def connection_stage_upload(self, request: ConnectionStageUploadRequest) -> ConnectionStageUploadResponse:
+        (code, response_bytes) = await self._transport.handle_message_async('DatabaseDriver', 'connection_stage_upload', request.SerializeToString())
+        if code == 0:
+            response = ConnectionStageUploadResponse()
+            response.ParseFromString(response_bytes)
+            return response
+        elif code == 1:
+            error = DriverException()
+            error.ParseFromString(response_bytes)
+            self._raise_error(ProtoApplicationException(error))
+        elif code == 2:
+            self._raise_error(ProtoTransportException(str(response_bytes)))
+        else:
+            self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
+    async def connection_stage_download(self, request: ConnectionStageDownloadRequest) -> ConnectionStageDownloadResponse:
+        (code, response_bytes) = await self._transport.handle_message_async('DatabaseDriver', 'connection_stage_download', request.SerializeToString())
+        if code == 0:
+            response = ConnectionStageDownloadResponse()
+            response.ParseFromString(response_bytes)
+            return response
+        elif code == 1:
+            error = DriverException()
+            error.ParseFromString(response_bytes)
+            self._raise_error(ProtoApplicationException(error))
+        elif code == 2:
+            self._raise_error(ProtoTransportException(str(response_bytes)))
+        else:
+            self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
     async def connection_download_stream_begin(self, request: ConnectionDownloadStreamBeginRequest) -> ConnectionDownloadStreamBeginResponse:
         (code, response_bytes) = await self._transport.handle_message_async('DatabaseDriver', 'connection_download_stream_begin', request.SerializeToString())
         if code == 0:
@@ -1974,6 +2078,20 @@ class AsyncDatabaseDriverClient:
             self._raise_error(ProtoTransportException(str(response_bytes)))
         else:
             self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
+    async def result_set_export_stream(self, request: ResultSetExportStreamRequest) -> ResultSetExportStreamResponse:
+        (code, response_bytes) = await self._transport.handle_message_async('DatabaseDriver', 'result_set_export_stream', request.SerializeToString())
+        if code == 0:
+            response = ResultSetExportStreamResponse()
+            response.ParseFromString(response_bytes)
+            return response
+        elif code == 1:
+            error = DriverException()
+            error.ParseFromString(response_bytes)
+            self._raise_error(ProtoApplicationException(error))
+        elif code == 2:
+            self._raise_error(ProtoTransportException(str(response_bytes)))
+        else:
+            self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
     async def result_set_get_chunks(self, request: ResultSetGetChunksRequest) -> ResultSetGetChunksResponse:
         (code, response_bytes) = await self._transport.handle_message_async('DatabaseDriver', 'result_set_get_chunks', request.SerializeToString())
         if code == 0:
@@ -1992,6 +2110,20 @@ class AsyncDatabaseDriverClient:
         (code, response_bytes) = await self._transport.handle_message_async('DatabaseDriver', 'result_set_release', request.SerializeToString())
         if code == 0:
             response = ResultSetReleaseResponse()
+            response.ParseFromString(response_bytes)
+            return response
+        elif code == 1:
+            error = DriverException()
+            error.ParseFromString(response_bytes)
+            self._raise_error(ProtoApplicationException(error))
+        elif code == 2:
+            self._raise_error(ProtoTransportException(str(response_bytes)))
+        else:
+            self._raise_error(ProtoTransportException(f"Unknown error code: %s", code))
+    async def arrow_stream_get_next_batch(self, request: ArrowStreamGetNextBatchRequest) -> ArrowStreamGetNextBatchResponse:
+        (code, response_bytes) = await self._transport.handle_message_async('DatabaseDriver', 'arrow_stream_get_next_batch', request.SerializeToString())
+        if code == 0:
+            response = ArrowStreamGetNextBatchResponse()
             response.ParseFromString(response_bytes)
             return response
         elif code == 1:

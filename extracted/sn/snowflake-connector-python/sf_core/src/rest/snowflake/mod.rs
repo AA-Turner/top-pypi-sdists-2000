@@ -17,6 +17,8 @@ pub(crate) use external_browser::BrowserOpenFn;
 /// carry a `Arc<dyn Fn() -> BrowserLaunchFn + Send + Sync>` factory
 /// without reaching into the private `oauth` module hierarchy.
 pub(crate) use oauth::BrowserLaunchFn;
+#[cfg(any(test, feature = "test-utils"))]
+pub(crate) use oauth::LaunchOutcome;
 /// Re-exported under `cfg(any(test, feature = "test-utils"))` so e2e
 /// tests can derive the OAuth token-cache key host without
 /// reimplementing the Python-style `urlparse(token_request_url).hostname`
@@ -38,6 +40,8 @@ use crate::config::retry::RetryPolicy;
 use crate::config::settings::Setting;
 use crate::crl::ConnectionCrl;
 use crate::crl::config::CertRevocationCheckMode;
+use crate::crypto::dpop::DPoPKey;
+use crate::http::dpop::{self, DPoPBinding, DPoPSessionKey};
 use crate::http::retry::{
     HttpContext, HttpError, LastStatus, RetryState, TransportSnafu, execute_with_retry,
     execute_with_retry_state,
@@ -102,6 +106,12 @@ async fn request_text_with_retry(
 /// `odbc/src/api/error.rs`. Matches the reference driver's
 /// `Statement::S_QUERY_CANCELED`.
 pub const QUERY_CANCELED: i32 = 604;
+/// GS error code returned for a missing or unauthorized object.
+pub const OBJECT_NOT_FOUND: i32 = 2003;
+/// GS error code returned when a SHOW command has no matching object.
+pub const SHOW_NO_MATCH: i32 = 2043;
+/// GS error code returned when a shared database is no longer available.
+pub const SHARED_DATABASE_UNAVAILABLE: i32 = 3030;
 /// GS error code returned when a session no longer exists on the server.
 /// Logout callers treat this as success — the goal (an invalidated session) is achieved.
 pub const SESSION_GONE: i32 = 390111;
@@ -259,6 +269,9 @@ pub struct LoginResult {
     pub role_name: Option<String>,
     /// Snowflake server version reported
     pub server_version: Option<String>,
+    /// Key the server bound the session to. Every later request of the session
+    /// carries a DPoP proof from it.
+    pub dpop_key: Option<DPoPSessionKey>,
 }
 
 impl SessionTokens {
@@ -506,6 +519,7 @@ fn base_auth_request_data(login_parameters: &LoginParameters) -> AuthRequestData
         client_app_version: login_parameters.client_info.version.clone(),
         client_capabilities: AuthRequestClientCapabilities {
             smk_id_as_string: true,
+            gcs_endpoint_in_stage_locationinfo: true,
         },
         client_environment: AuthRequestClientEnvironment {
             application: login_parameters.client_info.application.clone(),
@@ -914,7 +928,7 @@ pub(crate) async fn auth_request_data(
                 data.token_from_cache_used = true;
             } else {
                 let opener: std::sync::Arc<dyn external_browser::BrowserOpener> =
-                    match &login_parameters.browser_opener {
+                    match &login_parameters.browser_hooks.opener {
                         Some(f) => std::sync::Arc::new(FnBrowserOpener(std::sync::Arc::clone(f))),
                         None => std::sync::Arc::new(DefaultBrowserOpener),
                     };
@@ -944,10 +958,16 @@ pub(crate) async fn auth_request_data(
         // produced the token. LOGIN_NAME is always set.
         LoginMethod::OAuthAuthorizationCode(cfg) => {
             let mut cfg = std::borrow::Cow::Borrowed(cfg);
-            if let Some(opener) = &login_parameters.browser_opener {
+            if let Some(opener) = &login_parameters.browser_hooks.opener {
                 cfg.to_mut().browser_launcher = Some(oauth::launcher_from_url_opener(
                     std::sync::Arc::clone(opener),
                 ));
+            }
+            if let Some(renderer) = &login_parameters.browser_hooks.response_renderer {
+                cfg.to_mut().browser_response_renderer = Some(renderer.clone());
+            }
+            if let Some(redirect_input) = &login_parameters.browser_hooks.redirect_input {
+                cfg.to_mut().redirect_input = Some(redirect_input.clone());
             }
             let acquired = oauth::run_oauth_authorization_code(
                 client,
@@ -957,6 +977,7 @@ pub(crate) async fn auth_request_data(
                 token_cache.clone(),
                 login_parameters.disable_parallel_user_prompt,
                 prompt_locks,
+                retry_policy,
             )
             .await
             .context(OAuthFlowSnafu)?;
@@ -964,14 +985,10 @@ pub(crate) async fn auth_request_data(
             data.token = Some(acquired.access_token);
             data.authenticator = Some(authenticator::OAUTH.to_string());
             data.oauth_type = Some("OAUTH_AUTHORIZATION_CODE".to_string());
-            // `dpop_jwk_json` is `Option<String>`: `Some` when DPoP was
-            // enabled, `None` otherwise, so the assignment is implicitly
-            // conditional. The JWK is carried through login data so the
-            // driver can build a DPoP proof header on the Snowflake login
-            // request; the server validates it statelessly against the
-            // thumbprint (`jkt`) already embedded in the access token
+            // With DPoP, the OAuth key also signs the Snowflake login proof;
+            // the server checks it against the `jkt` in the access token
             // (RFC 9449).
-            data.dpop_jwk_json = acquired.dpop_jwk_json;
+            data.dpop_key = acquired.dpop_key;
         }
         // Client Credentials is external-IdP only and tokens are
         // intentionally not cached. On Snowflake error codes
@@ -979,15 +996,15 @@ pub(crate) async fn auth_request_data(
         // skips the AC eviction step and just replays the flow so the IdP
         // token endpoint is re-hit.
         LoginMethod::OAuthClientCredentials(cfg) => {
-            let acquired = oauth::acquire_client_credentials(client, cfg)
+            let acquired = oauth::acquire_client_credentials(client, cfg, retry_policy)
                 .await
                 .context(OAuthFlowSnafu)?;
             data.login_name = Some(cfg.username.clone());
             data.token = Some(acquired.access_token);
             data.authenticator = Some(authenticator::OAUTH.to_string());
             data.oauth_type = Some("OAUTH_CLIENT_CREDENTIALS".to_string());
-            // See AC branch above for why dpop_jwk_json is carried here.
-            data.dpop_jwk_json = acquired.dpop_jwk_json;
+            // See the authorization code branch above.
+            data.dpop_key = acquired.dpop_key;
         }
         LoginMethod::WorkloadIdentity(cfg) => {
             // Verify the host is a recognized Snowflake endpoint before
@@ -1136,35 +1153,28 @@ async fn send_login_request(
 
     let user_agent = user_agent(&login_parameters.client_info);
 
-    // Drift C.5: when the OAuth flow handed us a DPoP JWK alongside the
-    // access token, sign a DPoP proof JWT for the Snowflake login URL on
-    // every send (including retries — `proof_jwt` includes a fresh `jti`
-    // and `iat` per RFC 9449 §4.2). The key is parsed once up front so a
-    // malformed JWK fails the login fast instead of inside the retry
-    // closure. Snowflake's GS does not issue `use_dpop_nonce` for login,
-    // so we don't replicate the OAuth-token-endpoint nonce retry here
-    // (matches JDBC `SessionUtil.java:746-750`).
-    let dpop_signer: Option<DPoPSigner> = if let Some(jwk_json) = login_request
-        .data
-        .dpop_jwk_json
-        .as_ref()
-        .map(SensitiveString::reveal)
-    {
-        let key = oauth::dpop::DPoPKey::from_jwk_json(jwk_json).context(OAuthFlowSnafu)?;
-        let url = Url::parse(&login_url).context(UrlJoinSnafu {
-            path: "/session/v1/login-request",
-        })?;
-        Some(DPoPSigner {
-            key: std::sync::Arc::new(key),
-            url: std::sync::Arc::new(url),
-        })
-    } else {
-        None
+    // The login's DPoP key signs a proof for the login URL on every send
+    // (including retries; each proof has a fresh `jti` and `iat`, RFC 9449
+    // §4.2). Snowflake does not issue `use_dpop_nonce` for login, so there is
+    // no nonce retry here (matches JDBC `SessionUtil.java:746-750`).
+    let dpop_signer = match &login_request.data.dpop_key {
+        Some(key) => Some(DPoPSigner {
+            key: key.clone(),
+            url: Url::parse(&login_url).context(UrlJoinSnafu {
+                path: "/session/v1/login-request",
+            })?,
+        }),
+        None => None,
     };
 
-    let key_pair_jwt = load_key_pair_jwt(login_parameters)
+    let mut key_pair_jwt = load_key_pair_jwt(login_parameters)
         .await
         .context(AuthenticationSnafu)?;
+    if let (Some(jwt), Some(signer)) = (key_pair_jwt.as_mut(), dpop_signer.as_ref()) {
+        jwt.bind_to_dpop_key(
+            crate::crypto::dpop::jwk_thumbprint(&signer.key).context(DPoPBindingSnafu)?,
+        );
+    }
 
     let build_request = || {
         let mut request = login_request.clone();
@@ -1207,12 +1217,13 @@ async fn send_login_request(
             builder = builder.timeout(timeout);
         }
         if let Some(signer) = dpop_signer.as_ref() {
-            // Signing is infallible once `from_jwk_json` succeeded above
-            // (only openssl primitive failures could surface here, which
-            // would have already failed the validation step).
-            let proof = oauth::dpop::proof_jwt(&signer.key, "POST", &signer.url, None)
-                .expect("DPoP proof generation must succeed for a pre-validated key");
-            builder = builder.header("DPoP", proof.reveal());
+            match crate::crypto::dpop::proof_jwt(&signer.key, "POST", &signer.url, None) {
+                Ok(proof) => builder = builder.header("DPoP", proof.reveal()),
+                Err(e) => tracing::warn!(
+                    error = %e,
+                    "Failed to sign the DPoP login proof; sending the login request without one"
+                ),
+            }
         }
         builder
     };
@@ -1229,7 +1240,10 @@ async fn send_login_request(
             ids: QueryIds::default(),
         })?;
 
-    read_response_json::<auth::AuthResponseMain>(response).await
+    let issued_nonce = dpop::issued_nonce(response.headers());
+    let mut auth_response = read_response_json::<auth::AuthResponseMain>(response).await?;
+    auth_response.data.dpop_nonce = issued_nonce;
+    Ok(auth_response)
 }
 
 fn is_duo_challenge(next_action: Option<&str>) -> bool {
@@ -1345,13 +1359,10 @@ async fn complete_duo_challenge(
     duo_continuation_failed(push_response)
 }
 
-/// Drift C.5: per-request DPoP signing context for `send_login_request`.
-/// Holds an `Arc`-shared key and login URL so the `build_request`
-/// closure (called once per retry attempt) can stamp a fresh proof JWT
-/// without moving values out of the surrounding scope.
+/// The key and login URL that sign a fresh DPoP proof on each login attempt.
 struct DPoPSigner {
-    key: std::sync::Arc<oauth::dpop::DPoPKey>,
-    url: std::sync::Arc<Url>,
+    key: crate::crypto::dpop::DPoPKey,
+    url: Url,
 }
 
 #[tracing::instrument(
@@ -1414,6 +1425,24 @@ pub async fn snowflake_login_with_client(
     // Record key fields in the span
     tracing::Span::current().record("account_name", &login_parameters.account_name);
 
+    if login_parameters.enable_dpop_bound_session {
+        if !matches!(
+            login_parameters.login_method,
+            LoginMethod::PrivateKey { .. } | LoginMethod::WorkloadIdentity(_)
+        ) {
+            return DPoPBindingUnsupportedSnafu {
+                reason: "requires the SNOWFLAKE_JWT (key-pair) or WORKLOAD_IDENTITY authenticator",
+            }
+            .fail();
+        }
+        if xp_backend.is_some() {
+            return DPoPBindingUnsupportedSnafu {
+                reason: "isn't supported when a host backend handles login",
+            }
+            .fail();
+        }
+    }
+
     if let Some(backend) = xp_backend {
         tracing::info!("Delegating login to the registered host backend");
         return Ok(backend
@@ -1456,6 +1485,7 @@ pub async fn snowflake_login_with_client(
                 &login_parameters.server_url,
                 &login_parameters.client_info,
                 &supplied_tokens,
+                None,
             )
             .await?
         } else {
@@ -1474,6 +1504,7 @@ pub async fn snowflake_login_with_client(
             warehouse_name: None,
             role_name: None,
             server_version: None,
+            dpop_key: None,
         });
     }
 
@@ -1493,6 +1524,7 @@ pub async fn snowflake_login_with_client(
             warehouse_name: login_parameters.warehouse.clone(),
             role_name: login_parameters.role.clone(),
             server_version: None,
+            dpop_key: None,
         });
     }
 
@@ -1557,7 +1589,7 @@ pub async fn snowflake_login_with_client(
     // Build the login request data (handles all auth methods including Okta SAML exchange).
     // For prompt-locked callers the existing cache lookups inside this function
     // (lines for ID token / MFA token) serve as the post-lock double-check.
-    let login_request_data = auth_request_data(
+    let mut login_request_data = auth_request_data(
         clients,
         login_parameters,
         session_parameters,
@@ -1566,6 +1598,12 @@ pub async fn snowflake_login_with_client(
         retry_policy,
     )
     .await?;
+    let dpop_key = if login_parameters.enable_dpop_bound_session {
+        Some(DPoPKey::generate().context(DPoPBindingSnafu)?)
+    } else {
+        None
+    };
+    login_request_data.dpop_key = dpop_key.clone();
     tracing::Span::current().record("login_name", &login_request_data.login_name);
     let login_request = AuthRequest {
         data: login_request_data,
@@ -1872,12 +1910,17 @@ pub async fn snowflake_login_with_client(
 
     let server_version = auth_response.data.server_version.clone();
 
+    if login_parameters.enable_dpop_bound_session && auth_response.data.dpop_bound != Some(true) {
+        return DPoPSessionNotBoundSnafu.fail();
+    }
+
     tracing::info!(
         session_id,
         session_validity_secs = auth_response.data.validity.map(|d| d.as_secs()),
         master_validity_secs = auth_response.data.master_validity.map(|d| d.as_secs()),
         session_params_count = session_params.as_ref().map(|p| p.len()),
         server_version = server_version.as_deref(),
+        dpop_bound = login_parameters.enable_dpop_bound_session,
         "Snowflake login completed successfully"
     );
     Ok(LoginResult {
@@ -1895,6 +1938,8 @@ pub async fn snowflake_login_with_client(
         warehouse_name,
         role_name,
         server_version,
+        dpop_key: dpop_key
+            .map(|key| DPoPSessionKey::new(key, auth_response.data.dpop_nonce.clone())),
     })
 }
 
@@ -1912,12 +1957,14 @@ fn master_token_for_authenticated_request<'a>(
 /// When a session token expires (indicated by HTTP 401), this function can be called
 /// to obtain new tokens without requiring a full re-authentication. A session with no
 /// master token returns [`RestError::MissingMasterToken`] before any request is built.
-#[tracing::instrument(skip(client, client_info, tokens))]
+/// A session bound to `dpop_key` proves possession with `ath` over the master token.
+#[tracing::instrument(skip(client, client_info, tokens, dpop_key))]
 pub async fn refresh_session(
     client: &reqwest::Client,
     server_url: &str,
     client_info: &ClientInfo,
     tokens: &SessionTokens,
+    dpop_key: Option<&DPoPSessionKey>,
 ) -> Result<SessionTokens, RestError> {
     let master_token = master_token_for_authenticated_request(tokens, "session refresh")?;
     tracing::info!(session_id = tokens.session_id, "Refreshing session token");
@@ -1953,9 +2000,12 @@ pub async fn refresh_session(
             request: "session refresh",
         })?;
 
-    let response = client.execute(request).await.context(CommunicationSnafu {
-        context: "Failed to execute session refresh request",
-    })?;
+    let binding = dpop_key.map(|key| DPoPBinding::new(key, master_token.reveal()));
+    let response = dpop::execute(client, request, binding)
+        .await
+        .context(CommunicationSnafu {
+            context: "Failed to execute session refresh request",
+        })?;
 
     let status = response.status();
     if !status.is_success() {
@@ -2034,13 +2084,15 @@ impl std::fmt::Debug for TokenRequestResult {
 /// This reuses the same endpoint and authentication as `refresh_session`
 /// but allows specifying the request type and returns minimal structured data.
 /// A session with no master token returns [`RestError::MissingMasterToken`]
-/// before any request is built.
+/// before any request is built. A session bound to `dpop_key` proves possession
+/// with `ath` over the master token.
 pub async fn token_request(
     client: &reqwest::Client,
     server_url: &str,
     client_info: &ClientInfo,
     tokens: &SessionTokens,
     request_type: &str,
+    dpop_key: Option<&DPoPSessionKey>,
 ) -> Result<TokenRequestResult, RestError> {
     let master_token = master_token_for_authenticated_request(tokens, "token request")?;
     let token_url = Url::parse(server_url)
@@ -2072,9 +2124,12 @@ pub async fn token_request(
             request: "token request",
         })?;
 
-    let response = client.execute(request).await.context(CommunicationSnafu {
-        context: "Failed to execute token request",
-    })?;
+    let binding = dpop_key.map(|key| DPoPBinding::new(key, master_token.reveal()));
+    let response = dpop::execute(client, request, binding)
+        .await
+        .context(CommunicationSnafu {
+            context: "Failed to execute token request",
+        })?;
 
     let status = response.status();
     if !status.is_success() {
@@ -2236,22 +2291,51 @@ pub(crate) async fn snowflake_query_with_client_detachable<'a>(
         let result = backend
             .execute_query(&query_input, query_parameters, backend_options)
             .await
-            .map_err(RestError::from);
+            .map_err(RestError::from)
+            .and_then(|response| {
+                let ids = QueryIds {
+                    request_id: Some(request_id),
+                    query_id: response.data.query_id.clone(),
+                };
+                into_query_result(response, &ids)
+            });
         return result.into();
     }
 
-    // Async mode path (legacy, opt-in)
+    // Async mode path (legacy, opt-in): POST only. The caller polls, so a
+    // session refresh retries the poll instead of submitting again.
     if matches!(execution_mode, QueryExecutionMode::Async) {
-        let result = execute_async_with_fallback(
+        return match async_exec::submit_statement_async(
             client,
             query_parameters,
             session_token,
-            query_input,
-            &retry_policy,
+            &query_input,
             request_id,
+            &retry_policy,
+            None,
         )
-        .await;
-        return result.into();
+        .await
+        {
+            Err(error) => DetachableQueryOutcome::Completed(Err(error)),
+            Ok(submitted) => {
+                let ids = QueryIds {
+                    request_id: Some(request_id),
+                    query_id: submitted.query_id.clone(),
+                };
+                if async_exec::should_poll_for_completion(&submitted.response) {
+                    match submitted.get_result_url {
+                        Some(result_url) => DetachableQueryOutcome::Detached(Box::new(
+                            DetachedContext::new(result_url, &ids),
+                        )),
+                        None => {
+                            DetachableQueryOutcome::Completed(MissingResultUrlSnafu { ids }.fail())
+                        }
+                    }
+                } else {
+                    into_query_result(submitted.response, &ids).into()
+                }
+            }
+        };
     }
 
     // Sync mode (default): use requestId-based retry for connection failures
@@ -2463,7 +2547,9 @@ async fn execute_sync_query<'a>(
         .json(&query_request)
     };
 
-    let http_ctx = HttpContext::new(Method::POST, QUERY_REQUEST_PATH).allow_post_retry();
+    let http_ctx = HttpContext::new(Method::POST, QUERY_REQUEST_PATH)
+        .allow_post_retry()
+        .with_dpop(query_parameters.dpop_binding(session_token));
 
     let response = execute_with_retry_state(
         build_request,
@@ -2581,18 +2667,18 @@ pub async fn snowflake_get_query_result(
 ) -> Result<query_response::Response, RestError> {
     tracing::info!(query_id = query_id, "Fetching query result");
 
+    let ids = QueryIds {
+        request_id: None,
+        query_id: Some(query_id.to_owned()),
+    };
     if let Some(backend) = xp_backend {
-        return Ok(backend.get_query_result(query_id).await?);
+        return into_query_result(backend.get_query_result(query_id).await?, &ids);
     }
 
     let result_url = format!(
         "{}/queries/{}/result",
         query_parameters.server_url, query_id
     );
-    let ids = QueryIds {
-        request_id: None,
-        query_id: Some(query_id.to_owned()),
-    };
     let query_response = async_exec::poll_query_status(
         client,
         query_parameters,
@@ -2689,7 +2775,8 @@ pub async fn get_query_status(
         ])
     };
 
-    let http_ctx = HttpContext::new(Method::GET, MONITORING_QUERIES_PATH);
+    let http_ctx = HttpContext::new(Method::GET, MONITORING_QUERIES_PATH)
+        .with_dpop(query_parameters.dpop_binding(token_str));
     let ids = QueryIds {
         request_id: None,
         query_id: Some(query_id.to_owned()),
@@ -2921,7 +3008,13 @@ pub async fn snowflake_abort_query(
         request: "abort_query",
     })?;
 
-    let response = client.execute(request).await.context(CommunicationSnafu {
+    let response = dpop::execute(
+        client,
+        request,
+        query_parameters.dpop_binding(session_token),
+    )
+    .await
+    .context(CommunicationSnafu {
         context: "Failed to execute abort query request",
     })?;
 
@@ -2978,7 +3071,7 @@ pub async fn snowflake_cancel_query(
             path: ABORT_REQUEST_PATH,
         })?;
 
-    tracing::info!(
+    tracing::debug!(
         method = %Method::POST,
         host = abort_url.host_str().unwrap_or("<none>"),
         path = abort_url.path(),
@@ -3010,11 +3103,17 @@ pub async fn snowflake_cancel_query(
         request: "cancel_query",
     })?;
 
-    let response = client.execute(request).await.context(CommunicationSnafu {
+    let response = dpop::execute(
+        client,
+        request,
+        query_parameters.dpop_binding(session_token),
+    )
+    .await
+    .context(CommunicationSnafu {
         context: "Failed to execute cancel query request",
     })?;
 
-    tracing::info!(status = response.status().as_u16(), "HTTP response");
+    tracing::debug!(status = response.status().as_u16(), "HTTP response");
 
     let cancel_response: query_response::AbortQueryResponse = read_response_json(response).await?;
 
@@ -3266,7 +3365,7 @@ pub enum RestError {
         #[snafu(implicit)]
         location: Location,
     },
-    #[snafu(display("Authentication failed"))]
+    #[snafu(display("Authentication failed: {source}"))]
     Authentication {
         source: AuthError,
         #[snafu(implicit)]
@@ -3287,6 +3386,26 @@ pub enum RestError {
     #[snafu(display("OAuth flow failed: {source}"))]
     OAuthFlow {
         source: oauth::OAuthError,
+        #[snafu(implicit)]
+        location: Location,
+    },
+    #[snafu(display("DPoP session binding failed: {source}"))]
+    DPoPBinding {
+        source: crate::crypto::dpop::DPoPError,
+        #[snafu(implicit)]
+        location: Location,
+    },
+    #[snafu(display("'enable_dpop_bound_session' {reason}"))]
+    DPoPBindingUnsupported {
+        reason: &'static str,
+        #[snafu(implicit)]
+        location: Location,
+    },
+    #[snafu(display(
+        "The server did not bind the session to the DPoP key; DPoP-bound sessions are \
+         not enabled for this account"
+    ))]
+    DPoPSessionNotBound {
         #[snafu(implicit)]
         location: Location,
     },
@@ -3640,6 +3759,7 @@ mod tests {
             "http://127.0.0.1:1",
             &test_client_info(),
             &session_without_master_token(),
+            None,
         )
         .await
         .expect_err("a session with no master token cannot be refreshed");
@@ -3668,6 +3788,7 @@ mod tests {
             &test_client_info(),
             &session_without_master_token(),
             "RENEW",
+            None,
         )
         .await
         .expect_err("a session with no master token cannot issue a token request");
@@ -3934,8 +4055,9 @@ mod tests {
             session_parameters: None,
             spcs_token: None,
             disable_parallel_user_prompt: false,
+            enable_dpop_bound_session: false,
             validate_session_token: true,
-            browser_opener: None,
+            browser_hooks: Default::default(),
         }
     }
 
@@ -3949,6 +4071,7 @@ mod tests {
             include_retry_reason: false,
             external_session_id: None,
             service_name: None,
+            dpop_key: None,
         }
     }
 
@@ -4651,6 +4774,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn base_auth_request_data_declares_gcs_endpoint_capability() {
+        let data = base_auth_request_data(&test_login_params());
+        assert!(data.client_capabilities.gcs_endpoint_in_stage_locationinfo);
+        let json = serde_json::to_value(&data).unwrap();
+        assert_eq!(
+            json["CLIENT_CAPABILITIES"]["GCS_ENDPOINT_IN_STAGE_LOCATIONINFO"],
+            true
+        );
+    }
+
     #[cfg(not(feature = "fips"))]
     #[test]
     fn base_auth_request_data_reports_is_fips_false_without_fips() {
@@ -5276,6 +5410,11 @@ mod tests {
                 ),
                 "expected InvalidPrivateKeyFormat, got {err:?}"
             );
+            assert_eq!(
+                err.to_string(),
+                "Authentication failed: Could not load the private key: \
+                 Private key was rejected as DER (tried PKCS#8, PKCS#1 and SEC1)"
+            );
         }
 
         #[tokio::test]
@@ -5870,6 +6009,522 @@ mod tests {
         }
     }
 
+    mod dpop_bound_session_tests {
+        use super::*;
+        use crate::crypto::dpop::test_fixtures::{decode_jwt, header_jkt};
+        use std::sync::{Arc, Mutex};
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+        fn member_names(value: &serde_json::Value) -> Vec<String> {
+            match value {
+                serde_json::Value::Object(map) => map
+                    .iter()
+                    .flat_map(|(name, member)| {
+                        std::iter::once(name.clone()).chain(member_names(member))
+                    })
+                    .collect(),
+                serde_json::Value::Array(items) => items.iter().flat_map(member_names).collect(),
+                _ => Vec::new(),
+            }
+        }
+
+        fn key_pair_params(server_url: String, enable_dpop_bound_session: bool) -> LoginParameters {
+            let rsa = openssl::rsa::Rsa::generate(2048).unwrap();
+            let pem = String::from_utf8(rsa.private_key_to_pem().unwrap()).unwrap();
+            LoginParameters {
+                server_url,
+                login_method: LoginMethod::PrivateKey {
+                    username: "testuser".to_string(),
+                    private_key: pem.into(),
+                    passphrase: None,
+                    jwt_timeout_secs: 60,
+                },
+                enable_dpop_bound_session,
+                ..test_login_params()
+            }
+        }
+
+        async fn login(params: &LoginParameters) -> Result<LoginResult, RestError> {
+            snowflake_login_with_client(
+                &LoginClients::new(&reqwest::Client::new()),
+                params,
+                None,
+                None,
+                None,
+                &RetryPolicy::default(),
+                None,
+                None,
+            )
+            .await
+        }
+
+        fn login_response(dpop_bound: Option<bool>) -> ResponseTemplate {
+            let mut data = serde_json::json!({
+                "token": "session",
+                "masterToken": "master",
+                "sessionId": 1
+            });
+            if let Some(bound) = dpop_bound {
+                data["dpopBound"] = bound.into();
+            }
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "success": true, "data": data }))
+        }
+
+        /// Records the `DPoP` header and the key-pair JWT of the last login request.
+        async fn mount_login(
+            server: &MockServer,
+            dpop_bound: Option<bool>,
+        ) -> Arc<Mutex<Option<(Option<String>, String)>>> {
+            let seen = Arc::new(Mutex::new(None));
+            let seen_by_mock = seen.clone();
+            Mock::given(method("POST"))
+                .and(path("/session/v1/login-request"))
+                .respond_with(move |req: &Request| {
+                    let proof = req
+                        .headers
+                        .get("DPoP")
+                        .map(|v| v.to_str().unwrap().to_string());
+                    let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
+                    let jwt = body["data"]["TOKEN"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string();
+                    *seen_by_mock.lock().unwrap() = Some((proof, jwt));
+                    login_response(dpop_bound)
+                })
+                .mount(server)
+                .await;
+            seen
+        }
+
+        #[tokio::test]
+        async fn key_pair_login_sends_a_proof_and_binds_the_jwt_to_its_key() {
+            let server = MockServer::start().await;
+            let seen = mount_login(&server, Some(true)).await;
+
+            let result = login(&key_pair_params(server.uri(), true))
+                .await
+                .expect("bound login");
+
+            let (proof, jwt) = seen.lock().unwrap().clone().expect("login request");
+            let proof = proof.expect("DPoP header on the login request");
+            let (header, claims) = decode_jwt(&proof);
+            assert_eq!(header["typ"], "dpop+jwt");
+            assert_eq!(claims["htm"], "POST");
+            assert_eq!(
+                claims["htu"],
+                format!("{}/session/v1/login-request", server.uri())
+            );
+            let jkt = header_jkt(&header);
+            assert_eq!(
+                decode_jwt(&jwt).1["cnf"]["jkt"],
+                jkt,
+                "the key-pair JWT must carry the proof key's thumbprint"
+            );
+            let session_key = result.dpop_key.expect("the session keeps its key");
+            assert_eq!(
+                crate::crypto::dpop::jwk_thumbprint(session_key.key()).unwrap(),
+                jkt,
+                "later requests must prove possession of the key the login proved"
+            );
+        }
+
+        #[tokio::test]
+        async fn the_login_body_never_carries_the_dpop_key() {
+            let server = MockServer::start().await;
+            mount_login(&server, Some(true)).await;
+
+            login(&key_pair_params(server.uri(), true))
+                .await
+                .expect("bound login");
+
+            let requests = server.received_requests().await.expect("request recording");
+            let body: serde_json::Value =
+                serde_json::from_slice(&requests[0].body).expect("JSON login body");
+            let names = member_names(&body);
+            assert!(
+                !names
+                    .iter()
+                    .any(|name| matches!(name.as_str(), "jwk" | "d" | "dpop_key")),
+                "the login body must not carry the DPoP JWK, got members {names:?}"
+            );
+        }
+
+        #[tokio::test]
+        async fn login_fails_when_the_server_does_not_bind_the_session() {
+            for dpop_bound in [None, Some(false)] {
+                let server = MockServer::start().await;
+                mount_login(&server, dpop_bound).await;
+
+                let result = login(&key_pair_params(server.uri(), true)).await;
+
+                assert!(
+                    matches!(result, Err(RestError::DPoPSessionNotBound { .. })),
+                    "dpopBound={dpop_bound:?} must fail the connection, got {result:?}"
+                );
+            }
+        }
+
+        #[tokio::test]
+        async fn unsupported_login_methods_fail_before_any_request() {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .respond_with(login_response(Some(true)))
+                .expect(0)
+                .mount(&server)
+                .await;
+            let session_token = LoginMethod::SessionToken {
+                session_token: "handed-over-session".into(),
+                master_token: "handed-over-master".into(),
+                master_validity_in_seconds: None,
+            };
+            for login_method in [test_login_params().login_method, session_token] {
+                let params = LoginParameters {
+                    server_url: server.uri(),
+                    login_method,
+                    enable_dpop_bound_session: true,
+                    ..test_login_params()
+                };
+
+                let result = login(&params).await;
+
+                assert!(
+                    matches!(result, Err(RestError::DPoPBindingUnsupported { .. })),
+                    "got {result:?}"
+                );
+            }
+        }
+
+        #[tokio::test]
+        async fn a_host_backend_login_is_refused_rather_than_left_unbound() {
+            let backend = RecordingBackend::default();
+
+            let result = snowflake_login_with_client(
+                &LoginClients::new(&reqwest::Client::new()),
+                &key_pair_params("http://127.0.0.1:1".to_string(), true),
+                None,
+                None,
+                None,
+                &RetryPolicy::default(),
+                Some(&backend),
+                None,
+            )
+            .await;
+
+            assert!(
+                matches!(result, Err(RestError::DPoPBindingUnsupported { .. })),
+                "got {result:?}"
+            );
+            assert_eq!(backend.authenticate_calls.load(Ordering::Relaxed), 0);
+        }
+
+        #[tokio::test]
+        async fn key_pair_login_without_the_option_is_unchanged() {
+            let server = MockServer::start().await;
+            let seen = mount_login(&server, None).await;
+
+            let result = login(&key_pair_params(server.uri(), false))
+                .await
+                .expect("unbound login");
+            assert!(result.dpop_key.is_none());
+
+            let (proof, jwt) = seen.lock().unwrap().clone().expect("login request");
+            assert!(proof.is_none(), "no DPoP header without the option");
+            assert!(
+                decode_jwt(&jwt).1.get("cnf").is_none(),
+                "no cnf without the option"
+            );
+        }
+    }
+
+    mod dpop_session_request_tests {
+        use super::*;
+        use crate::crypto::dpop::jwk_thumbprint;
+        use crate::crypto::dpop::test_fixtures::{decode_jwt, header_jkt, token_hash};
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        async fn proofs(server: &MockServer) -> Vec<Option<String>> {
+            server
+                .received_requests()
+                .await
+                .expect("request recording")
+                .iter()
+                .map(|request| {
+                    request
+                        .headers
+                        .get("DPoP")
+                        .map(|value| value.to_str().unwrap().to_owned())
+                })
+                .collect()
+        }
+
+        fn bound_query_parameters(server_url: String, key: &DPoPSessionKey) -> QueryParameters {
+            QueryParameters {
+                server_url,
+                dpop_key: Some(key.clone()),
+                ..test_query_params()
+            }
+        }
+
+        #[tokio::test]
+        async fn each_query_attempt_carries_a_fresh_proof_for_the_session_token() {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path(QUERY_REQUEST_PATH))
+                .respond_with(ResponseTemplate::new(503))
+                .up_to_n_times(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path(QUERY_REQUEST_PATH))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "success": true,
+                    "data": { "queryId": "01abcdef-0000-0000-0000-000000000000" }
+                })))
+                .mount(&server)
+                .await;
+            let key = crate::http::dpop::test_fixtures::session_key();
+
+            execute_sync_query(
+                &reqwest::Client::new(),
+                &bound_query_parameters(server.uri(), &key),
+                "session-token",
+                &QueryInput::new("SELECT 1"),
+                uuid::Uuid::new_v4(),
+                &RetryPolicy::default(),
+            )
+            .await
+            .expect("the retried query succeeds");
+
+            let claims: Vec<_> = proofs(&server)
+                .await
+                .iter()
+                .map(|proof| {
+                    let (header, claims) =
+                        decode_jwt(proof.as_deref().expect("a proof on every attempt"));
+                    assert_eq!(header_jkt(&header), jwk_thumbprint(key.key()).unwrap());
+                    claims
+                })
+                .collect();
+            assert_eq!(claims.len(), 2);
+            for claim in &claims {
+                assert_eq!(claim["htm"], "POST");
+                assert_eq!(
+                    claim["htu"],
+                    format!("{}{QUERY_REQUEST_PATH}", server.uri())
+                );
+                assert_eq!(claim["ath"], token_hash("session-token"));
+            }
+            assert_ne!(claims[0]["jti"], claims[1]["jti"]);
+        }
+
+        #[tokio::test]
+        async fn queries_on_an_unbound_session_carry_no_proof() {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path(QUERY_REQUEST_PATH))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "success": true,
+                    "data": { "queryId": "01abcdef-0000-0000-0000-000000000000" }
+                })))
+                .mount(&server)
+                .await;
+
+            execute_sync_query(
+                &reqwest::Client::new(),
+                &QueryParameters {
+                    server_url: server.uri(),
+                    ..test_query_params()
+                },
+                "session-token",
+                &QueryInput::new("SELECT 1"),
+                uuid::Uuid::new_v4(),
+                &RetryPolicy::default(),
+            )
+            .await
+            .expect("query");
+
+            assert_eq!(proofs(&server).await, vec![None]);
+        }
+
+        #[tokio::test]
+        async fn a_query_asked_for_a_nonce_is_sent_again_with_it() {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path(QUERY_REQUEST_PATH))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .insert_header("DPoP-Nonce", "nonce-1")
+                        .insert_header("WWW-Authenticate", r#"DPoP error="use_dpop_nonce""#)
+                        .set_body_json(serde_json::json!({
+                            "success": false,
+                            "message": "DPoP nonce required",
+                            "data": { "dpopError": "use_dpop_nonce" },
+                        })),
+                )
+                .up_to_n_times(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path(QUERY_REQUEST_PATH))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "success": true,
+                    "data": { "queryId": "01abcdef-0000-0000-0000-000000000000" }
+                })))
+                .mount(&server)
+                .await;
+            let key = crate::http::dpop::test_fixtures::session_key();
+
+            execute_sync_query(
+                &reqwest::Client::new(),
+                &bound_query_parameters(server.uri(), &key),
+                "session-token",
+                &QueryInput::new("SELECT 1"),
+                uuid::Uuid::new_v4(),
+                &RetryPolicy::default(),
+            )
+            .await
+            .expect("the query succeeds once the proof carries the nonce");
+
+            let claims: Vec<_> = proofs(&server)
+                .await
+                .iter()
+                .map(|proof| decode_jwt(proof.as_deref().expect("a proof")).1)
+                .collect();
+            assert_eq!(claims.len(), 2);
+            assert!(claims[0].get("nonce").is_none());
+            assert_eq!(claims[1]["nonce"], "nonce-1");
+            assert_eq!(claims[1]["ath"], token_hash("session-token"));
+        }
+
+        #[tokio::test]
+        async fn the_login_nonce_is_in_the_first_proof_after_login() {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path("/session/v1/login-request"))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .insert_header("DPoP-Nonce", "login-nonce")
+                        .set_body_json(serde_json::json!({
+                            "success": true,
+                            "data": {
+                                "token": "session",
+                                "masterToken": "master",
+                                "sessionId": 1,
+                                "dpopBound": true,
+                            },
+                        })),
+                )
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path("/session/heartbeat"))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_json(serde_json::json!({ "success": true })),
+                )
+                .mount(&server)
+                .await;
+            let rsa = openssl::rsa::Rsa::generate(2048).unwrap();
+            let params = LoginParameters {
+                server_url: server.uri(),
+                login_method: LoginMethod::PrivateKey {
+                    username: "testuser".to_string(),
+                    private_key: String::from_utf8(rsa.private_key_to_pem().unwrap())
+                        .unwrap()
+                        .into(),
+                    passphrase: None,
+                    jwt_timeout_secs: 60,
+                },
+                enable_dpop_bound_session: true,
+                ..test_login_params()
+            };
+            let result = snowflake_login_with_client(
+                &LoginClients::new(&reqwest::Client::new()),
+                &params,
+                None,
+                None,
+                None,
+                &RetryPolicy::default(),
+                None,
+                None,
+            )
+            .await
+            .expect("bound login");
+
+            heartbeat::send_heartbeat(
+                &reqwest::Client::new(),
+                &Url::parse(&server.uri()).unwrap(),
+                &test_client_info(),
+                "session",
+                result.dpop_key.as_ref(),
+            )
+            .await
+            .expect("heartbeat");
+
+            let requests = server.received_requests().await.unwrap();
+            let heartbeat_proof = requests
+                .iter()
+                .find(|request| request.url.path() == "/session/heartbeat")
+                .and_then(|request| request.headers.get("DPoP"))
+                .expect("a proof on the heartbeat");
+            let (_, claims) = decode_jwt(heartbeat_proof.to_str().unwrap());
+            assert_eq!(claims["nonce"], "login-nonce");
+        }
+
+        #[tokio::test]
+        async fn refresh_proves_possession_with_the_master_token() {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path(TOKEN_REQUEST_PATH))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "success": true,
+                    "data": {
+                        "sessionToken": "renewed-session",
+                        "masterToken": "renewed-master",
+                        "sessionId": 1,
+                    },
+                })))
+                .mount(&server)
+                .await;
+            let key = crate::http::dpop::test_fixtures::session_key();
+            let tokens = SessionTokens {
+                session_token: "old-session".into(),
+                master_token: "master".into(),
+                session_id: Some(1),
+                session_expires_at: None,
+                master_expires_at: None,
+                master_validity: None,
+            };
+
+            refresh_session(
+                &reqwest::Client::new(),
+                &server.uri(),
+                &test_client_info(),
+                &tokens,
+                Some(&key),
+            )
+            .await
+            .expect("refresh");
+
+            let proofs = proofs(&server).await;
+            let (header, claims) = decode_jwt(proofs[0].as_deref().expect("a proof"));
+            assert_eq!(
+                claims["htu"],
+                format!("{}{TOKEN_REQUEST_PATH}", server.uri())
+            );
+            assert_eq!(
+                claims["ath"],
+                token_hash("master"),
+                "renewal presents the master token, so the proof covers it"
+            );
+            assert_eq!(header_jkt(&header), jwk_thumbprint(key.key()).unwrap());
+        }
+    }
+
     mod session_token_login_tests {
         use super::*;
         use wiremock::matchers::{method, path};
@@ -5974,6 +6629,7 @@ mod tests {
                 include_retry_reason: true,
                 external_session_id: None,
                 service_name: None,
+                dpop_key: None,
             }
         }
 
@@ -6114,6 +6770,7 @@ mod tests {
                 include_retry_reason: false,
                 external_session_id: None,
                 service_name: None,
+                dpop_key: None,
             }
         }
 
@@ -6313,6 +6970,7 @@ mod tests {
                 include_retry_reason,
                 external_session_id: None,
                 service_name: None,
+                dpop_key: None,
             }
         }
 
@@ -6375,6 +7033,7 @@ mod tests {
                 include_retry_reason: retry_reason,
                 external_session_id: None,
                 service_name: None,
+                dpop_key: None,
             }
         }
 
@@ -6514,6 +7173,7 @@ mod tests {
                 include_retry_reason: false,
                 external_session_id: None,
                 service_name: None,
+                dpop_key: None,
             };
             let query_input = QueryInput::new("SELECT 1");
 

@@ -24,6 +24,7 @@ mod connection_settings;
 pub mod ffi;
 pub(crate) mod registry;
 mod response_compat;
+pub(crate) mod stage_listing;
 pub(crate) use connection_settings::seed_settings_for_host_backend;
 pub(crate) use registry::XpSlot;
 pub(crate) use response_compat::deserialize_lenient_i64;
@@ -40,6 +41,8 @@ pub mod error_codes {
     /// The host returned a payload the driver could not parse.
     pub const PROTOCOL: i32 = -1006;
     pub const ABI_MISMATCH: i32 = -1007;
+    /// The driver could not read the local bytes it was uploading.
+    pub const SOURCE_READ: i32 = -1008;
 }
 
 /// `code` is a Snowflake server error code from the host, or one of
@@ -177,11 +180,13 @@ pub trait SnowflakeBackend: Send + Sync {
 
     async fn get_session_parameters(&self) -> BackendResult<HashMap<String, String>>;
 
+    /// Writes everything `source` yields to `destination`. The result is the
+    /// host's JSON object carrying `padded_file_size`.
     async fn upload_stream(
         &self,
         _destination: &str,
-        _data: &[u8],
         _metadata_json: &str,
+        _source: Box<dyn std::io::Read + Send>,
     ) -> BackendResult<String> {
         Err(BackendError::unsupported("upload_stream"))
     }
@@ -198,6 +203,12 @@ pub trait SnowflakeBackend: Send + Sync {
         Err(BackendError::unsupported("list_stage_files"))
     }
 
+    /// Whether the host serves `list_stage_files`. Without it, XP-mode PUT and
+    /// GET list the stage with `ls` through `execute_query`.
+    fn has_stage_listing(&self) -> bool {
+        false
+    }
+
     async fn download_query_chunk(
         &self,
         _url: &str,
@@ -205,6 +216,25 @@ pub trait SnowflakeBackend: Send + Sync {
     ) -> BackendResult<Vec<u8>> {
         Err(BackendError::unsupported("download_query_chunk"))
     }
+}
+
+/// Lists the files XP-mode PUT and GET act on, in the JSON form
+/// [`SnowflakeBackend::list_stage_files`] returns.
+#[async_trait]
+pub(crate) trait StageLister: Send + Sync {
+    async fn list_stage_files(
+        &self,
+        stage_location: &str,
+        is_exact_match: bool,
+    ) -> BackendResult<String>;
+
+    /// Lists the files under `stage_location` that match `pattern`, a SQL
+    /// string literal. The host ABI takes no pattern, so this always runs `ls`.
+    async fn list_stage_files_matching(
+        &self,
+        stage_location: &str,
+        pattern: &str,
+    ) -> BackendResult<String>;
 }
 
 #[cfg(test)]
@@ -261,7 +291,9 @@ mod tests {
 
         for (err, operation) in [
             (
-                backend.upload_stream("@stage/f", b"x", "{}").await,
+                backend
+                    .upload_stream("@stage/f", "{}", Box::new(std::io::empty()))
+                    .await,
                 "upload_stream",
             ),
             (

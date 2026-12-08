@@ -2,6 +2,7 @@ use super::ColumnMetadata;
 use super::connection::{Connection, RefreshContext};
 use super::error::{ApiError, QueryResponseProcessSnafu};
 use super::global_state::{PutGetResultsetFlavor, WrapperPresets};
+use super::xp_stage_listing::XpStageBackend;
 use crate::apis::operation_ctx::OperationCtx;
 use crate::arrow_utils::ArrowUtilsError;
 use crate::arrow_utils::{boxed_arrow_reader, create_schema};
@@ -17,7 +18,6 @@ use crate::file_manager::{
 };
 use crate::query_types::RowType;
 use crate::rest;
-use crate::tls::RootStoreProvider;
 use crate::utils::sync::MutexRecoverExt;
 use arrow::array::{Array, Int64Array, RecordBatchReader, StringArray};
 use arrow::datatypes::DataType;
@@ -87,10 +87,8 @@ pub(super) async fn perform_put_get_transfer(
     get_fastfail: bool,
     cwd: Option<std::path::PathBuf>,
     unsafe_file_write: bool,
-    tls_config: crate::tls::config::TlsConfig,
-    proxy_config: crate::tls::config::ProxyConfig,
-    crl_manager: crate::crl::ConnectionCrl,
-    root_store_provider: RootStoreProvider,
+    transport: file_manager::StageTransport,
+    http_client_cache: &file_manager::StorageHttpClientCache,
 ) -> Result<RowsetData, QueryResponseProcessingError> {
     // Seed the refresher's cache with the initial snapshot.
     let initial_snapshot = data
@@ -108,15 +106,8 @@ pub(super) async fn perform_put_get_transfer(
     let transfer_ctx = file_manager::TransferCtx::new(
         refresher_handle,
         operation_ctx.map(OperationCtx::cleanup_scope),
-    );
-    // Bundled once and threaded into whichever converter the running arm
-    // calls below — see `file_manager::StageTransport`.
-    let transport = file_manager::StageTransport {
-        tls_config,
-        proxy_config,
-        crl_manager,
-        root_store_provider,
-    };
+    )
+    .with_http_client_cache(http_client_cache);
 
     match command {
         "UPLOAD" => {
@@ -181,8 +172,12 @@ pub(super) async fn perform_put_get_transfer(
 /// token (echoed back by GS as `src_location_pattern`); auto-compress,
 /// overwrite, and encryption all follow the GS response, exactly as a normal
 /// file-path PUT.
+///
+/// `operation_ctx` is what the upload registers its cancellation cleanup against; `None`
+/// makes it uncancellable.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn build_and_upload_stream(
+    operation_ctx: Option<&OperationCtx>,
     data: &query_response::Data,
     wrapper_presets: &WrapperPresets,
     stage_info_refresh_context: Option<StageInfoRefreshContext>,
@@ -259,34 +254,86 @@ pub(super) async fn build_and_upload_stream(
         multipart: upload_data.multipart,
         put_compress_level: upload_data.put_compress_level,
         put_tempdir: upload_data.put_tempdir,
+        transfer: upload_data.transfer,
     };
 
-    // No cleanup scope, and no cancellation coverage on this path at all — stated
-    // plainly because the shape invites the opposite assumption.
-    //
-    // None of the `ConnectionUploadStream*` RPCs are marked `async_first`, so no
-    // operation token reaches this layer and there is nothing to register against.
-    // `connection_upload_stream_abort` is not a substitute: it only deletes local
-    // handle state (and unlinks the spool file), issues no cloud-side abort, and
-    // structurally cannot — `connection_upload_stream_finish` deletes the handle
-    // before the upload starts, so by the time a multipart upload is in flight there
-    // is no handle left for it to act on.
-    //
-    // So a cancelled *streaming* PUT can still orphan the S3/GCS debris that the
-    // file-path PUT now aborts. Deliberately out of scope here; closing it means
-    // marking those RPCs `async_first` and threading `operation_ctx` through them.
-    // TODO: needs a tracking ticket before this PR merges — see the PR discussion.
-
-    // No scheduler joined: a streamed PUT is a batch of one, so the cloud upload
-    // leaf sizes its own budget (see `file_manager::scheduler_for`).
-    let transfer_ctx = match refresher_handle {
-        Some(refresher) => file_manager::TransferCtx::with_refresher(refresher),
-        None => file_manager::TransferCtx::default(),
-    };
+    let transfer_ctx = file_manager::TransferCtx::new(
+        refresher_handle,
+        operation_ctx.map(OperationCtx::cleanup_scope),
+    );
     let result = upload_prepared_source(payload, single, put_get_policy, transfer_ctx)
         .await
         .context(FileUploadSnafu)?;
 
+    Ok(RowsetData::Upload(vec![result]))
+}
+
+/// Uploads the files matched by `upload_data` through `xp`.
+pub(super) async fn upload_files_via_xp_backend(
+    upload_data: &file_manager::UploadData,
+    retry_policy: &RetryPolicy,
+    xp: &XpStageBackend,
+    operation_ctx: Option<&OperationCtx>,
+) -> Result<RowsetData, QueryResponseProcessingError> {
+    let transfer_ctx =
+        file_manager::TransferCtx::new(None, operation_ctx.map(OperationCtx::cleanup_scope))
+            .with_xp_backend(xp.backend(), xp);
+    let results = upload_files(upload_data, retry_policy, transfer_ctx)
+        .await
+        .context(FileUploadSnafu)?;
+    Ok(RowsetData::Upload(results))
+}
+
+/// Lists the files under `stage_location` through `xp`, narrowed by `pattern`
+/// when given.
+pub(super) async fn list_stage_files_via_xp_backend(
+    stage_location: &str,
+    pattern: Option<&str>,
+    xp: &XpStageBackend,
+) -> Result<Vec<String>, QueryResponseProcessingError> {
+    file_manager::list_xp_backend_stage_files(xp, stage_location, pattern)
+        .await
+        .context(FileDownloadSnafu)
+}
+
+/// Downloads the files named by `download_data` through `xp`.
+pub(super) async fn download_files_via_xp_backend(
+    download_data: file_manager::DownloadData,
+    retry_policy: &RetryPolicy,
+    xp: &XpStageBackend,
+    operation_ctx: Option<&OperationCtx>,
+) -> Result<RowsetData, QueryResponseProcessingError> {
+    let transfer_ctx =
+        file_manager::TransferCtx::new(None, operation_ctx.map(OperationCtx::cleanup_scope))
+            .with_xp_backend(xp.backend(), xp);
+    let results = download_files(download_data, retry_policy, transfer_ctx)
+        .await
+        .context(FileDownloadSnafu)?;
+    Ok(RowsetData::Download(results))
+}
+
+/// Opens a chunked download of the stage file `stage_path` through `backend`.
+pub(super) async fn open_download_stream_via_xp_backend(
+    stage_path: &str,
+    decompress: bool,
+    backend: &dyn crate::xp_backend::SnowflakeBackend,
+) -> Result<file_manager::DownloadStreamOpen, QueryResponseProcessingError> {
+    file_manager::open_xp_backend_download_stream(backend, stage_path, decompress)
+        .await
+        .context(FileDownloadSnafu)
+}
+
+/// Uploads one in-memory or spooled `source` through `xp`.
+pub(super) async fn upload_stream_via_xp_backend(
+    source: ByteSource,
+    single: SingleUploadData,
+    retry_policy: &RetryPolicy,
+    xp: &XpStageBackend,
+) -> Result<RowsetData, QueryResponseProcessingError> {
+    let transfer_ctx = file_manager::TransferCtx::default().with_xp_backend(xp.backend(), xp);
+    let result = upload_prepared_source(source, single, retry_policy, transfer_ctx)
+        .await
+        .context(FileUploadSnafu)?;
     Ok(RowsetData::Upload(vec![result]))
 }
 
@@ -657,19 +704,30 @@ pub(super) async fn read_batches(
     prefetch_config: &PrefetchConfig,
     nullable_flags: Option<&[bool]>,
     xp_backend: Option<Arc<dyn crate::xp_backend::SnowflakeBackend>>,
-) -> Result<Box<dyn RecordBatchReader + Send>, QueryResponseProcessingError> {
-    Ok(into_sync_reader(
-        read_query_rowset(
-            data,
-            http_client,
-            prefetch_config,
-            nullable_flags,
-            xp_backend,
-        )
-        .await
-        .context(BatchReadSnafu)?,
+) -> Result<(Box<dyn RecordBatchReader + Send>, Option<PrefetchStop>), QueryResponseProcessingError>
+{
+    let opened = read_query_rowset(
+        data,
+        http_client,
+        prefetch_config,
         nullable_flags,
-    ))
+        xp_backend,
+    )
+    .await
+    .context(BatchReadSnafu)?;
+    Ok(split_sync_reader(opened, nullable_flags))
+}
+
+/// Aborts the chunk-prefetch coordinator when dropped.
+///
+/// Held beside a `spawn_blocking` drain: dropping the join handle detaches that
+/// thread, and aborting the coordinator is what makes `blocking_recv` return.
+pub(super) struct PrefetchStop(tokio::task::AbortHandle);
+
+impl Drop for PrefetchStop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 pub(super) async fn build_async_stream(
@@ -738,13 +796,12 @@ async fn read_query_rowset(
     nullable_flags: Option<&[bool]>,
     xp_backend: Option<Arc<dyn crate::xp_backend::SnowflakeBackend>>,
 ) -> Result<OpenedBatches, ReadBatchesError> {
-    if xp_backend.is_some() && rowset_has_remote_chunks(&data) {
-        return Err(crate::xp_backend::BackendError::unsupported("download_query_chunk").into());
-    }
     match data {
         RowsetData::Upload(_) | RowsetData::Download(_) => UnexpectedPutGetRowsetSnafu.fail(),
         RowsetData::ArrowSingleChunk { chunk_base64 } => Ok(OpenedBatches::Reader(
-            single_chunk_reader(&chunk_base64, nullable_flags).context(ChunkReadSnafu)?,
+            single_chunk_reader(chunk_base64, nullable_flags)
+                .await
+                .context(ChunkReadSnafu)?,
         )),
         RowsetData::ArrowMultiChunk {
             initial_base64_opt,
@@ -755,6 +812,7 @@ async fn read_query_rowset(
                 chunk_download_data.into(),
                 http_client,
                 prefetch_config,
+                xp_backend,
             )
             .await
             .context(ChunkReadSnafu)?;
@@ -767,7 +825,15 @@ async fn read_query_rowset(
             ))
         }
         RowsetData::JsonRowset { rowset, rowtype } => {
-            open_json_batches(&rowset, &rowtype, Vec::new(), http_client, prefetch_config).await
+            open_json_batches(
+                &rowset,
+                &rowtype,
+                Vec::new(),
+                http_client,
+                prefetch_config,
+                xp_backend,
+            )
+            .await
         }
         RowsetData::JsonMultiChunk {
             rowset,
@@ -780,6 +846,7 @@ async fn read_query_rowset(
                 chunk_download_data,
                 http_client,
                 prefetch_config,
+                xp_backend,
             )
             .await
         }
@@ -793,9 +860,24 @@ fn into_sync_reader(
 ) -> Box<dyn RecordBatchReader + Send> {
     match opened {
         OpenedBatches::Reader(reader) => reader,
+        // Dropping the handle does not abort. The reader drains this coordinator;
+        // `read_batches` is the caller that must stop it when the drain is cancelled.
         OpenedBatches::Prefetch(reader, _abort_handle) => {
             maybe_inject_nullable(Box::new(reader), nullable_flags)
         }
+    }
+}
+
+fn split_sync_reader(
+    opened: OpenedBatches,
+    nullable_flags: Option<&[bool]>,
+) -> (Box<dyn RecordBatchReader + Send>, Option<PrefetchStop>) {
+    match opened {
+        OpenedBatches::Reader(reader) => (reader, None),
+        OpenedBatches::Prefetch(reader, abort_handle) => (
+            maybe_inject_nullable(Box::new(reader), nullable_flags),
+            Some(PrefetchStop(abort_handle)),
+        ),
     }
 }
 
@@ -823,6 +905,7 @@ async fn open_json_batches(
     chunk_download_data: Vec<ChunkDownloadData>,
     http_client: Client,
     prefetch_config: &PrefetchConfig,
+    xp_backend: Option<Arc<dyn crate::xp_backend::SnowflakeBackend>>,
 ) -> Result<OpenedBatches, ReadBatchesError> {
     let row_types = parsed_json_rowset(rowset, rowtype)?;
     let (reader, abort_handle) = json_prefetch(
@@ -831,6 +914,7 @@ async fn open_json_batches(
         chunk_download_data,
         http_client,
         prefetch_config,
+        xp_backend,
     )
     .await
     .context(ChunkReadSnafu)?;
@@ -846,19 +930,6 @@ fn parsed_json_rowset(
     Ok(row_types)
 }
 
-fn rowset_has_remote_chunks(data: &RowsetData) -> bool {
-    match data {
-        RowsetData::ArrowMultiChunk {
-            chunk_download_data,
-            ..
-        }
-        | RowsetData::JsonMultiChunk {
-            chunk_download_data,
-            ..
-        } => !chunk_download_data.is_empty(),
-        _ => false,
-    }
-}
 fn parse_row_types(rowtype: &[query_response::RowType]) -> Result<Vec<RowType>, ReadBatchesError> {
     rowtype
         .iter()
@@ -920,7 +991,8 @@ fn put_column_names(flavor: &PutGetResultsetFlavor) -> PutColumnNames {
         },
         PutGetResultsetFlavor::Python
         | PutGetResultsetFlavor::Odbc
-        | PutGetResultsetFlavor::Jdbc => PutColumnNames {
+        | PutGetResultsetFlavor::Jdbc
+        | PutGetResultsetFlavor::DotNet => PutColumnNames {
             source_size: "source_size",
             target_size: "target_size",
             source_compression: "source_compression",
@@ -929,7 +1001,51 @@ fn put_column_names(flavor: &PutGetResultsetFlavor) -> PutColumnNames {
     }
 }
 
+const DOTNET_TRANSFER_COLUMNS: [(&str, bool); 8] = [
+    ("SourceFileName", false),
+    ("DestinationFileName", false),
+    ("SourceFileSize", false),
+    ("DestinationFileSize", false),
+    ("SourceCompressionType", true),
+    ("DestinationCompressionType", true),
+    ("ResultStatus", false),
+    ("ErrorDetails", true),
+];
+
+fn is_dotnet(wrapper_presets: &WrapperPresets) -> bool {
+    wrapper_presets.put_get_resultset_flavor == PutGetResultsetFlavor::DotNet
+}
+
+fn dotnet_transfer_row_types() -> Vec<(RowType, DataType)> {
+    DOTNET_TRANSFER_COLUMNS
+        .iter()
+        .map(|(name, nullable)| build_text_rowtype(name, *nullable))
+        .collect()
+}
+
+fn dotnet_transfer_reader(
+    rows: Vec<[Option<String>; 8]>,
+) -> Result<Box<dyn RecordBatchReader + Send>, ArrowError> {
+    let schema =
+        create_schema(&dotnet_transfer_row_types()).expect("Failed to create schema from RowTypes");
+    let columns: Vec<Arc<dyn Array>> = (0..DOTNET_TRANSFER_COLUMNS.len())
+        .map(|i| {
+            Arc::new(StringArray::from_iter(
+                rows.iter().map(|row| row[i].as_deref()),
+            )) as Arc<dyn Array>
+        })
+        .collect();
+    boxed_arrow_reader(schema, columns)
+}
+
+fn non_empty(value: &str) -> Option<String> {
+    (!value.is_empty()).then(|| value.to_string())
+}
+
 fn upload_row_types(wrapper_presets: &WrapperPresets) -> Vec<(RowType, DataType)> {
+    if is_dotnet(wrapper_presets) {
+        return dotnet_transfer_row_types();
+    }
     let flavor = &wrapper_presets.put_get_resultset_flavor;
     let names = put_column_names(flavor);
     let mut row_types = vec![
@@ -949,6 +1065,9 @@ fn upload_row_types(wrapper_presets: &WrapperPresets) -> Vec<(RowType, DataType)
 }
 
 fn download_row_types(wrapper_presets: &WrapperPresets) -> Vec<(RowType, DataType)> {
+    if is_dotnet(wrapper_presets) {
+        return dotnet_transfer_row_types();
+    }
     let mut row_types = vec![
         build_generic_text_rowtype("file"),
         build_generic_fixed_rowtype("size"),
@@ -966,6 +1085,25 @@ pub(super) fn upload_results_reader(
     upload_results: &[UploadResult],
     wrapper_presets: &WrapperPresets,
 ) -> Result<Box<dyn RecordBatchReader + Send>, ArrowError> {
+    if is_dotnet(wrapper_presets) {
+        return dotnet_transfer_reader(
+            upload_results
+                .iter()
+                .map(|r| {
+                    [
+                        Some(r.source.clone()),
+                        Some(r.target.clone()),
+                        Some(r.source_size.to_string()),
+                        Some(r.target_size.to_string()),
+                        Some(r.source_compression.clone()),
+                        Some(r.target_compression.clone()),
+                        Some(r.status.clone()),
+                        non_empty(&r.message),
+                    ]
+                })
+                .collect(),
+        );
+    }
     let schema = create_schema(&upload_row_types(wrapper_presets))
         .expect("Failed to create schema from RowTypes");
 
@@ -994,6 +1132,25 @@ pub(super) fn download_results_reader(
     download_results: &[DownloadResult],
     wrapper_presets: &WrapperPresets,
 ) -> Result<Box<dyn RecordBatchReader + Send>, ArrowError> {
+    if is_dotnet(wrapper_presets) {
+        return dotnet_transfer_reader(
+            download_results
+                .iter()
+                .map(|r| {
+                    [
+                        Some(r.file.clone()),
+                        Some(r.local_file.clone()),
+                        Some(r.cloud_size.to_string()),
+                        Some(r.size.to_string()),
+                        None,
+                        None,
+                        Some(r.status.clone()),
+                        non_empty(&r.message),
+                    ]
+                })
+                .collect(),
+        );
+    }
     let schema = create_schema(&download_row_types(wrapper_presets))
         .expect("Failed to create schema from RowTypes");
 
@@ -1014,10 +1171,14 @@ pub(super) fn download_results_reader(
 }
 
 fn build_generic_text_rowtype(name: &str) -> (RowType, DataType) {
+    build_text_rowtype(name, false)
+}
+
+fn build_text_rowtype(name: &str, nullable: bool) -> (RowType, DataType) {
     (
         RowType::text(
             name,
-            false,
+            nullable,
             PUT_GET_ROWSET_TEXT_LENGTH,
             PUT_GET_ROWSET_TEXT_LENGTH,
         ),
@@ -1150,10 +1311,27 @@ pub enum QueryResponseProcessingError {
         #[snafu(implicit)]
         location: Location,
     },
+    #[snafu(display(
+        "There are more than one file matching {file_name}: {}",
+        matches.join(",")
+    ))]
+    AmbiguousRemoteFile {
+        file_name: String,
+        matches: Vec<String>,
+        #[snafu(implicit)]
+        location: Location,
+    },
 }
 
 pub(crate) fn remote_file_not_found() -> QueryResponseProcessingError {
     RemoteFileNotFoundSnafu.build()
+}
+
+pub(crate) fn ambiguous_remote_file(
+    file_name: &str,
+    matches: Vec<String>,
+) -> QueryResponseProcessingError {
+    AmbiguousRemoteFileSnafu { file_name, matches }.build()
 }
 
 #[derive(Debug, Snafu, error_trace::ErrorTrace)]
@@ -1245,6 +1423,7 @@ fn stub_ctx() -> StageInfoRefreshContext {
             include_retry_reason: false,
             external_session_id: None,
             service_name: None,
+            dpop_key: None,
         },
         conn: Arc::new(Mutex::new(Connection::new())),
     }
@@ -1499,6 +1678,116 @@ mod tests {
         assert_eq!(columns[3].name, "encryption");
         assert_eq!(columns[3].r#type, "TEXT");
         assert_eq!(columns[4].name, "message");
+    }
+
+    const DOTNET_COLUMN_NAMES: [&str; 8] = [
+        "SourceFileName",
+        "DestinationFileName",
+        "SourceFileSize",
+        "DestinationFileSize",
+        "SourceCompressionType",
+        "DestinationCompressionType",
+        "ResultStatus",
+        "ErrorDetails",
+    ];
+
+    #[test]
+    fn put_and_get_column_metadata_share_the_legacy_layout_dotnet() {
+        let presets = WrapperPresets::dotnet();
+        for columns in [
+            upload_column_metadata(&presets),
+            download_column_metadata(&presets),
+        ] {
+            let names: Vec<&str> = columns.iter().map(|c| c.name.as_str()).collect();
+            assert_eq!(names, DOTNET_COLUMN_NAMES);
+            assert!(columns.iter().all(|c| c.r#type == "TEXT"));
+            let nullable: Vec<bool> = columns.iter().map(|c| c.nullable).collect();
+            assert_eq!(
+                nullable,
+                [false, false, false, false, true, true, false, true]
+            );
+        }
+    }
+
+    fn collect_dotnet_rows(reader: Box<dyn RecordBatchReader + Send>) -> Vec<Vec<Option<String>>> {
+        let mut rows = Vec::new();
+        for batch in reader {
+            let batch = batch.unwrap();
+            assert_eq!(batch.num_columns(), DOTNET_COLUMN_NAMES.len());
+            for row in 0..batch.num_rows() {
+                rows.push(
+                    (0..batch.num_columns())
+                        .map(|col| {
+                            let column = batch
+                                .column(col)
+                                .as_any()
+                                .downcast_ref::<StringArray>()
+                                .unwrap();
+                            (!column.is_null(row)).then(|| column.value(row).to_string())
+                        })
+                        .collect(),
+                );
+            }
+        }
+        rows
+    }
+
+    #[test]
+    fn upload_results_reader_dotnet_emits_text_cells_and_null_error_details() {
+        let results = vec![UploadResult {
+            source: "two.csv".to_string(),
+            target: "two.csv.gz".to_string(),
+            source_size: 6,
+            target_size: 26,
+            source_compression: "none".to_string(),
+            target_compression: "gzip".to_string(),
+            status: "UPLOADED".to_string(),
+            message: String::new(),
+        }];
+
+        let reader = upload_results_reader(&results, &WrapperPresets::dotnet()).unwrap();
+
+        assert_eq!(
+            collect_dotnet_rows(reader),
+            vec![vec![
+                Some("two.csv".to_string()),
+                Some("two.csv.gz".to_string()),
+                Some("6".to_string()),
+                Some("26".to_string()),
+                Some("none".to_string()),
+                Some("gzip".to_string()),
+                Some("UPLOADED".to_string()),
+                None,
+            ]]
+        );
+    }
+
+    #[test]
+    fn download_results_reader_dotnet_emits_source_and_destination_sizes_with_null_compression() {
+        let results = vec![DownloadResult {
+            file: "sub/deep/data.csv".to_string(),
+            local_file: "data.csv".to_string(),
+            cloud_size: 16,
+            size: 6,
+            status: "DOWNLOADED".to_string(),
+            message: String::new(),
+        }];
+
+        let reader = download_results_reader(&results, &WrapperPresets::dotnet()).unwrap();
+
+        assert_eq!(
+            collect_dotnet_rows(reader),
+            vec![vec![
+                Some("sub/deep/data.csv".to_string()),
+                Some("data.csv".to_string()),
+                Some("16".to_string()),
+                Some("6".to_string()),
+                None,
+                None,
+                Some("DOWNLOADED".to_string()),
+                None,
+            ]]
+        );
     }
 
     #[test]
@@ -1921,7 +2210,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn remote_chunks_fail_closed_in_xp_instead_of_http() {
+    async fn remote_chunks_route_through_the_registered_backend_in_xp() {
+        // XP mode never falls back to HTTP for remote chunks: the chunk is
+        // handed to `SnowflakeBackend::download_query_chunk` instead. A
+        // backend that doesn't implement the callback (like `TestBackend`,
+        // which uses the trait's default) surfaces that as an error that
+        // still names the unsupported operation, proving the attempt went
+        // through the backend and not an outbound HTTP request to
+        // `127.0.0.1:1`, which nothing is listening on.
         let data = RowsetData::ArrowMultiChunk {
             initial_base64_opt: None,
             chunk_download_data: vec![crate::chunks::ChunkDownloadData {
@@ -1943,15 +2239,20 @@ mod tests {
         )
         .await;
         let Err(err) = result else {
-            panic!("XP mode must not download result chunks over HTTP");
+            panic!("a backend without download_query_chunk support must surface an error");
         };
         assert!(
-            matches!(
-                err,
-                ReadBatchesError::Backend { ref source, .. }
-                    if source.code == crate::xp_backend::error_codes::UNSUPPORTED
-            ),
+            matches!(err, ReadBatchesError::ChunkRead { .. }),
             "got {err:?}"
+        );
+        let message = err.to_string();
+        let full_chain = std::iter::successors(std::error::Error::source(&err), |e| {
+            std::error::Error::source(*e)
+        })
+        .fold(message, |acc, source| format!("{acc}: {source}"));
+        assert!(
+            full_chain.contains("download_query_chunk") && full_chain.contains("not supported"),
+            "expected the backend's unsupported-operation error to surface, got {full_chain:?}"
         );
     }
 }

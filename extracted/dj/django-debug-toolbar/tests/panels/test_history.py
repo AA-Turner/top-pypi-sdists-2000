@@ -5,7 +5,6 @@ from django.test import RequestFactory, override_settings
 from django.urls import resolve, reverse
 
 from debug_toolbar.panels.history import HistoryPanel
-from debug_toolbar.panels.redirects import RedirectsPanel
 from debug_toolbar.store import get_store
 from debug_toolbar.toolbar import DebugToolbar
 
@@ -71,6 +70,7 @@ class HistoryPanelTestCase(BaseTestCase):
 class HistoryViewsTestCase(IntegrationTestCase):
     PANEL_KEYS = {
         "VersionsPanel",
+        "HistoryPanel",
         "TimerPanel",
         "SettingsPanel",
         "HeadersPanel",
@@ -84,7 +84,12 @@ class HistoryViewsTestCase(IntegrationTestCase):
         "TasksPanel",
         "CommunityPanel",
         "ProfilingPanel",
+        "RedirectsPanel",
     }
+    NON_HISTORICAL_PANELS = [
+        "HistoryPanel",
+        "RedirectsPanel",
+    ]
 
     def test_history_panel_integration_content(self):
         """Verify the history panel's content renders properly.."""
@@ -126,7 +131,10 @@ class HistoryViewsTestCase(IntegrationTestCase):
         DebugToolbar.get_observe_request.cache_clear()
 
     def test_history_sidebar(self):
-        """Validate the history sidebar view."""
+        """
+        Validate the history sidebar view.
+        Validate that every panel panel has 'button' and historical panels have 'content' as well.
+        """
         self.client.get("/json_view/")
         request_id = next(iter(get_store().request_ids()))
         data = {"request_id": request_id, "exclude_history": True}
@@ -136,13 +144,17 @@ class HistoryViewsTestCase(IntegrationTestCase):
             set(response.json()),
             self.PANEL_KEYS,
         )
+        for panel, panel_context in response.json().items():
+            self.assertIn("button", panel_context)
+            if panel in self.NON_HISTORICAL_PANELS:
+                self.assertNotIn("content", panel_context)
+            else:
+                self.assertIn("content", panel_context)
 
     def test_history_sidebar_includes_history(self):
-        """Validate the history sidebar view."""
+        """Validate the history sidebar view. Validate that every panel has 'button' and 'content'."""
         self.client.get("/json_view/")
         panel_keys = copy.copy(self.PANEL_KEYS)
-        panel_keys.add(HistoryPanel.panel_id)
-        panel_keys.add(RedirectsPanel.panel_id)
         request_id = next(iter(get_store().request_ids()))
         data = {"request_id": request_id}
         response = self.client.get(reverse("djdt:history_sidebar"), data=data)
@@ -151,6 +163,9 @@ class HistoryViewsTestCase(IntegrationTestCase):
             set(response.json()),
             panel_keys,
         )
+        for panel_context in response.json().values():
+            self.assertIn("button", panel_context)
+            self.assertIn("content", panel_context)
 
     @override_settings(
         DEBUG_TOOLBAR_CONFIG={"RENDER_PANELS": False, "RESULTS_CACHE_SIZE": 1}
@@ -209,3 +224,26 @@ class HistoryViewsTestCase(IntegrationTestCase):
 
         for val in ["spam", "eggs"]:
             self.assertIn(val, data["requests"][1]["content"])
+
+    def test_history_refresh_json_items_key(self):
+        """
+        A JSON body with an "items" key must not shadow dict.items() when
+        rendering the request variables.
+
+        Regression test for
+        https://github.com/django-commons/django-debug-toolbar/issues/2453
+        """
+        self.client.post(
+            "/json_view/",
+            data={"items": "should-not-shadow", "foo": "bar"},
+            content_type="application/json",
+        )
+
+        response = self.client.get(
+            reverse("djdt:history_refresh"), data={"request_id": "foo"}
+        )
+        self.assertEqual(response.status_code, 200)
+        content = response.json()["requests"][0]["content"]
+        for key, value in [("items", "should-not-shadow"), ("foo", "bar")]:
+            self.assertIn(f"<td><code>{html.escape(repr(key))}</code></td>", content)
+            self.assertIn(f"<td><code>{html.escape(repr(value))}</code></td>", content)

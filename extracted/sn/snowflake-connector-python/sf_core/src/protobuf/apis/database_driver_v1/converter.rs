@@ -1,3 +1,4 @@
+use super::invalid_argument;
 use crate::apis::database_driver_v1::ChunkDataWithDescriptor;
 use crate::apis::database_driver_v1::ColumnMetadata as NativeColumnMetadata;
 use crate::apis::database_driver_v1::ConnectionInfo;
@@ -267,11 +268,10 @@ impl TryFrom<&ResultChunk> for FetchChunkInput {
     type Error = DriverException;
 
     fn try_from(chunk: &ResultChunk) -> Result<Self, Self::Error> {
-        let data = chunk.data.clone().ok_or_else(|| DriverException {
-            message: "Chunk data is required".to_string(),
-            kind: ErrorKind::InvalidArgument as i32,
-            ..Default::default()
-        })?;
+        let data = chunk
+            .data
+            .clone()
+            .ok_or_else(|| invalid_argument("Chunk data is required"))?;
 
         Ok(match data {
             Data::Inline(inline) => FetchChunkInput::Inline(inline),
@@ -556,6 +556,7 @@ impl ConnectionGetInfoResponse {
             no_proxy: info.no_proxy,
             session_token_expires_at_ms: info.session_token_expires_at_ms,
             master_token_expires_at_ms: info.master_token_expires_at_ms,
+            server_schema: info.server_schema,
         }
     }
 }
@@ -584,33 +585,6 @@ impl From<crate::rest::snowflake::QueryStatusResult> for ConnectionGetQueryStatu
 // ---------------------------------------------------------------------------
 // Setting / config conversions
 // ---------------------------------------------------------------------------
-
-/// Recursively convert a TOML value into a JSON value, preserving all nesting.
-///
-/// Used to hand the full merged config document to Python via `json.loads`.
-/// Unlike a scalar-only flattening, nested tables (e.g. `[cli.plugins.<name>]`)
-/// and arrays are carried through intact.
-pub(super) fn toml_value_to_json(value: &toml::Value) -> serde_json::Value {
-    match value {
-        toml::Value::String(s) => serde_json::Value::String(s.clone()),
-        toml::Value::Integer(i) => serde_json::Value::Number((*i).into()),
-        toml::Value::Float(f) => serde_json::Number::from_f64(*f)
-            .map(serde_json::Value::Number)
-            .unwrap_or(serde_json::Value::Null),
-        toml::Value::Boolean(b) => serde_json::Value::Bool(*b),
-        // TOML datetimes have no JSON counterpart; emit their RFC 3339 string.
-        toml::Value::Datetime(dt) => serde_json::Value::String(dt.to_string()),
-        toml::Value::Array(arr) => {
-            serde_json::Value::Array(arr.iter().map(toml_value_to_json).collect())
-        }
-        toml::Value::Table(table) => serde_json::Value::Object(
-            table
-                .iter()
-                .map(|(k, v)| (k.clone(), toml_value_to_json(v)))
-                .collect(),
-        ),
-    }
-}
 
 pub(super) fn config_setting_to_setting(cs: ConfigSetting) -> Option<Setting> {
     match cs.value? {
@@ -682,6 +656,7 @@ impl From<CoreErrorKind> for ErrorKind {
             CoreErrorKind::LoginError => ErrorKind::LoginError,
             CoreErrorKind::LocalFileNotFound => ErrorKind::LocalFileNotFound,
             CoreErrorKind::RemoteFileNotFound => ErrorKind::RemoteFileNotFound,
+            CoreErrorKind::AmbiguousRemoteFile => ErrorKind::AmbiguousRemoteFile,
             CoreErrorKind::UnsupportedCompression => ErrorKind::UnsupportedCompression,
             CoreErrorKind::QueryFailed => ErrorKind::QueryFailed,
             CoreErrorKind::Timeout => ErrorKind::Timeout,
@@ -1302,6 +1277,23 @@ mod tests {
         let exc = to_driver_exception(err);
         assert_eq!(exc.kind, ErrorKind::StageBinding as i32);
         assert_eq!(exc.sql_state, None);
+        assert_eq!(exc.vendor_code, None);
+    }
+
+    #[test]
+    fn ambiguous_remote_file_maps_to_ambiguous_remote_file_kind() {
+        let err = ApiError::QueryResponseProcess {
+            location: loc(),
+            source: Box::new(
+                crate::apis::database_driver_v1::error::QueryResponseProcessingError::AmbiguousRemoteFile {
+                    file_name: "data.csv".into(),
+                    matches: vec!["a/data.csv".into(), "b/data.csv".into()],
+                    location: loc(),
+                },
+            ),
+        };
+        let exc = to_driver_exception(err);
+        assert_eq!(exc.kind, ErrorKind::AmbiguousRemoteFile as i32);
         assert_eq!(exc.vendor_code, None);
     }
 

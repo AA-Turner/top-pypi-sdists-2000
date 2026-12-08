@@ -29,7 +29,6 @@ from urllib.parse import urlparse
 import pytest
 import time_machine
 from coverage.config import CoverageConfig
-from inline_snapshot._core._global_state import state as inline_snapshot_state
 from typing_extensions import Required
 
 from datamodel_code_generator import MIN_VERSION
@@ -54,9 +53,12 @@ from tests.units import (
     Problem,
     RefLine,
     RefsIndex,
+    SnapshotMode,
+    SnapshotModeError,
     UnsafeWriteError,
     applicable_lines,
     apply_payloads,
+    ci_variable,
     clauses_hold,
     clauses_problem,
     conflicting_payloads,
@@ -65,8 +67,10 @@ from tests.units import (
     derived_siblings,
     encode_payload,
     facts_fit,
+    find_inline_snapshot_pyproject,
     format_refs,
     holding_clauses,
+    inline_snapshot_default_flags,
     item_problem,
     label_path,
     label_problem,
@@ -77,6 +81,7 @@ from tests.units import (
     read_unit,
     refused_with_items,
     resolve,
+    snapshot_mode,
     split_label,
     tree_label,
     tree_member,
@@ -233,11 +238,9 @@ class HttpxGetMock(Protocol):
         raise NotImplementedError
 
     def assert_called(self) -> None:
-        """Assert that the mock was called."""
         raise NotImplementedError
 
     def assert_not_called(self) -> None:
-        """Assert that the mock was not called."""
         raise NotImplementedError
 
     def assert_called_once_with(self, *args: Any, **kwargs: Any) -> None:
@@ -245,7 +248,6 @@ class HttpxGetMock(Protocol):
         raise NotImplementedError
 
     def assert_has_calls(self, calls: Sequence[Any], any_order: bool = False) -> None:
-        """Assert that the mock has the expected recorded calls."""
         raise NotImplementedError
 
 
@@ -317,12 +319,15 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     """Register the cli_doc marker and turn on every debug check area that is not set, except in CodSpeed benchmarks.
 
     The finality sweep is turned on only from `SWEEP_PYTHON`. `--skip-value-checks` leaves `VALUE_CHECK_AREA_ENVS`
-    unset.
+    unset. It runs before inline-snapshot configures itself, so the option `_snapshot_mode` writes on CI (and only
+    there; elsewhere inline-snapshot decides from the same inputs) is the one inline-snapshot reads.
     """
+    mode = _snapshot_mode(config)
     benchmarks = config.getoption("codspeed", default=False)
     skipped = VALUE_CHECK_AREA_ENVS if config.getoption("--skip-value-checks") else ()
     for name in () if benchmarks else (name for name in CHECK_AREA_ENVS if name not in skipped):
@@ -344,9 +349,33 @@ def pytest_configure(config: pytest.Config) -> None:
         "aliases: list of alternative option names (e.g., ['--capitalise-enum-members']).",
     )
     config.stash[CLI_DOC_ITEMS] = []
-    ledger = config.stash[_LEDGER] = _Ledger(config)
+    ledger = config.stash[_LEDGER] = _Ledger(config, mode)
     config.pluginmanager.register(_LedgerPlugin(ledger), "expected-ledger")
     config.pluginmanager.register(SlowTestOrdering(_os_selection(config)), "slow-test-ordering")
+
+
+def _snapshot_mode(config: pytest.Config) -> SnapshotMode:
+    """Decide what the run may write; on CI hand the flags to inline-snapshot through its public ``--inline-snapshot``.
+
+    The inputs are the ones inline-snapshot documents: the option, ``INLINE_SNAPSHOT_DEFAULT_FLAGS``, the CI variables
+    and ``default-flags`` in ``[tool.inline-snapshot]`` of the pyproject.toml it finds (from the working directory
+    when the rootdir is below it, else from the rootdir, up the parents; none found: no defaults). The option is
+    written only where this decision can differ from inline-snapshot's own: on CI, where dcg's CI variables decide
+    ``disable`` and an update flag is a usage error. Elsewhere the flags from the environment or the pyproject stay
+    inline-snapshot's (same precedence, same inputs), so its trim guard and its "trim was disabled" message stay;
+    the ledger reads the mode from here either way. Under xdist inline-snapshot is off on its own, and refuses
+    explicit flags there itself, so the option is left as given.
+    """
+    pyproject = find_inline_snapshot_pyproject(config.rootpath, Path.cwd())
+    xdist = "PYTEST_XDIST_WORKER" in os.environ or bool(getattr(config.option, "numprocesses", None))
+    try:
+        defaults = inline_snapshot_default_flags(pyproject.read_text(encoding="utf-8") if pyproject else None)
+        mode = snapshot_mode(config.getoption("inline_snapshot", None), os.environ, defaults, xdist=xdist)
+    except SnapshotModeError as error:
+        raise pytest.UsageError(str(error)) from error
+    if mode.written:
+        config.option.inline_snapshot = ",".join(sorted(mode.flags))
+    return mode
 
 
 @pytest.hookimpl(wrapper=True)
@@ -827,8 +856,6 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:  # n
 
 
 class CodeValidationStats:
-    """Track code validation statistics."""
-
     def __init__(self) -> None:
         """Initialize statistics counters."""
         self.compile_count = 0
@@ -838,17 +865,14 @@ class CodeValidationStats:
         self.errors: list[tuple[str, str]] = []
 
     def record_compile(self, elapsed: float) -> None:
-        """Record a compile operation."""
         self.compile_count += 1
         self.compile_time += elapsed
 
     def record_exec(self, elapsed: float) -> None:
-        """Record an exec operation."""
         self.exec_count += 1
         self.exec_time += elapsed
 
     def record_error(self, file_path: str, error: str) -> None:  # pragma: no cover
-        """Record a validation error."""
         self.errors.append((file_path, error))
 
 
@@ -973,7 +997,6 @@ _REFS_ITEM = "expected_refs"
 _CURRENT_ITEMS: list[pytest.Item] = []
 _LEDGER = pytest.StashKey["_Ledger"]()
 CLI_DOC_ITEMS = pytest.StashKey[list[dict[str, Any]]]()
-_UPDATE_CATEGORIES = frozenset({"create", "fix", "fix-assert", "trim", "update"})
 
 
 class CiEnvironment(NamedTuple):
@@ -987,13 +1010,11 @@ class CiEnvironment(NamedTuple):
 def _ci_environment() -> CiEnvironment:
     """Return how this run relates to CI; every CI decision about expected output goes through this function.
 
-    CI runs never create or fix expected output, even with an explicit ``--inline-snapshot=create`` or ``fix``, and
+    CI runs never create or fix expected output: an update flag on CI is a usage error (``units.snapshot_mode``), and
     their failures print the payload that applies CI's output locally. tox passes the variables on (``pass_env``).
     """
-    from inline_snapshot._core._snapshot_session import is_ci_run
-
     github = bool(os.environ.get("GITHUB_ACTIONS"))
-    return CiEnvironment(is_ci_run() or None, github, os.environ.get("GITHUB_RUN_ID") if github else None)
+    return CiEnvironment(ci_variable(os.environ), github, os.environ.get("GITHUB_RUN_ID") if github else None)
 
 
 def _item_key(item: pytest.Item) -> tuple[str, str]:
@@ -1093,8 +1114,9 @@ class _Sidecar:
 class _Ledger:
     """Per-session state of the expected-output comparisons: the index, what the run observed, and what to write."""
 
-    def __init__(self, config: pytest.Config) -> None:
+    def __init__(self, config: pytest.Config, mode: SnapshotMode) -> None:
         self.config = config
+        self.mode = mode
         root = config.getini("expected_tests_root")
         self.tests_root = (config.rootpath / root).resolve() if root else Path(__file__).parent
         self.expected_root = self.tests_root / "data" / "expected"
@@ -1309,16 +1331,10 @@ class _Ledger:
         return state
 
     def start(self) -> None:
-        state = inline_snapshot_state()
-        if self.ci.variable is not None:
-            from inline_snapshot._core._flags import Flags
-
-            state.update_flags = Flags()
-            state.flags -= _UPDATE_CATEGORIES
         explicit = self.apply_file is not None
-        self.can_fix = explicit or bool(state.active and state.update_flags.fix)
-        self.can_create = self.can_fix or bool(state.active and state.update_flags.create)
-        self.disabled_reason = None if state.active else state.disable_reason
+        self.can_fix = explicit or "fix" in self.mode.updates
+        self.can_create = self.can_fix or "create" in self.mode.updates
+        self.disabled_reason = None if self.mode.active else self.mode.reason
         if self.can_fix and not explicit:
             self.named = self.named_nodes()
             self.widen()
@@ -2587,7 +2603,6 @@ def assert_exact_directory_content(
 
 
 def _get_full_body(result: object) -> str:
-    """Get full body from Result."""
     if isinstance(result, str):
         return result
     return getattr(result, "body", "")

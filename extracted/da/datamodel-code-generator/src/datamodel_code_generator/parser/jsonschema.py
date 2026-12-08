@@ -424,7 +424,6 @@ from datamodel_code_generator.parser._schema_reading import (
     _declares_key_keywords,
     _enum_without_positions,
     _get_model_by_decoded_path,
-    _intersect_parts,
     _merges_ref_siblings,
     _numeric_type_domain,
     unescape_json_pointer_segment,
@@ -725,17 +724,14 @@ def _then_parse_refs(build: Callable[[JsonSchemaParser, _Site], object]) -> Call
 
 
 def _array_applies(parser: JsonSchemaParser, site: _Site) -> bool:  # noqa: ARG001
-    """Return whether the schema of a site is an array."""
     return site.obj.is_array
 
 
 def _all_of_applies(parser: JsonSchemaParser, site: _Site) -> bool:  # noqa: ARG001
-    """Return whether the schema of a site has allOf."""
     return bool(site.obj.allOf)
 
 
 def _one_of_any_of_applies(parser: JsonSchemaParser, site: _Site) -> bool:  # noqa: ARG001
-    """Return whether the schema of a site has oneOf or anyOf."""
     return bool(site.obj.oneOf or site.obj.anyOf)
 
 
@@ -786,17 +782,14 @@ def _parse_root_type_site(parser: JsonSchemaParser, site: _Site) -> DataType:
 
 
 def _parse_all_of_site(parser: JsonSchemaParser, site: _Site) -> DataType:
-    """Parse the allOf schema of a site into its model."""
     return parser.parse_all_of(site.name, site.obj, site.path)
 
 
 def _get_ref_data_type_site(parser: JsonSchemaParser, site: _Site) -> DataType:
-    """Type a site by the ``$ref`` of its schema."""
     return parser.get_ref_data_type(cast("str", site.obj.ref))
 
 
 def _parse_object_model_site(parser: JsonSchemaParser, site: _Site) -> DataType:
-    """Parse the object schema of a site into its model."""
     return parser._parse_object_model(site.name, site.obj, site.path)  # noqa: SLF001
 
 
@@ -847,11 +840,6 @@ def _field_union_row(
 
 def _parse_no_object_kind(parser: JsonSchemaParser, site: _Site) -> None:
     """Parse nothing: the schema of the site is not of an object kind."""
-
-
-def _without_nullable(dump: dict[str, Any]) -> dict[str, Any]:
-    """Return a dumped schema without its ``nullable``."""
-    return {key: value for key, value in dump.items() if key != "nullable"}
 
 
 def _mark_copied_nullable(
@@ -1367,6 +1355,9 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
 
         The inferred discriminator is kept beside the object (``_inferred_discriminators``), never written into it: a
         ``$ref`` target is one object every reader shares (``SchemaGraphBuilder.schema``).
+
+        A ``union_mode`` is kept as the schema writes it; the Pydantic v2 field takes the mode it names (``UnionMode``,
+        the form ``--union-mode`` stores) and leaves out any other value. The option, applied after the kept keys, wins.
         """
         declared: Mapping[str, object] = obj.extras
         if (inferred := self._inferred_discriminators.get(id(declared))) is not None and inferred[0] is declared:
@@ -1531,13 +1522,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         if list(_DEFAULT_SCHEMA_PATHS) != self.SCHEMA_PATHS:
             return [(s, s.lstrip("#/").split("/")) for s in self.SCHEMA_PATHS]
 
-        # JsonSchema: use definitions_key from the schema features
         primary_key = (features or self.schema_features).definitions_key
         primary_path = f"#/{primary_key}"
         fallback_key = "$defs" if primary_key == "definitions" else "definitions"
         fallback_path = f"#/{fallback_key}"
 
-        # Strict mode: only use version-specific path
         if self.config.schema_version_mode == VersionMode.Strict:
             return [(str(primary_path), [str(primary_key)])]
 
@@ -1844,12 +1833,17 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         min_items: list[int] = []
         max_items = cls._get_array_max_items_constraints(obj)
         if _value_keywords.contains_matches_every_item(cls, obj):
-            contains_min_items, contains_max_items = _value_keywords.get_contains_count_constraints(cls, obj)
+            contains_min_items, contains_max_items = _value_keywords.get_contains_count_constraints(
+                obj, counts_defined=True
+            )
             if contains_min_items is not None:
                 min_items.append(contains_min_items)
             if contains_max_items is not None:
                 max_items.append(contains_max_items)
-        elif _value_keywords.contains_false_requires_match(cls, obj):
+        elif (
+            obj.extras.get("contains") is False
+            and _value_keywords.get_contains_count_constraints(obj, counts_defined=True)[0] is not None
+        ):
             min_items.append(1)
             max_items.append(0)
 
@@ -2295,7 +2289,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         *,
         source_fields: Sequence[DataModelFieldBase] = (),
     ) -> None:
-        """Create a Request or Response model variant."""
         return _rw_split.create_variant_model(
             self, base_reference, suffix, model_fields, obj, data_model_type_class, source_fields=source_fields
         )
@@ -3270,7 +3263,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
 
     @property
     def _graph(self) -> SchemaGraphBuilder:
-        """Return the schema graph of the parse."""
         return cast("SchemaGraphBuilder", self._schema_graph)
 
     def _discriminator_mapping_ref(self, name: str, value: str, mapping: SchemaLocation | None) -> str:
@@ -3562,7 +3554,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         *,
         warn_on_ref_constraints: bool = True,
     ) -> DataType | None:
-        """Build a DataType from allOf schema items."""
         if _lightweight_types.contains_false_schema(self, allof_items):
             return None
         allof_effective_items = [item for item in allof_items if isinstance(item, JsonSchemaObject)]
@@ -4188,18 +4179,9 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         the row's value stays, so the union reads the null of a copied ``nullable`` as the null rule does (row
         ``combined-branch`` of ``parser/_null_facts.py``).
         """
-        row = all_of_member_row(outer, branch, intersect_bounds=False)
         if "legacy-combined-branch-row" in self._legacy_intersection:
-            return row
-        intersection = _intersect_parts(
-            self,
-            [_without_nullable(outer), _without_nullable(branch)],
-            _without_nullable(row),
-            where=where,
-            parts=(f"the keywords beside its {keyword} and its own keywords",),
-            own_last=False,
-        )
-        return intersection.keywords | ({"nullable": row["nullable"]} if "nullable" in row else {})
+            return all_of_member_row(outer, branch, intersect_bounds=False)
+        return _all_of_values.intersected_member_row(self, outer, branch, where, keyword)
 
     def parse_combined_schema(
         self,
@@ -4834,7 +4816,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                 _all_of_values.raise_unsatisfiable_schema(self, obj, path, "allOf")
             if not isinstance(all_of_item, JsonSchemaObject):
                 continue
-            if all_of_item.ref:  # $ref
+            if all_of_item.ref:
                 ref_schema = self._load_ref_schema_object(all_of_item.ref)
                 if ref_schema.is_boolean_schema_false:
                     _all_of_values.raise_unsatisfiable_schema(self, obj, path, "allOf")
@@ -5170,7 +5152,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         description: str | None,
         default: Any,
     ) -> DataModel:
-        """Create and register one concrete root model."""
         data_model_root = self._new_model(
             data_model_root_type,
             reference=reference,
@@ -5354,13 +5335,8 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         The target is read at the reference's key under --read-single-allof-refs-in-their-documents, else by row
         ``legacy-all-of-ref-in-parsed-document``.
         """
-        if len(obj.allOf) != 1 or obj.properties:
-            return None
-
-        single_obj = obj.allOf[0]
-        if not (
-            isinstance(single_obj, JsonSchemaObject)
-            and single_obj.ref
+        if (single_obj := _all_of_values.one_member_site(self, obj).ref_member) is None or not (
+            single_obj.ref
             and _schema_refs.is_local_ref(self, single_obj.ref)
             and not (
                 self._root_validates_literals
@@ -5455,14 +5431,18 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         return root_data_type
 
     def _parse_all_of_merged_root(self, name: str, merged_root: JsonSchemaObject, path: list[str]) -> DataType:
-        """Parse the schema an allOf merges into like the same schema written without allOf."""
+        """Parse the schema an allOf merges into like the same schema written without allOf.
+
+        Its rows are those of ``_DEFINITION_TABLE`` in the table's order: an array, then the object model a schema
+        validator reads (``schema-validator-object``, --generate-schema-validators), else the root type.
+        """
         if self._reads_enum(merged_root) and self._enum_site_form(merged_root, name) == "class":
             return self._parse_enum_class(name, self._definition_enum(merged_root), path)
-        return (
-            self.parse_array(name, merged_root, path)
-            if merged_root.is_array
-            else self.parse_root_type(name, merged_root, path)
-        )
+        if merged_root.is_array:
+            return self.parse_array(name, merged_root, path)
+        if _schema_validator_object_applies(self, SchemaSite(name, merged_root, path)):
+            return self._parse_object_model(name, merged_root, path)
+        return self.parse_root_type(name, merged_root, path)
 
     def parse_all_of(  # noqa: PLR0911, PLR0914
         self,
@@ -6165,7 +6145,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
 
     @property
     def _types_nullable_map_values(self) -> bool:
-        """Whether this run types the values of nullable maps."""
         return self.use_typed_nullable_map_values and not self.run_context.untyped_nullable_maps
 
     def _typed_nullable_map_value_schema(self, obj: JsonSchemaObject) -> JsonSchemaObject | None:
@@ -6653,8 +6632,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         item, parent = site.obj, site.parent
         return bool(
             parent
-            and not item.enum
-            and not _value_keywords.const_literal_enforces_constraints(self, item)
+            and not _value_keywords.literals_type_item(self, item)
             and (
                 self._has_materialized_container_constraints(item)
                 or (item.has_constraint and (parent.has_constraint or self.field_constraints))
@@ -6781,7 +6759,8 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         item, name, path, singular_name = site.obj, site.name, site.path, site.singular_name
         if _lightweight_types.contains_false_schema(self, item.allOf):
             _all_of_values.raise_unsatisfiable_schema(self, item, get_special_path("allOf", path), "allOf")
-        if (member := self._all_of_lone_member(item)) is not None:
+        one_member = _all_of_values.one_member_site(self, item)
+        if (member := one_member.lone_member) is not None:
             return self.parse_item(name, member, path, singular_name=singular_name, parent=site.parent)
         all_of_path = [self.model_resolver.resolve_ref(get_special_path("allOf", path))]
         if not _all_of_values.schema_requires_model_type(self, item) and not _all_of_values.allof_requires_model_type(
@@ -6797,7 +6776,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                     root_model_name, value_union.with_schema_location(item.schema_location), all_of_path
                 )
             return self.parse_root_type(root_model_name, item, all_of_path)
-        if (ref := self._all_of_member_ref(item)) is not None:
+        if (ref := one_member.member_ref) is not None:
             reference_site = self._all_of_ref_site_form(values := _all_of_values.ValueSite(self, item), ref)
             if isinstance(reference_site, JsonSchemaObject):
                 with self.model_resolver.yielding_new_references():
@@ -6993,41 +6972,27 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
     def _types_all_of_site(self, site: _Site) -> Iterable[TypedChild[JsonSchemaObject]]:
         """Type what an allOf site parses into, or nothing where it names an imported class as its one class.
 
-        A site parsed as its one schema member (``_all_of_lone_member``) types what that member types. A site of one
-        ``$ref`` member types nothing where ``get_ref_data_type`` types it as that member (``_all_of_ref_site_form``)
-        by an import. Beside other members, the site's one ``$ref`` member (``_all_of_class_ref``) types it as
-        ``_type_imported_references_without_model`` types the reference the site parses into.
+        A site parsed as its one schema member (``OneMemberSite.lone_member``) types what that member types. A site of
+        one ``$ref`` member types nothing where ``get_ref_data_type`` types it as that member
+        (``_all_of_ref_site_form``) by an import. Beside other members, the site's one ``$ref`` member
+        (``OneMemberSite.class_ref``) types it as ``_type_imported_references_without_model`` types the reference the
+        site parses into.
         """
         obj, defining_ref = site.obj, site.path[0]
-        if (member := self._all_of_lone_member(obj)) is not None:
+        one_member = _all_of_values.one_member_site(self, obj)
+        if (member := one_member.lone_member) is not None:
             return _rw_split.typed_field_site(self, member, defining_ref, parent=site.parent)
-        if (ref := self._all_of_member_ref(obj)) is not None:
+        if (ref := one_member.member_ref) is not None:
             if self._import_types_ref(ref, defining_ref):
                 with self._inherited_ref_context(defining_ref):
                     if self._all_of_ref_site_form(_all_of_values.ValueSite(self, obj), ref) is True:
                         return ()
-        elif (ref := self._all_of_class_ref(obj)) is not None and self._import_types_ref(
-            ref, defining_ref, one_class=True
-        ):
+        elif (ref := one_member.class_ref) is not None and self._import_types_ref(ref, defining_ref, one_class=True):
             return ()
         return self._types_site_model(site)
 
-    def _all_of_lone_member(self, obj: JsonSchemaObject) -> JsonSchemaObject | None:  # noqa: PLR6301
-        """Return the one schema member an allOf site is parsed as in its place, beside boolean members only.
-
-        A site that writes ``properties`` has none.
-        """
-        members = [member for member in obj.allOf if isinstance(member, JsonSchemaObject)]
-        return members[0] if len(members) == 1 and len(members) != len(obj.allOf) and not obj.properties else None
-
-    def _all_of_member_ref(self, obj: JsonSchemaObject) -> str | None:  # noqa: PLR6301
-        """Return the ``$ref`` of an allOf site's one member, where the site writes no ``properties``, else None."""
-        if len(obj.allOf) != 1 or obj.properties or not isinstance(member := obj.allOf[0], JsonSchemaObject):
-            return None
-        return member.ref
-
     def _all_of_ref_site_form(self, site: _all_of_values.ValueSite, ref: str) -> JsonSchemaObject | bool:
-        """Return the form of an allOf site whose one member is the ``$ref`` ``ref`` (``_all_of_member_ref``).
+        """Return the form of an allOf site whose one member is the ``$ref`` ``ref`` (``OneMemberSite.member_ref``).
 
         The schema of the root model the site leaves that reference for (``reference_site_schema``); else True where
         ``get_ref_data_type`` types the site as the reference, and False where the site requires a name the model the
@@ -7038,23 +7003,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         return not self._adds_required_names(
             self._get_inline_required_names(site.obj), partial(self._ref_required_names, ref)
         )
-
-    def _all_of_class_ref(self, obj: JsonSchemaObject) -> str | None:
-        """Return the ``$ref`` an allOf site names as its one class, or ``None`` where the site may build a model.
-
-        It is the site's one member with a ``$ref``, written with metadata and ``nullable`` only, beside members and
-        site keywords that are metadata and ``nullable`` only too, where no schema validator rule keeps the site a
-        model of its own.
-        """
-        if obj._writes_schema_keywords_besides({"allOf", "nullable"}) or self._keeps_schema_validator_model(obj):  # noqa: SLF001
-            return None
-        refs: list[str] = []
-        for item in obj.allOf:
-            if not isinstance(item, JsonSchemaObject) or item._writes_schema_keywords_besides({"ref", "nullable"}):  # noqa: SLF001
-                return None
-            if item.ref:
-                refs.append(item.ref)
-        return refs[0] if len(refs) == 1 else None
 
     def _import_types_ref(self, ref: str, defining_ref: str, *, one_class: bool = False) -> bool:
         """Return whether an import types the ``$ref`` ``ref`` of a site in the schema at ``defining_ref``.
@@ -7246,7 +7194,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         self,
         obj: JsonSchemaObject,
     ) -> tuple[str, ...]:
-        """Return the non-array branches of a heterogeneous array type union."""
         match obj.type:
             case list() as type_list if "array" in type_list:
                 return tuple(type_ for type_ in non_null_types(type_list) if type_ != "array")
@@ -8059,7 +8006,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         type_list: list[str],
         path: list[str],
     ) -> DataType:
-        """Parse a schema with multiple types including object with properties."""
         data_types: list[DataType] = []
 
         object_path = get_special_path("object", path)
@@ -9499,7 +9445,6 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             self._python_import_model_keys.add(path)
 
     def _is_base_stand_in_path(self, path: list[str]) -> bool:
-        """Return whether the schema at ``path`` is parsed into a stand-in."""
         return bool(self._base_stand_in_imports) and (
             (reference := self.model_resolver.references.get(self.model_resolver.join_path(tuple(path)))) is not None
             and self._is_base_stand_in(reference)

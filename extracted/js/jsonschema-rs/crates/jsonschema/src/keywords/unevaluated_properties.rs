@@ -1,6 +1,6 @@
 //! `unevaluatedProperties`. Compilation builds a `PropertyValidators` tree; reference cycles share
 //! one `Arc<OnceLock>` cell.
-use ahash::AHashSet;
+use ahash::{AHashMap, AHashSet};
 use referencing::Vocabulary;
 use serde_json::{Map, Value};
 use std::{
@@ -23,12 +23,16 @@ use crate::{
 use super::{
     pattern_properties::invalid_regex,
     properties::{checked_by_unevaluated, SmallPropertiesValidator},
-    unevaluated::{self, Checked, Marking},
+    ref_,
+    unevaluated::{self, initialized, Checked, Marking, ReferenceTarget},
     CompilationResult,
 };
 
 /// The cell reference cycles share while their target compiles.
 pub(crate) type PendingPropertyValidators<F = SerdeJson> = Arc<OnceLock<PropertyValidators<F>>>;
+
+/// A reference keyword and the validators of its target.
+type PropertyReference<F> = Checked<F, ReferenceTarget<PropertyValidators<F>>>;
 
 /// Evaluated properties for a schema whose set cannot depend on the instance.
 #[derive(Default)]
@@ -55,6 +59,18 @@ impl StaticEvaluated {
 
     fn is_empty(&self) -> bool {
         !self.saturated && self.names.is_empty() && self.patterns.is_empty()
+    }
+
+    fn extend(&mut self, other: &StaticEvaluated) {
+        self.names.extend(other.names.iter().cloned());
+        self.patterns.extend(&other.patterns);
+        self.saturated |= other.saturated;
+    }
+
+    fn copy(&self) -> StaticEvaluated {
+        let mut copy = StaticEvaluated::default();
+        copy.extend(self);
+        copy
     }
 
     fn freeze(mut self) -> Self {
@@ -166,6 +182,18 @@ impl<F: Json> Condition<F> {
             Condition::Invalid(node) => !node.is_valid(instance, ctx),
         }
     }
+
+    /// Whether `self` holds exactly where `other` does.
+    fn is_same(&self, other: &Condition<F>) -> bool {
+        match (self, other) {
+            (Condition::Present(key), Condition::Present(other)) => Arc::ptr_eq(key, other),
+            (Condition::Valid(node), Condition::Valid(other))
+            | (Condition::Invalid(node), Condition::Invalid(other)) => {
+                node.has_same_validators(other)
+            }
+            _ => false,
+        }
+    }
 }
 
 /// What a set of sibling branches may evaluate, which must already be in the base set.
@@ -175,8 +203,103 @@ struct Collected<F: Json> {
     within_base: Vec<StaticEvaluated>,
 }
 
+impl<F: Json> Collected<F> {
+    fn new() -> Self {
+        Collected {
+            parts: Vec::new(),
+            within_base: Vec::new(),
+        }
+    }
+
+    /// Adds `part`, into a part under the same conditions if there is one: several paths to one
+    /// `$ref` target bring the same parts.
+    fn push_part(&mut self, part: Part<F>) {
+        let same = self.parts.iter_mut().find(|existing| {
+            existing.conditions.len() == part.conditions.len()
+                && existing
+                    .conditions
+                    .iter()
+                    .zip(&part.conditions)
+                    .all(|(existing, condition)| existing.is_same(condition))
+        });
+        match same {
+            Some(existing) => {
+                if !part.evaluated.is_within(&existing.evaluated) {
+                    existing.evaluated.extend(&part.evaluated);
+                }
+            }
+            None => self.parts.push(part),
+        }
+    }
+
+    /// Drops the branches found since `start` that `out` contains: `out` holds wherever they apply.
+    fn settle_within(&mut self, start: usize, out: &StaticEvaluated) {
+        let mut index = start;
+        while index < self.within_base.len() {
+            if self.within_base[index].is_within(out) {
+                self.within_base.swap_remove(index);
+            } else {
+                index += 1;
+            }
+        }
+    }
+}
+
+/// What a schema below the root contributes under none of its callers' conditions.
+struct Relative<F: Json> {
+    evaluated: StaticEvaluated,
+    collected: Collected<F>,
+}
+
+impl<F: Json> Relative<F> {
+    /// Adds these contributions to a caller that reaches them under `conditions`.
+    fn add_to(
+        &self,
+        out: &mut StaticEvaluated,
+        conditions: &[Condition<F>],
+        collected: &mut Collected<F>,
+    ) {
+        out.extend(&self.evaluated);
+        for part in &self.collected.parts {
+            collected.push_part(Part {
+                conditions: conditions.iter().chain(&part.conditions).cloned().collect(),
+                evaluated: part.evaluated.copy(),
+            });
+        }
+        collected
+            .within_base
+            .extend(self.collected.within_base.iter().map(StaticEvaluated::copy));
+    }
+}
+
+/// State of one walk collecting contributions.
+struct Walk<F: Json> {
+    /// Schemas this path is collecting, to cut reference cycles.
+    path: Vec<usize>,
+    /// A cycle was cut below the schema collecting now, so what it contributes depends on the path.
+    cut: bool,
+    /// Contributions of schemas reached along several paths, `None` if they depend on the instance
+    /// in a way parts cannot express.
+    done: AHashMap<usize, Option<Relative<F>>>,
+}
+
+impl<F: Json> Walk<F> {
+    fn new() -> Self {
+        Walk {
+            path: Vec::new(),
+            cut: false,
+            done: AHashMap::new(),
+        }
+    }
+}
+
 /// Parts beyond this many make the walk the cheaper path.
 const MAX_PARTS: usize = 64;
+/// Parts the base set contains are dropped only once it is complete, so collecting allows more.
+/// Paths through `then`, `else` or `dependentSchemas` to one `$ref` target bring their parts under
+/// other conditions each, and paths through `anyOf` bring its branches again, so without a bound
+/// they double at every level.
+const MAX_COLLECTED_PARTS: usize = MAX_PARTS * 4;
 
 /// `patternProperties` regexes built with the configured engine, as `patternProperties` builds them.
 /// One list per engine keeps the engine choice out of the per-pattern loop.
@@ -296,6 +419,8 @@ struct Evaluated {
     first: u64,
     rest: Vec<u64>,
     count: usize,
+    /// `$ref` targets already marked into this set: marking one again adds nothing.
+    marked: AHashSet<usize>,
 }
 
 impl Evaluated {
@@ -304,6 +429,7 @@ impl Evaluated {
             first: 0,
             rest: vec![0; members.saturating_sub(1) / 64],
             count: 0,
+            marked: AHashSet::new(),
         }
     }
 
@@ -350,12 +476,24 @@ pub(crate) struct PropertyValidators<F: Json = SerdeJson> {
     any_of: Vec<(SchemaNode<F>, PropertyValidators<F>)>,
     one_of: Vec<(SchemaNode<F>, PropertyValidators<F>)>,
     conditional: Option<Box<ConditionalValidators<F>>>,
-    ref_: Option<Checked<F, PendingPropertyValidators<F>>>,
-    dynamic_ref: Option<Checked<F, PendingPropertyValidators<F>>>,
-    recursive_ref: Option<Checked<F, PendingPropertyValidators<F>>>,
+    ref_: Option<PropertyReference<F>>,
+    dynamic_ref: Option<PropertyReference<F>>,
+    recursive_ref: Option<PropertyReference<F>>,
     /// Dependent schema validators from "dependentSchemas" keyword.
     /// `Arc` keeps this struct `Clone` for the pending cell: `F::PreparedKey` itself has no `Clone` bound.
     dependent: Vec<DependentEntry<F>>,
+    /// The cell references back into this schema point at, when this is a copy of it.
+    referenced: Option<PendingPropertyValidators<F>>,
+}
+
+impl<F: Json> Drop for PropertyValidators<F> {
+    fn drop(&mut self) {
+        unevaluated::drop_references([
+            self.ref_.take(),
+            self.dynamic_ref.take(),
+            self.recursive_ref.take(),
+        ]);
+    }
 }
 
 impl<F: Json> Clone for PropertyValidators<F> {
@@ -373,6 +511,7 @@ impl<F: Json> Clone for PropertyValidators<F> {
             dynamic_ref: self.dynamic_ref.clone(),
             recursive_ref: self.recursive_ref.clone(),
             dependent: self.dependent.clone(),
+            referenced: self.referenced.clone(),
         }
     }
 }
@@ -419,7 +558,7 @@ impl<F: Json> PropertyValidators<F> {
         out: &mut StaticEvaluated,
         conditions: &[Condition<F>],
         collected: &mut Collected<F>,
-        path: &mut Vec<usize>,
+        walk: &mut Walk<F>,
         marking: Marking,
     ) -> bool {
         if self.dynamic_ref.is_some()
@@ -430,13 +569,62 @@ impl<F: Json> PropertyValidators<F> {
         }
         // A cycle returns to a node this path is already collecting.
         let id = std::ptr::from_ref(self) as usize;
-        if path.contains(&id) {
+        if walk.path.contains(&id) {
+            walk.cut = true;
             return true;
         }
-        path.push(id);
-        let collected_all =
-            self.collect_contributions_inner(out, conditions, collected, path, marking);
-        path.pop();
+        walk.path.push(id);
+        let branches = collected.within_base.len();
+        let collected_all = self
+            .collect_contributions_inner(out, conditions, collected, walk, marking)
+            && collected.parts.len() <= MAX_COLLECTED_PARTS
+            && collected.within_base.len() <= MAX_COLLECTED_PARTS;
+        walk.path.pop();
+        collected.settle_within(branches, out);
+        collected_all
+    }
+
+    /// [`Self::collect_contributions`] below the root for a `$ref` target other references share.
+    /// Every condition a schema adds extends its caller's, so what it contributes under none of
+    /// them serves every path that reaches it.
+    fn collect_shared_contributions(
+        &self,
+        out: &mut StaticEvaluated,
+        conditions: &[Condition<F>],
+        collected: &mut Collected<F>,
+        walk: &mut Walk<F>,
+    ) -> bool {
+        let id = std::ptr::from_ref(self) as usize;
+        if let Some(done) = walk.done.get(&id) {
+            return match done {
+                Some(relative) => {
+                    relative.add_to(out, conditions, collected);
+                    true
+                }
+                None => false,
+            };
+        }
+        let mut relative = Relative {
+            evaluated: StaticEvaluated::default(),
+            collected: Collected::new(),
+        };
+        let outer_cut = std::mem::replace(&mut walk.cut, false);
+        let collected_all = self.collect_contributions(
+            false,
+            &mut relative.evaluated,
+            &[],
+            &mut relative.collected,
+            walk,
+            Marking::Verdict,
+        );
+        let cut = std::mem::replace(&mut walk.cut, outer_cut);
+        walk.cut |= cut;
+        if collected_all {
+            relative.add_to(out, conditions, collected);
+        }
+        if !cut {
+            walk.done.insert(id, collected_all.then_some(relative));
+        }
         collected_all
     }
 
@@ -445,7 +633,7 @@ impl<F: Json> PropertyValidators<F> {
         out: &mut StaticEvaluated,
         conditions: &[Condition<F>],
         collected: &mut Collected<F>,
-        path: &mut Vec<usize>,
+        walk: &mut Walk<F>,
         marking: Marking,
     ) -> bool {
         out.names.extend(self.properties.iter().cloned());
@@ -466,7 +654,7 @@ impl<F: Json> PropertyValidators<F> {
                     branch,
                     guarded(Condition::Valid(node.clone())),
                     collected,
-                    path,
+                    walk,
                     Marking::Verdict,
                 )
             } else {
@@ -475,7 +663,7 @@ impl<F: Json> PropertyValidators<F> {
                     out,
                     conditions,
                     collected,
-                    path,
+                    walk,
                     Marking::Verdict,
                 )
             };
@@ -484,21 +672,24 @@ impl<F: Json> PropertyValidators<F> {
             }
         }
         if let Some(ref_) = &self.ref_ {
-            let target = initialized(&ref_.validators);
+            let target = ref_.validators.get();
             let collected_all = match ref_.check().filter(|_| report) {
                 Some(check) => Self::collect_part(
-                    target,
+                    &target,
                     guarded(Condition::Valid(check.clone())),
                     collected,
-                    path,
+                    walk,
                     Marking::Verdict,
                 ),
+                None if ref_.validators.is_shared() => {
+                    target.collect_shared_contributions(out, conditions, collected, walk)
+                }
                 None => target.collect_contributions(
                     false,
                     out,
                     conditions,
                     collected,
-                    path,
+                    walk,
                     Marking::Verdict,
                 ),
             };
@@ -515,7 +706,7 @@ impl<F: Json> PropertyValidators<F> {
                 &dependent.validators,
                 nested,
                 collected,
-                path,
+                walk,
                 Marking::Verdict,
             ) {
                 return false;
@@ -530,7 +721,7 @@ impl<F: Json> PropertyValidators<F> {
                     &mut evaluated,
                     &when_valid,
                     collected,
-                    path,
+                    walk,
                     Marking::Verdict,
                 ) {
                     return false;
@@ -545,7 +736,7 @@ impl<F: Json> PropertyValidators<F> {
                             &then_.validators,
                             nested,
                             collected,
-                            path,
+                            walk,
                             Marking::Verdict,
                         )
                     }
@@ -554,7 +745,7 @@ impl<F: Json> PropertyValidators<F> {
                         &mut evaluated,
                         &when_valid,
                         collected,
-                        path,
+                        walk,
                         Marking::Verdict,
                     ),
                 };
@@ -562,7 +753,7 @@ impl<F: Json> PropertyValidators<F> {
                     return false;
                 }
             }
-            collected.parts.push(Part {
+            collected.push_part(Part {
                 conditions: when_valid,
                 evaluated,
             });
@@ -575,7 +766,7 @@ impl<F: Json> PropertyValidators<F> {
                     &else_.validators,
                     when_invalid,
                     collected,
-                    path,
+                    walk,
                     Marking::Verdict,
                 ) {
                     return false;
@@ -584,16 +775,13 @@ impl<F: Json> PropertyValidators<F> {
         }
         for (_, branch) in self.any_of.iter().chain(&self.one_of) {
             let mut evaluated = StaticEvaluated::default();
-            let mut nested = Collected {
-                parts: Vec::new(),
-                within_base: Vec::new(),
-            };
+            let mut nested = Collected::new();
             if !branch.collect_contributions(
                 false,
                 &mut evaluated,
                 &[],
                 &mut nested,
-                path,
+                walk,
                 Marking::Verdict,
             ) || !nested.parts.iter().all(|part| part.evaluated.is_empty())
             {
@@ -609,7 +797,7 @@ impl<F: Json> PropertyValidators<F> {
         branch: &PropertyValidators<F>,
         conditions: Vec<Condition<F>>,
         collected: &mut Collected<F>,
-        path: &mut Vec<usize>,
+        walk: &mut Walk<F>,
         marking: Marking,
     ) -> bool {
         let mut evaluated = StaticEvaluated::default();
@@ -618,12 +806,12 @@ impl<F: Json> PropertyValidators<F> {
             &mut evaluated,
             &conditions,
             collected,
-            path,
+            walk,
             marking,
         ) {
             return false;
         }
-        collected.parts.push(Part {
+        collected.push_part(Part {
             conditions,
             evaluated,
         });
@@ -665,7 +853,7 @@ impl<F: Json> PropertyValidators<F> {
             }
         }
         match &self.ref_ {
-            Some(ref_) => initialized(&ref_.validators).collect_static(false, out, visited),
+            Some(ref_) => ref_.validators.get().collect_static(false, out, visited),
             None => true,
         }
     }
@@ -716,12 +904,15 @@ impl<F: Json> PropertyValidators<F> {
             .flatten()
         {
             if reference.counts(instance, ctx, marking) {
-                initialized(&reference.validators).mark_evaluated_properties(
-                    instance,
-                    properties,
-                    ctx,
-                    Marking::Verdict,
-                );
+                let target = reference.validators.get();
+                // A `$ref` target is reached along many paths, which would otherwise repeat its walk
+                // once per path
+                if properties
+                    .marked
+                    .insert(std::ptr::from_ref(&*target) as usize)
+                {
+                    target.mark_evaluated_properties(instance, properties, ctx, Marking::Verdict);
+                }
             }
         }
 
@@ -880,26 +1071,41 @@ fn compile_property_validators<'a, F: Json>(
     parent: &'a Map<String, Value>,
     root: bool,
 ) -> Result<PropertyValidators<F>, ValidationError<'a>> {
-    let pending = compile_pending_property_validators(ctx, parent, root)?;
-    // Only a reference cycle through this node keeps another handle to the cell
-    Ok(match Arc::try_unwrap(pending) {
-        Ok(cell) => cell
-            .into_inner()
-            .expect("pending node is initialized before it is returned"),
-        Err(shared) => initialized(&shared).clone(),
-    })
+    let deferred = ctx.deferred_property_targets();
+    let pending = Arc::new(OnceLock::new());
+    fill_property_validators(ctx, parent, root, &pending)?;
+    ctx.compile_deferred_property_targets(deferred)?;
+    // References back into this schema hold the cell weakly, so the copy keeps it for them
+    if Arc::weak_count(&pending) > 0 {
+        let mut validators = initialized(&pending).clone();
+        validators.referenced = Some(pending);
+        return Ok(validators);
+    }
+    Ok(Arc::try_unwrap(pending)
+        .ok()
+        .and_then(OnceLock::into_inner)
+        .expect("pending node is initialized before it is returned"))
 }
 
-/// The same compilation, handing back the cell cyclic references share.
+/// The validators of the `$ref` target `parent`, into the cell references to it share.
+fn fill_target_property_validators<'a, F: Json>(
+    ctx: &compiler::Context<'a, F>,
+    parent: &'a Map<String, Value>,
+    pending: &PendingPropertyValidators<F>,
+) -> Result<(), ValidationError<'static>> {
+    fill_property_validators(ctx, parent, false, pending).map_err(ValidationError::to_owned)
+}
+
+/// The same compilation, into the cell cyclic references share.
 /// `root` is the schema with the keyword, the only one whose subschemas are checked: below it, a
 /// subschema that validates implies every one it applies in place.
-fn compile_pending_property_validators<'a, F: Json>(
+fn fill_property_validators<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
     root: bool,
-) -> Result<PendingPropertyValidators<F>, ValidationError<'a>> {
-    // Create a pending node and cache it before compiling to handle circular refs
-    let pending = Arc::new(OnceLock::new());
+    pending: &PendingPropertyValidators<F>,
+) -> Result<(), ValidationError<'a>> {
+    // Cache the cell before compiling to handle circular refs
     let shadowed = ctx.cache_pending_property_validators_for_schema(parent, pending.clone());
 
     let applicator = ctx.has_vocabulary(&Vocabulary::Applicator);
@@ -949,6 +1155,7 @@ fn compile_pending_property_validators<'a, F: Json>(
         } else {
             Vec::new()
         },
+        referenced: None,
     };
 
     pending
@@ -958,14 +1165,7 @@ fn compile_pending_property_validators<'a, F: Json>(
     // Hand the entry back to an outer compilation of the same schema, if any
     ctx.restore_pending_property_validators_for_schema(parent, shadowed);
 
-    Ok(pending)
-}
-
-/// Every cell is initialized before compilation returns, so validation never sees an empty one.
-fn initialized<F: Json>(pending: &PendingPropertyValidators<F>) -> &PropertyValidators<F> {
-    pending
-        .get()
-        .expect("pending node is initialized before validation")
+    Ok(())
 }
 
 fn compile_properties<'a, F: Json>(
@@ -1187,34 +1387,31 @@ fn compile_ref<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &Map<String, Value>,
     root: bool,
-) -> Result<Option<Checked<F, PendingPropertyValidators<F>>>, ValidationError<'a>> {
+) -> Result<Option<PropertyReference<F>>, ValidationError<'a>> {
     let Some(Value::String(reference)) = parent.get("$ref") else {
         return Ok(None);
     };
 
     let resolved = ctx.lookup(reference).map_err(ValidationError::from)?;
 
+    let target = ref_::locate_reference_target(ctx, "$ref", reference, &resolved)
+        .map_err(ValidationError::from)?;
     let (contents, resolver, draft) = resolved.into_inner();
     if let Value::Object(subschema) = &contents {
         let vocabularies = resolver.find_vocabularies(draft, contents);
-        let ref_ctx =
-            ctx.with_resolver_and_draft(resolver, draft, vocabularies, ctx.location().clone())?;
+        // At the target's own location, the same for every reference to it
+        let ref_ctx = ctx
+            .with_resolver_and_draft(resolver, draft, vocabularies, target.location)?
+            .with_resource_start(target.resource_start);
 
-        // Circular reference: the target is already being compiled - return its pending node.
         let check = if root {
             unevaluated::reference(ctx, parent, "$ref").map_err(ValidationError::to_owned)?
         } else {
             None
         };
-        if let Some(pending) = ref_ctx.get_pending_property_validators_for_schema(subschema) {
-            return Ok(Some(Checked::new(check, pending)));
-        }
-
-        Ok(Some(Checked::new(
-            check,
-            compile_pending_property_validators(&ref_ctx, subschema, false)
-                .map_err(ValidationError::to_owned)?,
-        )))
+        let validators =
+            ref_ctx.property_validators_for_target(subschema, fill_target_property_validators)?;
+        Ok(Some(Checked::new(check, validators)))
     } else {
         Ok(None)
     }
@@ -1224,7 +1421,7 @@ fn compile_dynamic_ref<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &Map<String, Value>,
     root: bool,
-) -> Result<Option<Checked<F, PendingPropertyValidators<F>>>, ValidationError<'a>> {
+) -> Result<Option<PropertyReference<F>>, ValidationError<'a>> {
     let Some(Value::String(reference)) = parent.get("$dynamicRef") else {
         return Ok(None);
     };
@@ -1233,27 +1430,24 @@ fn compile_dynamic_ref<'a, F: Json>(
         .lookup_dynamic_ref(reference)
         .map_err(ValidationError::from)?;
 
+    let target = ref_::locate_reference_target(ctx, "$dynamicRef", reference, &resolved)
+        .map_err(ValidationError::from)?;
     let (contents, resolver, draft) = resolved.into_inner();
     if let Value::Object(subschema) = &contents {
         let vocabularies = resolver.find_vocabularies(draft, contents);
-        let ref_ctx =
-            ctx.with_resolver_and_draft(resolver, draft, vocabularies, ctx.location().clone())?;
+        // At the target's own location, the same for every reference to it
+        let ref_ctx = ctx
+            .with_resolver_and_draft(resolver, draft, vocabularies, target.location)?
+            .with_resource_start(target.resource_start);
 
-        // Circular reference: the target is already being compiled - return its pending node.
         let check = if root {
             unevaluated::reference(ctx, parent, "$dynamicRef").map_err(ValidationError::to_owned)?
         } else {
             None
         };
-        if let Some(pending) = ref_ctx.get_pending_property_validators_for_schema(subschema) {
-            return Ok(Some(Checked::new(check, pending)));
-        }
-
-        Ok(Some(Checked::new(
-            check,
-            compile_pending_property_validators(&ref_ctx, subschema, false)
-                .map_err(ValidationError::to_owned)?,
-        )))
+        let validators =
+            ref_ctx.property_validators_for_target(subschema, fill_target_property_validators)?;
+        Ok(Some(Checked::new(check, validators)))
     } else {
         Ok(None)
     }
@@ -1263,10 +1457,10 @@ fn compile_recursive_ref<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &Map<String, Value>,
     root: bool,
-) -> Result<Option<Checked<F, PendingPropertyValidators<F>>>, ValidationError<'a>> {
-    if !parent.contains_key("$recursiveRef") {
+) -> Result<Option<PropertyReference<F>>, ValidationError<'a>> {
+    let Some(Value::String(reference)) = parent.get("$recursiveRef") else {
         return Ok(None);
-    }
+    };
 
     // For $recursiveRef, we need to resolve the reference and check if it's already being compiled
     let resolved = ctx
@@ -1274,29 +1468,25 @@ fn compile_recursive_ref<'a, F: Json>(
         .map_err(ValidationError::from)?;
 
     // Create context for the resolved reference and check its cache key
+    let target = ref_::locate_reference_target(ctx, "$recursiveRef", reference, &resolved)
+        .map_err(ValidationError::from)?;
     let (contents, resolver, draft) = resolved.into_inner();
     if let Value::Object(subschema) = &contents {
         let vocabularies = resolver.find_vocabularies(draft, contents);
-        let ref_ctx =
-            ctx.with_resolver_and_draft(resolver, draft, vocabularies, ctx.location().clone())?;
+        // At the target's own location, the same for every reference to it
+        let ref_ctx = ctx
+            .with_resolver_and_draft(resolver, draft, vocabularies, target.location)?
+            .with_resource_start(target.resource_start);
 
-        // Check if we're already compiling this schema (circular reference)
         let check = if root {
             unevaluated::reference(ctx, parent, "$recursiveRef")
                 .map_err(ValidationError::to_owned)?
         } else {
             None
         };
-        if let Some(pending) = ref_ctx.get_pending_property_validators_for_schema(subschema) {
-            return Ok(Some(Checked::new(check, pending)));
-        }
-
-        // Not circular, compile normally
-        Ok(Some(Checked::new(
-            check,
-            compile_pending_property_validators(&ref_ctx, subschema, false)
-                .map_err(ValidationError::to_owned)?,
-        )))
+        let validators =
+            ref_ctx.property_validators_for_target(subschema, fill_target_property_validators)?;
+        Ok(Some(Checked::new(check, validators)))
     } else {
         Ok(None)
     }
@@ -1416,16 +1606,13 @@ impl<F: Json> UnevaluatedPropertiesValidator<F> {
 
     fn collect_contributions(&self, marking: Marking) -> Option<Contributions<F>> {
         let mut base = StaticEvaluated::default();
-        let mut collected = Collected {
-            parts: Vec::new(),
-            within_base: Vec::new(),
-        };
+        let mut collected = Collected::new();
         if !self.validators.collect_contributions(
             true,
             &mut base,
             &[],
             &mut collected,
-            &mut Vec::new(),
+            &mut Walk::new(),
             marking,
         ) || !collected
             .within_base
@@ -1678,10 +1865,12 @@ pub(crate) fn compile<'a, F: Json>(
     parent: &'a Map<String, Value>,
     schema: &'a Value,
 ) -> Option<CompilationResult<'a, F>> {
-    match schema.as_bool() {
-        Some(true) => None, // unevaluatedProperties: true is a no-op
-        _ => Some(UnevaluatedPropertiesValidator::compile(ctx, parent)),
+    // unevaluatedProperties: true is a no-op
+    if let Some(true) = schema.as_bool() {
+        return None;
     }
+    ctx.record_unevaluated();
+    Some(UnevaluatedPropertiesValidator::compile(ctx, parent))
 }
 
 #[cfg(test)]
@@ -1727,6 +1916,8 @@ mod tests {
     #[test_case(&declaring_conditionally(&["parameters", LONG]), &json!({"kind": 1, LONG: 1}), true; "condition holds")]
     #[test_case(&declaring_conditionally(&["parameters", LONG]), &json!({"kind": 1, LONG_OTHER_MIDDLE: 1}), false; "condition holds, other middle")]
     #[test_case(&declaring_conditionally(&["parameters", LONG]), &json!({LONG: 1}), false; "condition fails")]
+    #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$recursiveRef": "#foo", "properties": {"a": {}}, "unevaluatedProperties": false}), &json!({"a": 1}), true; "named recursive reference, declared")]
+    #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$recursiveRef": "#foo", "properties": {"a": {}}, "unevaluatedProperties": false}), &json!({"b": 1}), false; "named recursive reference, undeclared")]
     fn names_evaluated_by_properties(schema: &Value, instance: &Value, valid: bool) {
         if valid {
             tests_util::is_valid(schema, instance);
@@ -2382,5 +2573,158 @@ mod tests {
         assert_eq!(validator.is_valid(instance), expected);
         assert_eq!(validator.validate(instance).is_ok(), expected);
         assert_eq!(without_resource.is_valid(instance), expected);
+    }
+
+    fn sharing_targets(applicator: &str, reference: &str) -> Value {
+        let levels = 32;
+        let mut definitions = Map::new();
+        for level in 0..levels {
+            let next = format!("#/$defs/d{}", level + 1);
+            definitions.insert(
+                format!("d{level}"),
+                json!({applicator: [{reference: next}, {reference: next}], "properties": {"p": {}}}),
+            );
+        }
+        definitions.insert(format!("d{levels}"), json!({"required": ["p"]}));
+        json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$defs": definitions,
+            reference: "#/$defs/d0",
+            "unevaluatedProperties": false
+        })
+    }
+
+    // Each definition applies the next one twice, so a schema handled once per path never finishes
+    #[test_case("$ref")]
+    #[test_case("$dynamicRef")]
+    fn shared_reference_targets(reference: &str) {
+        assert!(crate::validator_for(&sharing_targets("allOf", reference)).is_ok());
+    }
+
+    // `anyOf` stops at the first valid branch, so validation stays within one path per level
+    #[test_case(&json!({"p": 1}), true; "evaluated")]
+    #[test_case(&json!({"p": 1, "q": 2}), false; "unevaluated")]
+    fn shared_reference_targets_in_any_of(instance: &Value, expected: bool) {
+        let validator =
+            crate::validator_for(&sharing_targets("anyOf", "$ref")).expect("schema compiles");
+        assert_eq!(validator.is_valid(instance), expected);
+        assert_eq!(validator.validate(instance).is_ok(), expected);
+    }
+
+    fn chain(definition: fn(&str) -> Value) -> Value {
+        chain_to(definition, json!({"required": ["p"]}))
+    }
+
+    fn chain_to(definition: fn(&str) -> Value, last: Value) -> Value {
+        chain_of(32, definition, last)
+    }
+
+    fn chain_of(levels: usize, definition: fn(&str) -> Value, last: Value) -> Value {
+        let mut definitions = Map::new();
+        for level in 0..levels {
+            definitions.insert(
+                format!("d{level}"),
+                definition(&format!("#/$defs/d{}", level + 1)),
+            );
+        }
+        definitions.insert(format!("d{levels}"), last);
+        json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$defs": definitions,
+            "$ref": "#/$defs/d0",
+            "unevaluatedProperties": false
+        })
+    }
+
+    // Both `allOf` branches bring the conditional parts of the next definition, so keeping each
+    // copy doubles them at every level
+    #[test]
+    fn shared_reference_targets_with_conditional_parts() {
+        let validator = crate::validator_for(&chain(|next| {
+            json!({
+                "allOf": [{"$ref": next}, {"$ref": next}],
+                "if": {"required": ["x"]},
+                "then": {"properties": {"y": {}}},
+                "properties": {"p": {}}
+            })
+        }))
+        .expect("schema compiles");
+        assert!(!validator.is_valid(&json!({"p": 1, "q": 2})));
+    }
+
+    // `then` and `else` bring the parts of the next definition under other conditions each, so
+    // they double at every level while validation follows one path
+    #[test_case(&json!({"p": 1, "x": 1, "t": 2}), true; "evaluated")]
+    #[test_case(&json!({"p": 1, "t": 2}), false; "unevaluated")]
+    fn shared_reference_targets_in_then_and_else(instance: &Value, expected: bool) {
+        let validator = crate::validator_for(&chain(|next| {
+            json!({
+                "if": {"required": ["x"]},
+                "then": {"$ref": next, "properties": {"t": {}}},
+                "else": {"$ref": next},
+                "properties": {"p": {}, "x": {}}
+            })
+        }))
+        .expect("schema compiles");
+        assert_eq!(validator.is_valid(instance), expected);
+        assert_eq!(validator.validate(instance).is_ok(), expected);
+    }
+
+    // Every `anyOf` branch validates, so each path to a definition reaches it, and validation walks
+    // the conditional in the last one
+    #[test_case(&json!({"p": 1}), true; "evaluated")]
+    #[test_case(&json!({"p": 1, "q": 2}), false; "unevaluated")]
+    fn shared_reference_targets_in_any_of_with_conditional(instance: &Value, expected: bool) {
+        let validator = crate::validator_for(&chain_to(
+            |next| json!({"anyOf": [{"$ref": next}, {"$ref": next}], "properties": {"p": {}}}),
+            json!({"required": ["p"], "if": {"required": ["x"]}, "then": {"properties": {"r": {}}}}),
+        ))
+        .expect("schema compiles");
+        assert_eq!(validator.is_valid(instance), expected);
+        assert_eq!(validator.validate(instance).is_ok(), expected);
+    }
+
+    // Every `anyOf` branch validates, so each path to a definition reaches it, and the last one
+    // returns to the first for `c`
+    #[test_case(&json!({"p": 1}), true; "evaluated")]
+    #[test_case(&json!({"p": 1, "q": 2}), false; "unevaluated")]
+    #[test_case(&json!({"p": 1, "c": {"p": 1, "q": 2}}), false; "unevaluated below")]
+    fn shared_reference_targets_in_any_of_with_cycle(instance: &Value, expected: bool) {
+        let validator = crate::validator_for(&chain_to(
+            |next| json!({"anyOf": [{"$ref": next}, {"$ref": next}], "properties": {"p": {}}}),
+            json!({
+                "required": ["p"],
+                "properties": {"c": {"$ref": "#/$defs/d0", "unevaluatedProperties": false}}
+            }),
+        ))
+        .expect("schema compiles");
+        assert_eq!(validator.is_valid(instance), expected);
+        assert_eq!(validator.validate(instance).is_ok(), expected);
+    }
+
+    // Far more definitions than nested calls fit on the stack
+    #[test]
+    fn long_reference_chain() {
+        let schema = chain_of(
+            5000,
+            |next| json!({"$ref": next}),
+            json!({"properties": {"p": {}}}),
+        );
+        assert!(crate::validator_for(&schema).is_ok());
+    }
+
+    // Longer than the build compiles on the call stack, so later definitions compile after
+    // their referrers
+    #[test_case(&json!({"p": 1}), true; "evaluated")]
+    #[test_case(&json!({"p": 1, "q": 2}), false; "unevaluated")]
+    fn deferred_reference_chain(instance: &Value, expected: bool) {
+        let validator = crate::validator_for(&chain_of(
+            64,
+            |next| json!({"$ref": next}),
+            json!({"properties": {"p": {}}}),
+        ))
+        .expect("schema compiles");
+        assert_eq!(validator.is_valid(instance), expected);
+        assert_eq!(validator.validate(instance).is_ok(), expected);
     }
 }

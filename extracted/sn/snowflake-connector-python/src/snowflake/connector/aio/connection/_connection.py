@@ -13,6 +13,7 @@ from typing import Any, TypeVar, overload
 
 from ..._common.telemetry import AsyncTelemetryClient
 from ..._internal.api_client.client_api import async_core_driver, core_driver
+from ..._internal.browser_opener import EventLoopBrowserOpener, register_browser_opener
 from ..._internal.config_utils import create_config_settings_from_dict
 from ..._internal.connection import (
     APPLICATION_NAME,
@@ -26,6 +27,7 @@ from ..._internal.connection import (
     requires_open,
     validate_query_id,
 )
+from ..._internal.connection.decorators import is_inherited_through_fork
 from ..._internal.connection.freezable_proxy import ConnectionInfoProxy as _ConnectionInfoProxy
 from ..._internal.connection.freezable_proxy import SessionParametersProxy as _SessionParametersProxy
 from ..._internal.decorators import (
@@ -47,11 +49,13 @@ from ..._internal.protobuf_gen.database_driver_v1_pb2 import (
     DatabaseHandle,
     WrapperIdentity,
 )
+from ..._internal.query_status import parse_query_status, query_status_info_from_response
 from ..._internal.text_utils import split_statements
-from ..._internal.utils import get_application_path
+from ..._internal.utils import _rewrite_legacy_statement_params_kwargs, get_application_path
 from ...connection_config import ConnectionConfig
 from ...constants import QueryStatus
 from ...errors import Error, ProgrammingError
+from ...query_status import QueryStatusInfo
 from ...version import __version__
 from ..cursor import CursorInstance, CursorType, DictCursor, SnowflakeCursor, SnowflakeCursorBase
 
@@ -154,7 +158,11 @@ class Connection(ConnectionMixin):
             )
 
         try:
-            if self.config.mfa_callback is None:
+            if self.config.open_external_browser_callback is not None:
+                await self._initialize_core_connection_with_browser_callback(
+                    conn_handle, db_handle, self.config.open_external_browser_callback
+                )
+            elif self.config.mfa_callback is None:
                 await self._initialize_core_connection(conn_handle, db_handle)
             else:
                 await self._initialize_core_connection_with_mfa_callback(
@@ -175,6 +183,7 @@ class Connection(ConnectionMixin):
 
         self.conn_handle = conn_handle
         self.db_handle = db_handle
+        self._owner_pid = os.getpid()
         self._ever_opened = True
         self._session_parameters = _SessionParametersProxy(conn_handle)
         self._connection_info = _ConnectionInfoProxy(conn_handle)
@@ -193,6 +202,15 @@ class Connection(ConnectionMixin):
                 application_path=get_application_path(),
             ),
         )
+
+    async def _initialize_core_connection_with_browser_callback(
+        self,
+        conn_handle: ConnectionHandle,
+        db_handle: DatabaseHandle,
+        browser_callback: Callable[[str], object],
+    ) -> None:
+        register_browser_opener(conn_handle, EventLoopBrowserOpener(browser_callback, asyncio.get_running_loop()))
+        await self._initialize_core_connection(conn_handle, db_handle)
 
     async def _initialize_core_connection_with_mfa_callback(
         self,
@@ -350,6 +368,8 @@ class Connection(ConnectionMixin):
         # allocates a handle in __init__ and does not need this guard.
         if self.conn_handle is None:
             return self._ever_opened
+        if is_inherited_through_fork(self._owner_pid):
+            return True
         try:
             response = core_driver.connection_is_closed(conn_handle=self.conn_handle)
             return bool(response.is_closed)
@@ -404,6 +424,7 @@ class Connection(ConnectionMixin):
         cursor_class: CursorType = SnowflakeCursor,
         **kwargs: Any,
     ) -> Iterable[CursorInstance]:
+        _rewrite_legacy_statement_params_kwargs(kwargs)
         stream = StringIO(sql_text)
         stream_generator = self.execute_stream(
             stream,
@@ -425,6 +446,7 @@ class Connection(ConnectionMixin):
         cursor_class: CursorType = SnowflakeCursor,
         **kwargs: Any,
     ) -> AsyncGenerator[CursorInstance, None]:
+        _rewrite_legacy_statement_params_kwargs(kwargs)
         for sql, is_put_or_get in split_statements(stream, remove_comments=remove_comments):
             if not sql:
                 continue
@@ -477,6 +499,16 @@ class Connection(ConnectionMixin):
         return status
 
     @api_telemetry
+    async def get_query_status_info(self, sf_qid: str) -> QueryStatusInfo:
+        """Retrieve status and execution metadata for the query with ``sf_qid``.
+
+        Unlike :meth:`get_query_status`, this returns timings (epoch ms start/end
+        and duration in ms), warehouse details, and error fields when present.
+        """
+        status, response = await self._get_query_status_with_response(sf_qid)
+        return query_status_info_from_response(response, status, query_id_fallback=sf_qid)
+
+    @api_telemetry
     async def get_query_status_throw_if_error(self, sf_qid: str) -> QueryStatus:
         status, response = await self._get_query_status_with_response(sf_qid)
         if self.is_an_error(status):
@@ -495,12 +527,7 @@ class Connection(ConnectionMixin):
             conn_handle=self.conn_handle,
             query_id=sf_qid,
         )
-        try:
-            status = QueryStatus[response.status_name]
-        except KeyError:
-            logger.warning("Unknown query status %r; treating as NO_DATA", response.status_name)
-            status = QueryStatus.NO_DATA
-        return status, response
+        return parse_query_status(response.status_name), response
 
 
 SnowflakeConnection = Connection

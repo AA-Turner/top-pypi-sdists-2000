@@ -50,6 +50,8 @@ class _ErrorKindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_ErrorKind.V
     """Snowflake query failure (syntax, missing object, ...)"""
     ERROR_KIND_TIMEOUT: _ErrorKind.ValueType  # 14
     ERROR_KIND_STAGE_BINDING: _ErrorKind.ValueType  # 15
+    ERROR_KIND_AMBIGUOUS_REMOTE_FILE: _ErrorKind.ValueType  # 16
+    """more than one stage file matches a single-file request"""
 
 class ErrorKind(_ErrorKind, metaclass=_ErrorKindEnumTypeWrapper):
     """classifies a DriverException, wrappers dispatch on `DriverException.kind`."""
@@ -72,6 +74,8 @@ ERROR_KIND_QUERY_FAILED: ErrorKind.ValueType  # 13
 """Snowflake query failure (syntax, missing object, ...)"""
 ERROR_KIND_TIMEOUT: ErrorKind.ValueType  # 14
 ERROR_KIND_STAGE_BINDING: ErrorKind.ValueType  # 15
+ERROR_KIND_AMBIGUOUS_REMOTE_FILE: ErrorKind.ValueType  # 16
+"""more than one stage file matches a single-file request"""
 Global___ErrorKind: _TypeAlias = ErrorKind  # noqa: Y015
 
 class _IoClass:
@@ -898,6 +902,28 @@ class ArrowSchemaPtr(_message.Message):
 Global___ArrowSchemaPtr: _TypeAlias = ArrowSchemaPtr  # noqa: Y015
 
 @_typing.final
+class ArrowArrayPtr(_message.Message):
+    """Arrow array pointer (C Data Interface `struct ArrowArray`)"""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_FIELD_NUMBER: _builtins.int
+    value: _builtins.bytes
+    """8-byte pointer (encoded as little-endian)"""
+    def __init__(
+        self,
+        *,
+        value: _builtins.bytes = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ArrowArrayPtr: _TypeAlias = ArrowArrayPtr  # noqa: Y015
+
+@_typing.final
 class BinaryDataPtr(_message.Message):
     """=============================================================================
     POINTER TYPES - For passing data references to core
@@ -1426,6 +1452,7 @@ class ConnectionGetInfoResponse(_message.Message):
     NO_PROXY_FIELD_NUMBER: _builtins.int
     SESSION_TOKEN_EXPIRES_AT_MS_FIELD_NUMBER: _builtins.int
     MASTER_TOKEN_EXPIRES_AT_MS_FIELD_NUMBER: _builtins.int
+    SERVER_SCHEMA_FIELD_NUMBER: _builtins.int
     host: _builtins.str
     port: _builtins.int
     server_url: _builtins.str
@@ -1450,6 +1477,10 @@ class ConnectionGetInfoResponse(_message.Message):
     include_master_token.
     """
     master_token_expires_at_ms: _builtins.int
+    server_schema: _builtins.str
+    """Schema most recently reported by the server for the session. Unlike
+    `schema`, it is never filled in from the configured value.
+    """
     def __init__(
         self,
         *,
@@ -1473,10 +1504,11 @@ class ConnectionGetInfoResponse(_message.Message):
         no_proxy: _builtins.str | None = ...,
         session_token_expires_at_ms: _builtins.int | None = ...,
         master_token_expires_at_ms: _builtins.int | None = ...,
+        server_schema: _builtins.str | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_account", b"_account", "_database", b"_database", "_host", b"_host", "_master_token", b"_master_token", "_master_token_expires_at_ms", b"_master_token_expires_at_ms", "_no_proxy", b"_no_proxy", "_port", b"_port", "_proxy_host", b"_proxy_host", "_proxy_password", b"_proxy_password", "_proxy_port", b"_proxy_port", "_proxy_user", b"_proxy_user", "_role", b"_role", "_schema", b"_schema", "_server_url", b"_server_url", "_session_id", b"_session_id", "_session_token", b"_session_token", "_session_token_expires_at_ms", b"_session_token_expires_at_ms", "_user", b"_user", "_user_agent", b"_user_agent", "_warehouse", b"_warehouse", "account", b"account", "database", b"database", "host", b"host", "master_token", b"master_token", "master_token_expires_at_ms", b"master_token_expires_at_ms", "no_proxy", b"no_proxy", "port", b"port", "proxy_host", b"proxy_host", "proxy_password", b"proxy_password", "proxy_port", b"proxy_port", "proxy_user", b"proxy_user", "role", b"role", "schema", b"schema", "server_url", b"server_url", "session_id", b"session_id", "session_token", b"session_token", "session_token_expires_at_ms", b"session_token_expires_at_ms", "user", b"user", "user_agent", b"user_agent", "warehouse", b"warehouse"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_account", b"_account", "_database", b"_database", "_host", b"_host", "_master_token", b"_master_token", "_master_token_expires_at_ms", b"_master_token_expires_at_ms", "_no_proxy", b"_no_proxy", "_port", b"_port", "_proxy_host", b"_proxy_host", "_proxy_password", b"_proxy_password", "_proxy_port", b"_proxy_port", "_proxy_user", b"_proxy_user", "_role", b"_role", "_schema", b"_schema", "_server_schema", b"_server_schema", "_server_url", b"_server_url", "_session_id", b"_session_id", "_session_token", b"_session_token", "_session_token_expires_at_ms", b"_session_token_expires_at_ms", "_user", b"_user", "_user_agent", b"_user_agent", "_warehouse", b"_warehouse", "account", b"account", "database", b"database", "host", b"host", "master_token", b"master_token", "master_token_expires_at_ms", b"master_token_expires_at_ms", "no_proxy", b"no_proxy", "port", b"port", "proxy_host", b"proxy_host", "proxy_password", b"proxy_password", "proxy_port", b"proxy_port", "proxy_user", b"proxy_user", "role", b"role", "schema", b"schema", "server_schema", b"server_schema", "server_url", b"server_url", "session_id", b"session_id", "session_token", b"session_token", "session_token_expires_at_ms", b"session_token_expires_at_ms", "user", b"user", "user_agent", b"user_agent", "warehouse", b"warehouse"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_account", b"_account", "_database", b"_database", "_host", b"_host", "_master_token", b"_master_token", "_master_token_expires_at_ms", b"_master_token_expires_at_ms", "_no_proxy", b"_no_proxy", "_port", b"_port", "_proxy_host", b"_proxy_host", "_proxy_password", b"_proxy_password", "_proxy_port", b"_proxy_port", "_proxy_user", b"_proxy_user", "_role", b"_role", "_schema", b"_schema", "_server_url", b"_server_url", "_session_id", b"_session_id", "_session_token", b"_session_token", "_session_token_expires_at_ms", b"_session_token_expires_at_ms", "_user", b"_user", "_user_agent", b"_user_agent", "_warehouse", b"_warehouse", "account", b"account", "database", b"database", "host", b"host", "master_token", b"master_token", "master_token_expires_at_ms", b"master_token_expires_at_ms", "no_proxy", b"no_proxy", "port", b"port", "proxy_host", b"proxy_host", "proxy_password", b"proxy_password", "proxy_port", b"proxy_port", "proxy_user", b"proxy_user", "role", b"role", "schema", b"schema", "server_url", b"server_url", "session_id", b"session_id", "session_token", b"session_token", "session_token_expires_at_ms", b"session_token_expires_at_ms", "user", b"user", "user_agent", b"user_agent", "warehouse", b"warehouse"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_account", b"_account", "_database", b"_database", "_host", b"_host", "_master_token", b"_master_token", "_master_token_expires_at_ms", b"_master_token_expires_at_ms", "_no_proxy", b"_no_proxy", "_port", b"_port", "_proxy_host", b"_proxy_host", "_proxy_password", b"_proxy_password", "_proxy_port", b"_proxy_port", "_proxy_user", b"_proxy_user", "_role", b"_role", "_schema", b"_schema", "_server_schema", b"_server_schema", "_server_url", b"_server_url", "_session_id", b"_session_id", "_session_token", b"_session_token", "_session_token_expires_at_ms", b"_session_token_expires_at_ms", "_user", b"_user", "_user_agent", b"_user_agent", "_warehouse", b"_warehouse", "account", b"account", "database", b"database", "host", b"host", "master_token", b"master_token", "master_token_expires_at_ms", b"master_token_expires_at_ms", "no_proxy", b"no_proxy", "port", b"port", "proxy_host", b"proxy_host", "proxy_password", b"proxy_password", "proxy_port", b"proxy_port", "proxy_user", b"proxy_user", "role", b"role", "schema", b"schema", "server_schema", b"server_schema", "server_url", b"server_url", "session_id", b"session_id", "session_token", b"session_token", "session_token_expires_at_ms", b"session_token_expires_at_ms", "user", b"user", "user_agent", b"user_agent", "warehouse", b"warehouse"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__account: _TypeAlias = _typing.Literal["account"]  # noqa: Y015
     _WhichOneofArgType__account: _TypeAlias = _typing.Literal["_account", b"_account"]  # noqa: Y015
@@ -1504,6 +1536,8 @@ class ConnectionGetInfoResponse(_message.Message):
     _WhichOneofArgType__role: _TypeAlias = _typing.Literal["_role", b"_role"]  # noqa: Y015
     _WhichOneofReturnType__schema: _TypeAlias = _typing.Literal["schema"]  # noqa: Y015
     _WhichOneofArgType__schema: _TypeAlias = _typing.Literal["_schema", b"_schema"]  # noqa: Y015
+    _WhichOneofReturnType__server_schema: _TypeAlias = _typing.Literal["server_schema"]  # noqa: Y015
+    _WhichOneofArgType__server_schema: _TypeAlias = _typing.Literal["_server_schema", b"_server_schema"]  # noqa: Y015
     _WhichOneofReturnType__server_url: _TypeAlias = _typing.Literal["server_url"]  # noqa: Y015
     _WhichOneofArgType__server_url: _TypeAlias = _typing.Literal["_server_url", b"_server_url"]  # noqa: Y015
     _WhichOneofReturnType__session_id: _TypeAlias = _typing.Literal["session_id"]  # noqa: Y015
@@ -1544,6 +1578,8 @@ class ConnectionGetInfoResponse(_message.Message):
     def WhichOneof(self, oneof_group: _WhichOneofArgType__role) -> _WhichOneofReturnType__role | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__schema) -> _WhichOneofReturnType__schema | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__server_schema) -> _WhichOneofReturnType__server_schema | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__server_url) -> _WhichOneofReturnType__server_url | None: ...
     @_typing.overload
@@ -1914,7 +1950,12 @@ class ConnectionUseSchemaRequest(_message.Message):
 
     CONN_HANDLE_FIELD_NUMBER: _builtins.int
     SCHEMA_FIELD_NUMBER: _builtins.int
+    DATABASE_FIELD_NUMBER: _builtins.int
     schema: _builtins.str
+    database: _builtins.str
+    """Database that qualifies the schema. When unset or empty, the schema is
+    qualified with the session's current database.
+    """
     @_builtins.property
     def conn_handle(self) -> Global___ConnectionHandle: ...
     def __init__(
@@ -1922,12 +1963,15 @@ class ConnectionUseSchemaRequest(_message.Message):
         *,
         conn_handle: Global___ConnectionHandle | None = ...,
         schema: _builtins.str = ...,
+        database: _builtins.str | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_database", b"_database", "conn_handle", b"conn_handle", "database", b"database"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle", "schema", b"schema"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_database", b"_database", "conn_handle", b"conn_handle", "database", b"database", "schema", b"schema"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
+    _WhichOneofReturnType__database: _TypeAlias = _typing.Literal["database"]  # noqa: Y015
+    _WhichOneofArgType__database: _TypeAlias = _typing.Literal["_database", b"_database"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__database) -> _WhichOneofReturnType__database | None: ...
 
 Global___ConnectionUseSchemaRequest: _TypeAlias = ConnectionUseSchemaRequest  # noqa: Y015
 
@@ -2572,37 +2616,97 @@ Global___UploadStreamHandle: _TypeAlias = UploadStreamHandle  # noqa: Y015
 
 @_typing.final
 class ConnectionUploadStreamBeginRequest(_message.Message):
-    """Chunked streaming PUT, part 1/3: registers the PUT SQL and opens a session
-    that accumulates chunks handed in via ConnectionUploadStreamChunk. The core
-    does not contact GS until ConnectionUploadStreamFinish — bounding wrapper
-    memory to ~one chunk while preserving the existing upload path (digest,
-    retry, CSE, multipart) unchanged. Backs JDBC `uploadStream` and Python
-    `cursor.execute(file_stream=…)`.
+    """Chunked streaming PUT, part 1/3: registers the PUT SQL or stage target and
+    opens a session that accumulates chunks handed in via
+    ConnectionUploadStreamChunk. The core does not contact GS or the XP backend
+    until ConnectionUploadStreamFinish — bounding wrapper memory to ~one chunk
+    while preserving the existing upload path (digest, retry, CSE, multipart)
+    unchanged. `sql` backs JDBC `uploadStream` and Python
+    `cursor.execute(file_stream=…)`; `stage` backs Python `_upload_stream` and
+    `upload_stream`.
     """
 
     DESCRIPTOR: _descriptor.Descriptor
 
     CONN_HANDLE_FIELD_NUMBER: _builtins.int
     SQL_FIELD_NUMBER: _builtins.int
+    STAGE_FIELD_NUMBER: _builtins.int
     sql: _builtins.str
     """The PUT SQL statement. Must begin with PUT and reference a `file://`
     path whose basename is used as the destination filename in the stage.
     """
     @_builtins.property
     def conn_handle(self) -> Global___ConnectionHandle: ...
+    @_builtins.property
+    def stage(self) -> Global___StageUploadTarget:
+        """The stage file to write and its PUT options, for callers that hold no
+        PUT SQL.
+        """
+
     def __init__(
         self,
         *,
         conn_handle: Global___ConnectionHandle | None = ...,
         sql: _builtins.str = ...,
+        stage: Global___StageUploadTarget | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle", "sql", b"sql", "stage", b"stage", "target", b"target"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle", "sql", b"sql"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle", "sql", b"sql", "stage", b"stage", "target", b"target"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_target: _TypeAlias = _typing.Literal["sql", "stage"]  # noqa: Y015
+    _WhichOneofArgType_target: _TypeAlias = _typing.Literal["target", b"target"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_target) -> _WhichOneofReturnType_target | None: ...
+
+Global___ConnectionUploadStreamBeginRequest: _TypeAlias = ConnectionUploadStreamBeginRequest  # noqa: Y015
+
+@_typing.final
+class StageUploadTarget(_message.Message):
+    """Destination of a chunked upload given without PUT SQL."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    @_typing.final
+    class OptionsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        value: _builtins.str
+        def __init__(
+            self,
+            *,
+            key: _builtins.str = ...,
+            value: _builtins.str = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    STAGE_LOCATION_FIELD_NUMBER: _builtins.int
+    OPTIONS_FIELD_NUMBER: _builtins.int
+    stage_location: _builtins.str
+    """Full destination path including the file name, e.g. `@stage/dir/name.csv`."""
+    @_builtins.property
+    def options(self) -> _containers.ScalarMap[_builtins.str, _builtins.str]:
+        """As in `ConnectionStageUploadRequest.options`."""
+
+    def __init__(
+        self,
+        *,
+        stage_location: _builtins.str = ...,
+        options: _abc.Mapping[_builtins.str, _builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["options", b"options", "stage_location", b"stage_location"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-Global___ConnectionUploadStreamBeginRequest: _TypeAlias = ConnectionUploadStreamBeginRequest  # noqa: Y015
+Global___StageUploadTarget: _TypeAlias = StageUploadTarget  # noqa: Y015
 
 @_typing.final
 class ConnectionUploadStreamBeginResponse(_message.Message):
@@ -2674,6 +2778,11 @@ class ConnectionUploadStreamFinishRequest(_message.Message):
     buffered chunks into a re-readable source, and runs the PUT. Mirrors
     `ResultSetResponse`: a PUT-shaped result set (handle + descriptor), so the
     caller can read the standard 8-column PUT rowset.
+    Cancelling the operation reports CANCELLED and consumes the session either
+    way, so the caller starts a new upload. A cancel while the server runs the
+    PUT aborts it there; a cancel during the cloud upload stops it without
+    leaving a partial file on the stage. A cancel that lands after the cloud has
+    accepted the file still reports CANCELLED, with the file already staged.
     """
 
     DESCRIPTOR: _descriptor.Descriptor
@@ -2759,6 +2868,183 @@ class ConnectionUploadStreamAbortResponse(_message.Message):
 Global___ConnectionUploadStreamAbortResponse: _TypeAlias = ConnectionUploadStreamAbortResponse  # noqa: Y015
 
 @_typing.final
+class ConnectionStageUploadRequest(_message.Message):
+    """Uploads local files to a stage without the caller rendering PUT SQL. The core
+    builds the PUT when it must ask GS for stage credentials, and drives the
+    upload directly when a host backend serves stage I/O.
+
+    `stage_location` is the stage reference as the caller holds it, optionally
+    single-quoted. A missing `@` prefix is added unless it begins with `@` or
+    `snow://`, or, outside a stored procedure, with `/` or `'`.
+    `options` carries PUT options by name (`AUTO_COMPRESS`, `OVERWRITE`,
+    `SOURCE_COMPRESSION`, `PARALLEL`). Names are case-insensitive. Values are
+    written as in PUT SQL.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    @_typing.final
+    class OptionsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        value: _builtins.str
+        def __init__(
+            self,
+            *,
+            key: _builtins.str = ...,
+            value: _builtins.str = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    CONN_HANDLE_FIELD_NUMBER: _builtins.int
+    LOCAL_FILE_NAME_FIELD_NUMBER: _builtins.int
+    STAGE_LOCATION_FIELD_NUMBER: _builtins.int
+    OPTIONS_FIELD_NUMBER: _builtins.int
+    local_file_name: _builtins.str
+    """Local file or glob, optionally `file://`-prefixed and single-quoted."""
+    stage_location: _builtins.str
+    @_builtins.property
+    def conn_handle(self) -> Global___ConnectionHandle: ...
+    @_builtins.property
+    def options(self) -> _containers.ScalarMap[_builtins.str, _builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        conn_handle: Global___ConnectionHandle | None = ...,
+        local_file_name: _builtins.str = ...,
+        stage_location: _builtins.str = ...,
+        options: _abc.Mapping[_builtins.str, _builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle", "local_file_name", b"local_file_name", "options", b"options", "stage_location", b"stage_location"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ConnectionStageUploadRequest: _TypeAlias = ConnectionStageUploadRequest  # noqa: Y015
+
+@_typing.final
+class ConnectionStageUploadResponse(_message.Message):
+    """Same shape as `ResultSetResponse`: the standard 8-column PUT rowset."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    RESULT_SET_HANDLE_FIELD_NUMBER: _builtins.int
+    RESULT_DESCRIPTOR_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def result_set_handle(self) -> Global___ResultSetHandle: ...
+    @_builtins.property
+    def result_descriptor(self) -> Global___ResultSetDescriptor: ...
+    def __init__(
+        self,
+        *,
+        result_set_handle: Global___ResultSetHandle | None = ...,
+        result_descriptor: Global___ResultSetDescriptor | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["result_descriptor", b"result_descriptor", "result_set_handle", b"result_set_handle"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["result_descriptor", b"result_descriptor", "result_set_handle", b"result_set_handle"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ConnectionStageUploadResponse: _TypeAlias = ConnectionStageUploadResponse  # noqa: Y015
+
+@_typing.final
+class ConnectionStageDownloadRequest(_message.Message):
+    """Downloads stage files to a local directory without the caller rendering GET
+    SQL. The core builds the GET when it must ask GS for stage credentials, and
+    lists and downloads the files directly when a host backend serves stage I/O.
+
+    `stage_location` names a stage file or a prefix, interpreted as in
+    `ConnectionStageUploadRequest.stage_location`. `options` carries GET options
+    by name (`PARALLEL`, `PATTERN`), as in `ConnectionStageUploadRequest.options`.
+    A host listing has no `PATTERN` argument, so a non-empty `PATTERN` is listed
+    through `ls`.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    @_typing.final
+    class OptionsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        value: _builtins.str
+        def __init__(
+            self,
+            *,
+            key: _builtins.str = ...,
+            value: _builtins.str = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    CONN_HANDLE_FIELD_NUMBER: _builtins.int
+    STAGE_LOCATION_FIELD_NUMBER: _builtins.int
+    TARGET_DIRECTORY_FIELD_NUMBER: _builtins.int
+    OPTIONS_FIELD_NUMBER: _builtins.int
+    stage_location: _builtins.str
+    target_directory: _builtins.str
+    """Local directory, optionally `file://`-prefixed and single-quoted."""
+    @_builtins.property
+    def conn_handle(self) -> Global___ConnectionHandle: ...
+    @_builtins.property
+    def options(self) -> _containers.ScalarMap[_builtins.str, _builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        conn_handle: Global___ConnectionHandle | None = ...,
+        stage_location: _builtins.str = ...,
+        target_directory: _builtins.str = ...,
+        options: _abc.Mapping[_builtins.str, _builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["conn_handle", b"conn_handle", "options", b"options", "stage_location", b"stage_location", "target_directory", b"target_directory"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ConnectionStageDownloadRequest: _TypeAlias = ConnectionStageDownloadRequest  # noqa: Y015
+
+@_typing.final
+class ConnectionStageDownloadResponse(_message.Message):
+    """Same shape as `ResultSetResponse`: the standard GET rowset."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    RESULT_SET_HANDLE_FIELD_NUMBER: _builtins.int
+    RESULT_DESCRIPTOR_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def result_set_handle(self) -> Global___ResultSetHandle: ...
+    @_builtins.property
+    def result_descriptor(self) -> Global___ResultSetDescriptor: ...
+    def __init__(
+        self,
+        *,
+        result_set_handle: Global___ResultSetHandle | None = ...,
+        result_descriptor: Global___ResultSetDescriptor | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["result_descriptor", b"result_descriptor", "result_set_handle", b"result_set_handle"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["result_descriptor", b"result_descriptor", "result_set_handle", b"result_set_handle"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ConnectionStageDownloadResponse: _TypeAlias = ConnectionStageDownloadResponse  # noqa: Y015
+
+@_typing.final
 class DownloadStreamHandle(_message.Message):
     """Handle for a chunked download stream session opened by
     ConnectionDownloadStreamBegin. Opaque outside sf_core, same shape as the
@@ -2791,7 +3077,12 @@ class ConnectionDownloadStreamBeginRequest(_message.Message):
     session that streams the file from cloud storage without ever landing the
     whole file on local disk or fully buffering it in memory. The core keeps
     only a small bounded window of bytes in flight regardless of file size.
-    Supports S3, GCS, and Azure-backed stages.
+    Supports S3, GCS, and Azure-backed stages. A stage served by a host backend
+    is also supported, but the host hands the core the whole file at once.
+    Cancelling the operation while the GET runs aborts it on the server.
+    Cancelling while the cloud download opens, or while a host backend reads the
+    file, sends no abort-request. In every case the call reports CANCELLED and
+    opens no session.
     """
 
     DESCRIPTOR: _descriptor.Descriptor
@@ -2860,6 +3151,9 @@ class ConnectionDownloadStreamChunkRequest(_message.Message):
     not just advisory guidance — to keep its bounded-memory guarantee a real
     guarantee. eof is true once the producer has finished and no more bytes
     remain.
+    Cancelling the operation ends the whole stream, not just this call: the
+    call reports CANCELLED, the download is aborted, and every later chunk call
+    on the session fails. ConnectionDownloadStreamClose still releases it.
     """
 
     DESCRIPTOR: _descriptor.Descriptor
@@ -3591,7 +3885,12 @@ Global___DatabaseFetchChunkResponse: _TypeAlias = DatabaseFetchChunkResponse  # 
 
 @_typing.final
 class ResultSetGetStreamRequest(_message.Message):
-    """ResultSet RPCs"""
+    """ResultSet RPCs
+
+    Opening a result whose first chunk is remote downloads that chunk before the call completes.
+    Cancelling the operation is observed while the result is being opened: the call then reports
+    CANCELLED and returns no stream.
+    """
 
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -3630,6 +3929,57 @@ class ResultSetGetStreamResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___ResultSetGetStreamResponse: _TypeAlias = ResultSetGetStreamResponse  # noqa: Y015
+
+@_typing.final
+class ResultSetExportStreamRequest(_message.Message):
+    """The caller allocates the `ArrowArrayStream` that `out_stream` points to, initialized in the
+    released state (`release` is NULL), and neither reads nor frees it until the call completes.
+    On success the core fills it. Once the call completes, whatever it reports, the caller owns
+    the slot and releases it.
+
+    Cancelling the operation is observed while the result is being opened: the call then
+    reports CANCELLED and leaves the slot unwritten.
+
+    The stream's `get_next` waits while remote chunks download, so it runs on a thread that may
+    block.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    RESULT_SET_HANDLE_FIELD_NUMBER: _builtins.int
+    OUT_STREAM_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def result_set_handle(self) -> Global___ResultSetHandle: ...
+    @_builtins.property
+    def out_stream(self) -> Global___ArrowArrayStreamPtr: ...
+    def __init__(
+        self,
+        *,
+        result_set_handle: Global___ResultSetHandle | None = ...,
+        out_stream: Global___ArrowArrayStreamPtr | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["out_stream", b"out_stream", "result_set_handle", b"result_set_handle"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["out_stream", b"out_stream", "result_set_handle", b"result_set_handle"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ResultSetExportStreamRequest: _TypeAlias = ResultSetExportStreamRequest  # noqa: Y015
+
+@_typing.final
+class ResultSetExportStreamResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ResultSetExportStreamResponse: _TypeAlias = ResultSetExportStreamResponse  # noqa: Y015
 
 @_typing.final
 class ResultSetGetChunksRequest(_message.Message):
@@ -3711,6 +4061,71 @@ class ResultSetReleaseResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___ResultSetReleaseResponse: _TypeAlias = ResultSetReleaseResponse  # noqa: Y015
+
+@_typing.final
+class ArrowStreamGetNextBatchRequest(_message.Message):
+    """Calls `get_next` on the Arrow C stream at `stream`, which writes the next batch into the
+    caller-allocated `ArrowArray` at `out_array`. `stream` must be a stream the core exported.
+    The core reads it with its own Arrow C stream functions.
+    The core cannot detect dangling pointer or a bitwise copy of a stream that has since been moved
+    or released; passing either is undefined behaviour. The core keeps no state between calls.
+
+    `out_array` is initialized in the released state (`release` is NULL); a live array is rejected
+    with INVALID_ARGUMENT and left as it is. The end of the stream is `status` 0 with `out_array`
+    released. When `status` is not 0, `out_array` is released and holds no batch.
+
+    Arrow C streams are not thread-safe. The caller makes at most one call on a stream at a time
+    and, until the call completes, does not call the stream's functions, release the stream, or
+    read or free `out_array`. Overlapping calls on one stream are undefined behaviour.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    STREAM_FIELD_NUMBER: _builtins.int
+    OUT_ARRAY_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def stream(self) -> Global___ArrowArrayStreamPtr: ...
+    @_builtins.property
+    def out_array(self) -> Global___ArrowArrayPtr: ...
+    def __init__(
+        self,
+        *,
+        stream: Global___ArrowArrayStreamPtr | None = ...,
+        out_array: Global___ArrowArrayPtr | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["out_array", b"out_array", "stream", b"stream"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["out_array", b"out_array", "stream", b"stream"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ArrowStreamGetNextBatchRequest: _TypeAlias = ArrowStreamGetNextBatchRequest  # noqa: Y015
+
+@_typing.final
+class ArrowStreamGetNextBatchResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    STATUS_FIELD_NUMBER: _builtins.int
+    ERROR_MESSAGE_FIELD_NUMBER: _builtins.int
+    status: _builtins.int
+    """The `errno`-compatible value `get_next` returned; 0 on success."""
+    error_message: _builtins.str
+    """The stream's `get_last_error` text when `status` is not 0, if it gave one."""
+    def __init__(
+        self,
+        *,
+        status: _builtins.int = ...,
+        error_message: _builtins.str | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_error_message", b"_error_message", "error_message", b"error_message"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_error_message", b"_error_message", "error_message", b"error_message", "status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__error_message: _TypeAlias = _typing.Literal["error_message"]  # noqa: Y015
+    _WhichOneofArgType__error_message: _TypeAlias = _typing.Literal["_error_message", b"_error_message"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__error_message) -> _WhichOneofReturnType__error_message | None: ...
+
+Global___ArrowStreamGetNextBatchResponse: _TypeAlias = ArrowStreamGetNextBatchResponse  # noqa: Y015
 
 @_typing.final
 class ValidationIssue(_message.Message):
@@ -4479,9 +4894,18 @@ Global___TelemetrySendLogRequest: _TypeAlias = TelemetrySendLogRequest  # noqa: 
 SERVICE_ERROR_FIELD_NUMBER: _builtins.int
 METHOD_ERROR_FIELD_NUMBER: _builtins.int
 ASYNC_FIRST_FIELD_NUMBER: _builtins.int
+LIMITED_CANCELLATION_FIELD_NUMBER: _builtins.int
 service_error: _extension_dict._ExtensionFieldDescriptor[_descriptor_pb2.ServiceOptions, _builtins.str]
 method_error: _extension_dict._ExtensionFieldDescriptor[_descriptor_pb2.MethodOptions, _builtins.str]
 async_first: _extension_dict._ExtensionFieldDescriptor[_descriptor_pb2.MethodOptions, _builtins.bool]
 """Marks a slow, cancellable RPC as async-first: language generators emit a
-Future/awaitable-returning client method instead of a blocking one.
+Future/awaitable-returning client method instead of a blocking one, the RPC
+receives an `OperationCtx`, and the transport does not race it against
+cancellation. Cancelling a marked RPC is supported unless it is also marked
+`limited_cancellation`.
+"""
+limited_cancellation: _extension_dict._ExtensionFieldDescriptor[_descriptor_pb2.MethodOptions, _builtins.bool]
+"""Cancelling this `async_first` RPC does not behave as it does for other marked
+RPCs; the RPC's own comment states what cancellation does. This proto_generator
+rejects the marker on an RPC that is not `async_first`.
 """

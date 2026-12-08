@@ -64,14 +64,15 @@ class AsyncNullConnectionPool(_BaseNullConnectionPool, AsyncConnectionPool[ACT])
             max_lifetime=max_lifetime,
             max_idle=max_idle,
             reconnect_timeout=reconnect_timeout,
+            reconnect_failed=reconnect_failed,
             num_workers=num_workers,
         )
 
     async def wait(self, timeout: float = 30.0) -> None:
         """
-        Create a connection for test.
+        Create a connection for testing.
 
-        Calling this function will verify that the connectivity with the
+        Calling this function will verify that the connectivity to the
         database works as expected. However the connection will not be stored
         in the pool.
 
@@ -83,16 +84,20 @@ class AsyncNullConnectionPool(_BaseNullConnectionPool, AsyncConnectionPool[ACT])
         async with self._lock:
             assert not self._pool_full_event
             self._pool_full_event = AEvent()
+            # Account for the connection created to run the test. It will be
+            # discounted when the connection is closed, or by
+            # `_add_connection()` if every connection attempt fails.
+            self._nconns += 1
 
         logger.info("waiting for pool %r initialization", self.name)
         self.run_task(AddConnection(self))
-        if not await self._pool_full_event.wait_timeout(timeout):
-            await self.close()  # stop all the tasks
-            raise PoolTimeout(f"pool initialization incomplete after {timeout} sec")
-
-        async with self._lock:
-            assert self._pool_full_event
-            self._pool_full_event = None
+        try:
+            if not await self._pool_full_event.wait_timeout(timeout):
+                await self.close()  # stop all the tasks
+                raise PoolTimeout(f"pool initialization incomplete after {timeout} sec")
+        finally:
+            async with self._lock:
+                self._pool_full_event = None
 
         logger.info("pool %r is ready to use", self.name)
 
@@ -110,7 +115,7 @@ class AsyncNullConnectionPool(_BaseNullConnectionPool, AsyncConnectionPool[ACT])
             self._nconns += 1
 
         elif self.max_waiting and len(self._waiting) >= self.max_waiting:
-            self._stats[self._REQUESTS_ERRORS] += 1
+            self._stats.incr(self._REQUESTS_ERRORS)
             raise TooManyRequests(
                 f"the pool {self.name!r} has already"
                 + f" {len(self._waiting)} requests waiting"
@@ -127,7 +132,7 @@ class AsyncNullConnectionPool(_BaseNullConnectionPool, AsyncConnectionPool[ACT])
 
             conn._pool = None
             if conn.pgconn.transaction_status == TransactionStatus.UNKNOWN:
-                self._stats[self._RETURNS_BAD] += 1
+                self._stats.incr(self._RETURNS_BAD)
             await self._close_connection(conn)
             self._nconns -= 1
             return True
@@ -167,11 +172,12 @@ class AsyncNullConnectionPool(_BaseNullConnectionPool, AsyncConnectionPool[ACT])
             else:
                 # No client waiting for a connection: close the connection
                 await self._close_connection(conn)
+
+                # Discount the connection, accounted for either by
+                # `_get_ready_connection()` or by `wait()`.
+                self._nconns -= 1
+
                 # If we have been asked to wait for pool init, notify the
                 # waiter if the pool is ready.
                 if self._pool_full_event:
                     self._pool_full_event.set()
-                else:
-                    # The connection created by wait shouldn't decrease the
-                    # count of the number of connection used.
-                    self._nconns -= 1

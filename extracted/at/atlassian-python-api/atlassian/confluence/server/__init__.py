@@ -47,17 +47,22 @@ class Server(ConfluenceServerBase):
             "accessmode",
             "admin",
             "audit",
+            "cluster",
+            "color-scheme",
             "content",
             "contentbody",
             "group",
             "health",
+            "label",
             "longtask",
             "metadata",
+            "permissions",
             "reindex",
             "search",
             "space",
             "template",
             "user",
+            "webhooks",
         }
     )
 
@@ -218,6 +223,7 @@ class Server(ConfluenceServerBase):
     def get_plugins_info(self):
         """
         Provide plugins info
+
         :return a json of installed plugins
         """
         url = "rest/plugins/1.0/"
@@ -226,6 +232,7 @@ class Server(ConfluenceServerBase):
     def get_plugin_info(self, plugin_key: str):
         """
         Provide plugin info
+
         :return a json of installed plugins
         """
         url = f"rest/plugins/1.0/{plugin_key}-key"
@@ -234,6 +241,7 @@ class Server(ConfluenceServerBase):
     def get_plugin_license_info(self, plugin_key: str):
         """
         Provide plugin license info
+
         :return a json specific License query
         """
         url = f"rest/plugins/1.0/{plugin_key}-key/license"
@@ -242,6 +250,7 @@ class Server(ConfluenceServerBase):
     def upload_plugin(self, plugin_path: str):
         """
         Provide plugin path for upload into Confluence e.g. useful for auto deploy
+
         :param plugin_path:
         :return:
         """
@@ -259,6 +268,7 @@ class Server(ConfluenceServerBase):
     def delete_plugin(self, plugin_key: str):
         """
         Delete plugin
+
         :param plugin_key:
         :return:
         """
@@ -280,6 +290,7 @@ class Server(ConfluenceServerBase):
     def update_plugin_license(self, plugin_key: str, raw_license: str):
         """
         Update license for plugin
+
         :param plugin_key:
         :param raw_license:
         :return:
@@ -295,6 +306,7 @@ class Server(ConfluenceServerBase):
     def disable_plugin(self, plugin_key: str):
         """
         Disable a plugin
+
         :param plugin_key:
         :return:
         """
@@ -309,6 +321,7 @@ class Server(ConfluenceServerBase):
     def enable_plugin(self, plugin_key: str):
         """
         Enable a plugin
+
         :param plugin_key:
         :return:
         """
@@ -358,6 +371,7 @@ class Server(ConfluenceServerBase):
     def get_page_child_by_type(self, page_id, type="page", start=None, limit=None, expand=None):
         """
         Provide content by type (page, blog, comment)
+
         :param page_id: A string containing the id of the type content container.
         :param type:
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
@@ -416,6 +430,7 @@ class Server(ConfluenceServerBase):
     def get_child_title_list(self, page_id, type="page", start=None, limit=None):
         """
         Find a list of Child title
+
         :param page_id: A string containing the id of the type content container.
         :param type:
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
@@ -429,6 +444,7 @@ class Server(ConfluenceServerBase):
     def get_child_id_list(self, page_id, type="page", start=None, limit=None):
         """
         Find a list of Child id
+
         :param page_id: A string containing the id of the type content container.
         :param type:
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
@@ -442,6 +458,7 @@ class Server(ConfluenceServerBase):
     def get_child_pages(self, page_id, **kwargs):
         """
         Get child pages for the provided page_id
+
         :param page_id:
         :return:
         """
@@ -452,6 +469,7 @@ class Server(ConfluenceServerBase):
     def get_page_id(self, space, title, type="page"):
         """
         Get page ID by searching for it by space key and title - returns the ID from the first result or None if not found.
+
         :param space: SPACE key
         :param title: title
         :param type: type of content: Page or Blogpost. Defaults to page
@@ -465,6 +483,7 @@ class Server(ConfluenceServerBase):
     def get_parent_content_id(self, page_id):
         """
         Provide parent content id from page id
+
         :type page_id: str
         :return:
         """
@@ -480,6 +499,7 @@ class Server(ConfluenceServerBase):
     def get_parent_content_title(self, page_id):
         """
         Provide parent content title from page id
+
         :type page_id: str
         :return:
         """
@@ -495,6 +515,7 @@ class Server(ConfluenceServerBase):
     def get_pages_by_title(self, space, title, start=0, limit=200, expand=None):
         """
         Provide pages by title search
+
         :param space: Space key
         :param title: Title of the page
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
@@ -513,6 +534,7 @@ class Server(ConfluenceServerBase):
         Example request URI(s):
         http://example.com/confluence/rest/api/content/1234?expand=space,body.view,version,container
         http://example.com/confluence/rest/api/content/1234?status=any
+
         :param page_id: Content ID
         :param status: (str) list of Content statuses to filter results on. Default value: [current]
         :param version: (int)
@@ -605,6 +627,7 @@ class Server(ConfluenceServerBase):
     def get_page_labels(self, page_id, prefix=None, start=None, limit=None):
         """
         Returns the list of labels on a piece of Content.
+
         :param page_id: A string containing the id of the labels content container.
         :param prefix: OPTIONAL: The prefixes to filter the labels with {@see Label.Prefix}.
                                 Default: None.
@@ -695,6 +718,7 @@ class Server(ConfluenceServerBase):
     def get_draft_page_by_id(self, page_id, status="draft", expand=None):
         """
         Gets content by id with status = draft
+
         :param page_id: Content ID
         :param status: (str) list of content statuses to filter results on. Default value: [draft]
         :param expand: OPTIONAL: Default value: history,space,version
@@ -809,6 +833,7 @@ class Server(ConfluenceServerBase):
     def get_all_restrictions_for_content(self, content_id):
         """
         Returns info about all restrictions by operation.
+
         :param content_id:
         :return: Return the raw json response
         """
@@ -1000,6 +1025,7 @@ class Server(ConfluenceServerBase):
     ):
         """
         Move page method
+
         :param space_key:
         :param page_id:
         :param target_title:
@@ -1020,6 +1046,7 @@ class Server(ConfluenceServerBase):
     def remove_page_from_trash(self, page_id):
         """
         This method removes a page from trash
+
         :param page_id:
         :return:
         """
@@ -1028,6 +1055,7 @@ class Server(ConfluenceServerBase):
     def remove_page_as_draft(self, page_id):
         """
         This method removes a page from trash if it is a draft
+
         :param page_id:
         :return:
         """
@@ -1036,6 +1064,7 @@ class Server(ConfluenceServerBase):
     def remove_content(self, content_id):
         """
         Remove any content
+
         :param content_id:
         :return:
         """
@@ -1129,6 +1158,7 @@ class Server(ConfluenceServerBase):
     ):
         """
         Create page from scratch
+
         :param space: **space key**, not the display name. Personal-space keys
             commonly look like ``~<account-id>``.
         :param title: page title
@@ -1189,6 +1219,7 @@ class Server(ConfluenceServerBase):
     def add_comment(self, page_id, text):
         """
         Add comment into page
+
         :param page_id
         :param text
         """
@@ -1372,6 +1403,7 @@ class Server(ConfluenceServerBase):
         """
         Attach (upload) a file to a page, if it exists it will update automatically the
         version the new file and keep the old one.
+
         :param title: The page name
         :type  title: ``str``
         :param space: The space name
@@ -1488,6 +1520,7 @@ class Server(ConfluenceServerBase):
         """
         Attach (upload) a file to a page, if it exists it will update automatically the
         version the new file and keep the old one.
+
         :param title: The page name
         :type  title: ``str``
         :param space: The space name
@@ -1645,6 +1678,7 @@ class Server(ConfluenceServerBase):
     def delete_attachment_by_id(self, attachment_id, version):
         """
         Remove completely a file if version is None or delete version
+
         :param attachment_id:
         :param version: file version
         :return:
@@ -1667,6 +1701,7 @@ class Server(ConfluenceServerBase):
         OR
         Just update attachment from source confluence page with new title
         via JSON-RPC.
+
         :param str originalContentId: confluence source page id
         :param str newContentEntityId: confluence destination page id
         :param str originalName: source attachment title
@@ -1688,6 +1723,7 @@ class Server(ConfluenceServerBase):
     def remove_page_attachment_keep_version(self, page_id, filename, keep_last_versions):
         """
         Keep last versions
+
         :param filename:
         :param page_id:
         :param keep_last_versions:
@@ -1715,6 +1751,7 @@ class Server(ConfluenceServerBase):
     def get_attachment_history(self, attachment_id, limit=200, start=0):
         """
         Get attachment history
+
         :param attachment_id
         :param limit
         :param start
@@ -1739,6 +1776,7 @@ class Server(ConfluenceServerBase):
     ):
         """
         Get attachments for page
+
         :param page_id:
         :param start:
         :param limit:
@@ -1778,6 +1816,7 @@ class Server(ConfluenceServerBase):
     def set_page_label(self, page_id, label):
         """
         Set a label on the page
+
         :param page_id: content_id format
         :param label: label to add
         :return:
@@ -1803,6 +1842,7 @@ class Server(ConfluenceServerBase):
     def remove_page_label(self, page_id: str, label: str):
         """
         Delete Confluence page label
+
         :param page_id: content_id format
         :param label: label name
         :return:
@@ -1868,6 +1908,7 @@ class Server(ConfluenceServerBase):
     def get_content_history_by_version_number(self, content_id, version_number, expand=None):
         """
         Get content history by version number
+
         :param content_id:
         :param version_number:
         :return:
@@ -1898,6 +1939,7 @@ class Server(ConfluenceServerBase):
     def remove_content_history(self, page_id, version_number):
         """
         Remove content history. It works as experimental method
+
         :param page_id:
         :param version_number: version number
         :return:
@@ -1907,6 +1949,7 @@ class Server(ConfluenceServerBase):
     def remove_page_history(self, page_id, version_number):
         """
         Remove content history. It works as experimental method
+
         :param page_id:
         :param version_number: version number
         :return:
@@ -1916,6 +1959,7 @@ class Server(ConfluenceServerBase):
     def remove_content_history_in_cloud(self, page_id, version_id):
         """
         Remove content history. It works in CLOUD
+
         :param page_id:
         :param version_id:
         :return:
@@ -1960,6 +2004,7 @@ class Server(ConfluenceServerBase):
     def has_unknown_attachment_error(self, page_id):
         """
         Check has unknown attachment error on page
+
         :param page_id:
         :return:
         """
@@ -1975,6 +2020,7 @@ class Server(ConfluenceServerBase):
     def is_page_content_is_already_updated(self, page_id, body, title=None):
         """
         Compare content and check is already updated or not
+
         :param page_id: Content ID for retrieve storage value
         :param body: Body for compare it
         :param title: Title to compare
@@ -2151,6 +2197,7 @@ class Server(ConfluenceServerBase):
     ):
         """
         Insert body to a page if already exist
+
         :param parent_id:
         :param page_id:
         :param title:
@@ -2260,6 +2307,7 @@ class Server(ConfluenceServerBase):
     ):
         """
         Append body to page if already exist
+
         :param parent_id:
         :param page_id:
         :param title:
@@ -2319,6 +2367,7 @@ class Server(ConfluenceServerBase):
     ):
         """
         Update page or create a page if it is not exists
+
         :param parent_id: optional parent page ID.  Omit for a top-level page.
         :param title: page title
         :param body: page body
@@ -2387,6 +2436,7 @@ class Server(ConfluenceServerBase):
     def convert_wiki_to_storage(self, wiki):
         """
         Convert to Confluence XHTML format from wiki style
+
         :param wiki:
         :return:
         """
@@ -2396,6 +2446,7 @@ class Server(ConfluenceServerBase):
     def convert_storage_to_view(self, storage):
         """
         Convert from Confluence XHTML format to view format
+
         :param storage:
         :return:
         """
@@ -2405,6 +2456,7 @@ class Server(ConfluenceServerBase):
     def set_page_property(self, page_id, data):
         """
         Set the page (content) property e.g. add hash parameters
+
         :param page_id: content_id format
         :param data: property dictionary, or a JSON string representing one
         :return:
@@ -2444,6 +2496,7 @@ class Server(ConfluenceServerBase):
         """
         Update the page (content) property.
         Use json data or independent keys
+
         :param data: property dictionary, or a JSON string representing one
         :param page_id: content_id format
         :data: property data in json format
@@ -2492,6 +2545,7 @@ class Server(ConfluenceServerBase):
     def delete_page_property(self, page_id, page_property):
         """
         Delete the page (content) property e.g. delete key of hash
+
         :param page_id: content_id format
         :param page_property: key of property
         :return:
@@ -2515,6 +2569,7 @@ class Server(ConfluenceServerBase):
     def get_page_property(self, page_id, page_property_key):
         """
         Get the page (content) property e.g. get key of hash
+
         :param page_id: content_id format
         :param page_property_key: key of property
         :return:
@@ -2572,6 +2627,7 @@ class Server(ConfluenceServerBase):
     def get_page_ancestors(self, page_id):
         """
         Provide the ancestors from the page (content) id
+
         :param page_id: content_id format
         :return: get properties
         """
@@ -2602,6 +2658,7 @@ class Server(ConfluenceServerBase):
     ):
         """
         Get all spaces with provided limit
+
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
         :param limit: OPTIONAL: The limit of the number of pages to return, this may be restricted by
                             fixed system limits. Default: 500
@@ -2654,6 +2711,7 @@ class Server(ConfluenceServerBase):
     def archive_space(self, space_key):
         """
         Archive space
+
         :param space_key:
         :return:
         """
@@ -2663,6 +2721,7 @@ class Server(ConfluenceServerBase):
     def get_trashed_contents_by_space(self, space_key, cursor=None, expand=None, limit=100):
         """
         Get trashed contents by space
+
         :param space_key:
         :param cursor:
         :param expand:
@@ -2681,6 +2740,7 @@ class Server(ConfluenceServerBase):
         """
         Remove all content from the trash in the given space,
         deleting them permanently.Example request URI:
+
         :param space_key:
         :return:
         """
@@ -2694,6 +2754,7 @@ class Server(ConfluenceServerBase):
     def get_space(self, space_key, expand=None, params=None, **kwargs):
         """
         Get information about a space through space key
+
         :param space_key: The unique space key name
         :param expand: OPTIONAL: additional info from description, homepage
         :param params: OPTIONAL: dictionary of additional URL parameters
@@ -2796,6 +2857,7 @@ class Server(ConfluenceServerBase):
         Get space content.
         You can specify which type of content want to receive, or get all content types.
         Use expand to get specific content properties or page
+
         :param content_type:
         :param space_key: The unique space key name
         :param depth: OPTIONAL: all|root
@@ -2830,11 +2892,16 @@ class Server(ConfluenceServerBase):
     def get_home_page_of_space(self, space_key):
         """
         Get information about a space through space key
+
         :param space_key: The unique space key name
         :return: Returns homepage
         """
         return self.get_space(space_key, expand="homepage").get("homepage")
 
+    @deprecated(
+        version="5.0.7",
+        reason="Endpoint space/{key}/settings does not exist on Confluence Server/Data Center (Cloud v2 only); no DC replacement",
+    )
     def get_space_settings(self, space_key, **kwargs):
         """Get space settings."""
         return self._get_with_query_kwargs(f"space/{space_key}/settings", **kwargs)
@@ -2843,6 +2910,7 @@ class Server(ConfluenceServerBase):
     def get_user_details_by_username(self, username, expand=None):
         """
         Get information about a user through username
+
         :param username: The username
         :param expand: OPTIONAL expand for get status of user.
                 Possible param is "status". Results are "Active, Deactivated"
@@ -2874,6 +2942,7 @@ class Server(ConfluenceServerBase):
     def get_user_details_by_accountid(self, accountid, expand=None):
         """
         Get information about a user through accountid
+
         :param accountid: The account id
         :param expand: OPTIONAL expand for get status of user.
                 Possible param is "status". Results are "Active, Deactivated"
@@ -2905,6 +2974,7 @@ class Server(ConfluenceServerBase):
     def get_user_details_by_userkey(self, userkey, expand=None):
         """
         Get information about a user through user key
+
         :param userkey: The user key
         :param expand: OPTIONAL expand for get status of user.
                 Possible param is "status". Results are "Active, Deactivated"
@@ -2949,6 +3019,80 @@ class Server(ConfluenceServerBase):
         """Get user by key."""
         return self.get("user", params={"key": user_key, **kwargs})
 
+    def get_user_group_memberships(self, key=None, username=None, expand=None, start=None, limit=None, **kwargs):
+        """
+        Get the groups the given user belongs to.
+
+        :param key: OPTIONAL: user key (takes precedence over username)
+        :param username: OPTIONAL: username
+        """
+        return self._get_with_query_kwargs(
+            "user/memberof", key=key, username=username, expand=expand, start=start, limit=limit, **kwargs
+        )
+
+    def get_user_list(self, expand=None, start=None, limit=None, **kwargs):
+        """Get a list of all users known to Confluence."""
+        return self._get_with_query_kwargs("user/list", expand=expand, start=start, limit=limit, **kwargs)
+
+    def update_current_user(self, data, **kwargs):
+        """Update the current user's details (fullname, email)."""
+        return self.put("user/current", data=data, **kwargs)
+
+    def change_current_user_password(self, new_password, **kwargs):
+        """Change the password of the current user."""
+        return self.post("user/current/password", data={"password": new_password}, **kwargs)
+
+    def get_content_watcher(self, content_id, key=None, username=None, **kwargs):
+        """
+        Check whether a user watches the given content.
+
+        :param content_id: Content ID to check
+        :param key: OPTIONAL: user key (defaults to the current user)
+        :param username: OPTIONAL: username
+        """
+        return self._get_with_query_kwargs(f"user/watch/content/{content_id}", key=key, username=username, **kwargs)
+
+    def watch_content(self, content_id, key=None, username=None, **kwargs):
+        """Make the user watch the given content."""
+        params = {k: v for k, v in {"key": key, "username": username}.items() if v is not None}
+        return self.post(f"user/watch/content/{content_id}", params=params or None, **kwargs)
+
+    def stop_watching_content(self, content_id, key=None, username=None, **kwargs):
+        """Make the user stop watching the given content."""
+        params = {k: v for k, v in {"key": key, "username": username}.items() if v is not None}
+        return self.delete(f"user/watch/content/{content_id}", params=params or None, **kwargs)
+
+    def get_space_watcher(self, space_key, key=None, username=None, content_type=None, **kwargs):
+        """
+        Check whether a user watches a space (optionally only for a content type).
+
+        :param space_key: Space key to check
+        :param key: OPTIONAL: user key (defaults to the current user)
+        :param username: OPTIONAL: username
+        :param content_type: OPTIONAL: restrict the watch to a content type (page, blogpost)
+        """
+        return self._get_with_query_kwargs(
+            f"user/watch/space/{space_key}",
+            key=key,
+            username=username,
+            contentType=content_type,
+            **kwargs,
+        )
+
+    def watch_space(self, space_key, key=None, username=None, content_type=None, **kwargs):
+        """Make the user watch the given space."""
+        params = {
+            k: v for k, v in {"key": key, "username": username, "contentType": content_type}.items() if v is not None
+        }
+        return self.post(f"user/watch/space/{space_key}", params=params or None, **kwargs)
+
+    def stop_watching_space(self, space_key, key=None, username=None, content_type=None, **kwargs):
+        """Make the user stop watching the given space."""
+        params = {
+            k: v for k, v in {"key": key, "username": username, "contentType": content_type}.items() if v is not None
+        }
+        return self.delete(f"user/watch/space/{space_key}", params=params or None, **kwargs)
+
     # Group Management
     def get_groups(self, **kwargs):
         """Get all groups."""
@@ -2961,6 +3105,7 @@ class Server(ConfluenceServerBase):
     def get_group_members(self, group_name="confluence-users", start=None, limit=None, expand=None, **kwargs):
         """
         Get a paginated collection of users in the given group
+
         :param group_name
         :param start: OPTIONAL: The start point of the collection to return.
         :param limit: OPTIONAL: The limit of the number of users to return.
@@ -2999,6 +3144,45 @@ class Server(ConfluenceServerBase):
 
         return response
 
+    def get_group_by_name(self, group_name, expand=None, **kwargs):
+        """
+        Get a group by name (path-parameter form).
+
+        :param group_name: Name of the group
+        :param expand: OPTIONAL: a comma separated list of properties to expand
+        """
+        return self._get_with_query_kwargs(f"group/{group_name}", expand=expand, **kwargs)
+
+    def get_group_ancestors(self, group_name=None, start=None, limit=None, **kwargs):
+        """
+        Get the ancestor groups of the given group.
+
+        :param group_name: OPTIONAL: without it, lists all ancestor relationships
+        """
+        return self._get_with_query_kwargs(
+            "group/groupancestor", groupName=group_name, start=start, limit=limit, **kwargs
+        )
+
+    def get_group_ancestors_by_name(self, group_name, start=None, limit=None, **kwargs):
+        """Get the ancestor groups of the given group (path-parameter form)."""
+        return self._get_with_query_kwargs(f"group/{group_name}/groupancestor", start=start, limit=limit, **kwargs)
+
+    def get_group_parents(self, group_name=None, expand=None, start=None, limit=None, **kwargs):
+        """
+        Get the direct parent groups of the given group.
+
+        :param group_name: OPTIONAL: without it, lists all parent relationships
+        """
+        return self._get_with_query_kwargs(
+            "group/groupparent", groupName=group_name, expand=expand, start=start, limit=limit, **kwargs
+        )
+
+    def get_group_parents_by_name(self, group_name, expand=None, start=None, limit=None, **kwargs):
+        """Get the direct parent groups of the given group (path-parameter form)."""
+        return self._get_with_query_kwargs(
+            f"group/{group_name}/groupparent", expand=expand, start=start, limit=limit, **kwargs
+        )
+
     # Label Management
     def get_labels(self, **kwargs):
         """Get all labels."""
@@ -3007,6 +3191,56 @@ class Server(ConfluenceServerBase):
     def get_content_labels(self, content_id, **kwargs):
         """Get content labels."""
         return self._get_with_query_kwargs(f"content/{content_id}/label", **kwargs)
+
+    def get_popular_labels(self, start=None, limit=None, **kwargs):
+        """Get the most popular labels (used by the most content)."""
+        return self._get_with_query_kwargs("label/popular", start=start, limit=limit, **kwargs)
+
+    def get_recently_used_labels(self, start=None, limit=None, **kwargs):
+        """Get the most recently used labels."""
+        return self._get_with_query_kwargs("label/recent", start=start, limit=limit, **kwargs)
+
+    def get_related_labels(self, label_name, start=None, limit=None, **kwargs):
+        """Get labels that are used together with the given label."""
+        return self._get_with_query_kwargs(f"label/{label_name}/related", start=start, limit=limit, **kwargs)
+
+    def get_labels_detailed(self, label_name=None, owner=None, namespace=None, space_key=None, **kwargs):
+        """
+        Get detailed information about labels matching the filters.
+
+        :param label_name: OPTIONAL: filter by label name
+        :param owner: OPTIONAL: filter by label owner
+        :param namespace: OPTIONAL: filter by label namespace (e.g. ``my``, ``team``)
+        :param space_key: OPTIONAL: filter by space key
+        """
+        params = dict(kwargs.pop("params", {}))
+        if label_name is not None:
+            params["labelName"] = label_name
+        if owner is not None:
+            params["owner"] = owner
+        if namespace is not None:
+            params["namespace"] = namespace
+        if space_key is not None:
+            params["spaceKey"] = space_key
+        return self.get("label/labels", params=params, **kwargs)
+
+    def get_space_labels(self, space_key, start=None, limit=None, **kwargs):
+        """Get the labels used in the given space."""
+        return self._get_with_query_kwargs(f"space/{space_key}/labels", start=start, limit=limit, **kwargs)
+
+    def get_space_popular_labels(self, space_key, start=None, limit=None, **kwargs):
+        """Get the most popular labels used in the given space."""
+        return self._get_with_query_kwargs(f"space/{space_key}/labels/popular", start=start, limit=limit, **kwargs)
+
+    def get_space_recent_labels(self, space_key, start=None, limit=None, **kwargs):
+        """Get the most recently used labels in the given space."""
+        return self._get_with_query_kwargs(f"space/{space_key}/labels/recent", start=start, limit=limit, **kwargs)
+
+    def get_space_related_labels(self, space_key, label_name, start=None, limit=None, **kwargs):
+        """Get labels used together with the given label inside the given space."""
+        return self._get_with_query_kwargs(
+            f"space/{space_key}/labels/{label_name}/related", start=start, limit=limit, **kwargs
+        )
 
     def add_content_labels(self, content_id, data, **kwargs):
         """Add labels to content."""
@@ -3114,6 +3348,10 @@ class Server(ConfluenceServerBase):
         return self.delete(f"content/{content_id}/property/{property_key}", **kwargs)
 
     # Templates
+    @deprecated(
+        version="5.0.7",
+        reason="Confluence Server/Data Center removed the /rest/api/template endpoints; no replacement REST route exists",
+    )
     def create_or_update_template(
         self,
         name,
@@ -3135,24 +3373,30 @@ class Server(ConfluenceServerBase):
         :param str name: If creating, the name of the new template. If updating, the name to change
             the template name to. Set to the current name if this field is not being updated.
         :param dict body: This object is used when creating or updating content.
-            {
-                "storage": {
-                    "value": "<string>",
-                    "representation": "view"
+            ::
+
+                {
+                    "storage": {
+                        "value": "<string>",
+                        "representation": "view"
+                    }
                 }
-            }
+
         :param str template_type: OPTIONAL: The type of the new template. Default: "page".
         :param str template_id: OPTIONAL: The ID of the template being updated. REQUIRED if updating a template.
         :param str description: OPTIONAL: A description of the new template. Max length 255.
         :param list labels: OPTIONAL: Labels for the new template. An array like:
-            [
-                {
-                    "prefix": "<string>",
-                    "name": "<string>",
-                    "id": "<string>",
-                    "label": "<string>",
-                }
-            ]
+            ::
+
+                [
+                    {
+                        "prefix": "<string>",
+                        "name": "<string>",
+                        "id": "<string>",
+                        "label": "<string>",
+                    }
+                ]
+
         :param dict space: OPTIONAL: The key for the space of the new template. Only applies to space templates.
             If not specified, the template will be created as a global template.
         :return:
@@ -3199,12 +3443,17 @@ class Server(ConfluenceServerBase):
             raise
         return response
 
+    @deprecated(
+        version="5.0.7",
+        reason="Confluence Server/Data Center removed the /rest/api/template endpoints; no replacement REST route exists",
+    )
     def get_content_template(self, template_id):
         """
         Get a content template.
 
         This includes information about the template, like the name, the space or blueprint
-            that the template is in, the body of the template, and more.
+        that the template is in, the body of the template, and more.
+
         :param str template_id: The ID of the content template to be returned
         :return:
         """
@@ -3248,6 +3497,7 @@ class Server(ConfluenceServerBase):
     def get_all_blueprints_from_space(self, space, start=0, limit=None, expand=None):
         """
         Get all users blueprints from space. Experimental API
+
         :param space: Space Key
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
         :param limit: OPTIONAL: The limit of the number of pages to return, this may be restricted by
@@ -3278,11 +3528,16 @@ class Server(ConfluenceServerBase):
 
         return response.get("results") or []
 
+    @deprecated(
+        version="5.0.7",
+        reason="Confluence Server/Data Center removed the /rest/api/template endpoints; no replacement REST route exists",
+    )
     def get_blueprint_templates(self, space=None, start=0, limit=None, expand=None):
         """
         Gets all templates provided by blueprints.
 
         Use this method to retrieve all global blueprint templates or all blueprint templates in a space.
+
         :param space: OPTIONAL: The key of the space to be queried for templates. If ``space`` is not
             specified, global blueprint templates will be returned.
         :param start: OPTIONAL: The starting index of the returned templates. Default: None (0).
@@ -3318,8 +3573,10 @@ class Server(ConfluenceServerBase):
     def get_all_templates_from_space(self, space, start=0, limit=None, expand=None):
         """
         Get all users templates from space. Experimental API
-        ref: https://docs.atlassian.com/atlassian-confluence/1000.73.0/com/atlassian/confluence/plugins/restapi\
-    /resources/TemplateResource.html
+
+        Reference:
+        https://docs.atlassian.com/atlassian-confluence/1000.73.0/com/atlassian/confluence/plugins/restapi/resources/TemplateResource.html
+
         :param space: Space Key
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
         :param limit: OPTIONAL: The limit of the number of pages to return, this may be restricted by
@@ -3349,10 +3606,15 @@ class Server(ConfluenceServerBase):
 
         return response.get("results") or []
 
+    @deprecated(
+        version="5.0.7",
+        reason="Confluence Server/Data Center removed the /rest/api/template endpoints; no replacement REST route exists",
+    )
     def get_content_templates(self, space=None, start=0, limit=None, expand=None):
         """
         Get all content templates.
         Use this method to retrieve all global content templates or all content templates in a space.
+
         :param space: OPTIONAL: The key of the space to be queried for templates. If ``space`` is not
             specified, global templates will be returned.
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
@@ -3385,16 +3647,22 @@ class Server(ConfluenceServerBase):
 
         return response.get("results") or []
 
+    @deprecated(
+        version="5.0.7",
+        reason="Confluence Server/Data Center removed the /rest/api/template endpoints; no replacement REST route exists",
+    )
     def remove_template(self, template_id):
         """
         Deletes a template.
 
         This results in different actions depending on the type of template:
-            * If the template is a content template, it is deleted.
-            * If the template is a modified space-level blueprint template, it reverts to the template
-                inherited from the global-level blueprint template.
-            * If the template is a modified global-level blueprint template, it reverts to the default
-                global-level blueprint template.
+
+        * If the template is a content template, it is deleted.
+        * If the template is a modified space-level blueprint template, it reverts to the template
+          inherited from the global-level blueprint template.
+        * If the template is a modified global-level blueprint template, it reverts to the default
+          global-level blueprint template.
+
         Note: Unmodified blueprint templates cannot be deleted.
 
         :param str template_id: The ID of the template to be deleted.
@@ -3402,10 +3670,18 @@ class Server(ConfluenceServerBase):
         """
         return self.delete(f"rest/api/template/{template_id}")
 
+    @deprecated(
+        version="5.0.7",
+        reason="Confluence Server/Data Center removed the /rest/api/template endpoints; no replacement REST route exists",
+    )
     def get_templates(self, **kwargs):
         """Get all templates."""
         return self._get_with_query_kwargs("template", **kwargs)
 
+    @deprecated(
+        version="5.0.7",
+        reason="Confluence Server/Data Center removed the /rest/api/template endpoints; no replacement REST route exists",
+    )
     def get_template(self, template_id, **kwargs):
         """Get template by ID."""
         return self._get_with_query_kwargs(f"template/{template_id}", **kwargs)
@@ -3423,6 +3699,7 @@ class Server(ConfluenceServerBase):
         """
         Search list of draft pages by space key
         Use case is cleanup old drafts from Confluence
+
         :param space: Space Key
         :param status: Can be changed
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
@@ -3504,6 +3781,7 @@ class Server(ConfluenceServerBase):
     def get_all_groups(self, start=0, limit=1000):
         """
         Get all groups from Confluence User management
+
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
         :param limit: OPTIONAL: The limit of the number of groups to return, this may be restricted by
                                 fixed system limits. Default: 1000
@@ -3563,6 +3841,7 @@ class Server(ConfluenceServerBase):
     def get_all_members(self, group_name="confluence-users", expand=None):
         """
         Get  collection of all users in the given group
+
         :param group_name
         :param expand: OPTIONAL: A comma separated list of properties to expand on the content. status
         :return:
@@ -3599,6 +3878,7 @@ class Server(ConfluenceServerBase):
         """
         Get results from cql search result with all related fields
         Search for entities in Confluence using the Confluence Query Language (CQL)
+
         :param cql:
         :param start: OPTIONAL: The start point of the collection to return. Default: 0.
         :param limit: OPTIONAL: The limit of the number of issues to return, this may be restricted by
@@ -3671,6 +3951,7 @@ class Server(ConfluenceServerBase):
     def get_page_as_pdf(self, page_id):
         """
         Export page as standard pdf exporter
+
         :param page_id: Page ID
         :return: PDF File
         """
@@ -3855,6 +4136,7 @@ class Server(ConfluenceServerBase):
     def export_page(self, page_id):
         """
         Alias method for export page as pdf
+
         :param page_id: Page ID
         :return: PDF File
         """
@@ -3863,6 +4145,7 @@ class Server(ConfluenceServerBase):
     def get_descendant_page_id(self, space, parent_id, title):
         """
         Provide  space, parent_id and title of the descendant page, it will return the descendant page_id
+
         :param space: str
         :param parent_id: int
         :param title: str
@@ -3915,6 +4198,7 @@ class Server(ConfluenceServerBase):
         """
         Get health status
         https://confluence.atlassian.com/jirakb/how-to-retrieve-health-check-results-using-rest-api-867195158.html
+
         :return:
         """
         # check as Troubleshooting & Support Tools Plugin
@@ -3928,6 +4212,7 @@ class Server(ConfluenceServerBase):
         """
         Trigger reindexing of Confluence content
         It is not public method for reindex Confluence
+
         :return:
         """
         return self.post("reindex")
@@ -3939,6 +4224,7 @@ class Server(ConfluenceServerBase):
     def reindex_get_status(self):
         """
         Get reindex status of Confluence
+
         :return:
         """
         url = "rest/prototype/1/index/reindex"
@@ -3947,6 +4233,7 @@ class Server(ConfluenceServerBase):
     def synchrony_enable(self):
         """
         Enable Synchrony
+
         :return:
         """
         headers = {"X-Atlassian-Token": "no-check"}
@@ -3956,6 +4243,7 @@ class Server(ConfluenceServerBase):
     def synchrony_disable(self):
         """
         Disable Synchrony
+
         :return:
         """
         headers = {"X-Atlassian-Token": "no-check"}
@@ -3968,6 +4256,7 @@ class Server(ConfluenceServerBase):
     def anonymous(self):
         """
         Get information about how anonymous is represented in confluence
+
         :return:
         """
         try:
@@ -3986,6 +4275,7 @@ class Server(ConfluenceServerBase):
     def check_long_tasks_result(self, start=None, limit=None, expand=None):
         """
         Get result of long tasks
+
         :param start: OPTIONAL: The start point of the collection to return. Default: None (0).
         :param limit: OPTIONAL: The limit of the number of pages to return, this may be restricted by
                             fixed system limits. Default: 50
@@ -4004,6 +4294,7 @@ class Server(ConfluenceServerBase):
     def check_long_task_result(self, task_id, expand=None):
         """
         Get result of long tasks
+
         :param task_id: task id
         :param expand:
         :return:
@@ -4036,6 +4327,7 @@ class Server(ConfluenceServerBase):
     ):
         """
         Fetch a paginated list of AuditRecord instances dating back to a certain time
+
         :param start_date:
         :param end_date:
         :param start:
@@ -4066,6 +4358,7 @@ class Server(ConfluenceServerBase):
     def team_calendars_get_sub_calendars(self, include=None, viewing_space_key=None, calendar_context=None):
         """
         Get subscribed calendars
+
         :param include:
         :param viewing_space_key:
         :param calendar_context:
@@ -4091,6 +4384,7 @@ class Server(ConfluenceServerBase):
     def team_calendar_events(self, sub_calendar_id, start, end, user_time_zone_id=None):
         """
         Get calendar event status
+
         :param sub_calendar_id:
         :param start:
         :param end:
@@ -4112,6 +4406,7 @@ class Server(ConfluenceServerBase):
     def get_mobile_parameters(self, username):
         """
         Get mobile paramaters
+
         :param username:
         :return:
         """
@@ -4138,16 +4433,23 @@ class Server(ConfluenceServerBase):
 
     def add_user(self, email, fullname, username, password):
         """
-        That method related to creating user via json rpc for Confluence Server
+        Create a user.
+        Uses ``POST /rest/api/admin/user`` (the legacy JSON-RPC plugin was removed in
+        Confluence 9 and silently returned an HTML page instead of creating the user).
+        Requires Confluence administrator permissions.
+
+        :param email: str - email address of the user
+        :param fullname: str - full name of the user
+        :param username: str - username of the user
+        :param password: str - initial password of the user
+        :return: Creation result with the new user key
         """
-        params = {"email": email, "fullname": fullname, "name": username}
-        url = "rpc/json-rpc/confluenceservice-v2"
-        data = {
-            "jsonrpc": "2.0",
-            "method": "addUser",
-            "params": [params, password],
-        }
-        self.post(url, data=data)
+        data = {"userName": username, "fullName": fullname, "email": email, "password": password}
+        return self.post(
+            "rest/api/admin/user",
+            data=data,
+            headers={"X-Atlassian-Token": "no-check", "Content-Type": "application/json"},
+        )
 
     def change_user_password(self, username, password):
         """
@@ -4176,28 +4478,36 @@ class Server(ConfluenceServerBase):
 
     def add_user_to_group(self, group_name, username, **kwargs):
         """
-        Add given user to a group
+        Add given user to a group.
+        Uses the documented endpoint ``PUT /rest/api/user/{username}/group/{groupName}``
+        (the former ``POST group/{name}/member`` route was never a valid Confluence
+        Server/Data Center endpoint and returns 405).
+
         :param group_name: str - name of group to add user to
         :param username: str - username of user to add to group
         :return: Current state of the group
         """
-        return self.post(f"group/{group_name}/member", data={"name": username}, **kwargs)
+        return self.put(f"user/{username}/group/{group_name}", **kwargs)
 
     def remove_user_from_group(self, group_name, username, **kwargs):
         """
         Remove the given {@link User} identified by username from the given {@link Group} identified by groupName.
+        Uses the documented endpoint ``DELETE /rest/api/user/{username}/group/{groupName}``
+        (the former ``DELETE group/{name}/member/{username}`` route does not exist on
+        Confluence Server/Data Center and returns 404).
         This method is idempotent i.e. if the membership is not present then no action will be taken.
 
         :param username: str - username of user to add to group
         :param group_name: str - name of group to add user to
         :return: Current state of the group
         """
-        return self.delete(f"group/{group_name}/member/{username}", **kwargs)
+        return self.delete(f"user/{username}/group/{group_name}", **kwargs)
 
     # Space Permissions
     def get_all_space_permissions(self, space_key):
         """
         Returns list of permissions granted to users and groups in the particular space.
+
         :param space_key:
         :return:
         """
@@ -4214,6 +4524,7 @@ class Server(ConfluenceServerBase):
         If user/group/anonymous user not mentioned in the request, their permissions will not be revoked.
 
         Maximum 40 different users/groups/anonymous user could be passed in the request.
+
         :param space_key:
         :param user_key:
         :param group_name:
@@ -4237,6 +4548,7 @@ class Server(ConfluenceServerBase):
     def get_permissions_granted_to_anonymous_for_space(self, space_key):
         """
         Get permissions granted to anonymous user for the given space
+
         :param space_key:
         :return:
         """
@@ -4263,6 +4575,7 @@ class Server(ConfluenceServerBase):
         comment delete
         attachment create
         attachment delete
+
         :param space_key:
         :param operations:
         :return:
@@ -4292,6 +4605,7 @@ class Server(ConfluenceServerBase):
         comment delete
         attachment create
         attachment delete
+
         :param space_key:
         :param operations:
         :return:
@@ -4303,6 +4617,7 @@ class Server(ConfluenceServerBase):
     def get_permissions_granted_to_group_for_space(self, space_key, group_name):
         """
         Get permissions granted to group for the given space
+
         :param space_key:
         :param group_name:
         :return:
@@ -4330,6 +4645,7 @@ class Server(ConfluenceServerBase):
         comment delete
         attachment create
         attachment delete
+
         :param space_key:
         :param group_name:
         :param operations:
@@ -4360,6 +4676,7 @@ class Server(ConfluenceServerBase):
         comment delete
         attachment create
         attachment delete
+
         :param space_key:
         :param group_name:
         :param operations:
@@ -4372,6 +4689,7 @@ class Server(ConfluenceServerBase):
     def get_permissions_granted_to_user_for_space(self, space_key, user_key):
         """
         Get permissions granted to user for the given space
+
         :param space_key:
         :param user_key:
         :return:
@@ -4399,6 +4717,7 @@ class Server(ConfluenceServerBase):
         comment delete
         attachment create
         attachment delete
+
         :param space_key:
         :param user_key:
         :param operations:
@@ -4429,6 +4748,7 @@ class Server(ConfluenceServerBase):
         comment delete
         attachment create
         attachment delete
+
         :param space_key:
         :param user_key:
         :param operations:
@@ -4456,12 +4776,13 @@ class Server(ConfluenceServerBase):
         :param operation_target: str - target of operation to add permissions for
         :return: Current permissions of space
         """
-        url = f"rest/api/space/{space_key}/permission"
-        data = {
-            "subject": {"type": subject_type, "identifier": subject_id},
-            "operation": {"key": operation_key, "target": operation_target},
-            "_links": {},
-        }
+        url = f"rest/api/space/{space_key}/permissions"
+        data = [
+            {
+                ("userKey" if subject_type == "user" else "groupName"): subject_id,
+                "operations": [{"targetType": operation_target, "operationKey": operation_key}],
+            }
+        ]
 
         return self.post(url, data=data, headers=self.experimental_headers)
 
@@ -4501,11 +4822,52 @@ class Server(ConfluenceServerBase):
         """
         Get space permissions.
         """
-        return self._get_with_query_kwargs(f"space/{space_key}/permission", **kwargs)
+        return self._get_with_query_kwargs(f"space/{space_key}/permissions", **kwargs)
+
+    def get_global_permissions(self, **kwargs):
+        """Get the global permissions granted to groups and users."""
+        return self.get("permissions", **kwargs)
+
+    def get_anonymous_permissions(self, **kwargs):
+        """Get the permissions granted to anonymous users."""
+        return self.get("permissions/anonymous", **kwargs)
+
+    def get_unlicensed_permissions(self, **kwargs):
+        """Get the permissions granted to unlicensed users."""
+        return self.get("permissions/unlicensed", **kwargs)
+
+    def get_group_permissions(self, group_name, **kwargs):
+        """Get the global permissions granted to the given group."""
+        return self.get(f"permissions/group/{group_name}", **kwargs)
+
+    def get_user_permissions(self, user_key, **kwargs):
+        """Get the global permissions granted to the given user (by key)."""
+        return self.get(f"permissions/user/{user_key}", **kwargs)
+
+    def get_space_group_permissions(self, space_key, group_name, **kwargs):
+        """Get the permissions granted to the given group in the given space."""
+        return self.get(f"space/{space_key}/permissions/group/{group_name}", **kwargs)
+
+    def get_space_user_permissions(self, space_key, user_key, **kwargs):
+        """Get the permissions granted to the given user (by key) in the given space."""
+        return self.get(f"space/{space_key}/permissions/user/{user_key}", **kwargs)
+
+    def get_content_watchers(self, content_id, start=None, limit=None, **kwargs):
+        """Get the users watching the given content."""
+        return self._get_with_query_kwargs(f"content/{content_id}/watchers", start=start, limit=limit, **kwargs)
+
+    def get_space_watchers(self, space_key, start=None, limit=None, **kwargs):
+        """Get the users watching the given space."""
+        return self._get_with_query_kwargs(f"space/{space_key}/watchers", start=start, limit=limit, **kwargs)
+
+    def get_descendant_page_count(self, content_id, **kwargs):
+        """Get the counts of descendant pages of each type below the given content."""
+        return self._get_with_query_kwargs(f"content/{content_id}/descendant/page/count", **kwargs)
 
     def get_subtree_of_content_ids(self, page_id):
         """
         Get subtree of page ids
+
         :param page_id:
         :return: Set of page ID
         """
@@ -4522,6 +4884,7 @@ class Server(ConfluenceServerBase):
         """
         Set inline task element value
         status is CHECKED or UNCHECKED
+
         :return:
         """
         url = f"rest/inlinetasks/1/task/{page_id}/{task_id}/"
@@ -4532,6 +4895,7 @@ class Server(ConfluenceServerBase):
         """
         Get linked Jira ticket metadata
         PRIVATE method
+
         :param page_id: Page Id
         :return:
         """
@@ -4543,6 +4907,7 @@ class Server(ConfluenceServerBase):
         """
         Get linked Jira ticket aggregated metadata
         PRIVATE method
+
         :param page_id: Page Id
         :return:
         """
@@ -4554,6 +4919,7 @@ class Server(ConfluenceServerBase):
         """
         Clean cache for linked Jira app link
         PRIVATE method
+
         :param global_id: ID of Jira app link
         :return:
         """
@@ -4566,6 +4932,7 @@ class Server(ConfluenceServerBase):
         """
         Get collaborative editing configuration
         Related to the on-prem setup Confluence Data Center
+
         :return:
         """
         if self.cloud:
@@ -4577,6 +4944,7 @@ class Server(ConfluenceServerBase):
         """
         Disable collaborative editing
         Related to the on-prem setup Confluence Data Center
+
         :return:
         """
         if self.cloud:
@@ -4588,6 +4956,7 @@ class Server(ConfluenceServerBase):
         """
         Disable collaborative editing
         Related to the on-prem setup Confluence Data Center
+
         :return:
         """
         if self.cloud:
@@ -4599,6 +4968,7 @@ class Server(ConfluenceServerBase):
         """
         Disable collaborative editing
         Related to the on-prem setup Confluence Data Center
+
         :return:
         """
         if self.cloud:
@@ -4610,7 +4980,10 @@ class Server(ConfluenceServerBase):
         """
         Status of collaborative editing
         Related to the on-prem setup Confluence Data Center
+
         :return: false or true parameter in json
+            ::
+
                 {
                      "sharedDraftsEnabled": false
                 }
@@ -4624,10 +4997,13 @@ class Server(ConfluenceServerBase):
         """
         Status of collaborative editing
         Related to the on-prem setup Confluence Data Center
+
         :return: stopped or running parameter in json
-            {
-                "status": "stopped"
-            }
+            ::
+
+                {
+                    "status": "stopped"
+                }
         """
         if self.cloud:
             return ApiNotAcceptable
@@ -4638,6 +5014,7 @@ class Server(ConfluenceServerBase):
         """
         Status of collaborative editing
         Related to the on-prem setup Confluence Data Center
+
         :return:
         """
         if self.cloud:
@@ -4649,6 +5026,7 @@ class Server(ConfluenceServerBase):
         """
         Status of collaborative editing
         Related to the on-prem setup Confluence Data Center
+
         :return:
         """
         if self.cloud:
@@ -4701,3 +5079,103 @@ class Server(ConfluenceServerBase):
         else:
             url = "rest/api/server-information"
         return self.get(url)
+
+    # Webhooks
+    def get_webhooks(self, event=None, statistics=None, start=None, limit=None, **kwargs):
+        """
+        Get webhooks registered on this Confluence instance.
+
+        :param event: OPTIONAL: filter by event (comma separated list)
+        :param statistics: OPTIONAL: include webhook statistics
+        """
+        return self._get_with_query_kwargs(
+            "webhooks", event=event, statistics=statistics, start=start, limit=limit, **kwargs
+        )
+
+    def create_webhook(self, data, **kwargs):
+        """
+        Create a new webhook.
+
+        :param data: webhook payload, e.g.
+            ``{"url": "https://example.com/hook", "events": ["page_created"], "name": "hook"}``
+        """
+        return self.post("webhooks", data=data, **kwargs)
+
+    def get_webhook(self, webhook_id, statistics=None, **kwargs):
+        """
+        Get a webhook by ID.
+
+        :param statistics: OPTIONAL: include webhook statistics
+        """
+        return self._get_with_query_kwargs(f"webhooks/{webhook_id}", statistics=statistics, **kwargs)
+
+    def update_webhook(self, webhook_id, data, **kwargs):
+        """Update a webhook."""
+        return self.put(f"webhooks/{webhook_id}", data=data, **kwargs)
+
+    def delete_webhook(self, webhook_id, **kwargs):
+        """Delete a webhook."""
+        return self.delete(f"webhooks/{webhook_id}", **kwargs)
+
+    def get_webhook_latest_invocations(self, webhook_id, event=None, outcome=None, **kwargs):
+        """
+        Get the latest invocations of a webhook.
+
+        :param event: OPTIONAL: filter by event
+        :param outcome: OPTIONAL: filter by outcome (SUCCESS, FAILURE)
+        """
+        return self._get_with_query_kwargs(f"webhooks/{webhook_id}/latest", event=event, outcome=outcome, **kwargs)
+
+    def get_webhook_statistics(self, webhook_id, event=None, **kwargs):
+        """Get statistics (counters) of a webhook's invocations."""
+        return self._get_with_query_kwargs(f"webhooks/{webhook_id}/statistics", event=event, **kwargs)
+
+    def get_webhook_statistics_summary(self, webhook_id, **kwargs):
+        """Get a summary of a webhook's statistics over successive periods."""
+        return self._get_with_query_kwargs(f"webhooks/{webhook_id}/statistics/summary", **kwargs)
+
+    def test_webhook(self, url, **kwargs):
+        """Send a test event to the given webhook URL."""
+        return self.post("webhooks/test", params={"url": url}, **kwargs)
+
+    # Cluster
+    def get_cluster_nodes(self, start=None, limit=None, **kwargs):
+        """Get the nodes of the Confluence cluster."""
+        return self._get_with_query_kwargs("cluster/nodes", start=start, limit=limit, **kwargs)
+
+    # Color schemes
+    def get_color_schemes(self, **kwargs):
+        """Get all custom color schemes."""
+        return self.get("color-scheme", **kwargs)
+
+    def get_default_color_scheme(self, **kwargs):
+        """Get the global default color scheme."""
+        return self.get("color-scheme/default", **kwargs)
+
+    def update_color_schemes(self, data, **kwargs):
+        """Update custom color schemes."""
+        return self.put("color-scheme", data=data, **kwargs)
+
+    def reset_color_schemes(self, **kwargs):
+        """Reset all custom color schemes to defaults."""
+        return self.put("color-scheme/reset", **kwargs)
+
+    def get_space_color_scheme(self, space_key, **kwargs):
+        """Get the color scheme of the given space."""
+        return self.get(f"space/{space_key}/color-scheme", **kwargs)
+
+    def set_space_color_scheme(self, space_key, data, **kwargs):
+        """Set a custom color scheme for the given space."""
+        return self.put(f"space/{space_key}/color-scheme", data=data, **kwargs)
+
+    def reset_space_color_scheme(self, space_key, **kwargs):
+        """Reset the color scheme of the given space to the global scheme."""
+        return self.put(f"space/{space_key}/color-scheme/reset", **kwargs)
+
+    def get_space_color_scheme_type(self, space_key, **kwargs):
+        """Get whether the given space uses the global or a custom color scheme."""
+        return self.get(f"space/{space_key}/color-scheme/type", **kwargs)
+
+    def set_space_color_scheme_type(self, space_key, data, **kwargs):
+        """Set whether the given space uses the global or a custom color scheme."""
+        return self.put(f"space/{space_key}/color-scheme/type", data=data, **kwargs)

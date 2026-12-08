@@ -265,19 +265,19 @@ class AsyncDaytona:
         # Remembers a deployment that does not serve sandbox search (list()).
         self._sandbox_search_probe = _SearchProbe()
         #: Images: build, pull, list, promote, delete, follow build logs.
-        self.images = AsyncImagesService(self._api)
+        self.images: AsyncImagesService = AsyncImagesService(self._api)
         #: Memory snapshots (``Sandbox.create_snapshot()`` makes them).
-        self.snapshots = AsyncSnapshotsService(self._api)
+        self.snapshots: AsyncSnapshotsService = AsyncSnapshotsService(self._api)
         #: Volumes that keep files between sandboxes.
-        self.volumes = AsyncVolumesService(self._api)
+        self.volumes: AsyncVolumesService = AsyncVolumesService(self._api)
         #: Project secrets (write-only values).
-        self.secrets = AsyncSecretsService(self._api)
+        self.secrets: AsyncSecretsService = AsyncSecretsService(self._api)
         #: Container-registry credentials (write-only passwords).
-        self.registries = AsyncRegistriesService(self._api)
+        self.registries: AsyncRegistriesService = AsyncRegistriesService(self._api)
         #: Dedicated-Mac reservations, which macOS sandboxes run on.
-        self.reservations = AsyncReservationsService(self._api)
+        self.reservations: AsyncReservationsService = AsyncReservationsService(self._api)
         #: The Mac model registry that ``reservations.create(model=...)`` draws from.
-        self.mac_models = AsyncMacModelsService(self._api)
+        self.mac_models: AsyncMacModelsService = AsyncMacModelsService(self._api)
         # Hub is attached lazily on the first async call so that the asyncio
         # event loop id (needed for per-loop hub isolation) is always the loop
         # the hub will actually run on — not the calling thread's default loop.
@@ -382,13 +382,32 @@ class AsyncDaytona:
         with no wait and no read when its response already reports the sandbox
         started, when ``wait_seconds=0``, or when the server's hold
         (``wait_cap_seconds``) used up a finite ``wait_seconds``. Otherwise
-        its wait reads as every wait does: a wait decided by a target event
-        from the sandbox events stream makes no further request; a terminal
-        event (``error``, ``destroying``) gets one confirming read, except
-        after a ``destroyed`` report or once the budget is spent, and when
-        that read is skipped or fails the handle carries the reported state;
-        a wait the stream leaves undecided reads the sandbox while it polls.
-        So call :meth:`AsyncSandbox.refresh_data` before reading them. The same holds
+        it waits as every wait does (the README's "How waits work"): a target
+        state the sandbox events stream reports ends it with no further
+        request, except that a macOS sandbox seen reaching ``started`` is read
+        once more for its boot mode and reservation; a terminal report is confirmed by a first read only while
+        budget remains (with the budget spent, or when that read fails, the
+        reported state stands; a read that no longer finds the sandbox is not
+        a failed read: it confirms a reported ``destroyed``, and otherwise
+        ends the wait as not found), and a report that read refutes is read again
+        on a back-off while the stream keeps repeating it; a wait still
+        undecided goes on through the stream (a bounded one with its final
+        check) or, while no stream can decide, the batched reads (which make
+        no final check), except after the stream refuses the credential (three
+        ``4401`` closes in a row, or a stream ticket refused with 401 or 403):
+        that ends the wait with :class:`AuthenticationError` or the API's own
+        error, with no batched reads; a plain read it makes (a confirming read made alone) fills these
+        fields in, while a batched read (confirming reads made together
+        included) updates only the fields its item carries. Once the create
+        request has been accepted, the call returns the handle whenever the
+        wait ends with an SDK error (a :class:`DaytonaError`): a terminal
+        state, a spent budget or a failed read (refused credentials, a closed
+        client and a missing sandbox included); the error is not raised. The
+        fallback batch rounds retry a transient failure within the budget;
+        the confirming reads and the final check's read do not. Cancellation
+        and an unexpected error that is not a :class:`DaytonaError`
+        propagate; otherwise only the create request's own failures raise. So call :meth:`AsyncSandbox.refresh_data` before
+        reading them. The same holds
         for :meth:`create_from_snapshot`, :meth:`create_from_build` and
         :meth:`create_macos`.
 
@@ -689,7 +708,10 @@ class AsyncDaytona:
         ``build_timeout`` raises :class:`ImageBuildTimeoutError` (a
         :class:`RequestTimeoutError`); both carry the image's ``image_id``, and
         in both cases no sandbox exists (the timed-out build keeps running).
-        Then the sandbox is created exactly as by :meth:`create` with the same
+        A suspended organization (:class:`OrgSuspendedError`) or a project at
+        its monthly budget (:class:`ProjectBudgetExceededError`) refuses a new
+        Dockerfile build; a bare registry builder is an import, not refused
+        there, and only the sandbox create can refuse it. Then the sandbox is created exactly as by :meth:`create` with the same
         keywords — ``wait_seconds`` is the create's
         own wait, and the create never raises because of how that wait ended.
 
@@ -1074,8 +1096,9 @@ class AsyncDaytona:
         An unset budget is returned with nullable limit and period fields. The key needs the
         ``read:spending`` permission. Spend is calculated at list price, before
         credits, and lags usage by several minutes. While the project is over
-        its budget, creating or starting a sandbox in it raises
-        ``ProjectBudgetExceededError``.
+        its budget, creating, starting, resuming, restarting or forking a
+        sandbox in it, reserving or renewing a Mac, or starting a Dockerfile
+        image build raises ``ProjectBudgetExceededError``.
         """
         return expect_project_budget(await self._api.send(RequestSpec("GET", "/usage/budget")))
 
@@ -1191,8 +1214,15 @@ class AsyncDaytona:
     ) -> SearchResult[AsyncSandbox]:
         """Search sandboxes across every region (``GET /sandboxes/search``), one page.
 
-        Every parameter is optional and they combine as AND. ``q`` is free text
-        over name and image (or an exact id); ``name_prefix``/``id_prefix`` match
+        Every parameter is optional and they combine as AND; ``None`` omits a
+        filter, while an empty ``states`` / ``sandbox_class`` / ``region`` list
+        or empty ``labels`` is refused (:class:`BadRequestError`) rather than
+        read as "no filter". ``q`` is free text
+        matched word by word: a sandbox matches when any word of ``q`` is a
+        word of its name or image reference (whole words, no prefix matching),
+        and a ``q`` shaped like a sandbox id also matches that sandbox. Results
+        follow ``sort`` / ``order`` only, never relevance.
+        ``name_prefix``/``id_prefix`` match
         the start of the name or id; ``states``, ``sandbox_class`` and
         ``region`` accept a single value or a list (any-of). A ``region`` that
         contains other regions (a geo group, or ``earth``) matches every
@@ -1422,7 +1452,7 @@ class AsyncDaytona:
             yield item
 
     async def start(self, sandbox: Union[AsyncSandbox, str], /, *, timeout: float = 60) -> None:
-        """Start a sandbox by handle or id; see :meth:`AsyncSandbox.start`."""
+        """Submit a cold start without a preflight read, by handle or id; see :meth:`AsyncSandbox.start`."""
         await self._resolve_with_hub(sandbox).start(timeout=timeout)
 
     async def stop(self, sandbox: Union[AsyncSandbox, str], /, *, timeout: float = 60) -> None:
@@ -1434,7 +1464,7 @@ class AsyncDaytona:
         await self._resolve_with_hub(sandbox).pause(timeout=timeout)
 
     async def resume(self, sandbox: Union[AsyncSandbox, str], /, *, timeout: float = 60) -> None:
-        """Resume a sandbox by handle or id; see :meth:`AsyncSandbox.resume`."""
+        """Restore paused memory by handle or id; see :meth:`AsyncSandbox.resume`."""
         await self._resolve_with_hub(sandbox).resume(timeout=timeout)
 
     async def restart(self, sandbox: Union[AsyncSandbox, str], /, *, timeout: float = 60) -> None:

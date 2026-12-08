@@ -1108,7 +1108,6 @@ class DataType(_BaseModel):  # noqa: PLR0904
     @property
     def imports(self) -> Iterator[Import]:
         """Yield imports required by this DataType."""
-        # Add base import if exists
         if self.import_:
             yield self.import_
         if self.python_type:
@@ -1118,11 +1117,9 @@ class DataType(_BaseModel):  # noqa: PLR0904
         if self.kwargs and self.import_ != IMPORT_DECIMAL and _contains_decimal(self.kwargs):
             yield IMPORT_DECIMAL
 
-        # Yield imports based on conditions
         own = self.import_
         yield from (import_ for import_ in self._conditional_imports() if import_ != own)
 
-        # Propagate imports from any dict_key type
         if self.dict_key:
             yield from self.dict_key.all_imports
 
@@ -1325,7 +1322,6 @@ class DataType(_BaseModel):  # noqa: PLR0904
 
     @property
     def _is_bare_none(self) -> bool:
-        """Return whether the type is the plain type ``None``."""
         return self.type == NONE and not (self.alias or self.reference or self.data_types or self.is_func)
 
     def _optional_hint(self, type_: str, *, use_union_operator: bool) -> str:
@@ -2268,6 +2264,15 @@ def _import_paths(module: ModuleType) -> frozenset[str]:
     )
 
 
+def _type_manager_writes_import(path: str, known_imports: Iterable[ModuleType]) -> bool:
+    """Return whether a type manager writes the import of the type at ``path`` itself, naming no class of the user's.
+
+    It does for no path and for a path that a module of its ``known_imports`` (``DataTypeManager.KNOWN_TYPE_IMPORTS``)
+    declares.
+    """
+    return not path or any(path in _import_paths(module) for module in known_imports)
+
+
 def _copied_node(data_type: DataType) -> DataType:
     """Copy one node of a DataType tree with lists and ``kwargs`` of its own and the private state of the original.
 
@@ -3023,7 +3028,7 @@ class DataTypeManager(ABC):
             )
         ) is not None:
             return keywords
-        if not path or any(path in _import_paths(module) for module in cls.KNOWN_TYPE_IMPORTS):
+        if _type_manager_writes_import(path, cls.KNOWN_TYPE_IMPORTS):
             return _applicability.unlisted_type_keywords(known=True)
         from datamodel_code_generator._python_type_import_registry import (  # noqa: PLC0415
             is_known_python_type_path,

@@ -6,17 +6,21 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
 
 use super::async_query_registry::AsyncQueryRegistry;
 use super::error::*;
-use super::global_state::DatabaseDriverV1;
+use super::global_state::{DatabaseDriverV1, login_token_cache};
 use super::heartbeat::{HeartbeatHandle, compute_heartbeat_interval, spawn_heartbeat_task};
-use super::query_submit::{query_context, submit_query, update_caches};
+use super::query_submit::{
+    AbortReport, query_context, run_reporting_abort, submit_query, update_caches,
+};
 use super::spcs_token::read_spcs_token;
 use super::validation::{
     ValidationIssue, ValidationSeverity, canonicalize_setting_key,
-    collect_login_session_parameters, normalize_host_underscores, resolve_options,
-    validate_connection_seed_write, validate_session_override_write,
+    collect_login_session_parameters, convert_alias_unit, normalize_host_underscores,
+    resolve_connection_options, unknown_parameter_warning, validate_connection_seed_write,
+    validate_session_override_write,
 };
 use super::{Setting, WrapperPresets, logout};
-use crate::apis::operation_ctx::OperationCtx;
+use crate::apis::operation_ctx::{OperationCtx, run_opt};
+use crate::chunks::PrefetchConfig;
 use crate::config::rest_parameters::resolve_include_retry_reason;
 use crate::config::{
     ParamStore,
@@ -25,14 +29,16 @@ use crate::config::{
     param_registry::{ParamKey, param_names},
     resolver,
     rest_parameters::{
-        BrowserOpenFn, ClientInfo, LoginMethod, LoginParameters, QueryParameters,
-        resolve_log_max_query_length, resolve_log_query_parameters, resolve_log_query_text,
+        BrowserHooks, BrowserOpenFn, BrowserResponseRenderFn, ClientInfo, LoginMethod,
+        LoginParameters, QueryParameters, RedirectInputFn, resolve_log_max_query_length,
+        resolve_log_query_parameters, resolve_log_query_text,
     },
     retry::{RetryPolicy, read_optional_duration_secs},
     settings::Settings,
 };
 use crate::diagnostic::DiagnosticRunner;
 use crate::handle_manager::Handle;
+use crate::http::dpop::{self, DPoPBinding, DPoPSessionKey};
 use crate::rest::snowflake::query_context_cache::QueryContextCacheAdapter;
 use crate::rest::snowflake::{
     self, QueryExecutionMode, QueryInput, RestError, SessionTokens, heartbeat,
@@ -40,6 +46,7 @@ use crate::rest::snowflake::{
 use crate::sensitive::SensitiveString;
 use crate::stage_binding::{AtomicStageState, StageState};
 use crate::tls::config::ProxyConfig;
+use crate::tls::tcp_stats;
 use crate::xp_backend::{SnowflakeBackend, XpSlot};
 use std::time::Duration;
 use std::{collections::HashMap, sync::Arc};
@@ -56,8 +63,28 @@ impl DatabaseDriverV1 {
     /// Pre-connect: stores `AUTOCOMMIT` in `init_session_parameters` so it is applied
     /// at login time — no SQL execution required.
     /// Post-connect: executes `ALTER SESSION SET AUTOCOMMIT = TRUE/FALSE`.
+    /// Cancelling that statement aborts it and leaves the session cache unchanged.
+    /// The server may already have applied the change.
     pub async fn connection_set_autocommit(
         &self,
+        operation_ctx: Option<&OperationCtx>,
+        conn_handle: Handle,
+        autocommit: bool,
+    ) -> Result<(), ApiError> {
+        let report = AbortReport::default();
+        run_reporting_abort(
+            operation_ctx,
+            "connection_set_autocommit",
+            &report,
+            Box::pin(self.set_autocommit(operation_ctx, &report, conn_handle, autocommit)),
+        )
+        .await
+    }
+
+    async fn set_autocommit(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        report: &AbortReport,
         conn_handle: Handle,
         autocommit: bool,
     ) -> Result<(), ApiError> {
@@ -75,7 +102,12 @@ impl DatabaseDriverV1 {
                     } else {
                         "ALTER SESSION SET AUTOCOMMIT = FALSE"
                     };
-                    self.execute_session_sql(&conn_ptr, sql).await
+                    self.execute_session_sql(
+                        operation_ctx.map(|operation_ctx| (operation_ctx, report)),
+                        &conn_ptr,
+                        sql,
+                    )
+                    .await
                 } else {
                     let mut conn = conn_ptr.lock().await;
                     conn.init_session_parameters
@@ -93,9 +125,29 @@ impl DatabaseDriverV1 {
 
     /// Execute `USE DATABASE "<name>"` on the given connection.
     /// The database name is escaped (internal `"` doubled).
+    /// Cancelling aborts the submitted statement and leaves the session cache
+    /// unchanged. The server may already have applied the change.
     /// Must only be called after the connection is initialised (`is_post_connect()`).
     pub async fn connection_use_database(
         &self,
+        operation_ctx: Option<&OperationCtx>,
+        conn_handle: Handle,
+        database: &str,
+    ) -> Result<(), ApiError> {
+        let report = AbortReport::default();
+        run_reporting_abort(
+            operation_ctx,
+            "connection_use_database",
+            &report,
+            Box::pin(self.use_database(operation_ctx, &report, conn_handle, database)),
+        )
+        .await
+    }
+
+    async fn use_database(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        report: &AbortReport,
         conn_handle: Handle,
         database: &str,
     ) -> Result<(), ApiError> {
@@ -122,7 +174,12 @@ impl DatabaseDriverV1 {
                         .fail();
                     }
                 }
-                self.execute_session_sql(&conn_ptr, &sql).await
+                self.execute_session_sql(
+                    operation_ctx.map(|operation_ctx| (operation_ctx, report)),
+                    &conn_ptr,
+                    &sql,
+                )
+                .await
             }
             None => InvalidArgumentSnafu {
                 argument: "Connection handle not found".to_string(),
@@ -132,23 +189,61 @@ impl DatabaseDriverV1 {
     }
 
     /// Commit the open transaction on the given connection by executing `COMMIT`.
+    ///
+    /// Cancelling aborts the submitted statement and leaves the session cache
+    /// unchanged. The server may already have applied the commit.
     /// Must only be called after the connection is initialised (`is_post_connect()`).
-    pub async fn connection_commit(&self, conn_handle: Handle) -> Result<(), ApiError> {
-        self.execute_transaction_control(conn_handle, "COMMIT")
-            .await
+    pub async fn connection_commit(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        conn_handle: Handle,
+    ) -> Result<(), ApiError> {
+        let report = AbortReport::default();
+        run_reporting_abort(
+            operation_ctx,
+            "connection_commit",
+            &report,
+            Box::pin(self.execute_transaction_control(
+                operation_ctx,
+                &report,
+                conn_handle,
+                "COMMIT",
+            )),
+        )
+        .await
     }
 
     /// Roll back the open transaction on the given connection by executing `ROLLBACK`.
+    ///
+    /// Cancelling aborts the submitted statement and leaves the session cache
+    /// unchanged. The server may already have applied the rollback.
     /// Must only be called after the connection is initialised (`is_post_connect()`).
-    pub async fn connection_rollback(&self, conn_handle: Handle) -> Result<(), ApiError> {
-        self.execute_transaction_control(conn_handle, "ROLLBACK")
-            .await
+    pub async fn connection_rollback(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        conn_handle: Handle,
+    ) -> Result<(), ApiError> {
+        let report = AbortReport::default();
+        run_reporting_abort(
+            operation_ctx,
+            "connection_rollback",
+            &report,
+            Box::pin(self.execute_transaction_control(
+                operation_ctx,
+                &report,
+                conn_handle,
+                "ROLLBACK",
+            )),
+        )
+        .await
     }
 
     /// Shared implementation for `connection_commit` / `connection_rollback`:
     /// run the transaction-control statement on the connection's session.
     async fn execute_transaction_control(
         &self,
+        operation_ctx: Option<&OperationCtx>,
+        report: &AbortReport,
         conn_handle: Handle,
         sql: &str,
     ) -> Result<(), ApiError> {
@@ -164,7 +259,12 @@ impl DatabaseDriverV1 {
                         .fail();
                     }
                 }
-                self.execute_session_sql(&conn_ptr, sql).await
+                self.execute_session_sql(
+                    operation_ctx.map(|operation_ctx| (operation_ctx, report)),
+                    &conn_ptr,
+                    sql,
+                )
+                .await
             }
             None => InvalidArgumentSnafu {
                 argument: "Connection handle not found".to_string(),
@@ -173,12 +273,35 @@ impl DatabaseDriverV1 {
         }
     }
 
-    /// Execute `USE SCHEMA "<name>"` or `USE SCHEMA "<db>"."<name>"` when a session database is set.
+    /// Execute `USE SCHEMA "<name>"` or `USE SCHEMA "<db>"."<name>"`, where `<db>` is `database`
+    /// when given and non-empty, otherwise the session database when one is set.
     /// Schema and database names are escaped (internal `"` doubled).
+    /// Cancelling aborts the submitted statement and leaves the session cache
+    /// unchanged. The server may already have applied the change.
     /// Must only be called after the connection is initialised (`is_post_connect()`).
     pub async fn connection_use_schema(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         conn_handle: Handle,
+        database: Option<&str>,
+        schema: &str,
+    ) -> Result<(), ApiError> {
+        let report = AbortReport::default();
+        run_reporting_abort(
+            operation_ctx,
+            "connection_use_schema",
+            &report,
+            Box::pin(self.use_schema(operation_ctx, &report, conn_handle, database, schema)),
+        )
+        .await
+    }
+
+    async fn use_schema(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        report: &AbortReport,
+        conn_handle: Handle,
+        database: Option<&str>,
         schema: &str,
     ) -> Result<(), ApiError> {
         let schema = schema.trim();
@@ -201,10 +324,18 @@ impl DatabaseDriverV1 {
                         }
                         .fail();
                     }
-                    let database = resolve_session_database(&conn)?;
+                    let database = match explicit_database(database) {
+                        Some(db) => Some(db.to_string()),
+                        None => resolve_session_database(&conn)?,
+                    };
                     build_use_schema_sql(database.as_deref(), schema)
                 };
-                self.execute_session_sql(&conn_ptr, &sql).await
+                self.execute_session_sql(
+                    operation_ctx.map(|operation_ctx| (operation_ctx, report)),
+                    &conn_ptr,
+                    &sql,
+                )
+                .await
             }
             None => InvalidArgumentSnafu {
                 argument: "Connection handle not found".to_string(),
@@ -215,9 +346,12 @@ impl DatabaseDriverV1 {
 
     /// Execute a session-scoped SQL command without creating a statement.
     ///
-    /// Not cancellable: none of the callers reach core with an operation handle.
+    /// `cancellation` arms an abort-request if the submit is dropped. Callers
+    /// that are not cancellable pass `None`. The session cache is updated only
+    /// after a response comes back.
     async fn execute_session_sql(
         &self,
+        cancellation: Option<(&OperationCtx, &AbortReport)>,
         conn_ptr: &Arc<Mutex<Connection>>,
         sql: &str,
     ) -> Result<(), ApiError> {
@@ -228,7 +362,7 @@ impl DatabaseDriverV1 {
         };
 
         let response = submit_query(
-            None,
+            cancellation,
             conn_ptr,
             &transport,
             QueryInput::new(sql),
@@ -260,7 +394,7 @@ impl DatabaseDriverV1 {
         conn_handle: Handle,
         db_handle: Handle,
     ) -> Result<(), ApiError> {
-        crate::apis::operation_ctx::run_opt(
+        run_opt(
             operation_ctx,
             "connection_init",
             Box::pin(self.connection_init_inner(conn_handle, db_handle)),
@@ -282,7 +416,6 @@ impl DatabaseDriverV1 {
         conn_handle: Handle,
         db_handle: Handle,
     ) -> Result<(), ApiError> {
-        self.start_platform_detection();
         match self.connections.get_obj(conn_handle) {
             Some(conn_ptr) => {
                 let database_seed = self.database_settings(db_handle).await?;
@@ -293,7 +426,7 @@ impl DatabaseDriverV1 {
                     client_info,
                     init_params,
                     resolved_snapshot,
-                    browser_opener,
+                    browser_hooks,
                 ) = {
                     let conn = conn_ptr.lock().await;
                     // TODO(sfc-gh-boler): Clone the mutable connection inputs under the mutex,
@@ -317,6 +450,7 @@ impl DatabaseDriverV1 {
                         &mut resolved,
                         self.wrapper_presets.use_proxy_env_default,
                     );
+                    self.start_platform_detection_with(&resolved);
                     let config = ConnectionConfig::build(&resolved).context(ConfigurationSnafu)?;
                     let host = resolved.get_string(param_names::HOST);
                     let port = resolved.get_int(param_names::PORT);
@@ -346,7 +480,7 @@ impl DatabaseDriverV1 {
                         None => None,
                     };
 
-                    let browser_opener = conn.browser_opener.clone();
+                    let browser_hooks = conn.browser_hooks.clone();
                     (
                         config,
                         host,
@@ -354,14 +488,20 @@ impl DatabaseDriverV1 {
                         client_info,
                         init_params,
                         resolved_snapshot,
-                        browser_opener,
+                        browser_hooks,
                     )
                 };
 
                 warn_query_logging_risk(&resolved_snapshot);
 
-                let timeout_config =
-                    crate::config::retry::TimeoutConfig::from_params(&resolved_snapshot);
+                let timeout_config = crate::config::retry::TimeoutConfig::from_params(
+                    &resolved_snapshot,
+                    self.wrapper_presets.chunk_download_read_timeout_default,
+                );
+                tracing::debug!(
+                    chunk_read_timeout = ?timeout_config.chunk_read_timeout,
+                    "resolved result chunk download idle timeout"
+                );
 
                 let login_parameters = LoginParameters::from_connection_config(
                     &config,
@@ -369,7 +509,7 @@ impl DatabaseDriverV1 {
                     None,
                     read_spcs_token(self.fs_adapter().as_ref()),
                     self.wrapper_presets.validate_session_token,
-                    browser_opener,
+                    browser_hooks,
                 );
 
                 // ---- Diagnostics: pre-connect -----------------------------------
@@ -393,17 +533,60 @@ impl DatabaseDriverV1 {
                 };
 
                 let connection_crl = self.crl_manager.connection_crl();
-                let (http_client, diag_rustls) =
-                    crate::tls::client::build_tls_client_and_rustls_config(
-                        &config.tls,
-                        Some(&config.proxy),
-                        connection_crl.clone(),
-                        self.root_store_provider.clone(),
-                        timeout_config.connect_timeout,
-                        effective_diag.is_some(),
+                let tcp_watch =
+                    tcp_stats::watch(config.tls.prefer_post_quantum, &connection_crl).await;
+                let spec = crate::tls::client_spec::ClientSpec::resolve(
+                    &config.tls,
+                    Some(&config.proxy),
+                    timeout_config.connect_timeout,
+                )
+                .context(TlsClientCreationSnafu)?;
+                let post_quantum_retry =
+                    tcp_watch.as_ref().map(tcp_stats::Watch::post_quantum_retry);
+                let (http_client, diag_rustls, rest_crl) = if effective_diag.is_some() {
+                    let (mut builder, diag_rustls) = crate::tls::client::build_rest_client_builder(
+                        &spec,
+                        &connection_crl,
+                        &self.root_store_provider,
+                        true,
+                        post_quantum_retry,
                     )
                     .await
                     .context(TlsClientCreationSnafu)?;
+                    if let Some(watch) = &tcp_watch {
+                        builder = builder.dns_resolver(watch.resolver());
+                    }
+                    let client = builder
+                        .build()
+                        .context(crate::tls::error::ClientBuildSnafu)
+                        .context(TlsClientCreationSnafu)?;
+                    (client, diag_rustls, connection_crl.clone())
+                } else {
+                    let (crl, roots, resolver) = (
+                        &connection_crl,
+                        &self.root_store_provider,
+                        tcp_watch.as_ref().map(tcp_stats::Watch::resolver),
+                    );
+                    let (client, rest_crl) = self
+                        .rest_client_slot
+                        .get_or_init(spec, crl, |spec| async move {
+                            let (mut builder, _) = crate::tls::client::build_rest_client_builder(
+                                &spec,
+                                crl,
+                                roots,
+                                false,
+                                post_quantum_retry,
+                            )
+                            .await?;
+                            if let Some(resolver) = resolver {
+                                builder = builder.dns_resolver(resolver);
+                            }
+                            builder.build().context(crate::tls::error::ClientBuildSnafu)
+                        })
+                        .await
+                        .context(TlsClientCreationSnafu)?;
+                    (client, None, rest_crl)
+                };
 
                 let mut diag_runner = match (effective_diag, diag_rustls) {
                     (Some(diag_cfg), Some(diag_rustls)) => {
@@ -411,7 +594,7 @@ impl DatabaseDriverV1 {
                         let host_str = host.clone().unwrap_or_default();
                         let diag_proxy = config.proxy.clone();
                         let diag_client_info = login_parameters.client_info.clone();
-                        self.platform_detector.start();
+                        self.platform_detector.start_with(&resolved_snapshot);
                         tokio::task::spawn_blocking(move || {
                             let mut runner = DiagnosticRunner::new(
                                 &account,
@@ -457,7 +640,11 @@ impl DatabaseDriverV1 {
                 );
 
                 let token_cache = if token_caching_requested || oauth_caching_requested {
-                    Some(self.token_cache().context(TokenCacheInitializationSnafu)?)
+                    login_token_cache(
+                        self.token_cache(),
+                        self.wrapper_presets.log_in_without_unavailable_token_cache,
+                    )
+                    .context(TokenCacheInitializationSnafu)?
                 } else {
                     None
                 };
@@ -506,6 +693,9 @@ impl DatabaseDriverV1 {
                 } else {
                     login_fut.await
                 };
+                if let Some(watch) = tcp_watch {
+                    watch.finish().await;
+                }
 
                 // ---- Diagnostics: post-connect ----------------------------------
                 if let Some(mut runner) = diag_runner.take() {
@@ -590,6 +780,7 @@ impl DatabaseDriverV1 {
                         timeout_config,
                         self.wrapper_presets.clone(),
                         external_session_id,
+                        login_result.dpop_key,
                     )
                     .await;
 
@@ -600,6 +791,8 @@ impl DatabaseDriverV1 {
                     let telemetry_id = conn_handle.id;
                     conn.telemetry_id = Some(telemetry_id);
                     conn.connection_crl = Some(connection_crl.clone());
+                    conn.storage_http_client_cache =
+                        Some(crate::file_manager::StorageHttpClientCache::new());
 
                     // Telemetry setup: check if the server has opted this session
                     // into in-band telemetry and a session registry is configured,
@@ -621,7 +814,7 @@ impl DatabaseDriverV1 {
                             tracing::warn!(
                                 "Skipping telemetry: http_client not set after connection init"
                             );
-                            connection_crl.discard_crl_stats();
+                            connection_crl.discard_stats();
                             drop(conn);
                             return Ok(());
                         };
@@ -650,7 +843,8 @@ impl DatabaseDriverV1 {
                         }
 
                         if let Some(telemetry) = self.session_telemetry() {
-                            connection_crl.flush_crl_stats(telemetry, telemetry_id);
+                            connection_crl.flush_stats(telemetry, telemetry_id);
+                            rest_crl.flush_stats(telemetry, telemetry_id);
                         }
 
                         let env_info = conn
@@ -672,7 +866,7 @@ impl DatabaseDriverV1 {
                         let _guard = init_span.enter();
                         crate::telemetry::record_session_init(&env_info);
                     } else {
-                        connection_crl.discard_crl_stats();
+                        connection_crl.discard_stats();
                     }
 
                     if keep_alive {
@@ -724,16 +918,32 @@ impl DatabaseDriverV1 {
         handle: Handle,
         key: String,
         value: Setting,
-    ) -> Result<(), ApiError> {
+    ) -> Result<Vec<ValidationIssue>, ApiError> {
         match self.connections.get_obj(handle) {
             Some(conn_ptr) => {
                 let mut conn = conn_ptr.lock().await;
                 let post = conn.is_post_connect();
-                let (canonical, def) =
-                    canonicalize_setting_key(self.wrapper_presets.configuration_flavor, &key);
-                validate_connection_seed_write(post, def)?;
-                conn.connection_seed.insert(canonical, value);
-                Ok(())
+                let flavor = self.wrapper_presets.configuration_flavor;
+                match crate::config::param_registry::registry()
+                    .resolve_connection_option_for(flavor, &key)
+                {
+                    Some(option) => {
+                        validate_connection_seed_write(post, Some(option.def))?;
+                        conn.connection_seed.insert(
+                            option.def.canonical_name.to_string(),
+                            convert_alias_unit(option.unit, value),
+                        );
+                        Ok(Vec::new())
+                    }
+                    None => {
+                        let warning = unknown_parameter_warning(&key);
+                        if !flavor.drops_unknown_options() {
+                            validate_connection_seed_write(post, None)?;
+                            conn.connection_seed.insert(key, value);
+                        }
+                        Ok(vec![warning])
+                    }
+                }
             }
             None => InvalidArgumentSnafu {
                 argument: "Connection handle not found".to_string(),
@@ -763,7 +973,7 @@ impl DatabaseDriverV1 {
                     conn.connections_file_path = Some(connections_file_path);
                 }
                 let (resolved, issues) =
-                    resolve_options(self.wrapper_presets.configuration_flavor, options);
+                    resolve_connection_options(self.wrapper_presets.configuration_flavor, options);
                 let error_messages: Vec<String> = issues
                     .iter()
                     .filter(|i| i.severity == ValidationSeverity::Error)
@@ -786,6 +996,36 @@ impl DatabaseDriverV1 {
                     .into_iter()
                     .filter(|i| i.severity == ValidationSeverity::Warning)
                     .collect())
+            }
+            None => InvalidArgumentSnafu {
+                argument: "Connection handle not found".to_string(),
+            }
+            .fail(),
+        }
+    }
+
+    /// Sets options the wrapper computes itself (TLS settings, injected session
+    /// tokens) rather than ones the user typed. They bypass the user-facing
+    /// setters because these parameters are not visible to Node.js
+    /// ([`sf_params_spec::VisibleTo::AllExcept`]), so users cannot set them.
+    pub async fn connection_set_internal_options(
+        &self,
+        handle: Handle,
+        options: HashMap<ParamKey, Setting>,
+    ) -> Result<(), ApiError> {
+        match self.connections.get_obj(handle) {
+            Some(conn_ptr) => {
+                let mut conn = conn_ptr.lock().await;
+                let post = conn.is_post_connect();
+                let params = crate::config::param_registry::registry().all_params();
+                for key in options.keys() {
+                    let def = params.iter().find(|d| d.canonical_name == key.as_str());
+                    validate_connection_seed_write(post, def)?;
+                }
+                for (key, value) in options {
+                    conn.connection_seed.insert(key.as_str().to_string(), value);
+                }
+                Ok(())
             }
             None => InvalidArgumentSnafu {
                 argument: "Connection handle not found".to_string(),
@@ -919,7 +1159,43 @@ impl DatabaseDriverV1 {
         match self.connections.get_obj(conn_handle) {
             Some(conn_ptr) => {
                 let mut conn = conn_ptr.lock().await;
-                conn.browser_opener = Some(opener);
+                conn.browser_hooks.opener = Some(opener);
+                Ok(())
+            }
+            None => InvalidArgumentSnafu {
+                argument: "Invalid connection handle".to_string(),
+            }
+            .fail(),
+        }
+    }
+
+    pub async fn connection_set_browser_response_renderer(
+        &self,
+        conn_handle: Handle,
+        renderer: BrowserResponseRenderFn,
+    ) -> Result<(), ApiError> {
+        match self.connections.get_obj(conn_handle) {
+            Some(conn_ptr) => {
+                let mut conn = conn_ptr.lock().await;
+                conn.browser_hooks.response_renderer = Some(renderer);
+                Ok(())
+            }
+            None => InvalidArgumentSnafu {
+                argument: "Invalid connection handle".to_string(),
+            }
+            .fail(),
+        }
+    }
+
+    pub async fn connection_set_redirect_input_provider(
+        &self,
+        conn_handle: Handle,
+        provider: RedirectInputFn,
+    ) -> Result<(), ApiError> {
+        match self.connections.get_obj(conn_handle) {
+            Some(conn_ptr) => {
+                let mut conn = conn_ptr.lock().await;
+                conn.browser_hooks.redirect_input = Some(provider);
                 Ok(())
             }
             None => InvalidArgumentSnafu {
@@ -1175,6 +1451,9 @@ pub struct Connection {
     /// `connection_heartbeat` send Bearer plus this id. Session refresh,
     /// background keep-alive, and HTTP logout are skipped.
     pub(crate) external_session_id: Option<SensitiveString>,
+    /// Key the server bound the session to. Every request of the session
+    /// carries a DPoP proof from it.
+    pub(crate) dpop_key: Option<DPoPSessionKey>,
 
     /// Lifecycle state of the per-session `SYSTEM$BIND` stage.
     ///
@@ -1195,10 +1474,14 @@ pub struct Connection {
     /// Per-connection gate when session operations are serialized.
     /// Acquire this before [`Mutex<Connection>`].
     session_mutex: Arc<Mutex<()>>,
-    pub(crate) browser_opener: Option<BrowserOpenFn>,
+    pub(crate) browser_hooks: BrowserHooks,
     /// Shared CRL caches plus this connection's `client_crl_stats` buffer.
     /// Set at the start of login, before the TLS client is built.
     pub(crate) connection_crl: Option<crate::crl::ConnectionCrl>,
+    /// Storage (S3/GCS/Azure) HTTP client reused across this connection's
+    /// PUT/GET commands. Set at login from the TLS/proxy/CRL settings it
+    /// builds clients with; cleared on close.
+    pub(crate) storage_http_client_cache: Option<crate::file_manager::StorageHttpClientCache>,
 }
 
 impl Default for Connection {
@@ -1239,12 +1522,14 @@ impl Connection {
             heartbeat_handle: None,
             start_heartbeat_from_query_response: false,
             external_session_id: None,
+            dpop_key: None,
             stage_state: Arc::new(AtomicStageState::new(StageState::Unknown)),
             xp_slot: Arc::new(XpSlot::new(false, None)),
             optimistic_alter_session_param_cache: false,
             session_mutex: Arc::new(Mutex::new(())),
-            browser_opener: None,
+            browser_hooks: BrowserHooks::default(),
             connection_crl: None,
+            storage_http_client_cache: None,
         }
     }
 
@@ -1419,6 +1704,21 @@ impl Connection {
             .unwrap_or_default()
     }
 
+    pub(crate) fn stage_transport(
+        &self,
+        crl_manager: &crate::crl::CrlManager,
+        root_store_provider: &crate::tls::RootStoreProvider,
+        transfer: crate::governor::TransferOp,
+    ) -> crate::file_manager::StageTransport {
+        crate::file_manager::StageTransport {
+            tls_config: self.tls_config(),
+            proxy_config: self.proxy_config(),
+            crl_manager: self.connection_crl_or(crl_manager),
+            root_store_provider: root_store_provider.clone(),
+            transfer,
+        }
+    }
+
     async fn resolve_service_name(&self) -> Option<String> {
         let params = self.session_parameters.read().await;
         snowflake::query_response::read_service_name(&params)
@@ -1444,6 +1744,7 @@ impl Connection {
             include_retry_reason: resolve_include_retry_reason(settings),
             external_session_id: self.external_session_id.clone(),
             service_name: self.resolve_service_name().await,
+            dpop_key: self.dpop_key.clone(),
         })
     }
 
@@ -1490,6 +1791,16 @@ impl Connection {
         read_optional_duration_secs(&self.effective_settings(), param_names::REQUEST_TIMEOUT)
     }
 
+    pub(crate) async fn prefetch_config(&self) -> PrefetchConfig {
+        let session_params = self.session_parameters.read().await;
+        let settings = self.effective_settings();
+        PrefetchConfig {
+            chunk_read_timeout: self.timeout_config.chunk_read_timeout,
+            chunk_retry_policy: RetryPolicy::chunk_download(&settings),
+            ..PrefetchConfig::from_session_params(&session_params)
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn initialize(
         &mut self,
@@ -1508,8 +1819,10 @@ impl Connection {
         timeout_config: crate::config::retry::TimeoutConfig,
         wrapper_presets: WrapperPresets,
         external_session_id: Option<SensitiveString>,
+        dpop_key: Option<DPoPSessionKey>,
     ) {
         self.external_session_id = external_session_id;
+        self.dpop_key = dpop_key;
         *self.tokens.write().await = Some(tokens);
         self.http_client = Some(http_client);
         self.database_seed = database_seed;
@@ -1649,6 +1962,7 @@ impl Connection {
                 .context(ConnectionNotInitializedSnafu)?,
             interval,
             self.renewal.clone(),
+            self.dpop_key.clone(),
         );
         self.heartbeat_handle = Some(handle);
         Ok(())
@@ -1692,9 +2006,18 @@ where
     loop {
         let session_token = refresh_ctx.refresh_token(last_error).await?;
         match submit(session_token).await {
-            Ok(value) => return Ok(value),
+            Ok(value) => {
+                refresh_ctx.reset_refresh_budget();
+                return Ok(value);
+            }
             Err(error) => last_error = Some(error),
         }
+    }
+}
+
+fn warn_session_expired_not_refreshed(error: &RestError) {
+    if matches!(error, RestError::SessionExpired { .. }) {
+        tracing::warn!("Session expired again right after a refresh, not refreshing");
     }
 }
 
@@ -1718,16 +2041,18 @@ where
 /// On first call (`last_error = None`), reads the session token (concurrent readers allowed).
 /// On subsequent calls with a `SessionExpired` error, acquires write lock and refreshes.
 /// On non-SessionExpired errors, propagates the error immediately.
-/// Only one refresh attempt is allowed; a second SessionExpired error is propagated.
-/// Tracks the state of the refresh lifecycle.
+/// One refresh is allowed per failure streak: a `SessionExpired` that follows a
+/// refresh is propagated until a call succeeds with the refreshed token
+/// ([`RefreshContext::reset_refresh_budget`]). Tracks the state of the refresh lifecycle.
 enum RefreshState {
-    /// No token has been issued yet (initial call).
+    /// No token has been read yet.
     Initial,
-    /// A token was issued but hasn't been refreshed yet. Holds the token
-    /// so we can detect if another request already refreshed while we waited.
-    FirstToken(SensitiveString),
-    /// A refresh has already been performed. A second SessionExpired will be propagated.
-    Refreshed,
+    /// The token last handed out. `can_refresh` is whether this streak still
+    /// has a refresh left.
+    CurrentToken {
+        token: SensitiveString,
+        can_refresh: bool,
+    },
 }
 
 pub struct RefreshContext {
@@ -1740,6 +2065,7 @@ pub struct RefreshContext {
     xp_backend: Option<Arc<dyn SnowflakeBackend>>,
     skip_session_refresh: bool,
     external_session_id: Option<SensitiveString>,
+    dpop_key: Option<DPoPSessionKey>,
 }
 
 impl RefreshContext {
@@ -1783,7 +2109,14 @@ impl RefreshContext {
             xp_backend,
             skip_session_refresh: false,
             external_session_id: None,
+            dpop_key: None,
         }
+    }
+
+    /// Sign the session's requests with the DPoP key it is bound to.
+    pub(crate) fn with_dpop_key(mut self, dpop_key: Option<DPoPSessionKey>) -> Self {
+        self.dpop_key = dpop_key;
+        self
     }
 
     /// Create a new `RefreshContext` by extracting connection info.
@@ -1811,6 +2144,7 @@ impl RefreshContext {
             xp_backend: conn.xp_backend_arc().context(QuerySnafu)?,
             skip_session_refresh: conn.external_session_id.is_some(),
             external_session_id: conn.external_session_id.clone(),
+            dpop_key: conn.dpop_key.clone(),
         })
     }
 
@@ -1827,12 +2161,18 @@ impl RefreshContext {
             &self.server_url,
             &self.client_info,
             tokens,
+            self.dpop_key.as_ref(),
         )
         .await
     }
 
     pub(crate) fn host_backend_active(&self) -> bool {
         self.xp_backend.is_some()
+    }
+
+    /// Key the session is bound to.
+    pub(crate) fn dpop_key(&self) -> Option<&DPoPSessionKey> {
+        self.dpop_key.as_ref()
     }
 
     /// Records a server answer that takes the session away, and reports whether it did.
@@ -1915,14 +2255,23 @@ impl RefreshContext {
         Ok(())
     }
 
+    /// Ends the refresh streak after a call succeeded with the current token, so
+    /// a later `SessionExpired` is refreshed again. Does nothing when no refresh
+    /// has happened.
+    pub(super) fn reset_refresh_budget(&mut self) {
+        if let RefreshState::CurrentToken { can_refresh, .. } = &mut self.state {
+            *can_refresh = true;
+        }
+    }
+
     /// Get a valid session token, optionally refreshing if the previous call failed.
     ///
-    /// - `last_error = None`: reads the current session token (first call).
+    /// - `last_error = None`: reads the current session token.
     /// - `last_error = Some(SessionExpired)`: refreshes the session and returns a new token.
     /// - `last_error = Some(other)`: propagates the error immediately.
     ///
-    /// Only one refresh is allowed. If the refreshed token also triggers SessionExpired,
-    /// the error is propagated on the next call.
+    /// One refresh is allowed per failure streak. If the refreshed token also triggers
+    /// SessionExpired before any call succeeded with it, the error is propagated.
     pub async fn refresh_token(
         &mut self,
         last_error: Option<RestError>,
@@ -1938,12 +2287,17 @@ impl RefreshContext {
                     .as_ref()
                     .map(|t| t.session_token.clone())
                     .context(ConnectionNotInitializedSnafu)?;
-                self.state = RefreshState::FirstToken(token.clone());
+                self.state = RefreshState::CurrentToken {
+                    token: token.clone(),
+                    can_refresh: true,
+                };
                 Ok(token)
             }
 
-            // First token was issued - check if it failed with SessionExpired
-            RefreshState::FirstToken(failed_token) => match last_error {
+            RefreshState::CurrentToken {
+                token: failed_token,
+                can_refresh: true,
+            } => match last_error {
                 // Server returned GS 390113/390114/390115 — master token can
                 // never be renewed; mark expired immediately so the connection's
                 // `is_master_token_expired` flag is visible to external observers
@@ -1968,7 +2322,6 @@ impl RefreshContext {
                     }
                     tracing::info!("Session expired, attempting refresh");
                     let failed_token = failed_token.clone();
-                    self.state = RefreshState::Refreshed;
 
                     // Acquire write lock - blocks other readers/writers during refresh
                     let mut tokens_guard = self.tokens_lock.write().await;
@@ -1981,6 +2334,10 @@ impl RefreshContext {
                     // If another request already refreshed while we waited, use the new token.
                     if tokens.session_token.reveal() != failed_token.reveal() {
                         tracing::debug!("Session already refreshed by another request");
+                        self.state = RefreshState::CurrentToken {
+                            token: tokens.session_token.clone(),
+                            can_refresh: false,
+                        };
                         return Ok(tokens.session_token.clone());
                     }
 
@@ -2010,6 +2367,10 @@ impl RefreshContext {
                     };
 
                     let new_session_token = new_tokens.session_token.clone();
+                    self.state = RefreshState::CurrentToken {
+                        token: new_session_token.clone(),
+                        can_refresh: false,
+                    };
 
                     // Update tokens
                     *tokens_guard = Some(new_tokens);
@@ -2020,17 +2381,30 @@ impl RefreshContext {
                     Ok(new_session_token)
                 }
                 Some(other) => Err(other).context(QuerySnafu),
-                None => InvalidRefreshStateSnafu {
-                    message: "refresh_token called with None after FirstToken".to_string(),
+                None => {
+                    let tokens_guard = self.tokens_lock.read().await;
+                    let token = tokens_guard
+                        .as_ref()
+                        .map(|t| t.session_token.clone())
+                        .context(ConnectionNotInitializedSnafu)?;
+                    self.state = RefreshState::CurrentToken {
+                        token: token.clone(),
+                        can_refresh: true,
+                    };
+                    Ok(token)
                 }
-                .fail(),
             },
 
-            // Already refreshed once - propagate any error
-            RefreshState::Refreshed => match last_error {
-                Some(err) => Err(err).context(QuerySnafu),
+            RefreshState::CurrentToken {
+                can_refresh: false, ..
+            } => match last_error {
+                Some(err) => {
+                    warn_session_expired_not_refreshed(&err);
+                    Err(err).context(QuerySnafu)
+                }
                 None => InvalidRefreshStateSnafu {
-                    message: "refresh_token called with None after Refreshed".to_string(),
+                    message: "refresh_token called with None after this streak's refresh was spent"
+                        .to_string(),
                 }
                 .fail(),
             },
@@ -2040,7 +2414,8 @@ impl RefreshContext {
     /// Execute an async operation with automatic token refresh on session expiry.
     ///
     /// On `SessionExpired`, refreshes the session token via master token and
-    /// retries exactly once. Implemented on top of the generic
+    /// retries. A successful call starts a new refresh streak, so a later
+    /// expiry is refreshed again. Implemented on top of the generic
     /// [`refresh::execute_with_refresh`](crate::refresh::execute_with_refresh)
     /// helper. Named to parallel
     /// [`execute_with_retry`](crate::http::retry::execute_with_retry).
@@ -2065,12 +2440,21 @@ impl crate::refresh::Refresher<SensitiveString, ApiError> for RefreshContext {
                 .as_ref()
                 .map(|t| t.session_token.clone())
                 .context(ConnectionNotInitializedSnafu)?;
-            // Stamp the token into the state machine on first read so
-            // that `refresh()` can detect — by comparing this token
-            // against the cache after acquiring the write lock — whether
-            // another request already rotated while we were waiting.
-            if matches!(self.state, RefreshState::Initial) {
-                self.state = RefreshState::FirstToken(token.clone());
+            // Stamp the token into the state machine on every read outside a
+            // refresh streak so that `refresh()` can detect — by comparing
+            // this token against the cache after acquiring the write lock —
+            // whether another request already rotated while we were waiting.
+            if !matches!(
+                self.state,
+                RefreshState::CurrentToken {
+                    can_refresh: false,
+                    ..
+                }
+            ) {
+                self.state = RefreshState::CurrentToken {
+                    token: token.clone(),
+                    can_refresh: true,
+                };
             }
             Ok(token)
         })
@@ -2105,16 +2489,25 @@ impl crate::refresh::Refresher<SensitiveString, ApiError> for RefreshContext {
 
     fn refresh(&mut self) -> crate::refresh::RefreshFuture<'_, Result<bool, ApiError>> {
         Box::pin(async move {
-            // One-shot state machine: the first refresh call does the
-            // work, subsequent calls return Ok(false) so the generic
-            // helper propagates the original error. `Initial` is
+            // One refresh per failure streak: the first refresh call does
+            // the work, later calls return Ok(false) so the generic helper
+            // propagates the original error until `note_success` starts a
+            // new streak. `Initial` is
             // unreachable in practice — `execute_with_refresh` always
             // calls `current()` first, which transitions Initial →
-            // FirstToken — but we keep a safe fallback rather than
+            // CurrentToken { can_refresh: true } — but we keep a safe fallback rather than
             // panicking on a misuse from a future caller.
             let failed_token = match &self.state {
-                RefreshState::FirstToken(t) => t.clone(),
-                RefreshState::Refreshed => return Ok(false),
+                RefreshState::CurrentToken {
+                    token,
+                    can_refresh: true,
+                } => token.clone(),
+                RefreshState::CurrentToken {
+                    can_refresh: false, ..
+                } => {
+                    tracing::warn!("Session expired again right after a refresh, not refreshing");
+                    return Ok(false);
+                }
                 RefreshState::Initial => {
                     debug_assert!(
                         false,
@@ -2124,7 +2517,6 @@ impl crate::refresh::Refresher<SensitiveString, ApiError> for RefreshContext {
                     return Ok(false);
                 }
             };
-            self.state = RefreshState::Refreshed;
 
             // Acquire the write lock — blocks other readers/writers during
             // refresh.
@@ -2139,6 +2531,10 @@ impl crate::refresh::Refresher<SensitiveString, ApiError> for RefreshContext {
             // without hitting GS.
             if tokens.session_token.reveal() != failed_token.reveal() {
                 tracing::debug!("Session already refreshed by another request");
+                self.state = RefreshState::CurrentToken {
+                    token: tokens.session_token.clone(),
+                    can_refresh: false,
+                };
                 return Ok(true);
             }
 
@@ -2167,12 +2563,20 @@ impl crate::refresh::Refresher<SensitiveString, ApiError> for RefreshContext {
                 }
             };
 
+            self.state = RefreshState::CurrentToken {
+                token: new_tokens.session_token.clone(),
+                can_refresh: false,
+            };
             *tokens_guard = Some(new_tokens);
             drop(tokens_guard);
 
             tracing::info!("Session refreshed, retrying operation");
             Ok(true)
         })
+    }
+
+    fn note_success(&mut self) {
+        self.reset_refresh_budget();
     }
 }
 
@@ -2229,6 +2633,7 @@ pub struct ConnectionInfo {
     pub session_token_expires_at_ms: Option<i64>,
     /// The master token expiry in epoch milliseconds
     pub master_token_expires_at_ms: Option<i64>,
+    pub server_schema: Option<String>,
 }
 
 fn setting_as_display_string(setting: &Setting) -> Option<String> {
@@ -2292,6 +2697,10 @@ fn build_use_schema_sql(database: Option<&str>, schema: &str) -> String {
         }
         None => format!("USE SCHEMA \"{escaped_schema}\""),
     }
+}
+
+fn explicit_database(database: Option<&str>) -> Option<&str> {
+    database.map(str::trim).filter(|db| !db.is_empty())
 }
 
 fn resolve_session_database(conn: &Connection) -> Result<Option<String>, ApiError> {
@@ -2370,8 +2779,8 @@ impl DatabaseDriverV1 {
                     .database
                     .clone()
                     .or_else(|| get_session_or_setting(&conn, "DATABASE", param_names::DATABASE));
-                let schema = final_names
-                    .schema
+                let server_schema = final_names.schema.clone();
+                let schema = server_schema
                     .clone()
                     .or_else(|| get_session_or_setting(&conn, "SCHEMA", param_names::SCHEMA));
                 let warehouse = final_names
@@ -2418,6 +2827,7 @@ impl DatabaseDriverV1 {
                     no_proxy: proxy.no_proxy,
                     session_token_expires_at_ms,
                     master_token_expires_at_ms,
+                    server_schema,
                 })
             }
             None => InvalidArgumentSnafu {
@@ -2480,8 +2890,7 @@ impl DatabaseDriverV1 {
             })
             .await
         };
-        crate::apis::operation_ctx::run_opt(operation_ctx, "connection_get_query_status", status)
-            .await
+        run_opt(operation_ctx, "connection_get_query_status", status).await
     }
 
     pub async fn connection_get_all_parameters(
@@ -2673,7 +3082,7 @@ impl DatabaseDriverV1 {
                 })?;
 
             // Extract needed fields under the lock, then release before network I/O
-            let (http_client, server_url, token, external_session_id) = {
+            let (http_client, server_url, token, external_session_id, dpop_key) = {
                 let conn = conn_ptr.lock().await;
 
                 let http_client = conn
@@ -2692,19 +3101,34 @@ impl DatabaseDriverV1 {
                     .context(ConnectionNotInitializedSnafu)?;
                 let token = tokens.session_token.reveal().to_string();
                 let external_session_id = conn.external_session_id.clone();
+                let dpop_key = conn.dpop_key.clone();
 
-                (http_client, server_url, token, external_session_id)
+                (
+                    http_client,
+                    server_url,
+                    token,
+                    external_session_id,
+                    dpop_key,
+                )
             };
 
-            let full_url = reqwest::Url::parse(&server_url)
-                .and_then(|base| base.join(&url))
-                .map(|u| u.to_string())
+            let (base, joined) = reqwest::Url::parse(&server_url)
+                .and_then(|base| base.join(&url).map(|joined| (base, joined)))
                 .map_err(|_| {
                     InvalidArgumentSnafu {
                         argument: format!("Failed to resolve URL '{url}' against '{server_url}'"),
                     }
                     .build()
                 })?;
+            // `join` can resolve some paths that pass the checks above to another origin; only the
+            // server's own origin is allowed.
+            if joined.origin() != base.origin() {
+                return InvalidArgumentSnafu {
+                    argument: "URL resolves to a different host than the connection's server",
+                }
+                .fail();
+            }
+            let full_url = joined.to_string();
 
             let method = method.to_uppercase();
             let reqwest_method = match method.as_str() {
@@ -2770,9 +3194,15 @@ impl DatabaseDriverV1 {
                 builder = builder.body(body_bytes);
             }
 
-            let response = builder.send().await.context(HttpRequestSnafu {
-                context: format!("Failed to send {method} {full_url}"),
+            let request = builder.build().context(HttpRequestSnafu {
+                context: format!("Failed to build {method} {full_url}"),
             })?;
+            let binding = dpop_key.map(|key| DPoPBinding::new(&key, &token));
+            let response = dpop::execute(&http_client, request, binding)
+                .await
+                .context(HttpRequestSnafu {
+                    context: format!("Failed to send {method} {full_url}"),
+                })?;
 
             let status_code = response.status().as_u16() as i32;
             let response_headers: HashMap<String, String> = response
@@ -2796,7 +3226,7 @@ impl DatabaseDriverV1 {
                 body: response_body.to_vec(),
             })
         };
-        crate::apis::operation_ctx::run_opt(operation_ctx, "connection_send_http", send).await
+        run_opt(operation_ctx, "connection_send_http", send).await
     }
 
     /// Send a heartbeat to validate that the connection and session are still alive.
@@ -2805,19 +3235,27 @@ impl DatabaseDriverV1 {
     /// Automatically attempts one token refresh on 401 (session expired),
     /// except when the connection has an external session id. There is no
     /// master token to renew, so a 401 is reported as invalid.
-    pub async fn connection_heartbeat(&self, conn_handle: Handle) -> Result<bool, ApiError> {
-        self.connection_heartbeat_with_timeout(conn_handle, None)
+    ///
+    /// Cancelling drops the in-flight request. A heartbeat changes no query, so
+    /// nothing is aborted on the server.
+    pub async fn connection_heartbeat(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        conn_handle: Handle,
+    ) -> Result<bool, ApiError> {
+        self.connection_heartbeat_with_timeout(operation_ctx, conn_handle, None)
             .await
     }
 
     /// Like [`Self::connection_heartbeat`] but with an optional HTTP request timeout override.
     pub async fn connection_heartbeat_with_timeout(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         conn_handle: Handle,
         timeout: Option<Duration>,
     ) -> Result<bool, ApiError> {
         let telemetry_id = self.telemetry_id_for_conn(conn_handle).await;
-        async {
+        let beat = async {
             let conn_ptr = self
                 .connections
                 .get_obj(conn_handle)
@@ -2857,6 +3295,7 @@ impl DatabaseDriverV1 {
                         .external_session_id
                         .as_ref()
                         .map(|id| id.reveal().as_str()),
+                    refresh_ctx.dpop_key(),
                 )
                 .await
                 {
@@ -2874,8 +3313,8 @@ impl DatabaseDriverV1 {
         .instrument(crate::snowflake_op_span!(
             "connection_heartbeat",
             telemetry_id
-        ))
-        .await
+        ));
+        run_opt(operation_ctx, "connection_heartbeat", beat).await
     }
 
     /// Execute a token request (ISSUE/RENEW) using the connection's master token.
@@ -2907,7 +3346,7 @@ impl DatabaseDriverV1 {
                 })?;
 
             // Extract needed fields under the lock, then release before network I/O
-            let (http_client, server_url, client_info, tokens, xp_backend) = {
+            let (http_client, server_url, client_info, tokens, xp_backend, dpop_key) = {
                 let conn = conn_ptr.lock().await;
 
                 let http_client = conn
@@ -2932,7 +3371,14 @@ impl DatabaseDriverV1 {
                     .clone();
                 let xp_backend = conn.xp_backend_arc().context(TokenRequestSnafu)?;
 
-                (http_client, server_url, client_info, tokens, xp_backend)
+                (
+                    http_client,
+                    server_url,
+                    client_info,
+                    tokens,
+                    xp_backend,
+                    conn.dpop_key.clone(),
+                )
             };
 
             if xp_backend.is_some() {
@@ -2949,11 +3395,12 @@ impl DatabaseDriverV1 {
                 &client_info,
                 &tokens,
                 &request_type,
+                dpop_key.as_ref(),
             )
             .await
             .context(TokenRequestSnafu)
         };
-        crate::apis::operation_ctx::run_opt(operation_ctx, "connection_request_token", token).await
+        run_opt(operation_ctx, "connection_request_token", token).await
     }
 }
 
@@ -3055,6 +3502,10 @@ impl DatabaseDriverV1 {
 
     /// Close a connection and optionally send logout request.
     ///
+    /// Cancelling drops an in-flight logout and leaves the connection open, so a
+    /// later close can retry. Streams may already have been reaped and telemetry
+    /// flushed before that logout was dropped.
+    ///
     /// Behavior depends on `config.error_strategy`:
     /// - `Strict`: surface errors to the caller (close() may fail)
     /// - `BestEffort`: suppress errors, log WARN (close() always succeeds)
@@ -3071,7 +3522,20 @@ impl DatabaseDriverV1 {
     ///
     /// This design matches all existing Snowflake drivers (Python, Go, JDBC, .NET, Node.js)
     /// which configure logout behavior at connection initialization, not at close time.
-    pub async fn connection_close(&self, conn_handle: Handle) -> Result<(), ApiError> {
+    pub async fn connection_close(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        conn_handle: Handle,
+    ) -> Result<(), ApiError> {
+        run_opt(
+            operation_ctx,
+            "connection_close",
+            Box::pin(self.connection_close_inner(conn_handle)),
+        )
+        .await
+    }
+
+    async fn connection_close_inner(&self, conn_handle: Handle) -> Result<(), ApiError> {
         let conn_ptr = self
             .connections
             .get_obj(conn_handle)
@@ -3102,8 +3566,10 @@ impl DatabaseDriverV1 {
                     // This caller now owns the close and must leave the state either
                     // `Closed` or back at `Open`.
                     Ok(()) => {
+                        let mut attempt =
+                            CloseAttempt::new(close_state.clone(), close_done.clone());
                         return self
-                            .perform_close(conn_handle, &conn_ptr, &close_done)
+                            .perform_close(conn_handle, &conn_ptr, &mut attempt)
                             .await;
                     }
                     // Lost the race; re-read and either wait or take over.
@@ -3115,28 +3581,16 @@ impl DatabaseDriverV1 {
 
     /// Drive one close attempt, having already claimed the closer role.
     ///
-    /// Every exit path publishes a terminal state and wakes waiters: `Closed` when
-    /// the session is gone, `Open` when it may still be alive so a later close can
-    /// reclaim it.
+    /// Every exit path publishes a terminal state and wakes waiters. `Closed` is
+    /// stored once logout has succeeded, before local cleanup, so a cancelled
+    /// cleanup cannot reopen a session the server has already ended. `Open` is
+    /// stored when the session may still be alive, so a later close can reclaim it.
     async fn perform_close(
         &self,
         conn_handle: Handle,
         conn_ptr: &Arc<Mutex<Connection>>,
-        close_done: &Arc<Notify>,
+        attempt: &mut CloseAttempt,
     ) -> Result<(), ApiError> {
-        let settle = |state: CloseState| {
-            let conn_ptr = conn_ptr.clone();
-            let close_done = close_done.clone();
-            async move {
-                conn_ptr
-                    .lock()
-                    .await
-                    .close_state
-                    .store(state, Ordering::SeqCst);
-                close_done.notify_waiters();
-            }
-        };
-
         // Single lock acquisition for all pre-network synchronous work, so a
         // concurrent set_option_int cannot race between reading the config and
         // extracting the logout data from it.
@@ -3173,7 +3627,7 @@ impl DatabaseDriverV1 {
             // session — if there is one — is untouched. Reopen so the caller can
             // retry rather than leaving it unreachable.
             Err(e) => {
-                settle(CloseState::Open).await;
+                attempt.settle(conn_ptr, CloseState::Open).await;
                 return Err(e);
             }
         };
@@ -3204,13 +3658,14 @@ impl DatabaseDriverV1 {
 
         if logged_out {
             tracing::info!("Logout completed successfully");
+            attempt.session_ended();
+            attempt.settle(conn_ptr, CloseState::Closed).await;
             // Only tear down local resources once the session is actually gone; a
             // retry needs the HTTP client this would otherwise clear.
             cleanup_connection(conn_ptr).await?;
-            settle(CloseState::Closed).await;
             tracing::info!("Connection closed successfully");
         } else {
-            settle(CloseState::Open).await;
+            attempt.settle(conn_ptr, CloseState::Open).await;
         }
         returned
     }
@@ -3300,15 +3755,69 @@ impl AtomicCloseState {
     }
 }
 
-/// Clear tokens, HTTP client, and stop background tasks.
+/// One close that won [`AtomicCloseState::try_begin_close`].
+///
+/// Dropping it before [`CloseAttempt::settle`] publishes a terminal state and
+/// wakes anyone waiting on this close. Once logout has succeeded the connection
+/// stays [`CloseState::Closed`]. Otherwise it goes back to [`CloseState::Open`],
+/// so a cancelled logout cannot leave it in [`CloseState::Closing`].
+struct CloseAttempt {
+    state: Arc<AtomicCloseState>,
+    done: Arc<Notify>,
+    settled: bool,
+    session_ended: bool,
+}
+
+impl CloseAttempt {
+    fn new(state: Arc<AtomicCloseState>, done: Arc<Notify>) -> Self {
+        Self {
+            state,
+            done,
+            settled: false,
+            session_ended: false,
+        }
+    }
+
+    fn session_ended(&mut self) {
+        self.session_ended = true;
+    }
+
+    async fn settle(&mut self, conn_ptr: &Arc<Mutex<Connection>>, state: CloseState) {
+        conn_ptr
+            .lock()
+            .await
+            .close_state
+            .store(state, Ordering::SeqCst);
+        self.done.notify_waiters();
+        self.settled = true;
+    }
+}
+
+impl Drop for CloseAttempt {
+    fn drop(&mut self) {
+        if self.settled {
+            return;
+        }
+        if self.session_ended {
+            self.state.store(CloseState::Closed, Ordering::SeqCst);
+        } else if self.state.load(Ordering::SeqCst) == CloseState::Closing {
+            self.state.store(CloseState::Open, Ordering::SeqCst);
+        }
+        self.done.notify_waiters();
+    }
+}
+
+/// Clear tokens, the DPoP key, HTTP client, and stop background tasks.
 async fn cleanup_connection(conn_ptr: &Arc<Mutex<Connection>>) -> Result<(), ApiError> {
     let mut conn = conn_ptr.lock().await;
     if let Some(mut hb) = conn.heartbeat_handle.take() {
         hb.cancel_and_wait().await;
     }
     *conn.tokens.write().await = None;
+    conn.dpop_key = None;
     conn.http_client = None;
-    tracing::debug!("Cleared session tokens and HTTP client");
+    conn.storage_http_client_cache = None;
+    tracing::debug!("Cleared session tokens, DPoP key and HTTP client");
 
     // Telemetry is flushed before logout in connection_close (flush_connection_telemetry).
     // TODO: Implement QCC (query result cache) clearing
@@ -3329,6 +3838,7 @@ mod tests {
     use crate::apis::database_driver_v1::validation::collect_unknown_settings;
     use crate::config::ParamStore;
     use crate::config::param_registry::param_names;
+    use crate::crypto::dpop::jwk_thumbprint;
     use crate::rest::snowflake::TokenExpiry;
 
     fn make_connection_with_settings(settings: Vec<(&str, Setting)>) -> Connection {
@@ -3446,6 +3956,96 @@ mod tests {
             unknown.get("CUSTOM_SESSION_PARAMETER"),
             Some(&"connection-value".to_string())
         );
+    }
+
+    #[tokio::test]
+    async fn nodejs_connection_set_options_drops_unknown_options_with_a_warning() {
+        let ds = DatabaseDriverV1::with_providers(DriverProviders {
+            wrapper_presets: WrapperPresets::nodejs(),
+            ..Default::default()
+        });
+        let handle = ds.connection_new();
+
+        let warnings = ds
+            .connection_set_options(
+                handle,
+                HashMap::from([(
+                    "custom_session_parameter".to_string(),
+                    Setting::String("value".into()),
+                )]),
+                false,
+                None,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].parameter, "custom_session_parameter");
+        let conn_ptr = ds.connections.get_obj(handle).unwrap();
+        let conn = conn_ptr.lock().await;
+        assert!(
+            conn.connection_seed
+                .get_any("custom_session_parameter")
+                .is_none()
+        );
+        drop(conn);
+        ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
+    async fn nodejs_connection_set_option_drops_an_unknown_option_with_a_warning() {
+        let ds = DatabaseDriverV1::with_providers(DriverProviders {
+            wrapper_presets: WrapperPresets::nodejs(),
+            ..Default::default()
+        });
+        let handle = ds.connection_new();
+
+        let warnings = ds
+            .connection_set_option(
+                handle,
+                "custom_session_parameter".to_string(),
+                Setting::String("value".into()),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].parameter, "custom_session_parameter");
+        assert_eq!(
+            warnings[0].code,
+            crate::config::connection_config::ValidationCode::UnknownParameter
+        );
+        let conn_ptr = ds.connections.get_obj(handle).unwrap();
+        let conn = conn_ptr.lock().await;
+        assert!(
+            conn.connection_seed
+                .get_any("custom_session_parameter")
+                .is_none()
+        );
+        drop(conn);
+        ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
+    async fn connection_set_internal_options_stores_canonical_keys_without_resolution() {
+        let ds = DatabaseDriverV1::new();
+        let handle = ds.connection_new();
+
+        ds.connection_set_internal_options(
+            handle,
+            HashMap::from([(param_names::TLS_SKIP_VERIFY, Setting::Bool(true))]),
+        )
+        .await
+        .unwrap();
+
+        let conn_ptr = ds.connections.get_obj(handle).unwrap();
+        let conn = conn_ptr.lock().await;
+        assert_eq!(
+            conn.connection_seed.get_bool(param_names::TLS_SKIP_VERIFY),
+            Some(true)
+        );
+        drop(conn);
+        ds.connection_release(handle).unwrap();
     }
 
     #[test]
@@ -3570,6 +4170,28 @@ mod tests {
         driver.connection_release(handle).unwrap();
     }
 
+    #[test]
+    fn a_dropped_close_reopens_when_logout_has_not_finished() {
+        let state = Arc::new(AtomicCloseState::new(CloseState::Closing));
+        let done = Arc::new(Notify::new());
+
+        drop(CloseAttempt::new(state.clone(), done));
+
+        assert_eq!(state.load(Ordering::SeqCst), CloseState::Open);
+    }
+
+    #[test]
+    fn a_dropped_close_stays_closed_once_logout_has_succeeded() {
+        let state = Arc::new(AtomicCloseState::new(CloseState::Closing));
+        let done = Arc::new(Notify::new());
+        let mut attempt = CloseAttempt::new(state.clone(), done);
+        attempt.session_ended();
+
+        drop(attempt);
+
+        assert_eq!(state.load(Ordering::SeqCst), CloseState::Closed);
+    }
+
     #[tokio::test]
     async fn should_report_a_connection_as_initialized_once_the_transport_is_ready() {
         let driver = DatabaseDriverV1::new();
@@ -3593,7 +4215,7 @@ mod tests {
             conn.http_client = Some(reqwest::Client::new());
         }
 
-        driver.connection_close(handle).await.unwrap();
+        driver.connection_close(None, handle).await.unwrap();
 
         assert!(!driver.connection_is_initialized(handle).await.unwrap());
         assert!(driver.connection_is_closed(handle).await.unwrap());
@@ -3656,7 +4278,7 @@ mod tests {
             conn.http_client = Some(reqwest::Client::new());
         }
 
-        driver.connection_close(handle).await.unwrap();
+        driver.connection_close(None, handle).await.unwrap();
 
         assert_eq!(
             driver.connection_is_usable(handle).await.unwrap(),
@@ -3793,6 +4415,14 @@ mod tests {
             build_use_schema_sql(Some("TEST_DB"), "MY_SCHEMA"),
             "USE SCHEMA \"TEST_DB\".\"MY_SCHEMA\""
         );
+    }
+
+    #[test]
+    fn explicit_database_ignores_unset_and_blank_values() {
+        assert_eq!(explicit_database(None), None);
+        assert_eq!(explicit_database(Some("")), None);
+        assert_eq!(explicit_database(Some("  ")), None);
+        assert_eq!(explicit_database(Some(" MY_DB ")), Some("MY_DB"));
     }
 
     #[test]
@@ -4095,7 +4725,8 @@ mod tests {
 
         let conn_ptr = ds.connections.get_obj(handle).unwrap();
         let conn = conn_ptr.lock().await;
-        conn.browser_opener
+        conn.browser_hooks
+            .opener
             .as_ref()
             .expect("opener should be stored")("https://idp.snowflake.com/sso")
         .unwrap();
@@ -4106,6 +4737,91 @@ mod tests {
             Some("https://idp.snowflake.com/sso")
         );
         ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
+    async fn connection_set_browser_response_renderer_stores_the_callback() {
+        let ds = DatabaseDriverV1::new();
+        let handle = ds.connection_new();
+        ds.connection_set_browser_response_renderer(
+            handle,
+            Arc::new(|error: Option<&str>| Ok(format!("page:{}", error.unwrap_or("none")))),
+        )
+        .await
+        .unwrap();
+
+        let conn_ptr = ds.connections.get_obj(handle).unwrap();
+        let conn = conn_ptr.lock().await;
+        let render = conn
+            .browser_hooks
+            .response_renderer
+            .as_ref()
+            .expect("renderer should be stored");
+        assert_eq!(render(None).unwrap(), "page:none");
+        assert_eq!(render(Some("access_denied")).unwrap(), "page:access_denied");
+        assert!(conn.browser_hooks.opener.is_none());
+        drop(conn);
+
+        ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
+    async fn connection_set_redirect_input_provider_stores_the_callback() {
+        let ds = DatabaseDriverV1::new();
+        let handle = ds.connection_new();
+        ds.connection_set_redirect_input_provider(
+            handle,
+            Arc::new(
+                |request: crate::config::rest_parameters::RedirectInputRequest| {
+                    Box::pin(async move {
+                        Ok(Some(crate::sensitive::SensitiveString::from(format!(
+                            "{}?code=C&state=S",
+                            request.redirect_uri
+                        ))))
+                    })
+                },
+            ),
+        )
+        .await
+        .unwrap();
+
+        let conn_ptr = ds.connections.get_obj(handle).unwrap();
+        let conn = conn_ptr.lock().await;
+        let provider = conn
+            .browser_hooks
+            .redirect_input
+            .clone()
+            .expect("provider should be stored");
+        assert!(conn.browser_hooks.opener.is_none());
+        drop(conn);
+
+        let pasted = provider(crate::config::rest_parameters::RedirectInputRequest {
+            authorize_url: "https://snowflake.com/oauth/authorize".to_string().into(),
+            redirect_uri: "http://127.0.0.1:50123/".to_string(),
+        })
+        .await
+        .expect("provider should succeed")
+        .expect("provider should return the pasted URL");
+        assert_eq!(pasted.reveal(), "http://127.0.0.1:50123/?code=C&state=S");
+
+        ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
+    async fn connection_set_redirect_input_provider_rejects_unknown_handle() {
+        let ds = DatabaseDriverV1::new();
+        let handle = ds.connection_new();
+        ds.connection_release(handle).unwrap();
+        let result = ds
+            .connection_set_redirect_input_provider(
+                handle,
+                Arc::new(|_| Box::pin(async { Ok(None) })),
+            )
+            .await;
+        assert!(
+            matches!(result, Err(ApiError::InvalidArgument { .. })),
+            "got {result:?}"
+        );
     }
 
     #[tokio::test]
@@ -4571,6 +5287,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn connection_get_info_server_schema_ignores_configured_schema() {
+        let ds = DatabaseDriverV1::new();
+        let handle = ds.connection_new();
+        ds.connection_set_option(
+            handle,
+            "schema".into(),
+            Setting::String("configured_schema".into()),
+        )
+        .await
+        .unwrap();
+
+        let info = ds.connection_get_info(handle).await.unwrap();
+        assert_eq!(info.schema, Some("configured_schema".into()));
+        assert_eq!(info.server_schema, None);
+
+        if let Some(conn_ptr) = ds.connections.get_obj(handle) {
+            let conn = conn_ptr.lock().await;
+            conn.final_session_names.write().unwrap().schema = Some("FINAL_SCHEMA".into());
+        }
+
+        let info = ds.connection_get_info(handle).await.unwrap();
+        assert_eq!(info.schema, Some("FINAL_SCHEMA".into()));
+        assert_eq!(info.server_schema, Some("FINAL_SCHEMA".into()));
+
+        ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
     async fn update_session_params_cache_stores_final_names_separately() {
         let conn = Connection::new();
         let final_names = FinalSessionNames {
@@ -4749,6 +5493,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn send_http_rejects_paths_that_resolve_to_another_host() {
+        let ds = DatabaseDriverV1::new();
+        let handle = setup_connection_for_http_tests(&ds).await;
+        for url in [
+            r"\\evil.com/steal",
+            r"/\evil.com/steal",
+            r"\/evil.com/steal",
+        ] {
+            let err = ds
+                .connection_send_http_request(
+                    None,
+                    handle,
+                    "GET".into(),
+                    url.into(),
+                    HashMap::new(),
+                    None,
+                )
+                .await
+                .unwrap_err();
+            assert!(
+                err.to_string().contains("resolves to a different host"),
+                "{url}: unexpected error: {err}"
+            );
+        }
+        ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
     async fn send_http_rejects_unsupported_method() {
         let ds = DatabaseDriverV1::new();
         let handle = setup_connection_for_http_tests(&ds).await;
@@ -4804,6 +5576,90 @@ mod tests {
             "Authorization header should be silently stripped, not cause an error: {err}"
         );
         ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
+    async fn send_http_on_a_bound_session_replaces_any_caller_proof_with_its_own() {
+        use crate::crypto::dpop::test_fixtures::{decode_jwt, token_hash};
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/session/token-request"))
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&server)
+            .await;
+        let ds = DatabaseDriverV1::new();
+        let handle = setup_connection_for_http_tests(&ds).await;
+        {
+            let conn = ds.connections.get_obj(handle).unwrap();
+            let mut conn = conn.lock().await;
+            conn.server_url = Some(server.uri());
+            conn.dpop_key = Some(dpop::test_fixtures::session_key());
+        }
+        let headers = HashMap::from([("DPoP".to_owned(), "caller-proof".to_owned())]);
+
+        ds.connection_send_http_request(
+            None,
+            handle,
+            "POST".into(),
+            "/session/token-request".into(),
+            headers,
+            None,
+        )
+        .await
+        .expect("request");
+
+        let requests = server.received_requests().await.unwrap();
+        let proofs: Vec<_> = requests[0].headers.get_all("DPoP").iter().collect();
+        assert_eq!(proofs.len(), 1);
+        let (_, claims) = decode_jwt(proofs[0].to_str().unwrap());
+        assert_eq!(claims["ath"], token_hash("test-session-token"));
+        ds.connection_release(handle).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_session_dpop_key_reaches_queries_and_refresh() {
+        let ds = DatabaseDriverV1::new();
+        let handle = setup_connection_for_http_tests(&ds).await;
+        let conn = ds.connections.get_obj(handle).unwrap();
+        let mut conn = conn.lock().await;
+        conn.client_info = Some(crate::config::rest_parameters::test_fixtures::test_client_info());
+        assert!(
+            conn.query_transport_parameters()
+                .await
+                .unwrap()
+                .dpop_key
+                .is_none()
+        );
+
+        assert!(RefreshContext::new(&conn).unwrap().dpop_key().is_none());
+
+        let key = dpop::test_fixtures::session_key();
+        let jkt = jwk_thumbprint(key.key()).unwrap();
+        conn.dpop_key = Some(key);
+
+        let params = conn.query_transport_parameters().await.unwrap();
+        assert_eq!(
+            jwk_thumbprint(params.dpop_key.as_ref().expect("query key").key()).unwrap(),
+            jkt
+        );
+        let refresh = RefreshContext::new(&conn).unwrap();
+        assert_eq!(
+            jwk_thumbprint(refresh.dpop_key().expect("refresh key").key()).unwrap(),
+            jkt
+        );
+    }
+
+    #[tokio::test]
+    async fn closing_a_connection_drops_its_dpop_key() {
+        let conn = Arc::new(Mutex::new(Connection::new()));
+        conn.lock().await.dpop_key = Some(dpop::test_fixtures::session_key());
+
+        cleanup_connection(&conn).await.unwrap();
+
+        assert!(conn.lock().await.dpop_key.is_none());
     }
 
     #[tokio::test]
@@ -4883,7 +5739,7 @@ mod tests {
             });
         }
 
-        assert!(ds.connection_heartbeat(handle).await.unwrap());
+        assert!(ds.connection_heartbeat(None, handle).await.unwrap());
         ds.connection_release(handle).unwrap();
     }
 
@@ -4920,7 +5776,7 @@ mod tests {
             });
         }
 
-        assert!(!ds.connection_heartbeat(handle).await.unwrap());
+        assert!(!ds.connection_heartbeat(None, handle).await.unwrap());
         ds.connection_release(handle).unwrap();
     }
 
@@ -5022,7 +5878,7 @@ mod tests {
         let ds = DatabaseDriverV1::new();
         let handle = setup_connection_for_heartbeat_tests(&ds, &server.uri()).await;
 
-        let valid = ds.connection_heartbeat(handle).await.unwrap();
+        let valid = ds.connection_heartbeat(None, handle).await.unwrap();
         assert!(valid, "heartbeat should return true on success");
 
         ds.connection_release(handle).unwrap();
@@ -5045,7 +5901,7 @@ mod tests {
         let ds = DatabaseDriverV1::new();
         let handle = setup_connection_for_heartbeat_tests(&ds, &server.uri()).await;
 
-        let valid = ds.connection_heartbeat(handle).await.unwrap();
+        let valid = ds.connection_heartbeat(None, handle).await.unwrap();
         assert!(!valid, "heartbeat should return false on failure response");
 
         ds.connection_release(handle).unwrap();
@@ -5070,7 +5926,7 @@ mod tests {
         let ds = DatabaseDriverV1::new();
         let handle = setup_connection_for_heartbeat_tests(&ds, &server.uri()).await;
 
-        assert!(!ds.connection_heartbeat(handle).await.unwrap());
+        assert!(!ds.connection_heartbeat(None, handle).await.unwrap());
         assert_eq!(
             ds.connection_is_usable(handle).await.unwrap(),
             ConnectionUsability::Terminated,
@@ -5116,7 +5972,7 @@ mod tests {
         let ds = DatabaseDriverV1::new();
         let handle = setup_connection_for_heartbeat_tests(&ds, &format!("http://{addr}")).await;
 
-        let valid = ds.connection_heartbeat(handle).await.unwrap();
+        let valid = ds.connection_heartbeat(None, handle).await.unwrap();
         assert!(!valid, "heartbeat should return false on network error");
 
         ds.connection_release(handle).unwrap();
@@ -5142,7 +5998,7 @@ mod tests {
         let handle = setup_connection_for_heartbeat_tests(&ds, &format!("http://{addr}")).await;
         attach_host_backend(&ds, handle).await;
 
-        let valid = ds.connection_heartbeat(handle).await.unwrap();
+        let valid = ds.connection_heartbeat(None, handle).await.unwrap();
         assert!(valid, "XP heartbeat must not contact the session endpoint");
 
         ds.connection_release(handle).unwrap();
@@ -5505,6 +6361,189 @@ mod tests {
             .count()
     }
 
+    async fn mount_counting_renewal(server: &wiremock::MockServer) {
+        let renewals = std::sync::atomic::AtomicUsize::new(0);
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::path("/session/token-request"))
+            .respond_with(move |_: &wiremock::Request| {
+                let n = renewals.fetch_add(1, Ordering::SeqCst) + 1;
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "success": true,
+                    "data": {
+                        "sessionToken": format!("renewed-session-{n}"),
+                        "masterToken": format!("renewed-master-{n}"),
+                        "sessionId": 1
+                    }
+                }))
+            })
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn should_renew_again_once_a_call_succeeded_with_the_renewed_token() {
+        let server = wiremock::MockServer::start().await;
+        mount_counting_renewal(&server).await;
+
+        let (mut ctx, _) = two_contexts(&server.uri());
+        ctx.refresh_token(None).await.unwrap();
+        ctx.refresh_token(Some(session_expired())).await.unwrap();
+        ctx.reset_refresh_budget();
+        ctx.refresh_token(None).await.unwrap();
+        ctx.refresh_token(Some(session_expired()))
+            .await
+            .expect("an accepted token that expires is renewed again");
+
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(token_request_count(&requests), 2);
+    }
+
+    #[tokio::test]
+    async fn should_not_renew_again_until_a_call_succeeded_with_the_renewed_token() {
+        let server = wiremock::MockServer::start().await;
+        mount_counting_renewal(&server).await;
+
+        let (mut ctx, _) = two_contexts(&server.uri());
+        ctx.refresh_token(None).await.unwrap();
+        ctx.refresh_token(Some(session_expired())).await.unwrap();
+        ctx.refresh_token(Some(session_expired()))
+            .await
+            .expect_err("a renewed token rejected before it succeeded is not renewed again");
+        ctx.refresh_token(Some(session_expired()))
+            .await
+            .expect_err("the refusal persists until a call succeeds");
+
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(token_request_count(&requests), 1);
+    }
+
+    #[tokio::test]
+    async fn should_still_refresh_after_a_cancelled_renewal() {
+        use crate::refresh::Refresher;
+        use std::time::Duration;
+
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::path("/session/token-request"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .set_delay(Duration::from_secs(60))
+                    .set_body_json(serde_json::json!({
+                        "success": true,
+                        "data": {
+                            "sessionToken": "too-late",
+                            "masterToken": "too-late",
+                            "sessionId": 1
+                        }
+                    })),
+            )
+            .mount(&server)
+            .await;
+
+        let (mut ctx, _) = two_contexts(&server.uri());
+        Refresher::<SensitiveString, ApiError>::current(&mut ctx)
+            .await
+            .unwrap();
+
+        let cancelled = tokio::time::timeout(
+            Duration::from_millis(50),
+            Refresher::<SensitiveString, ApiError>::refresh(&mut ctx),
+        )
+        .await;
+        assert!(
+            cancelled.is_err(),
+            "the hung renewal must be cancelled before it stores a token"
+        );
+
+        server.reset().await;
+        mount_counting_renewal(&server).await;
+
+        let rotated = Refresher::<SensitiveString, ApiError>::refresh(&mut ctx)
+            .await
+            .expect("cancelling before the new token is stored must not spend the streak budget");
+        assert!(rotated, "the retry after cancel must rotate");
+
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(token_request_count(&requests), 1);
+    }
+
+    #[tokio::test]
+    async fn should_renew_at_every_expiry_across_calls_through_execute_with_refresh() {
+        let server = wiremock::MockServer::start().await;
+        mount_counting_renewal(&server).await;
+
+        let (mut ctx, _) = two_contexts(&server.uri());
+        for _ in 0..3 {
+            let attempts = std::sync::atomic::AtomicUsize::new(0);
+            ctx.execute_with_refresh(|_| {
+                let first_attempt = attempts.fetch_add(1, Ordering::SeqCst) == 0;
+                async move {
+                    if first_attempt {
+                        Err(session_expired())
+                    } else {
+                        Ok(())
+                    }
+                }
+            })
+            .await
+            .expect("each expiry is renewed");
+        }
+
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(token_request_count(&requests), 3);
+    }
+
+    #[tokio::test]
+    async fn should_stop_after_one_renewal_when_no_call_succeeds_through_execute_with_refresh() {
+        let server = wiremock::MockServer::start().await;
+        mount_counting_renewal(&server).await;
+
+        let (mut ctx, _) = two_contexts(&server.uri());
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+        ctx.execute_with_refresh(|_| {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            async { Err::<(), _>(session_expired()) }
+        })
+        .await
+        .expect_err("a renewed token that is rejected again ends the call");
+
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(token_request_count(&requests), 1);
+    }
+
+    #[tokio::test]
+    async fn should_renew_for_real_when_another_request_rotated_the_token_after_a_success() {
+        let server = wiremock::MockServer::start().await;
+        mount_counting_renewal(&server).await;
+
+        let (mut first, mut second) = two_contexts(&server.uri());
+        let fail_once = || {
+            let attempts = std::sync::atomic::AtomicUsize::new(0);
+            move |_token: SensitiveString| {
+                let first_attempt = attempts.fetch_add(1, Ordering::SeqCst) == 0;
+                async move {
+                    if first_attempt {
+                        Err(session_expired())
+                    } else {
+                        Ok(())
+                    }
+                }
+            }
+        };
+
+        first.execute_with_refresh(fail_once()).await.unwrap();
+        second.execute_with_refresh(fail_once()).await.unwrap();
+        first.execute_with_refresh(fail_once()).await.unwrap();
+
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(
+            token_request_count(&requests),
+            3,
+            "the token the second context installed must not be mistaken for a refresh the first context already did"
+        );
+    }
+
     #[tokio::test]
     async fn should_not_renew_again_after_the_master_token_is_refused() {
         let server = wiremock::MockServer::start().await;
@@ -5637,7 +6676,7 @@ mod tests {
         let ds = DatabaseDriverV1::new();
         let handle = ds.connection_new();
 
-        let valid = ds.connection_heartbeat(handle).await.unwrap();
+        let valid = ds.connection_heartbeat(None, handle).await.unwrap();
         assert!(
             !valid,
             "heartbeat should return false on uninitialized connection"
@@ -5849,5 +6888,155 @@ mod tests {
             conn.session_parameters.read().await.get("SERVICE_NAME"),
             Some(&Setting::String("cluster-y".into()))
         );
+    }
+
+    #[test]
+    fn jdbc_chunk_read_timeout_follows_connect_resolution() {
+        let ds = DatabaseDriverV1::with_providers(DriverProviders {
+            wrapper_presets: WrapperPresets::jdbc(),
+            ..Default::default()
+        });
+        let temp_dir = tempfile::TempDir::new().unwrap();
+        let paths = crate::config::path_resolver::ConfigPaths {
+            config_file: Some(temp_dir.path().join("config.toml")),
+            connections_file: Some(temp_dir.path().join("connections.toml")),
+        };
+        let flavor = ds.wrapper_presets.configuration_flavor;
+        let preset = ds.wrapper_presets.chunk_download_read_timeout_default;
+
+        let resolved = crate::config::resolver::resolve_with_paths_for_wrapper(
+            &ParamStore::new(),
+            &paths,
+            false,
+            Some(flavor),
+        )
+        .unwrap();
+        assert!(resolved.get_int(param_names::RETRY_TIMEOUT).is_none());
+        assert_eq!(
+            crate::config::retry::TimeoutConfig::from_params(&resolved, preset).chunk_read_timeout,
+            Some(Duration::from_secs(30))
+        );
+
+        let socket_timeout = crate::config::param_registry::registry()
+            .resolve_for(flavor, "HTTP_CLIENT_SOCKET_TIMEOUT")
+            .unwrap();
+        let mut explicit = ParamStore::new();
+        explicit.insert(socket_timeout.canonical_name.to_owned(), Setting::Int(600));
+        let resolved = crate::config::resolver::resolve_with_paths_for_wrapper(
+            &explicit,
+            &paths,
+            false,
+            Some(flavor),
+        )
+        .unwrap();
+        assert_eq!(
+            crate::config::retry::TimeoutConfig::from_params(&resolved, preset).chunk_read_timeout,
+            Some(Duration::from_secs(600))
+        );
+    }
+
+    #[test]
+    fn python_chunk_read_timeout_follows_connect_resolution() {
+        let ds = DatabaseDriverV1::with_providers(DriverProviders {
+            wrapper_presets: WrapperPresets::python(),
+            ..Default::default()
+        });
+        let temp_dir = tempfile::TempDir::new().unwrap();
+        let paths = crate::config::path_resolver::ConfigPaths {
+            config_file: Some(temp_dir.path().join("config.toml")),
+            connections_file: Some(temp_dir.path().join("connections.toml")),
+        };
+        let flavor = ds.wrapper_presets.configuration_flavor;
+        let preset = ds.wrapper_presets.chunk_download_read_timeout_default;
+
+        let resolved = crate::config::resolver::resolve_with_paths_for_wrapper(
+            &ParamStore::new(),
+            &paths,
+            false,
+            Some(flavor),
+        )
+        .unwrap();
+        assert!(resolved.get_int(param_names::RETRY_TIMEOUT).is_none());
+        assert_eq!(
+            crate::config::retry::TimeoutConfig::from_params(&resolved, preset).chunk_read_timeout,
+            Some(Duration::from_secs(30))
+        );
+
+        let mut retry_timeout = ParamStore::new();
+        retry_timeout.insert(
+            param_names::RETRY_TIMEOUT.as_str().to_owned(),
+            Setting::Int(120),
+        );
+        let resolved = crate::config::resolver::resolve_with_paths_for_wrapper(
+            &retry_timeout,
+            &paths,
+            false,
+            Some(flavor),
+        )
+        .unwrap();
+        assert_eq!(
+            crate::config::retry::TimeoutConfig::from_params(&resolved, preset).chunk_read_timeout,
+            Some(Duration::from_secs(120))
+        );
+
+        let mut disabled = ParamStore::new();
+        disabled.insert(
+            param_names::RETRY_TIMEOUT.as_str().to_owned(),
+            Setting::Int(0),
+        );
+        let resolved = crate::config::resolver::resolve_with_paths_for_wrapper(
+            &disabled,
+            &paths,
+            false,
+            Some(flavor),
+        )
+        .unwrap();
+        assert_eq!(
+            crate::config::retry::TimeoutConfig::from_params(&resolved, preset).chunk_read_timeout,
+            None
+        );
+
+        let mut explicit_chunk = ParamStore::new();
+        explicit_chunk.insert(
+            param_names::RETRY_TIMEOUT.as_str().to_owned(),
+            Setting::Int(120),
+        );
+        explicit_chunk.insert(
+            param_names::CHUNK_DOWNLOAD_READ_TIMEOUT.as_str().to_owned(),
+            Setting::Int(45),
+        );
+        let resolved = crate::config::resolver::resolve_with_paths_for_wrapper(
+            &explicit_chunk,
+            &paths,
+            false,
+            Some(flavor),
+        )
+        .unwrap();
+        assert_eq!(
+            crate::config::retry::TimeoutConfig::from_params(&resolved, preset).chunk_read_timeout,
+            Some(Duration::from_secs(45))
+        );
+    }
+
+    #[tokio::test]
+    async fn prefetch_config_reads_chunk_retry_policy_from_effective_settings() {
+        let conn = make_connection_with_settings(vec![
+            (param_names::RETRY_MAX_ATTEMPTS.as_str(), Setting::Int(2)),
+            (
+                param_names::RETRY_BACKOFF_BASE_MS.as_str(),
+                Setting::Int(400),
+            ),
+            (param_names::REQUEST_TIMEOUT.as_str(), Setting::Int(90)),
+            (param_names::RETRY_TIMEOUT.as_str(), Setting::Int(15)),
+        ]);
+
+        let config = conn.prefetch_config().await;
+        assert_eq!(config.chunk_retry_policy.max_attempts, 2);
+        assert_eq!(
+            config.chunk_retry_policy.backoff.base,
+            Duration::from_millis(400)
+        );
+        assert_eq!(config.chunk_retry_policy.max_elapsed, None);
+        assert_eq!(config.chunk_retry_policy.per_request_timeout, None);
     }
 }

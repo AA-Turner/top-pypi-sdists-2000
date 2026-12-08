@@ -229,6 +229,7 @@ class _Fetch(Generic[T]):
         its identity covers. A request naming other headers than a stored one never shares its entries, whichever was
         stored first.
         """
+        super().__init__()
         self.plan, self.clock = plan, core.clock
         self.started = self.clock.monotonic()
         self.requested_at = 0.0
@@ -534,7 +535,7 @@ def fetch(
         return hit
     try:
         received = core.execute_cached(
-            plan.call, state.conditional(found), state.settings, state.modified, state.not_modified, state.options
+            plan.call, state.conditional(found), state.settings, state.modified, state.not_modified
         )
     except ProtocolDataError as error:
         if state.usable is not None:
@@ -570,7 +571,7 @@ async def afetch(
         return hit
     try:
         received = await core.execute_cached(
-            plan.call, state.conditional(found), state.settings, state.modified, state.not_modified, state.options
+            plan.call, state.conditional(found), state.settings, state.modified, state.not_modified
         )
     except ProtocolDataError as error:
         if state.usable is not None:

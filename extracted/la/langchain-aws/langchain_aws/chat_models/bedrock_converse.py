@@ -926,7 +926,7 @@ class ChatBedrockConverse(BaseChatModel):
             # AI21 Jamba 1.5 models
             (provider == "ai21" and "jamba-1-5" in model_id_lower)
             or
-            # Some Amazon Nova models
+            # Some Amazon Nova models and Amazon Ergo
             (
                 provider == "amazon"
                 and any(
@@ -937,6 +937,7 @@ class ChatBedrockConverse(BaseChatModel):
                         "nova-pro",
                         "nova-premier",
                         "nova-2-lite",
+                        "ergo",
                     ]
                 )
             )
@@ -1220,7 +1221,7 @@ class ChatBedrockConverse(BaseChatModel):
                     self.supports_tool_choice_values = ()
             elif "mistral-large" in base_model:
                 self.supports_tool_choice_values = ("auto", "any")
-            elif "nova" in base_model:
+            elif "nova" in base_model or base_model.startswith("amazon.ergo"):
                 self.supports_tool_choice_values = ("auto", "any", "tool")
             elif "deepseek" in base_model and "r1-v1" not in base_model:
                 if thinking_enabled_in_params(
@@ -2428,7 +2429,7 @@ def _raise_if_context_overflow(error: ClientError) -> None:
     """
     error_info = error.response.get("Error", {})
     # Event stream errors use a lowercase code, e.g. "validationException".
-    if error_info.get("Code", "").lower() != "validationexception":
+    if str(error_info.get("Code", "")).lower() != "validationexception":
         return
     error_message = str(error_info.get("Message", "")).lower()
     if any(marker in error_message for marker in _CONTEXT_OVERFLOW_MARKERS):
@@ -2449,7 +2450,7 @@ def _handle_bedrock_error(error: ClientError) -> None:
     """
     _raise_if_context_overflow(error)
 
-    error_code = error.response.get("Error", {}).get("Code", "")
+    error_code = str(error.response.get("Error", {}).get("Code", ""))
     error_message = str(error)
 
     # Check for InvokeTool permission errors
@@ -2723,6 +2724,7 @@ def _messages_to_bedrock(
 
     if not bedrock_messages:
         bedrock_messages.append({"role": "user", "content": [{"text": EMPTY_CONTENT}]})
+    _make_tool_use_names_valid(bedrock_messages)
 
     return bedrock_messages, bedrock_system
 
@@ -3956,6 +3958,29 @@ def _tool_input_to_bedrock(tool_input: Any) -> Any:
     except json.JSONDecodeError:
         return {}
     return parsed if isinstance(parsed, dict) else {}
+
+
+_TOOL_USE_NAME_INVALID_CHARS = re.compile(r"[^a-zA-Z0-9_-]")
+_TOOL_USE_NAME_MAX_LENGTH = 64
+
+
+def _make_tool_use_names_valid(bedrock_messages: List[Dict[str, Any]]) -> None:
+    """Replace each malformed `toolUse` name with one Converse accepts in history."""
+    for message in bedrock_messages:
+        content = message.get("content")
+        if not isinstance(content, list):
+            continue
+        for idx, block in enumerate(content):
+            tool_use = block.get("toolUse") if isinstance(block, dict) else None
+            if not isinstance(tool_use, dict):
+                continue
+            name = tool_use.get("name")
+            if not isinstance(name, str):
+                continue
+            valid = _TOOL_USE_NAME_INVALID_CHARS.sub("_", name)
+            valid = valid[:_TOOL_USE_NAME_MAX_LENGTH] or "_"
+            if valid != name:
+                content[idx] = {**block, "toolUse": {**tool_use, "name": valid}}
 
 
 def _upsert_tool_calls_to_bedrock_content(

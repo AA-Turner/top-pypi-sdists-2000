@@ -25,6 +25,8 @@ from ..._internal.arrow_stream_async import (
 )
 from ..._internal.arrow_stream_utils import create_table_iterator
 from ..._internal.binding_converters import ParamStyle
+from ..._internal.connection.decorators import raise_if_inherited_through_fork
+from ..._internal.converting_iterator import wrap_async_row_iterator
 from ..._internal.cursor import (
     AsyncQueryResultWaiter,
     CursorBaseMixin,
@@ -41,7 +43,7 @@ from ..._internal.cursor.decorators import (
 )
 from ..._internal.decorators import api_telemetry, pep249
 from ..._internal.errorcode import ER_CURSOR_IS_CLOSED, ER_INVALID_VALUE
-from ..._internal.errorhandler import simplified_error_handling
+from ..._internal.errorhandler import routes_own_errors
 from ..._internal.logging import get_logger
 from ..._internal.protobuf_gen.database_driver_v1_pb2 import (
     ABORT_QUERY_OUTCOME_ABORTED,
@@ -53,7 +55,12 @@ from ..._internal.protobuf_gen.database_driver_v1_pb2 import (
     StatementHandle,
 )
 from ..._internal.statement_utils import async_statement
-from ..._internal.utils import _coerce_executemany_params, _resolve_alias
+from ..._internal.utils import (
+    _attach_query,
+    _coerce_executemany_params,
+    _resolve_alias,
+    _resolve_statement_parameters_arg,
+)
 from ...errors import InterfaceError, OperationalError, ProgrammingError
 from ..result_batch import ResultBatch
 from ._result_set_wrapper import _ResultSetWrapper
@@ -76,7 +83,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
     """
     Base cursor class for database operations (PEP 249).
 
-    Concrete subclasses must override :pyattr:`_use_dict_result` and :pymeth:`fetchone`.
+    Concrete subclasses must override :pyattr:`_use_dict_result`.
     """
 
     _connection: Connection
@@ -164,8 +171,10 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         _skip_upload_on_content_match: bool = False,
         *,
         _force_qmark_paramstyle: bool = False,
+        statement_parameters: dict[str, Any] | None = None,
         _statement_params: dict[str, Any] | None = None,
         file_stream: BinaryIO | None = None,
+        timeout: float | None = None,
         **kwargs: Any,
     ) -> Self:
         """
@@ -179,6 +188,10 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
                 For pyformat paramstyle: sequence (%s) or dict (%(name)s)
                 For format paramstyle: sequence (%s)
             num_statements (int, optional): Number of statements in a multistatement query.
+            timeout: Seconds this query may run, rounded up to a whole second and sent as
+                ``STATEMENT_TIMEOUT_IN_SECONDS`` for this query only. Snowflake cancels the
+                query when it runs longer and the call raises the server's timeout error.
+                ``None``, NaN or a value <= 0 keeps the session's statement timeout.
             _skip_upload_on_content_match (bool, optional): On PUT, skip
                 re-upload when the remote stored digest metadata (S3
                 ``x-amz-meta-sfc-digest`` / Azure ``x-ms-meta-sfcdigest`` / GCS
@@ -189,10 +202,12 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
             _force_qmark_paramstyle: If True, bind as qmark (``?``) even when
                 the connection's paramstyle is pyformat/format. Used by
                 callers that emit ``?`` placeholders unconditionally.
-            _statement_params: Extra per-statement parameters (e.g. ``QUERY_TAG``)
-                sent to Snowflake with this query only. Never persisted on the
-                cursor; forwarded as query-request parameters, so they tag only
-                this query without mutating session state.
+            statement_parameters: Extra per-query parameters (for example
+                ``QUERY_TAG`` or ``CLIENT_RESULT_CHUNK_SIZE``) sent to Snowflake
+                with this query only. Never persisted on the cursor. A per-call
+                value overrides the same key set with ``set_statement_parameter``.
+                ``_statement_params`` is the deprecated name; it warns, and
+                ``statement_parameters`` wins when both are passed.
             file_stream: When set, ``operation`` must be a PUT statement with
                 a ``file://`` path (only the basename is used as the
                 destination filename). Its contents come from this stream
@@ -200,11 +215,13 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
                 the whole payload is never buffered in the wrapper. Non-PUT
                 ``operation`` raises ProgrammingError.
         """
+        self._warn_ignored_execute_kwargs(kwargs)
+
         # Per-call params: this execute() only, never persisted on the cursor.
         statement_parameters = self._collect_statement_params(
             skip_upload_on_content_match=_skip_upload_on_content_match,
             num_statements=num_statements,
-            statement_params=_statement_params,
+            statement_params=_resolve_statement_parameters_arg(statement_parameters, _statement_params),
         )
 
         self.reset()
@@ -215,6 +232,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
             statement_parameters=statement_parameters,
             _force_qmark_paramstyle=_force_qmark_paramstyle,
             file_stream=file_stream,
+            timeout_seconds=self._query_timeout_seconds(timeout),
             **kwargs,
         )
 
@@ -227,6 +245,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         statement_parameters: dict[str, Any] | None = None,
         _force_qmark_paramstyle: bool = False,
         file_stream: BinaryIO | None = None,
+        timeout_seconds: int | None = None,
         **kwargs: Any,
     ) -> Self:
         """Execute query logic."""
@@ -253,12 +272,12 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
 
             bindings = self._build_query_bindings(binding_params, query) if binding_params is not None else None
             try:
-                response = await self._execute_query(stmt_handle, bindings)
+                response = await self._execute_query(stmt_handle, bindings, query, timeout_seconds)
             except OperationalError as exc:
                 if not self._should_retry_with_inline_json(bindings, exc):
                     raise
                 bindings = self._build_query_bindings(cast(Sequence[Any], binding_params), query, force_json=True)
-                response = await self._execute_query(stmt_handle, bindings)
+                response = await self._execute_query(stmt_handle, bindings, query, timeout_seconds)
             request_id = response.request_id or None
 
             if response.HasField("multi"):
@@ -297,12 +316,19 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         self._apply_result_set(finish_response, query)  # type: ignore[arg-type]
 
     async def _execute_query(
-        self, stmt_handle: StatementHandle, bindings: QueryBindings | None
+        self,
+        stmt_handle: StatementHandle,
+        bindings: QueryBindings | None,
+        query: str,
+        timeout_seconds: int | None = None,
     ) -> ExecuteQueryResponse:
         """Execute query and return ExecuteQueryResponse (single or multi)."""
         try:
-            return await async_core_driver.statement_execute_query(stmt_handle=stmt_handle, bindings=bindings)
+            return await async_core_driver.statement_execute_query(
+                stmt_handle=stmt_handle, bindings=bindings, timeout_seconds=timeout_seconds
+            )
         except ProgrammingError as exc:
+            _attach_query(exc, query)
             self._query_result = QueryResult.from_programming_error(exc)
             raise
 
@@ -339,10 +365,13 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
                 raise
             raise ProgrammingError(msg=f"Failed to fetch result set for query_id={query_id}: {exc}") from exc
 
-    async def _prepare(self, stmt_handle: StatementHandle, bindings: QueryBindings | None) -> PrepareResult | None:
+    async def _prepare(
+        self, stmt_handle: StatementHandle, bindings: QueryBindings | None, query: str
+    ) -> PrepareResult | None:
         try:
             return (await async_core_driver.statement_prepare(stmt_handle=stmt_handle, bindings=bindings)).result
         except ProgrammingError as exc:
+            _attach_query(exc, query)
             self._query_result = QueryResult.from_programming_error(exc)
             raise
 
@@ -480,7 +509,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         # Ask the server whether array binding is supported for this statement.
         # Mirrors JDBC (describeSqlIfNotTried) and the C/ODBC driver describe-only request.
         async with async_statement(self._connection.conn_handle, operation) as stmt_handle:  # type: ignore[arg-type]
-            prepare_result = await self._prepare(stmt_handle, None)
+            prepare_result = await self._prepare(stmt_handle, None, operation)
 
         if prepare_result is None or not prepare_result.array_bind_supported:
             # Per-row fallback: server does not support array binding for this
@@ -532,7 +561,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         prepare_result: PrepareResult | None = None
         async with async_statement(self.connection.conn_handle, query) as stmt_handle:  # type: ignore[arg-type]
             bindings = self._build_query_bindings(binding_params, query) if binding_params is not None else None
-            prepare_result = await self._prepare(stmt_handle, bindings)
+            prepare_result = await self._prepare(stmt_handle, bindings, query)
 
         self._query_result = QueryResult.from_prepare_result(prepare_result)
 
@@ -544,41 +573,50 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
     # ------------------------------------------------------------------
     # Fetch – shared implementation
     # Intentionally no @api_telemetry on fetch methods - they are hot paths.
-    # fetchone / fetchmany use @simplified_error_handling so the success path
-    # avoids a ContextVar round-trip per call.
+    # fetchone / fetchmany route their own errors so the success path avoids
+    # a ContextVar round-trip per call.
     # ------------------------------------------------------------------
 
     async def _prepare_fetch(self) -> None:
         # Consciously skip @requires_open_cursor_not_connection and
         # @with_prefetch_hook on fetch hot paths - both checks live here.
+        # fetchone carries an inline copy of these checks.
+        raise_if_inherited_through_fork(self._owner_pid)
         if self._closed:
             raise InterfaceError(msg="Cursor is closed.", errno=ER_CURSOR_IS_CLOSED)
         if self._prefetch_hook is not None:
             await self._prefetch_hook()
 
-    async def _fetchone(self) -> Row | DictRow | None:
-        """Fetch the next row internally.
-
-        Return a dict if ``_use_dict_result`` is True, otherwise a tuple.
-        Concrete subclasses expose this through a type-safe ``fetchone``.
-        """
-        await self._prepare_fetch()
-        if not self._iterator:
-            self._iterator = await self._create_row_iterator()
-        row = await self._iterator.fetch_next(default=_FETCH_DONE)
-        if row is _FETCH_DONE:
-            return None
-        self._rownumber += 1
-        return cast(Row | DictRow, row)
-
     @pep249
-    @simplified_error_handling
-    @abc.abstractmethod
+    @routes_own_errors
     async def fetchone(self) -> Row | DictRow | None:
-        """Fetch the next row of a query result set."""
+        """
+        Fetch the next row of a query result set.
+
+        Returns:
+            Next row (a dict for ``DictCursor``, otherwise a tuple), or None
+            when no more data is available
+        """
+        # Per-row hot path: keeps _prepare_fetch inline.
+        try:
+            raise_if_inherited_through_fork(self._owner_pid)
+            if self._closed:
+                raise InterfaceError(msg="Cursor is closed.", errno=ER_CURSOR_IS_CLOSED)
+            if self._prefetch_hook is not None:
+                await self._prefetch_hook()
+            iterator = self._iterator
+            if iterator is None:
+                iterator = self._iterator = await self._create_row_iterator()
+            row = await iterator.fetch_next(default=_FETCH_DONE)
+            if row is _FETCH_DONE:
+                return None
+            self._rownumber += 1
+            return cast(Row | DictRow, row)
+        except Exception as exc:
+            await self._reraise_via_errorhandler_async(SnowflakeCursorBase.fetchone, exc)
 
     @pep249
-    @simplified_error_handling
+    @routes_own_errors
     async def fetchmany(self, size: int | None = None) -> list[Any]:
         """
         Fetch the next set of rows of a query result.
@@ -592,23 +630,26 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         Raises:
             ProgrammingError: If the number of rows is not zero or positive number
         """
-        await self._prepare_fetch()
-        if size is None:
-            size = self.arraysize
+        try:
+            await self._prepare_fetch()
+            if size is None:
+                size = self.arraysize
 
-        if size < 0:
-            raise ProgrammingError(
-                msg=f"The number of rows is not zero or positive number: {size}", errno=ER_INVALID_VALUE
-            )
+            if size < 0:
+                raise ProgrammingError(
+                    msg=f"The number of rows is not zero or positive number: {size}", errno=ER_INVALID_VALUE
+                )
 
-        if size == 0:
-            return []
+            if size == 0:
+                return []
 
-        if not self._iterator:
-            self._iterator = await self._create_row_iterator()
-        rows = await self._iterator.fetch_many(size)
-        self._rownumber += len(rows)
-        return rows
+            if self._iterator is None:
+                self._iterator = await self._create_row_iterator()
+            rows = await self._iterator.fetch_many(size)
+            self._rownumber += len(rows)
+            return rows
+        except Exception as exc:
+            await self._reraise_via_errorhandler_async(SnowflakeCursorBase.fetchmany, exc)
 
     @pep249
     async def fetchall(self) -> list[Any]:
@@ -619,7 +660,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
             sequence: List of all remaining rows
         """
         await self._prepare_fetch()
-        if not self._iterator:
+        if self._iterator is None:
             self._iterator = await self._create_row_iterator()
         rows = await self._iterator.fetch_all()
         self._rownumber += len(rows)
@@ -630,21 +671,23 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
     # ------------------------------------------------------------------
 
     async def _create_row_iterator(self) -> AsyncArrowRowIterator:
-        context = ArrowConverterContext.create(self._connection)
+        context = ArrowConverterContext._for_connection(self._connection)
         use_numpy = bool(self._connection.config.numpy)
         if bool(self._connection.config.use_core_arrow) and sf_core_python.native_arrow_enabled():
-            return await create_async_row_iterator_from_result_set(
+            iterator = await create_async_row_iterator_from_result_set(
                 self._result_set._require_handle(),
                 context=context,
                 use_dict_result=self._use_dict_result,
                 use_numpy=use_numpy,
             )
-        return create_async_row_iterator_from_stream_ptr(
-            await self._result_set.get_arrow_stream_ptr(),
-            context=context,
-            use_dict_result=self._use_dict_result,
-            use_numpy=use_numpy,
-        )
+        else:
+            iterator = create_async_row_iterator_from_stream_ptr(
+                await self._result_set.get_arrow_stream_ptr(),
+                context=context,
+                use_dict_result=self._use_dict_result,
+                use_numpy=use_numpy,
+            )
+        return wrap_async_row_iterator(iterator, context, self._query_result.description)
 
     @pep249
     def __aiter__(self) -> Self:
@@ -791,7 +834,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         iterator = AsyncArrowStreamIterator(
             create_table_iterator(
                 stream_ptr=stream_ptr,
-                context=ArrowConverterContext.create(self._connection),
+                context=ArrowConverterContext._for_connection(self._connection),
                 number_to_decimal=self._connection.arrow_number_to_decimal,
                 force_microsecond_precision=force_microsecond_precision,
                 use_core_arrow=bool(self._connection.config.use_core_arrow),
@@ -819,7 +862,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         stream_ptr = await self._result_set.get_arrow_stream_ptr()
         iterator = create_table_iterator(
             stream_ptr=stream_ptr,
-            context=ArrowConverterContext.create(self._connection),
+            context=ArrowConverterContext._for_connection(self._connection),
             number_to_decimal=self._connection.arrow_number_to_decimal,
             force_microsecond_precision=force_microsecond_precision,
             use_core_arrow=bool(self._connection.config.use_core_arrow),
@@ -968,6 +1011,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         params: Sequence[Any] | dict[str, Any] | None = None,
         num_statements: int | None = None,
         *,
+        statement_parameters: dict[str, Any] | None = None,
         _statement_params: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> dict[str, str | None]:
@@ -989,8 +1033,12 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
             command: SQL statement to execute.
             params: Parameters for the operation (sequence or dict).
             num_statements: Number of statements in a multistatement query.
-            _statement_params: Extra per-statement parameters (e.g. ``QUERY_TAG``)
-                sent to Snowflake with this query only. Never persisted on the cursor.
+            statement_parameters: Extra per-query parameters (for example
+                ``QUERY_TAG`` or ``CLIENT_RESULT_CHUNK_SIZE``) sent with this
+                query only. Never persisted on the cursor. A per-call value
+                overrides the same key set with ``set_statement_parameter``.
+                ``_statement_params`` is the deprecated name; it warns, and
+                ``statement_parameters`` wins when both are passed.
 
         Returns:
             dict with a ``queryId`` key containing the Snowflake Query ID.
@@ -998,7 +1046,7 @@ class SnowflakeCursorBase(CursorBaseMixin, abc.ABC):
         statement_parameters = self._collect_statement_params(
             skip_upload_on_content_match=False,
             num_statements=num_statements,
-            statement_params=_statement_params,
+            statement_params=_resolve_statement_parameters_arg(statement_parameters, _statement_params),
         )
         # TODO: deprecate returning the dict, return just the sfqid itself
         self.reset()

@@ -22,6 +22,7 @@ __all__ = [
     "OptionalType",
     "SequenceType",
     "SparseTensorType",
+    "OpaqueType",
     "TypeAndShape",
     "Value",
     "Attr",
@@ -134,6 +135,7 @@ from onnx_ir._core import (
     LazyTensor,
     Model,
     Node,
+    OpaqueType,
     OptionalType,
     PackedTensor,
     RefAttr,
@@ -196,4 +198,4 @@ def __set_module() -> None:
 
 
 __set_module()
-__version__ = "1.1.0"
+__version__ = "1.2.0"

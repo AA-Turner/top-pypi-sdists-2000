@@ -192,7 +192,7 @@ async fn save_arrow_data(
         let row_count = chunk.row_count;
         let uncompressed_size = chunk.uncompressed_size;
         let compressed_size = chunk.compressed_size;
-        let bytes = get_chunk_data(client.clone(), chunk).await?;
+        let bytes = get_chunk_data(client.clone(), chunk, None).await?;
         let saved_size = bytes.len() as u64;
         let path = output_dir.join(format!("chunk_{i}.bin"));
         tokio::fs::write(&path, &bytes).await?;
@@ -265,7 +265,7 @@ async fn save_json_data(
         let row_count = chunk.row_count;
         let uncompressed_size = chunk.uncompressed_size;
         let compressed_size = chunk.compressed_size;
-        let bytes = get_chunk_data(client.clone(), chunk).await?;
+        let bytes = get_chunk_data(client.clone(), chunk, None).await?;
         let saved_size = bytes.len() as u64;
         let path = output_dir.join(format!("chunk_{i}.bin"));
         tokio::fs::write(&path, &bytes).await?;
@@ -343,8 +343,9 @@ fn build_login_params(
         session_parameters: None,
         spcs_token: None,
         disable_parallel_user_prompt: false,
+        enable_dpop_bound_session: false,
         validate_session_token: true,
-        browser_opener: None,
+        browser_hooks: Default::default(),
     })
 }
 
@@ -389,6 +390,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         include_retry_reason: false,
         external_session_id,
         service_name: None,
+        dpop_key: login_result.dpop_key.clone(),
     };
     let session_token = login_result.tokens.session_token.reveal().to_string();
 

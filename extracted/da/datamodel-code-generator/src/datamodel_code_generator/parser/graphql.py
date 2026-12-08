@@ -72,16 +72,15 @@ def _input_field_default(field: graphql.GraphQLInputField) -> Any:
     """
     if (default := getattr(field, "default", None)) is None:
         return field.default_value
-    return graphql.coerce_input_literal(default.literal, field.type)  # ty: ignore[unresolved-attribute]
+    return graphql.coerce_input_literal(default.literal, field.type)  # ty: ignore[missing-attribute]
 
 
 def _non_typename_names(fields: Iterable[DataModelFieldBase]) -> set[str]:
-    """Return the names of the fields that are not ``__typename`` fields."""
     return {cast("str", field.name) for field in fields if field.alias != "__typename"}
 
 
 def build_graphql_schema(schema_str: str, *, source: str | None = None) -> graphql.GraphQLSchema:
-    """Build a graphql schema from a string."""
+    """Raise `InvalidFileFormatError` on a syntax error; the schema comes back sorted by name, not in source order."""
     try:
         schema = graphql.build_schema(schema_str)
     except graphql.GraphQLSyntaxError as exc:
@@ -96,7 +95,6 @@ class GraphQLParser(Parser["GraphQLParserConfig", "JsonSchemaFeatures"]):
     ``--collapse-root-models`` keeps the named types of list items, which link to their list only to quote names.
     """
 
-    # raw graphql schema as `graphql-core` object
     raw_obj: graphql.GraphQLSchema
 
     @cached_property
@@ -108,8 +106,6 @@ class GraphQLParser(Parser["GraphQLParserConfig", "JsonSchemaFeatures"]):
     # all processed graphql objects
     # mapper from an object name (unique) to an object
     all_graphql_objects: dict[str, graphql.GraphQLNamedType]
-    # a reference for each object
-    # mapper from an object name to his reference
     references: dict[str, Reference]
     # mapper from graphql type to all objects with this type
     # `graphql.type.introspection.TypeKind` -- an enum with all supported types

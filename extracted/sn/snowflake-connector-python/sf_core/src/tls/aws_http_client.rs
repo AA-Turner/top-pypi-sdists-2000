@@ -48,7 +48,7 @@ use snafu::ResultExt;
 
 use crate::crl::ConnectionCrl;
 use crate::tls::RootStoreProvider;
-use crate::tls::client::configure_http1_tls_builder;
+use crate::tls::client::{apply_http_pool_settings, configure_http1_tls_builder};
 use crate::tls::config::{ProxyConfig, TlsConfig};
 use crate::tls::error::{ClientBuildSnafu, TlsError};
 
@@ -72,10 +72,9 @@ impl AwsSdkReqwestClient {
     /// (`operation_attempt_timeout`/`operation_timeout`) governs request
     /// timing.
     ///
-    /// Connection-pool tuning is deliberately left at `reqwest`'s defaults (no
-    /// `pool_idle_timeout`/`pool_max_idle_per_host`/`tcp_keepalive`), matching
-    /// Azure/GCS on this shared entry point; only the GS/REST client tunes the
-    /// pool (via `configure_http_client`).
+    /// The pool uses [`apply_http_pool_settings`], like the GS/REST and
+    /// Azure/GCS clients: a connection reuses this client across commands, so
+    /// idle sockets would otherwise outlive the command at reqwest's defaults.
     pub(crate) fn build(
         tls_config: &TlsConfig,
         proxy: Option<&ProxyConfig>,
@@ -83,7 +82,7 @@ impl AwsSdkReqwestClient {
         roots: RootStoreProvider,
     ) -> Result<Self, TlsError> {
         Self::finish(configure_http1_tls_builder(
-            reqwest::Client::builder(),
+            apply_http_pool_settings(reqwest::Client::builder()),
             tls_config,
             proxy,
             crl_manager,
@@ -101,7 +100,7 @@ impl AwsSdkReqwestClient {
             .prepare_native_if_needed(tls_config, crl_manager.has_cache())
             .await?;
         Self::finish(configure_http1_tls_builder(
-            reqwest::Client::builder(),
+            apply_http_pool_settings(reqwest::Client::builder()),
             tls_config,
             proxy,
             crl_manager,
@@ -127,7 +126,7 @@ impl AwsSdkReqwestClient {
         Self::build_prepared(
             &TlsConfig::default(),
             None,
-            crate::crl::CrlManager::new().connection_crl(),
+            crate::crl::CrlManager::without_default_cache_dir().connection_crl(),
             roots,
         )
         .await
@@ -185,9 +184,9 @@ impl HttpConnector for ReqwestConnector {
                 .map_err(|err| ConnectorError::user(err.into()))?;
 
             // Every S3 HTTP call the SDK makes funnels through here, so log it at
-            // INFO (host + path only, no query string — it can carry presigned
-            // auth) per ud-log-every-http-call-at-info, matching Azure/GCS.
-            tracing::info!(
+            // DEBUG (host + path only, no query string — it can carry presigned
+            // auth) per ud-log-http-traffic-at-debug, matching Azure/GCS.
+            tracing::debug!(
                 method = %request.method(),
                 host = request.url().host_str().unwrap_or("<none>"),
                 path = %request.url().path(),
@@ -198,7 +197,7 @@ impl HttpConnector for ReqwestConnector {
                 .execute(request)
                 .await
                 .map_err(|err| ConnectorError::io(err.into()))?;
-            tracing::info!(status = response.status().as_u16(), "HTTP response");
+            tracing::debug!(status = response.status().as_u16(), "HTTP response");
 
             // `reqwest::Response` → `http::Response<SdkBody>` → smithy response.
             let response = http::Response::from(response).map(SdkBody::from_body_1_x);

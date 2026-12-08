@@ -134,11 +134,6 @@ impl Connection {
 
         let mut connection = Self { connection };
         connection.init_context();
-        // unwrap safety: setter methods may fail if the connection is in an
-        // invalid state or allocations fail. Those errors in a new connection
-        // indicate a fatal, unrecoverable state, so unwrapping is the right choice.
-        connection.set_binding_specific_defaults().unwrap();
-
         connection
     }
 
@@ -752,7 +747,7 @@ impl Connection {
     /// Corresponds to [`s2n_recv`].
     pub fn poll_recv(&mut self, buf: &mut [u8]) -> Poll<Result<usize, Error>> {
         let buf_len: isize = buf.len().try_into().map_err(|_| Error::INVALID_INPUT)?;
-        let buf_ptr = buf.as_ptr() as *mut ::libc::c_void;
+        let buf_ptr = buf.as_mut_ptr() as *mut ::libc::c_void;
         self.poll_recv_raw(buf_ptr, buf_len)
     }
 
@@ -764,7 +759,7 @@ impl Connection {
     /// that only the read half is able to call this API.
     unsafe fn immutable_poll_recv(&self, buf: &mut [u8]) -> Poll<Result<usize, Error>> {
         let buf_len: isize = buf.len().try_into().map_err(|_| Error::INVALID_INPUT)?;
-        let buf_ptr = buf.as_ptr() as *mut ::libc::c_void;
+        let buf_ptr = buf.as_mut_ptr() as *mut ::libc::c_void;
         let mut blocked = s2n_blocked_status::NOT_BLOCKED;
         s2n_recv(self.connection.as_ptr(), buf_ptr, buf_len, &mut blocked).into_poll()
     }
@@ -787,7 +782,7 @@ impl Connection {
         buf: &mut [MaybeUninit<u8>],
     ) -> Poll<Result<usize, Error>> {
         let buf_len: isize = buf.len().try_into().map_err(|_| Error::INVALID_INPUT)?;
-        let buf_ptr = buf.as_ptr() as *mut ::libc::c_void;
+        let buf_ptr = buf.as_mut_ptr() as *mut ::libc::c_void;
 
         // Safety:
         // 1. s2n_recv never writes uninitialized garbage to `buf`.
@@ -802,7 +797,7 @@ impl Connection {
         buf: &mut [MaybeUninit<u8>],
     ) -> Poll<Result<usize, Error>> {
         let buf_len: isize = buf.len().try_into().map_err(|_| Error::INVALID_INPUT)?;
-        let buf_ptr = buf.as_ptr() as *mut ::libc::c_void;
+        let buf_ptr = buf.as_mut_ptr() as *mut ::libc::c_void;
 
         // Safety:
         // 1. s2n_recv never writes uninitialized garbage to `buf`.
@@ -1685,19 +1680,6 @@ impl Connection {
     pub(crate) fn renegotiate_state(&self) -> &RenegotiateState {
         &self.context().renegotiate_state
     }
-
-    /// This is a convenience method to configure defaults for the rust bindings.
-    ///
-    /// This helper function is useful because defaults must be set in both
-    /// [Connection::new] and [Connection::wipe].
-    fn set_binding_specific_defaults(&mut self) -> Result<(), Error> {
-        // Default to maximum record size (16kB) to match the behavior of other
-        // TLS libraries (rustls, openssl). The C library defaults to 8KB to balance
-        // latency & throughput. We expect to update the C library if this change
-        // goes well.
-        self.prefer_throughput()?;
-        Ok(())
-    }
 }
 
 struct Context {
@@ -1761,6 +1743,17 @@ impl Connection {
             )
             .into_result()
         }?;
+
+        // A zero length means no parameters were received, so there is nothing to return.
+        // A null pointer with a non-zero length is invalid, and must not reach `from_raw_parts`.
+        if len == 0 {
+            return Ok(&[]);
+        }
+
+        if ptr.is_null() {
+            return Err(Error::UNEXPECTED_NULL);
+        }
+
         let buffer = unsafe { core::slice::from_raw_parts(ptr, len as _) };
         Ok(buffer)
     }
@@ -1834,7 +1827,10 @@ mod tests {
     use super::*;
     use crate::{
         security::Policy,
-        testing::{build_config, config_builder, LIFOSessionResumption, SniTestCerts, TestPair},
+        testing::{
+            build_config, config_builder, CertKeyPair, InsecureAcceptAllCertificatesHandler,
+            LIFOSessionResumption, SniTestCerts, TestPair,
+        },
     };
     use std::{
         collections::VecDeque,
@@ -2162,9 +2158,8 @@ mod tests {
     #[test]
     #[allow(deprecated)]
     fn max_record_size_configuration() -> Result<(), Box<dyn std::error::Error>> {
-        /// https://www.rfc-editor.org/info/rfc8446/#section-5.1
-        /// > The length MUST NOT exceed 2^14 bytes.
-        const MAX_PAYLOAD_LEN: u16 = 1 << 14;
+        /// Default max payload len
+        const MAX_PAYLOAD_LEN: u16 = 8087;
         /// inner content type + GCM auth tag
         const PAYLOAD_OVERHEAD: u16 = 1 + 16;
         const MAX_TLS_RECORD_LEN: u16 = MAX_PAYLOAD_LEN + PAYLOAD_OVERHEAD;
@@ -2204,6 +2199,48 @@ mod tests {
             read_record_length(&server_tx)
         };
         assert_eq!(wiped_conn_record_length, MAX_TLS_RECORD_LEN);
+
+        Ok(())
+    }
+
+    #[test]
+    fn set_max_fragment_length() -> Result<(), Error> {
+        let certs = CertKeyPair::default();
+
+        /// https://www.rfc-editor.org/info/rfc8446/#section-5.1
+        /// > The length MUST NOT exceed 2^14 bytes.
+        const MAX_PAYLOAD_LEN: u16 = 1 << 14;
+        /// inner content type + GCM auth tag
+        const PAYLOAD_OVERHEAD: u16 = 1 + 16;
+
+        // A buffer large enough to fill a full record. We are just
+        // trying to send enough data to go past our configured max_fragment_length
+        let send_data = vec![0u8; MAX_PAYLOAD_LEN as usize];
+
+        // Valid fragment lengths, including the boundary values, produce
+        // expected record sizes.
+        for max_fragment_length in [1, 1024, 8000, 16384] {
+            let config = {
+                let mut config = crate::config::Builder::new();
+                config.set_security_policy(&security::DEFAULT_TLS13)?;
+                config.set_verify_host_callback(InsecureAcceptAllCertificatesHandler {})?;
+                config.set_max_fragment_length(max_fragment_length)?;
+                config.load_pem(certs.cert(), certs.key())?;
+                config.trust_pem(certs.cert())?;
+                config.build()?
+            };
+            let mut pair = TestPair::from_config(&config);
+            pair.handshake()?;
+
+            pair.io.server_tx_stream.borrow_mut().clear();
+            assert!(pair.server.poll_send(&send_data).is_ready());
+
+            let server_tx = pair.io.server_tx_stream.borrow();
+            let record_length = read_record_length(&server_tx);
+
+            let expected_record_length = max_fragment_length + PAYLOAD_OVERHEAD;
+            assert_eq!(record_length, expected_record_length);
+        }
 
         Ok(())
     }
@@ -2331,6 +2368,29 @@ mod tests {
         reused.handshake()?;
         assert_eq!(reused.client.actual_protocol_version()?, Version::TLS13);
         assert_eq!(reused.server.actual_protocol_version()?, Version::TLS13);
+        Ok(())
+    }
+
+    /// Reading the peer's QUIC transport parameters is safe when they are empty.
+    #[test]
+    #[cfg(feature = "quic")]
+    fn empty_quic_transport_parameters() -> Result<(), Box<dyn std::error::Error>> {
+        let config = build_config(&security::DEFAULT_TLS13)?;
+        let mut pair = TestPair::from_config(&config);
+        pair.client.enable_quic()?;
+        pair.server.enable_quic()?;
+        pair.server
+            .set_quic_transport_parameters(b"server params")?;
+
+        // The peer's parameters haven't been received yet.
+        assert!(pair.server.quic_transport_parameters()?.is_empty());
+
+        // The client set no parameters, so it sends an empty extension.
+        pair.handshake()?;
+        assert!(pair.server.quic_transport_parameters()?.is_empty());
+
+        // Non-empty parameters are still returned.
+        assert_eq!(pair.client.quic_transport_parameters()?, b"server params");
         Ok(())
     }
 }

@@ -77,6 +77,38 @@ CAPABILITIES: dict[str, tuple[tuple[str, ...], str]] = {
         ("pydantic<2.12",),
         "Pydantic before 2.12 rejects a null tag in a nested dataclass variant of a discriminated union",
     ),
+    "json-enum-skips-enum-call": (
+        ("pydantic<2.14",),
+        (
+            "Pydantic before 2.14 validates a JSON value of an Enum without calling the class: a None member takes a "
+            "value no member has, _missing_ is not asked, and an IntEnum member beyond 64 bits rejects its own value"
+        ),
+    ),
+    "json-union-takes-first-open-model": (
+        ("pydantic<2.14",),
+        (
+            "Pydantic before 2.14 validates a JSON object against a union of models that allow extra keys as the first "
+            "model it fits, where a Python dict takes the model whose fields the object sets"
+        ),
+    ),
+    "typed-dict-extra-items-not-inherited": (
+        ("pydantic<2.14.1",),
+        "Pydantic before 2.14.1 ignores the extra_items a TypedDict inherits: its subclass drops the extra keys",
+    ),
+    "public-missing-sentinel": (
+        ("pydantic>=2.14",),
+        (
+            "pydantic.MISSING is public from Pydantic 2.14: a pydantic_v2.dataclass client or server target implies "
+            "--use-missing-sentinel and target 2.14, so its packages import it where a field may be left out"
+        ),
+    ),
+    "recursive-alias-validator": (
+        ("pydantic>=2.14",),
+        (
+            "Pydantic before 2.14 overflows the stack building the validator of a stdlib dataclass that holds a "
+            "recursive type alias (pydantic/pydantic#13272), which ends the process"
+        ),
+    ),
     "no-type-statements": (
         ("python<3.12",),
         "Python 3.11 has no type statements (PEP 695): their errors read differently there",
@@ -141,6 +173,11 @@ def clauses_of(names: Iterable[str]) -> tuple[str, ...]:
 def _facts() -> dict[str, str]:
     """Return the facts of the running environment, read once."""
     return expected_environment_facts()
+
+
+def holds(name: str) -> bool:
+    """Return whether the running environment has the named capability, for test data that depends on it."""
+    return not missing((name,), _facts())
 
 
 def needs(*names: str) -> pytest.MarkDecorator:

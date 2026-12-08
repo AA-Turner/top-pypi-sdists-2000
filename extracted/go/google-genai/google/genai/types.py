@@ -695,27 +695,6 @@ class UrlRetrievalStatus(_common.CaseInSensitiveEnum):
   """Url retrieval is failed because the content is unsafe. This enum value is not supported in Vertex AI."""
 
 
-class BlockedReason(_common.CaseInSensitiveEnum):
-  """Output only. The reason why the prompt was blocked."""
-
-  BLOCKED_REASON_UNSPECIFIED = 'BLOCKED_REASON_UNSPECIFIED'
-  """The blocked reason is unspecified."""
-  SAFETY = 'SAFETY'
-  """The prompt was blocked for safety reasons."""
-  OTHER = 'OTHER'
-  """The prompt was blocked for other reasons. For example, it may be due to the prompt's language, or because it contains other harmful content."""
-  BLOCKLIST = 'BLOCKLIST'
-  """The prompt was blocked because it contains a term from the terminology blocklist."""
-  PROHIBITED_CONTENT = 'PROHIBITED_CONTENT'
-  """The prompt was blocked because it contains prohibited content."""
-  IMAGE_SAFETY = 'IMAGE_SAFETY'
-  """The prompt was blocked because it contains content that is unsafe for image generation."""
-  MODEL_ARMOR = 'MODEL_ARMOR'
-  """The prompt was blocked by Model Armor. This enum value is not supported in Gemini API."""
-  JAILBREAK = 'JAILBREAK'
-  """The prompt was blocked as a jailbreak attempt. This enum value is not supported in Gemini API."""
-
-
 class TrafficType(_common.CaseInSensitiveEnum):
   """Output only.
 
@@ -751,6 +730,27 @@ class MediaModality(_common.CaseInSensitiveEnum):
   """The `Part` contains audio."""
   DOCUMENT = 'DOCUMENT'
   """The `Part` contains a document, such as a PDF."""
+
+
+class BlockedReason(_common.CaseInSensitiveEnum):
+  """Output only. The reason why the prompt was blocked."""
+
+  BLOCKED_REASON_UNSPECIFIED = 'BLOCKED_REASON_UNSPECIFIED'
+  """The blocked reason is unspecified."""
+  SAFETY = 'SAFETY'
+  """The prompt was blocked for safety reasons."""
+  OTHER = 'OTHER'
+  """The prompt was blocked for other reasons. For example, it may be due to the prompt's language, or because it contains other harmful content."""
+  BLOCKLIST = 'BLOCKLIST'
+  """The prompt was blocked because it contains a term from the terminology blocklist."""
+  PROHIBITED_CONTENT = 'PROHIBITED_CONTENT'
+  """The prompt was blocked because it contains prohibited content."""
+  IMAGE_SAFETY = 'IMAGE_SAFETY'
+  """The prompt was blocked because it contains content that is unsafe for image generation."""
+  MODEL_ARMOR = 'MODEL_ARMOR'
+  """The prompt was blocked by Model Armor. This enum value is not supported in Gemini API."""
+  JAILBREAK = 'JAILBREAK'
+  """The prompt was blocked as a jailbreak attempt. This enum value is not supported in Gemini API."""
 
 
 class ModelStage(_common.CaseInSensitiveEnum):
@@ -1170,6 +1170,17 @@ class PartMediaResolutionLevel(_common.CaseInSensitiveEnum):
   """Media resolution set to ultra high."""
 
 
+class ImageReferenceType(_common.CaseInSensitiveEnum):
+  """How the model uses this image."""
+
+  REFERENCE_TYPE_UNSPECIFIED = 'REFERENCE_TYPE_UNSPECIFIED'
+  """Default value. No masked-editing role is assigned to the image."""
+  BASE_IMAGE = 'BASE_IMAGE'
+  """The image to edit; the mask is applied to it. At most one per turn. If no image is marked, the model selects the image to edit."""
+  MASK = 'MASK'
+  """A mask over the base image. White pixels mark the area to edit. Exactly one per masked edit; must match the base image's size."""
+
+
 class ResourceScope(_common.CaseInSensitiveEnum):
   """Resource scope."""
 
@@ -1206,6 +1217,33 @@ class FeatureSelectionPreference(_common.CaseInSensitiveEnum):
   PRIORITIZE_QUALITY = 'PRIORITIZE_QUALITY'
   BALANCED = 'BALANCED'
   PRIORITIZE_COST = 'PRIORITIZE_COST'
+
+
+class Background(_common.CaseInSensitiveEnum):
+  """Background transparency mode for generated images."""
+
+  BACKGROUND_UNSPECIFIED = 'BACKGROUND_UNSPECIFIED'
+  """Default value. Treated as `AUTO`."""
+  AUTO = 'AUTO'
+  """The model automatically decides whether the background is transparent or opaque based on the prompt. Supported when the output MIME type is `image/png`, `image/jpeg`, or unset (when unset, transparent images are returned as `image/png` and opaque images as `image/jpeg`)."""
+  TRANSPARENT = 'TRANSPARENT'
+  """Generates an image with a transparent background. Supported when the output MIME type is `image/png` or unset (unset returns `image/png`); fails with `INVALID_ARGUMENT` when the output MIME type is `image/jpeg`."""
+  OPAQUE = 'OPAQUE'
+  """Generates an image with an opaque background."""
+
+
+class ImageTask(_common.CaseInSensitiveEnum):
+  """Optional image task.
+
+  If not set, the model decides what to do from the prompt and input images.
+  """
+
+  TASK_UNSPECIFIED = 'TASK_UNSPECIFIED'
+  """The model decides what to do from the prompt and input images."""
+  UPSCALE = 'UPSCALE'
+  """Upscales the input images to `image_size` without changing their content. Returns one image per input image, in input order."""
+  SVG_LAYERING = 'SVG_LAYERING'
+  """Generates an image as separate SVG layers."""
 
 
 class EmbeddingApiType(_common.CaseInSensitiveEnum):
@@ -1783,6 +1821,24 @@ class AudioMetadataDict(TypedDict, total=False):
 
 
 AudioMetadataOrDict = Union[AudioMetadata, AudioMetadataDict]
+
+
+class ImageMetadata(_common.BaseModel):
+  """Metadata describing how the model uses an input image."""
+
+  reference_type: Optional[ImageReferenceType] = Field(
+      default=None, description="""Optional. How the model uses this image."""
+  )
+
+
+class ImageMetadataDict(TypedDict, total=False):
+  """Metadata describing how the model uses an input image."""
+
+  reference_type: Optional[ImageReferenceType]
+  """Optional. How the model uses this image."""
+
+
+ImageMetadataOrDict = Union[ImageMetadata, ImageMetadataDict]
 
 
 class CodeExecutionResult(_common.BaseModel):
@@ -2707,6 +2763,10 @@ class Part(_common.BaseModel):
       description="""Audio metadata. The metadata should only be specified while the
       audio data is presented in inline_data or file_data.""",
   )
+  image_metadata: Optional[ImageMetadata] = Field(
+      default=None,
+      description="""Optional. Metadata describing how the model uses an input image. Only valid on parts that contain an image.""",
+  )
 
   def __init__(
       self,
@@ -2961,6 +3021,9 @@ class PartDict(TypedDict, total=False):
   """Audio metadata. The metadata should only be specified while the
       audio data is presented in inline_data or file_data."""
 
+  image_metadata: Optional[ImageMetadataDict]
+  """Optional. Metadata describing how the model uses an input image. Only valid on parts that contain an image."""
+
 
 PartOrDict = Union[Part, PartDict]
 
@@ -3020,7 +3083,7 @@ class HttpRetryOptions(_common.BaseModel):
   http_status_codes: Optional[list[int]] = Field(
       default=None,
       description="""List of HTTP status codes that should trigger a retry.
-      If not specified, a default set of retryable codes (408, 429, and 5xx) may be used.""",
+      If not specified, the default retryable codes are 408, 429, 500, 502, 503, 504, and 529.""",
   )
 
 
@@ -3045,7 +3108,7 @@ class HttpRetryOptionsDict(TypedDict, total=False):
 
   http_status_codes: Optional[list[int]]
   """List of HTTP status codes that should trigger a retry.
-      If not specified, a default set of retryable codes (408, 429, and 5xx) may be used."""
+      If not specified, the default retryable codes are 408, 429, 500, 502, 503, 504, and 529."""
 
 
 HttpRetryOptionsOrDict = Union[HttpRetryOptions, HttpRetryOptionsDict]
@@ -6225,14 +6288,18 @@ class ImageConfig(_common.BaseModel):
 
   aspect_ratio: Optional[str] = Field(
       default=None,
-      description="""Aspect ratio of the generated images. Supported values are
-      "1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", and "21:9".""",
+      description="""Aspect ratio of the generated images. Supported values depend on
+      the model and include "1:1", "1:4", "4:1", "1:8", "8:1", "2:3", "3:2",
+      "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", and "21:9". Cannot be
+      specified when `image_size` is set to custom pixel dimensions.""",
   )
   image_size: Optional[str] = Field(
       default=None,
       description="""Optional. Specifies the size of generated images. Supported
-      values are `1K`, `2K`, `4K`. If not specified, the model will use default
-      value `1K`.""",
+      values depend on the model and include `512`, `1K`, `2K`, `4K`, `8K`, or
+      custom pixel dimensions in `<width>x<height>` format (for example,
+      `1024x1024`). Custom pixel dimensions cannot be combined with
+      `aspect_ratio`. If not specified, the model uses its default size.""",
   )
   person_generation: Optional[str] = Field(
       default=None,
@@ -6257,19 +6324,31 @@ class ImageConfig(_common.BaseModel):
       default=None,
       description="""Optional. The image output format for generated images. This field is not supported in Gemini API.""",
   )
+  background: Optional[Background] = Field(
+      default=None,
+      description="""Optional. Background transparency mode for generated images.""",
+  )
+  task: Optional[ImageTask] = Field(
+      default=None,
+      description="""Optional. Optional image task. If not set, the model decides what to do from the prompt and input images.""",
+  )
 
 
 class ImageConfigDict(TypedDict, total=False):
   """The image generation configuration to be used in GenerateContentConfig."""
 
   aspect_ratio: Optional[str]
-  """Aspect ratio of the generated images. Supported values are
-      "1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", and "21:9"."""
+  """Aspect ratio of the generated images. Supported values depend on
+      the model and include "1:1", "1:4", "4:1", "1:8", "8:1", "2:3", "3:2",
+      "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", and "21:9". Cannot be
+      specified when `image_size` is set to custom pixel dimensions."""
 
   image_size: Optional[str]
   """Optional. Specifies the size of generated images. Supported
-      values are `1K`, `2K`, `4K`. If not specified, the model will use default
-      value `1K`."""
+      values depend on the model and include `512`, `1K`, `2K`, `4K`, `8K`, or
+      custom pixel dimensions in `<width>x<height>` format (for example,
+      `1024x1024`). Custom pixel dimensions cannot be combined with
+      `aspect_ratio`. If not specified, the model uses its default size."""
 
   person_generation: Optional[str]
   """Controls the generation of people. Supported values are:
@@ -6288,6 +6367,12 @@ class ImageConfigDict(TypedDict, total=False):
 
   image_output_options: Optional[ImageConfigImageOutputOptionsDict]
   """Optional. The image output format for generated images. This field is not supported in Gemini API."""
+
+  background: Optional[Background]
+  """Optional. Background transparency mode for generated images."""
+
+  task: Optional[ImageTask]
+  """Optional. Optional image task. If not set, the model decides what to do from the prompt and input images."""
 
 
 ImageConfigOrDict = Union[ImageConfig, ImageConfigDict]
@@ -8890,50 +8975,6 @@ class CandidateDict(TypedDict, total=False):
 CandidateOrDict = Union[Candidate, CandidateDict]
 
 
-class GenerateContentResponsePromptFeedback(_common.BaseModel):
-  """Content filter results for a prompt sent in the request.
-
-  Note: This is sent only in the first stream chunk and only if no candidates
-  were generated due to content violations.
-  """
-
-  block_reason: Optional[BlockedReason] = Field(
-      default=None,
-      description="""Output only. The reason why the prompt was blocked.""",
-  )
-  block_reason_message: Optional[str] = Field(
-      default=None,
-      description="""Output only. A readable message that explains the reason why the prompt was blocked. This field is not supported in Gemini API.""",
-  )
-  safety_ratings: Optional[list[SafetyRating]] = Field(
-      default=None,
-      description="""Output only. A list of safety ratings for the prompt. There is one rating per category.""",
-  )
-
-
-class GenerateContentResponsePromptFeedbackDict(TypedDict, total=False):
-  """Content filter results for a prompt sent in the request.
-
-  Note: This is sent only in the first stream chunk and only if no candidates
-  were generated due to content violations.
-  """
-
-  block_reason: Optional[BlockedReason]
-  """Output only. The reason why the prompt was blocked."""
-
-  block_reason_message: Optional[str]
-  """Output only. A readable message that explains the reason why the prompt was blocked. This field is not supported in Gemini API."""
-
-  safety_ratings: Optional[list[SafetyRatingDict]]
-  """Output only. A list of safety ratings for the prompt. There is one rating per category."""
-
-
-GenerateContentResponsePromptFeedbackOrDict = Union[
-    GenerateContentResponsePromptFeedback,
-    GenerateContentResponsePromptFeedbackDict,
-]
-
-
 class ModalityTokenCount(_common.BaseModel):
   """Represents a breakdown of token usage by modality.
 
@@ -8975,11 +9016,7 @@ ModalityTokenCountOrDict = Union[ModalityTokenCount, ModalityTokenCountDict]
 
 
 class GenerateContentResponseUsageMetadata(_common.BaseModel):
-  """Usage metadata about the content generation request and response.
-
-  This message provides a detailed breakdown of token usage and other relevant
-  metrics. This data type is not supported in Gemini API.
-  """
+  """Usage metadata about the content generation request and response."""
 
   cache_tokens_details: Optional[list[ModalityTokenCount]] = Field(
       default=None,
@@ -9025,6 +9062,9 @@ class GenerateContentResponseUsageMetadata(_common.BaseModel):
       default=None,
       description="""Output only. The traffic type for this request.""",
   )
+  service_tier: Optional[ServiceTier] = Field(
+      default=None, description="""Output only. Service tier of the request."""
+  )
   _initial_prompt_token_count: Optional[int] = pydantic.PrivateAttr(
       default=None
   )
@@ -9038,11 +9078,7 @@ class GenerateContentResponseUsageMetadata(_common.BaseModel):
 
 
 class GenerateContentResponseUsageMetadataDict(TypedDict, total=False):
-  """Usage metadata about the content generation request and response.
-
-  This message provides a detailed breakdown of token usage and other relevant
-  metrics. This data type is not supported in Gemini API.
-  """
+  """Usage metadata about the content generation request and response."""
 
   cache_tokens_details: Optional[list[ModalityTokenCountDict]]
   """Output only. A detailed breakdown of the token count for each modality in the cached content."""
@@ -9077,10 +9113,57 @@ class GenerateContentResponseUsageMetadataDict(TypedDict, total=False):
   traffic_type: Optional[TrafficType]
   """Output only. The traffic type for this request."""
 
+  service_tier: Optional[ServiceTier]
+  """Output only. Service tier of the request."""
+
 
 GenerateContentResponseUsageMetadataOrDict = Union[
     GenerateContentResponseUsageMetadata,
     GenerateContentResponseUsageMetadataDict,
+]
+
+
+class GenerateContentResponsePromptFeedback(_common.BaseModel):
+  """Content filter results for a prompt sent in the request.
+
+  Note: This is sent only in the first stream chunk and only if no candidates
+  were generated due to content violations.
+  """
+
+  block_reason: Optional[BlockedReason] = Field(
+      default=None,
+      description="""Output only. The reason why the prompt was blocked.""",
+  )
+  block_reason_message: Optional[str] = Field(
+      default=None,
+      description="""Output only. A readable message that explains the reason why the prompt was blocked. This field is not supported in Gemini API.""",
+  )
+  safety_ratings: Optional[list[SafetyRating]] = Field(
+      default=None,
+      description="""Output only. A list of safety ratings for the prompt. There is one rating per category.""",
+  )
+
+
+class GenerateContentResponsePromptFeedbackDict(TypedDict, total=False):
+  """Content filter results for a prompt sent in the request.
+
+  Note: This is sent only in the first stream chunk and only if no candidates
+  were generated due to content violations.
+  """
+
+  block_reason: Optional[BlockedReason]
+  """Output only. The reason why the prompt was blocked."""
+
+  block_reason_message: Optional[str]
+  """Output only. A readable message that explains the reason why the prompt was blocked. This field is not supported in Gemini API."""
+
+  safety_ratings: Optional[list[SafetyRatingDict]]
+  """Output only. A list of safety ratings for the prompt. There is one rating per category."""
+
+
+GenerateContentResponsePromptFeedbackOrDict = Union[
+    GenerateContentResponsePromptFeedback,
+    GenerateContentResponsePromptFeedbackDict,
 ]
 
 

@@ -12,7 +12,7 @@ from oci.decorators import init_model_state_from_kwargs
 @init_model_state_from_kwargs
 class DeveloperMessage(Message):
     """
-    Developer-provided instructions that the model should follow, regardless of messages sent by the user. With o1 models and newer, developer messages replace the previous system messages.
+    Developer-provided instructions that the model should follow, regardless of messages sent by the user. For supported reasoning models, developer messages replace previous system messages.
     """
 
     def __init__(self, **kwargs):

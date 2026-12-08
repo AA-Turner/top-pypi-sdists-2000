@@ -1,19 +1,24 @@
 use snafu::{OptionExt, ResultExt};
-use std::sync::{Arc, OnceLock, atomic::Ordering};
+use std::future::Future;
+use std::sync::{Arc, atomic::Ordering};
 use std::time::Duration;
+
+use crate::rest::snowflake::async_exec::{
+    INLINE_SHORT_POLL_DELAYS, next_poll_delay_ms, poll_detached_once,
+};
 use tokio::sync::Mutex;
 
 use super::connection::{
     CloseState, Connection, FinalSessionNames, with_session_refresh, with_valid_session,
 };
 use super::error::*;
-use crate::apis::operation_ctx::OperationCtx;
+use crate::apis::operation_ctx::{OperationCtx, run_opt};
 use crate::config::rest_parameters::QueryParameters;
 use crate::config::retry::RetryPolicy;
 use crate::rest::snowflake::query_response::Response;
 use crate::rest::snowflake::{
     AbortOutcome, DetachableQueryOutcome, DetachedContext, QueryExecutionMode, QueryInput,
-    QueryOptions, RestError, poll_detached_result, snowflake_cancel_query,
+    QueryOptions, RestError, snowflake_cancel_query, snowflake_query_with_client,
     snowflake_query_with_client_detachable,
 };
 use crate::utils::sync::MutexRecoverExt;
@@ -36,23 +41,92 @@ pub(super) struct QueryTransport {
 /// execute future, so its return value is unreadable. `std::sync::Mutex` because
 /// the read must not `.await`.
 #[derive(Clone, Debug, Default)]
-pub(super) struct AbortReport(Arc<std::sync::Mutex<Option<CancellationAbortResult>>>);
+pub(super) struct AbortReport(Arc<std::sync::Mutex<Vec<CancellationAbortResult>>>);
+
+/// One in-flight abort inside an [`AbortReport`]. Replacing this slot leaves
+/// every sibling abort's outcome intact.
+struct AbortSlot {
+    report: AbortReport,
+    index: usize,
+}
 
 impl AbortReport {
-    fn set(&self, outcome: CancellationAbortResult) {
-        *self.0.lock_recover() = Some(outcome);
+    /// Record that an abort has been issued and is not yet confirmed.
+    ///
+    /// Called from the cleanup task, not when the cleanup is armed: a query
+    /// that finishes disarms its cleanup, and that must stay "no abort was
+    /// issued".
+    fn begin(&self) -> AbortSlot {
+        let mut slots = self.0.lock_recover();
+        let index = slots.len();
+        slots.push(CancellationAbortResult::NotConfirmed);
+        AbortSlot {
+            report: self.clone(),
+            index,
+        }
     }
 
-    /// Attach the abort outcome to a `Cancelled` error; leave every other error as-is.
+    /// Attach the combined abort outcome to a `Cancelled` error; leave every
+    /// other error as-is. Several aborts (a metadata call with concurrent
+    /// `SHOW`s) collapse to one acknowledgement: all aborted, all not running,
+    /// or not confirmed when the results disagree or any of them is unknown.
     pub(super) fn attach(&self, error: ApiError) -> ApiError {
         match error {
             ApiError::Cancelled { location, .. } => ApiError::Cancelled {
-                abort: *self.0.lock_recover(),
+                abort: self.outcome(),
                 location,
             },
             other => other,
         }
     }
+
+    fn outcome(&self) -> Option<CancellationAbortResult> {
+        let slots = self.0.lock_recover();
+        if slots.is_empty() {
+            return None;
+        }
+        if slots
+            .iter()
+            .all(|outcome| *outcome == CancellationAbortResult::Aborted)
+        {
+            return Some(CancellationAbortResult::Aborted);
+        }
+        if slots
+            .iter()
+            .all(|outcome| *outcome == CancellationAbortResult::NotRunning)
+        {
+            return Some(CancellationAbortResult::NotRunning);
+        }
+        Some(CancellationAbortResult::NotConfirmed)
+    }
+}
+
+impl AbortSlot {
+    fn set(&self, outcome: CancellationAbortResult) {
+        let mut slots = self.report.0.lock_recover();
+        if let Some(slot) = slots.get_mut(self.index) {
+            *slot = outcome;
+        }
+    }
+}
+
+/// Run a query-submitting operation under `operation_ctx`, attaching to a
+/// resulting cancellation whatever its abort-cleanup reported.
+///
+/// `OperationCtx::run` awaits registered cleanup before reporting, so in the
+/// healthy case the report is already final by the time this reads it.
+pub(super) async fn run_reporting_abort<T, F>(
+    operation_ctx: Option<&OperationCtx>,
+    method: &str,
+    report: &AbortReport,
+    fut: F,
+) -> Result<T, ApiError>
+where
+    F: Future<Output = Result<T, ApiError>>,
+{
+    run_opt(operation_ctx, method, fut)
+        .await
+        .map_err(|error| report.attach(error))
 }
 
 /// Abort `request_id` server-side and record the outcome. Owns its inputs because
@@ -67,12 +141,10 @@ pub(super) fn abort_on_cancel(
     let report = report.clone();
     let request_id = request_id.to_string();
     async move {
-        // Unset still means "no abort was issued": record NotConfirmed before
-        // awaiting so a cleanup that never finishes is distinguishable.
-        report.set(CancellationAbortResult::NotConfirmed);
+        let slot = report.begin();
         match abort_query_by_request_id(&conn_arc, request_id, sql).await {
             Ok(outcome) => {
-                report.set(match outcome {
+                slot.set(match outcome {
                     AbortOutcome::Aborted => CancellationAbortResult::Aborted,
                     AbortOutcome::NotRunning => CancellationAbortResult::NotRunning,
                 });
@@ -100,70 +172,13 @@ pub(super) async fn submit_query(
     let sql = query_input.sql.clone();
 
     let submit = Box::pin(async {
-        let detached_ctx = Arc::new(OnceLock::<DetachedContext>::new());
-        let attempt = with_session_refresh(conn_arc, |token| {
-            let query_input = query_input.clone();
-            let detached_ctx = Arc::clone(&detached_ctx);
-            async move {
-                let detached = match detached_ctx.get() {
-                    None => {
-                        let detachable_outcome = snowflake_query_with_client_detachable(
-                            &transport.http_client,
-                            &transport.query_parameters,
-                            token.reveal(),
-                            query_input,
-                            QueryOptions {
-                                retry_policy: transport.retry_policy.clone(),
-                                execution_mode,
-                                request_id: Some(request_id),
-                            },
-                            transport.xp_backend.as_deref(),
-                        )
-                        .await;
-
-                        if let DetachableQueryOutcome::Detached(ref detached_inner_ctx) =
-                            detachable_outcome
-                        {
-                            let _ = detached_ctx.set(detached_inner_ctx.as_ref().clone());
-                        }
-                        detachable_outcome
-                    }
-                    Some(detached_ctx_inner) => {
-                        DetachableQueryOutcome::Detached(Box::new(detached_ctx_inner.clone()))
-                    }
-                };
-
-                let result = match detached {
-                    DetachableQueryOutcome::Detached(detached_ctx_inner) =>
-                    // On a session-refresh retry after the POST already
-                    // succeeded and returned a detached query, skip the POST
-                    // and only re-poll.
-                    {
-                        poll_detached_result(
-                            &transport.http_client,
-                            &transport.query_parameters,
-                            token.reveal(),
-                            detached_ctx_inner.as_ref(),
-                            &transport.retry_policy,
-                        )
-                        .await
-                    }
-                    DetachableQueryOutcome::Completed(result) => result,
-                };
-
-                if let Err(RestError::QueryFailed {
-                    query_context: Some(qctx),
-                    ..
-                }) = &result
-                {
-                    let mut conn = conn_arc.lock().await;
-                    conn.query_context_cache
-                        .update_query_context_cache(Some(qctx), None)
-                        .await;
-                }
-                result
-            }
-        });
+        let attempt = post_then_poll(
+            conn_arc,
+            transport,
+            query_input.clone(),
+            execution_mode,
+            request_id,
+        );
 
         match query_timeout {
             Some(budget) => match tokio::time::timeout(budget, attempt).await {
@@ -185,6 +200,171 @@ pub(super) async fn submit_query(
         }
         None => submit.await,
     }
+}
+
+enum Posted {
+    Done(Box<Response>),
+    Poll(DetachedContext),
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum PollRefresh {
+    Submit,
+    ValidSession,
+}
+
+pub(super) async fn poll_until_complete(
+    conn_arc: &Arc<Mutex<Connection>>,
+    http_client: &reqwest::Client,
+    query_parameters: &QueryParameters,
+    retry_policy: &RetryPolicy,
+    detached_ctx: DetachedContext,
+    refresh: PollRefresh,
+) -> Result<Response, ApiError> {
+    let mut is_first_poll = true;
+    let mut delay_i = 0;
+    let mut sleep_ms = retry_policy.backoff.base.as_millis() as f64;
+    loop {
+        if !is_first_poll {
+            let delay = if delay_i < INLINE_SHORT_POLL_DELAYS.len() {
+                INLINE_SHORT_POLL_DELAYS[delay_i]
+            } else {
+                sleep_ms = next_poll_delay_ms(sleep_ms, &retry_policy.backoff);
+                Duration::from_millis(sleep_ms as u64)
+            };
+            delay_i += 1;
+            if !delay.is_zero() {
+                tokio::time::sleep(delay).await;
+            }
+        }
+
+        let poll = {
+            let http_client = http_client.clone();
+            let query_parameters = query_parameters.clone();
+            let retry_policy = retry_policy.clone();
+            let detached_ctx = detached_ctx.clone();
+            move |token: crate::sensitive::SensitiveString| {
+                let http_client = http_client.clone();
+                let query_parameters = query_parameters.clone();
+                let retry_policy = retry_policy.clone();
+                let detached_ctx = detached_ctx.clone();
+                async move {
+                    poll_detached_once(
+                        &http_client,
+                        &query_parameters,
+                        token.reveal(),
+                        &detached_ctx,
+                        &retry_policy,
+                        is_first_poll,
+                    )
+                    .await
+                }
+            }
+        };
+        let step = match refresh {
+            PollRefresh::Submit => with_session_refresh(conn_arc, poll).await?,
+            PollRefresh::ValidSession => with_valid_session(conn_arc, poll).await?,
+        };
+        is_first_poll = false;
+        if let Some(response) = step {
+            return Ok(response);
+        }
+    }
+}
+
+async fn post_then_poll(
+    conn_arc: &Arc<Mutex<Connection>>,
+    transport: &QueryTransport,
+    query_input: QueryInput<'_>,
+    execution_mode: QueryExecutionMode,
+    request_id: uuid::Uuid,
+) -> Result<Response, ApiError> {
+    let posted = with_session_refresh(conn_arc, |token| {
+        let query_input = query_input.clone();
+        async move {
+            match snowflake_query_with_client_detachable(
+                &transport.http_client,
+                &transport.query_parameters,
+                token.reveal(),
+                query_input,
+                QueryOptions {
+                    retry_policy: transport.retry_policy.clone(),
+                    execution_mode,
+                    request_id: Some(request_id),
+                },
+                transport.xp_backend.as_deref(),
+            )
+            .await
+            {
+                DetachableQueryOutcome::Completed(result) => {
+                    result.map(|response| Posted::Done(Box::new(response)))
+                }
+                DetachableQueryOutcome::Detached(detached_ctx) => Ok(Posted::Poll(*detached_ctx)),
+            }
+        }
+    })
+    .await;
+
+    let result = match posted {
+        Ok(Posted::Done(response)) => Ok(*response),
+        Ok(Posted::Poll(detached_ctx)) => {
+            let polled = poll_until_complete(
+                conn_arc,
+                &transport.http_client,
+                &transport.query_parameters,
+                &transport.retry_policy,
+                detached_ctx,
+                PollRefresh::Submit,
+            )
+            .await;
+            match (execution_mode, &polled) {
+                (QueryExecutionMode::Async, Err(ApiError::Query { source, .. }))
+                    if matches!(
+                        source.as_ref(),
+                        RestError::AsyncPollResultNotFound {
+                            is_first_poll: true,
+                            ..
+                        }
+                    ) =>
+                {
+                    with_session_refresh(conn_arc, |token| {
+                        let query_input = query_input.clone();
+                        async move {
+                            snowflake_query_with_client(
+                                &transport.http_client,
+                                transport.query_parameters.clone(),
+                                token.reveal(),
+                                query_input,
+                                QueryOptions {
+                                    retry_policy: transport.retry_policy.clone(),
+                                    execution_mode: QueryExecutionMode::Blocking,
+                                    request_id: Some(request_id),
+                                },
+                                transport.xp_backend.as_deref(),
+                            )
+                            .await
+                        }
+                    })
+                    .await
+                }
+                _ => polled,
+            }
+        }
+        Err(error) => Err(error),
+    };
+
+    if let Err(ApiError::Query { source, .. }) = &result
+        && let RestError::QueryFailed {
+            query_context: Some(qctx),
+            ..
+        } = source.as_ref()
+    {
+        let mut conn = conn_arc.lock().await;
+        conn.query_context_cache
+            .update_query_context_cache(Some(qctx), None)
+            .await;
+    }
+    result
 }
 
 /// Spawned so `QueryTimeout` surfaces at the deadline, not deadline + abort latency.

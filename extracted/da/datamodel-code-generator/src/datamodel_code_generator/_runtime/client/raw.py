@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from .operations import ResponseDecoder
     from .responses import ResponseInfo
 
-_BINARY: Final[int] = getattr(os, "O_BINARY", 0)
+_BINARY: Final = int(getattr(os, "O_BINARY", 0))
 _UMASK: Final = threading.Lock()
 Action: TypeAlias = Literal["read", "text", "json", "iter_bytes", "iter_raw_bytes", "stream_to"]
 State: TypeAlias = Literal["buffered", "open", "streaming", "consumed", "closed", "failed"]
@@ -64,7 +64,7 @@ def _umask() -> int:
     """
     with _UMASK:
         umask = os.umask(0o077)
-        os.umask(umask)
+        _ = os.umask(umask)
     return umask
 
 
@@ -77,7 +77,7 @@ def _commit(temporary: Path, path: Path, *, overwrite: bool) -> None:
     """
     temporary.chmod(0o666 & ~_umask())
     if overwrite:
-        temporary.replace(path)
+        _ = temporary.replace(path)
         return
     os.link(temporary, path)
     temporary.unlink()
@@ -112,7 +112,7 @@ def _discarded(created: tuple[BinaryIO, Path]) -> None:
 def _committed(created: tuple[BinaryIO, Path], tail: bytes, path: Path, overwrite: bool) -> None:  # noqa: FBT001
     """Write the last bytes of a completed download, close it, and give it its name."""
     file, temporary = created
-    file.write(tail)
+    _ = file.write(tail)
     file.close()
     _commit(temporary, path, overwrite=overwrite)
 
@@ -123,6 +123,7 @@ class ReceivedBody:
     __slots__ = ("chunks", "problem", "size", "success", "truncated")
 
     def __init__(self, *, success: bool) -> None:
+        super().__init__()
         self.success = success
         self.chunks: list[bytes] = []
         self.size = 0
@@ -148,6 +149,7 @@ class _Download:
     """One temporary download, kept where its thread created it, and the chunks waiting for its next write."""
 
     def __init__(self) -> None:
+        super().__init__()
         self.created: tuple[BinaryIO, Path] | None = None
         self.parts: list[bytes] = []
         self.size = 0
@@ -184,7 +186,7 @@ class Closing:
         return self
 
     def __exit__(
-        self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
+        self, _exc_type: type[BaseException] | None, _exc: BaseException | None, _traceback: TracebackType | None
     ) -> None:
         """Close this handle."""
         self.close()
@@ -203,7 +205,7 @@ class AsyncClosing:
         return self
 
     async def __aexit__(
-        self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
+        self, _exc_type: type[BaseException] | None, _exc: BaseException | None, _traceback: TracebackType | None
     ) -> None:
         """Close this handle."""
         await self.aclose()
@@ -243,6 +245,7 @@ class _Raw(Generic[SourceT, HandleT]):
         call: LogicalCallContext,
     ) -> None:
         """Keep response metadata, status classification, the decoded and raw body sources, and release."""
+        super().__init__()
         self._call = call
         self._info = info
         self._decoder = decoder
@@ -302,7 +305,7 @@ class _Raw(Generic[SourceT, HandleT]):
         try:
             self._call.check()
         except SDKError as error:
-            error.with_info(self._info)
+            _ = error.with_info(self._info)
             raise
 
     def _text(self, body: bytes) -> str:
@@ -481,7 +484,7 @@ def native_request(response: RawResponse | AsyncRawResponse) -> httpx2.Request:
 
 async def buffered(response: AnyRaw) -> None:
     """Read a response's body into memory, as `read` does."""
-    await response._read(action="read")  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
+    _ = await response._read(action="read")  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
 
 
 async def settled(response: AnyRaw) -> None:
@@ -555,7 +558,7 @@ class RawResponse(_Raw["Callable[[], Iterator[bytes]]", "RawResponse"], Closing)
         chunks = self._iterate(action="stream_to", decoded=True)
         try:
             for chunk in chunks:
-                write(chunk)
+                _ = write(chunk)
         except BaseException as error:
             run_sync(self._write_failed(error))
             raise
@@ -648,7 +651,7 @@ class AsyncRawResponse(_Raw["Callable[[], AsyncIterator[bytes]]", "AsyncRawRespo
         try:
             async with aclosing(chunks):
                 async for chunk in chunks:
-                    target.write(chunk)
+                    _ = target.write(chunk)
         except BaseException as error:
             await self._write_failed(error)
             raise
@@ -669,7 +672,7 @@ class AsyncRawResponse(_Raw["Callable[[], AsyncIterator[bytes]]", "AsyncRawRespo
             async with aclosing(chunks):
                 async for chunk in chunks:
                     if (data := download.add(chunk)) is not None:
-                        await in_thread(created[0].write, data)
+                        _ = await in_thread(created[0].write, data)
             await in_thread(_committed, created, b"".join(download.parts), path, overwrite)
         except BaseException as error:
             try:

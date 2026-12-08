@@ -86,7 +86,6 @@ class PassSpec(Generic[P, S]):
     when: Callable[[P, S], bool] | None = None
 
     def execute(self, runner: Runner, parser: P, state: S) -> None:
-        """Run the pass through the runner."""
         runner.run_pass(self, parser, state)
 
 
@@ -118,7 +117,6 @@ class HookCall(Generic[P, S]):
     per_module: bool = False
 
     def execute(self, runner: Runner, parser: P, state: S) -> None:  # noqa: ARG002
-        """Call the hook."""
         self.call(parser, state)
 
 

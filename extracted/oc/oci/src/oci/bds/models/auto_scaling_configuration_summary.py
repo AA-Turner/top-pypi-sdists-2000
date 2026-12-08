@@ -32,6 +32,10 @@ class AutoScalingConfigurationSummary(object):
             The value to assign to the lifecycle_state property of this AutoScalingConfigurationSummary.
         :type lifecycle_state: str
 
+        :param shape:
+            The value to assign to the shape property of this AutoScalingConfigurationSummary.
+        :type shape: str
+
         :param node_type:
             The value to assign to the node_type property of this AutoScalingConfigurationSummary.
         :type node_type: str
@@ -57,6 +61,7 @@ class AutoScalingConfigurationSummary(object):
             'id': 'str',
             'display_name': 'str',
             'lifecycle_state': 'str',
+            'shape': 'str',
             'node_type': 'str',
             'time_created': 'datetime',
             'time_updated': 'datetime',
@@ -67,6 +72,7 @@ class AutoScalingConfigurationSummary(object):
             'id': 'id',
             'display_name': 'displayName',
             'lifecycle_state': 'lifecycleState',
+            'shape': 'shape',
             'node_type': 'nodeType',
             'time_created': 'timeCreated',
             'time_updated': 'timeUpdated',
@@ -76,6 +82,7 @@ class AutoScalingConfigurationSummary(object):
         self._id = None
         self._display_name = None
         self._lifecycle_state = None
+        self._shape = None
         self._node_type = None
         self._time_created = None
         self._time_updated = None
@@ -153,6 +160,30 @@ class AutoScalingConfigurationSummary(object):
         :type: str
         """
         self._lifecycle_state = lifecycle_state
+
+    @property
+    def shape(self):
+        """
+        Gets the shape of this AutoScalingConfigurationSummary.
+        Shape to be used for autoscale
+
+
+        :return: The shape of this AutoScalingConfigurationSummary.
+        :rtype: str
+        """
+        return self._shape
+
+    @shape.setter
+    def shape(self, shape):
+        """
+        Sets the shape of this AutoScalingConfigurationSummary.
+        Shape to be used for autoscale
+
+
+        :param shape: The shape of this AutoScalingConfigurationSummary.
+        :type: str
+        """
+        self._shape = shape
 
     @property
     def node_type(self):

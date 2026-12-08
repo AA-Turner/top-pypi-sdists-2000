@@ -1,7 +1,8 @@
+from functools import cached_property
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import connections
-from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 
 from debug_toolbar.panels.sql.utils import reformat_sql
@@ -60,10 +61,15 @@ class SQLSelectForm(forms.Form):
         query = self.cleaned_data["query"]
         sql = query["raw_sql"]
         params = query["params"]
+        many = query["many"]
         with self.cursor as cursor:
-            cursor.execute(sql, params)
-            headers = [d[0] for d in cursor.description]
-            result = [self._render_row(row) for row in cursor.fetchall()]
+            if many:
+                cursor.executemany(sql, params)
+                result, headers = [], []
+            else:
+                cursor.execute(sql, params)
+                headers = [d[0] for d in cursor.description]
+                result = [self._render_row(row) for row in cursor.fetchall()]
             return result, headers
 
     def explain(self):

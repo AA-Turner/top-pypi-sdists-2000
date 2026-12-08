@@ -347,6 +347,19 @@ class PresetName(str, Enum):
     PracticalPy31420261128 = "practical-py314-20261128"
     PracticalPy31520261128 = "practical-py315-20261128"
 
+    StandardPy31020261206 = "standard-py310-20261206"
+    StandardPy31120261206 = "standard-py311-20261206"
+    StandardPy31220261206 = "standard-py312-20261206"
+    StandardPy31320261206 = "standard-py313-20261206"
+    StandardPy31420261206 = "standard-py314-20261206"
+    StandardPy31520261206 = "standard-py315-20261206"
+    PracticalPy31020261206 = "practical-py310-20261206"
+    PracticalPy31120261206 = "practical-py311-20261206"
+    PracticalPy31220261206 = "practical-py312-20261206"
+    PracticalPy31320261206 = "practical-py313-20261206"
+    PracticalPy31420261206 = "practical-py314-20261206"
+    PracticalPy31520261206 = "practical-py315-20261206"
+
 
 @dataclass(frozen=True, slots=True)
 class PresetContext:
@@ -476,7 +489,7 @@ class PresetOptionGroup:
         return tuple(_config_item_to_cli_option(item) for item in self.config.items())
 
     def applies_to(self, context: PresetContext) -> bool:
-        """Return whether this option group applies to a preset context."""
+        """Treat an empty list of input or output types as every type; the target Python version decides last."""
         if self.input_file_types and context.input_file_type not in self.input_file_types:
             return False
         if self.output_model_types and context.output_model_type not in self.output_model_types:
@@ -736,6 +749,7 @@ _PRACTICAL_EXTRA_OPTION_GROUPS_BY_DATE: dict[str, tuple[PresetOptionGroup, ...]]
     "20261125": _PRACTICAL_20261113_EXTRA_OPTION_GROUPS,
     "20261127": _PRACTICAL_20261113_EXTRA_OPTION_GROUPS,
     "20261128": _PRACTICAL_20261113_EXTRA_OPTION_GROUPS,
+    "20261206": _PRACTICAL_20261113_EXTRA_OPTION_GROUPS,
 }
 """The practical extras of the dates whose extras are not those of 20260619."""
 
@@ -1585,6 +1599,12 @@ _STANDARD_20261128_OPTION_GROUPS: tuple[PresetOptionGroup, ...] = (
 )
 """The 20261127 groups and the groups of the options whose rows join the 20261128 presets."""
 
+_STANDARD_20261206_OPTION_GROUPS: tuple[PresetOptionGroup, ...] = (
+    *_STANDARD_20261128_OPTION_GROUPS,
+    *_joined_groups("20261206"),
+)
+"""The 20261128 groups and the groups of the options whose rows join the 20261206 presets."""
+
 _STANDARD_OPTION_GROUPS_BY_DATE: dict[str, tuple[PresetOptionGroup, ...]] = {
     "20260619": _STANDARD_20260619_OPTION_GROUPS,
     "20260826": _STANDARD_20260826_OPTION_GROUPS,
@@ -1604,6 +1624,7 @@ _STANDARD_OPTION_GROUPS_BY_DATE: dict[str, tuple[PresetOptionGroup, ...]] = {
     "20261125": _STANDARD_20261125_OPTION_GROUPS,
     "20261127": _STANDARD_20261127_OPTION_GROUPS,
     "20261128": _STANDARD_20261128_OPTION_GROUPS,
+    "20261206": _STANDARD_20261206_OPTION_GROUPS,
 }
 
 
@@ -2217,10 +2238,8 @@ def _coerce_preset_name(preset: PresetName | str) -> PresetName:
 
 
 def _get_preset_info(preset_name: PresetName) -> PresetInfo:
-    """Return preset metadata for a known preset name."""
     return next(info for info in _PRESET_INFOS if info.name is preset_name)
 
 
 def _resolve_preset_info(info: PresetInfo, context: PresetContext) -> tuple[PresetConfigItem, ...]:
-    """Resolve preset metadata into config updates for the given context."""
     return _merge_preset_groups(tuple(group for group in info.option_groups if group.applies_to(context)))

@@ -2,7 +2,8 @@ use std::sync::Mutex;
 
 use pyo3::exceptions::PyStopIteration;
 use pyo3::prelude::*;
-use pyo3::types::PyList;
+use pyo3::sync::PyOnceLock;
+use pyo3::types::{PyList, PyType};
 use sf_core::utils::sync::MutexRecoverExt;
 
 use crate::arrow::batch_converter::BatchConverter;
@@ -34,6 +35,27 @@ impl ArrowStreamIterator {
             .map_err(|err| wrap_row_conversion(py, err))
     }
 
+    #[classmethod]
+    #[pyo3(signature = (handle_id, handle_magic, session_timezone=None, use_dict_result=false, use_numpy=false))]
+    fn from_result_set(
+        _cls: &Bound<'_, PyType>,
+        py: Python<'_>,
+        handle_id: i64,
+        handle_magic: i64,
+        session_timezone: Option<String>,
+        use_dict_result: bool,
+        use_numpy: bool,
+    ) -> PyResult<Self> {
+        Self::from_stream(
+            py,
+            RowStream::from_result_set(py, handle_id, handle_magic)?,
+            session_timezone,
+            use_dict_result,
+            use_numpy,
+        )
+        .map_err(|err| wrap_row_conversion(py, err))
+    }
+
     fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
@@ -62,11 +84,21 @@ impl ArrowStreamIterator {
         use_dict_result: bool,
         use_numpy: bool,
     ) -> PyResult<Self> {
-        let debug_enabled = iterator_debug_enabled(py);
         let stream = RowStream::from_stream_ptr(stream_ptr)?;
+        Self::from_stream(py, stream, session_timezone, use_dict_result, use_numpy)
+    }
+
+    fn from_stream(
+        py: Python<'_>,
+        stream: RowStream,
+        session_timezone: Option<String>,
+        use_dict_result: bool,
+        use_numpy: bool,
+    ) -> PyResult<Self> {
+        let debug_enabled = iterator_debug_enabled(py);
         if debug_enabled {
             log_iterator_debug(&format!(
-                "CArrowStreamIterator initialized with {} columns",
+                "ArrowStreamIterator initialized with {} columns",
                 stream.schema().fields().len()
             ));
         }
@@ -168,19 +200,20 @@ impl ArrowStreamIterator {
 const ITERATOR_LOGGER: &str = "snowflake.connector.CArrowStreamIterator";
 
 fn iterator_debug_enabled(py: Python<'_>) -> bool {
-    let Ok(logging) = py.import("logging") else {
+    static LOGGER: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+    let Ok(logger) = LOGGER.get_or_try_init(py, || {
+        py.import("logging")?
+            .call_method1("getLogger", (ITERATOR_LOGGER,))
+            .map(Bound::unbind)
+    }) else {
         return false;
     };
-    let Ok(level) = logging.getattr("DEBUG") else {
-        return false;
-    };
-    let Ok(logger) = logging.call_method1("getLogger", (ITERATOR_LOGGER,)) else {
-        return false;
-    };
-    let Ok(enabled) = logger.call_method1("isEnabledFor", (level,)) else {
-        return false;
-    };
-    enabled.is_truthy().unwrap_or(false)
+    const LOGGING_DEBUG: i32 = 10;
+    logger
+        .bind(py)
+        .call_method1(pyo3::intern!(py, "isEnabledFor"), (LOGGING_DEBUG,))
+        .and_then(|enabled| enabled.is_truthy())
+        .unwrap_or(false)
 }
 
 fn log_iterator_debug(message: &str) {

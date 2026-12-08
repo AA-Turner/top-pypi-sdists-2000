@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: xmltodict
-Version: 1.0.6
+Version: 1.1.0
 Summary: Makes working with XML feel like you are working with JSON
 Author: Martin Blech
 License-Expression: MIT
@@ -9,15 +9,14 @@ Classifier: Intended Audience :: Developers
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.9
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 Classifier: Topic :: Text Processing :: Markup :: XML
-Requires-Python: >=3.9
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown
 License-File: LICENSE
 Provides-Extra: test
@@ -241,7 +240,7 @@ Lists that are specified under a key in a dictionary use the key as a tag for ea
 
 Parse XML input into a Python dictionary.
 
-- `xml_input`: XML input as a string, file-like object, or generator of strings.
+- `xml_input`: XML input as a string, bytes, a file-like object, or an iterator of text or byte chunks.
 - `encoding=None`: Character encoding for the input XML.
 - `expat=expat`: XML parser module to use.
 - `process_namespaces=False`: Expand XML namespaces if True.
@@ -334,6 +333,8 @@ The `force_list` parameter can be used to selectively force list values for spec
 
 ## Ok, how do I get it?
 
+xmltodict requires Python 3.11 or newer.
+
 ### Using pypi
 
 You just need to
@@ -379,21 +380,13 @@ $ sudo apt install python-xmltodict
 
 ### FreeBSD
 
-There is an [official FreeBSD port for xmltodict](https://svnweb.freebsd.org/ports/head/devel/py-xmltodict/).
-
-```sh
-$ pkg install py36-xmltodict
-```
+There is an [official FreeBSD port for xmltodict](https://cgit.freebsd.org/ports/tree/devel/py-xmltodict).
 
 ### openSUSE/SLE (SLE 15, Leap 15, Tumbleweed)
 
 There is an [official openSUSE package for xmltodict](https://software.opensuse.org/package/python-xmltodict).
 
 ```sh
-# Python2
-$ zypper in python2-xmltodict
-
-# Python3
 $ zypper in python3-xmltodict
 ```
 

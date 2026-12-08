@@ -6,6 +6,7 @@ from typing import BinaryIO, Callable, Iterator, Literal, Sequence, TextIO, over
 
 import urllib3
 
+from blobfile import _s3 as s3
 from blobfile._common import DirEntry, RemoteOrLocalPath, Stat
 from blobfile._context import (
     DEFAULT_AZURE_WRITE_CHUNK_SIZE,
@@ -34,6 +35,7 @@ def configure(
     # the chunk size determines the maximum size of an individual blob
     azure_write_chunk_size: int = DEFAULT_AZURE_WRITE_CHUNK_SIZE,
     google_write_chunk_size: int = DEFAULT_GOOGLE_WRITE_CHUNK_SIZE,
+    s3_write_chunk_size: int = s3.DEFAULT_WRITE_CHUNK_SIZE,
     retry_log_threshold: int = DEFAULT_RETRY_LOG_THRESHOLD,
     retry_common_log_threshold: int = DEFAULT_RETRY_COMMON_LOG_THRESHOLD,
     retry_limit: int | None = None,
@@ -54,6 +56,7 @@ def configure(
     max_connection_pool_count: the maximum count of per-host connection pools
     azure_write_chunk_size: the size of blocks to write to Azure Storage blobs, can be set to a maximum of 100MB
     google_write_chunk_size: the size of blocks to write to Google Cloud Storage blobs in bytes, this only determines the unit of request retries
+    s3_write_chunk_size: the size of each S3 multipart upload part in bytes (5 MiB to 5 GiB)
     retry_log_threshold: set a retry count threshold above which to log failures to the log callback function
     connect_timeout: the maximum amount of time (in seconds) to wait for a connection attempt to a server to succeed, set to None to wait forever
     read_timeout: the maximum amount of time (in seconds) to wait between consecutive read operations for a response from the server, set to None to wait forever
@@ -76,6 +79,7 @@ def configure(
         retry_common_log_threshold=retry_common_log_threshold,
         retry_limit=retry_limit,
         google_write_chunk_size=google_write_chunk_size,
+        s3_write_chunk_size=s3_write_chunk_size,
         connect_timeout=connect_timeout,
         read_timeout=read_timeout,
         output_az_paths=output_az_paths,
@@ -97,6 +101,7 @@ def copy(
     parallel_executor: concurrent.futures.Executor | None = None,
     return_md5: bool = False,
     dst_version: str | None = None,
+    return_version: bool = False,
 ) -> str | None:
     """
     Copy a file from one path to another
@@ -114,6 +119,11 @@ def copy(
     If `return_md5` is set to `True`, an md5 will be calculated during the copy and returned if available,
     or else None will be returned.
 
+    If `return_version` is set to `True`, return the source object's version (GCS generation or
+    Azure/S3 ETag), or None for a local source. Remote reads are pinned to that version and fail
+    if it changes during the copy. This cannot be combined with `return_md5`. Remote-to-remote
+    copies use serial streaming through this process when this option is enabled.
+
     If `dst_version` is set to a version string, the copy will fail if the destination path does not have this version (versions can be retrieved with `stat()`)
     """
     return default_context.copy(
@@ -124,6 +134,7 @@ def copy(
         parallel_executor=parallel_executor,
         return_md5=return_md5,
         dst_version=dst_version,
+        return_version=return_version,
     )
 
 
@@ -378,7 +389,7 @@ def BlobFile(
                 * Writing is done by uploading the file on `close()` or during destruction.
                 * Appending is done by downloading the file during construction and uploading on `close()` or during destruction.
         buffer_size: number of bytes to buffer, this can potentially make reading more efficient.
-        cache_dir: a directory in which to cache files for reading, only valid if `streaming=False` and `mode` is in `"r", "rb"`.   You are reponsible for cleaning up the cache directory.
+        cache_dir: a directory in which to cache files for reading, only valid if `streaming=False` and `mode` is in `"r", "rb"`.   Entries are keyed by object path and version, without computing or updating MD5 metadata. You are responsible for cleaning up the cache directory.
 
     Returns:
         A file-like object

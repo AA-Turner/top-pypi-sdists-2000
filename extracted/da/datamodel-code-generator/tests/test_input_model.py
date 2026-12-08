@@ -37,7 +37,14 @@ from tests.conftest import (
     assert_output,
     freeze_time,
 )
-from tests.data.python.input_model import inherited_overrides, union_annotations
+from tests.data.python.input_model import (
+    collision_a,
+    collision_b,
+    inherited_overrides,
+    structured_annotations,
+    union_annotations,
+    wire_types,
+)
 from tests.data.python.input_model.inherited_override_runtime import CASES as INHERITED_OVERRIDE_CASES
 from tests.data.python.input_model.structured_annotations import Thing
 from tests.data.python.input_model.union_runtime import CASES, VALUES, describe
@@ -54,12 +61,13 @@ from tests.main.conftest import (
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
+    from pydantic import BaseModel
+
 TIMESTAMP = "1985-10-26T01:21:00-07:00"
 _MISSING_SYS_MODULE = object()
 
 
 def _assert_sys_module_missing(module_name: str) -> None:
-    """Assert sys.modules does not contain module_name."""
     __tracebackhide__ = True
     if module_name in sys.modules:  # pragma: no cover
         pytest.fail(f"Expected sys.modules to not contain {module_name!r}")
@@ -193,7 +201,6 @@ def test_input_model_pydantic_to_typeddict(tmp_path: Path) -> None:
 
 
 def test_input_model_pydantic_with_jsonschema_type(tmp_path: Path) -> None:
-    """Test --input-model with explicit jsonschema input-file-type."""
     run_input_model_and_assert(
         input_model="tests.data.python.input_model.pydantic_models:User",
         output_path=tmp_path / "output.py",
@@ -205,7 +212,6 @@ def test_input_model_pydantic_non_jsonschema_error(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test error when Pydantic model used with non-jsonschema input-file-type."""
     run_input_model_error_and_assert(
         input_model="tests.data.python.input_model.pydantic_models:User",
         extra_args=["--input-file-type", "openapi", "--output", str(tmp_path / "output.py")],
@@ -215,7 +221,6 @@ def test_input_model_pydantic_non_jsonschema_error(
 
 
 def test_input_model_dict_with_jsonschema(tmp_path: Path) -> None:
-    """Test dict input with --input-file-type jsonschema."""
     from tests.data.python.input_model.dict_schemas import USER_SCHEMA
 
     with assert_inputs_not_mutated({"USER_SCHEMA": USER_SCHEMA}):
@@ -301,7 +306,6 @@ def test_input_model_dataclass_non_jsonschema_error(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test error when dataclass used with non-jsonschema input-file-type."""
     run_input_model_error_and_assert(
         input_model="tests.data.python.input_model.dataclass_models:User",
         extra_args=["--input-file-type", "openapi", "--output", str(tmp_path / "output.py")],
@@ -378,7 +382,6 @@ def test_input_model_mutual_exclusion_with_input(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test --input-model cannot be used with --input."""
     run_input_model_error_and_assert(
         input_model="tests.data.python.input_model.pydantic_models:User",
         extra_args=["--input", str(tmp_path / "schema.json")],
@@ -390,7 +393,6 @@ def test_input_model_mutual_exclusion_with_input(
 def test_input_model_mutual_exclusion_with_url(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test --input-model cannot be used with --url."""
     run_input_model_error_and_assert(
         input_model="tests.data.python.input_model.pydantic_models:User",
         extra_args=["--url", "https://example.com/schema.json"],
@@ -403,7 +405,6 @@ def test_input_model_mutual_exclusion_with_watch(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test --input-model cannot be used with --watch."""
     run_input_model_error_and_assert(
         input_model="tests.data.python.input_model.pydantic_models:User",
         extra_args=["--watch", "--output", str(tmp_path / "output.py")],
@@ -656,7 +657,6 @@ def test_input_model_path_format_restores_existing_sys_modules(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Test path-based --input-model restores a pre-existing sys.modules entry."""
     model_path = tmp_path / "existing_input_model.py"
     model_path.write_text(
         "from pydantic import BaseModel\n\nclass User(BaseModel):\n    name: str\n    age: int\n",
@@ -770,7 +770,6 @@ def test_input_model_module_import_error(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Test error when module import fails."""
     import importlib
     import importlib.util
 
@@ -882,7 +881,6 @@ def test_input_model_preserves_python_types(tmp_path: Path, test_id: str) -> Non
 
 @pytest.mark.parametrize("output_model_type", ["typing.TypedDict", "dataclasses.dataclass"])
 def test_input_model_x_python_type_output_formats(tmp_path: Path, output_model_type: str) -> None:
-    """Test that x-python-type works with different output model types."""
     run_input_model_and_assert(
         input_model="tests.data.python.input_model.pydantic_models:ModelWithPythonTypes",
         output_path=tmp_path / "output.py",
@@ -1084,9 +1082,10 @@ def test_input_model_unserializable_fields_of_held_classes(
     a dataclass, a TypedDict, a Pydantic dataclass and a ``RootModel`` held by the model keep their ``Callable``
     fields where the output used to type them ``str``, and so does a ``RootModel`` as the input.
     ``first.Hook`` and ``second.Hook`` share a name and each keeps its own field. A Pydantic dataclass read by name,
-    not by alias, and a generic dataclass (the class recorded for ``Box[int]`` is ``Box``, whose annotation names ``T``)
-    have no field to pair, and their internal marker leaves no trace in the output (``--field-include-all-keys``
-    writes every key of a field). The input modules are written for the test.
+    not by alias, keeps its aliased ``Callable`` field too, paired by the property name Pydantic writes (#7706). A
+    generic dataclass (the class recorded for ``Box[int]`` is ``Box``, whose annotation names ``T``) has no field to
+    pair, and its internal marker leaves no trace in the output (``--field-include-all-keys`` writes every key of a
+    field). The input modules are written for the test.
     """
     monkeypatch.chdir(tmp_path)
     for module, source in _UNSERIALIZABLE_HOLDERS.items():
@@ -1324,8 +1323,8 @@ def test_input_model_unserializable_fields_of_typed_roots(
     generic) a ``Callable`` field the output typed ``str``, which refused every valid value, and wrote an internal
     number under ``--field-include-all-keys``, keeps its type too. A union with another branch and ``type[int]`` keep
     the forms the released output writes there (``int | str``, ``Any``), as does a root the standard generator writes
-    (``int``, ``Any``). A Pydantic dataclass read by name, not by alias, has no field to pair with its aliased property,
-    as for a held class (#6885). The input module is written for the test.
+    (``int``, ``Any``). A Pydantic dataclass read by name, not by alias, keeps its aliased field's type, paired by the
+    property name Pydantic writes, as for a held class (#7706). The input module is written for the test.
     """
     monkeypatch.chdir(tmp_path)
     monkeypatch.delitem(sys.modules, "typed_roots", raising=False)
@@ -1532,6 +1531,177 @@ def test_input_model_arbitrary_class_fields(case: str, tmp_path: Path) -> None:
     )
     with _generated_model(output, "_generated_arbitrary_classes", model) as generated:
         assert generated.__name__ == model
+
+
+WRITTEN_PROPERTY_MODULE = "tests.data.python.input_model.wire_types"
+WRITTEN_PROPERTY_CASES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "by-name": ("ByName", ()),
+    "alias-generator": ("AliasGenerator", ()),
+    "containers": ("Containers", ()),
+    "arbitrary-class": ("ArbitraryClass", ()),
+    "set-beside-callable": ("SetBesideCallable", ()),
+    "nested-config": ("NestedConfig", ()),
+    "inherited": ("Inherited", ()),
+    "inherited-override": ("InheritedOverride", ()),
+    "serialization-schema": ("SerializationSchema", ()),
+    "alias-choices": ("AliasChoicesByName", ()),
+    "alias-names-other-field": ("AliasNamesOtherField", ()),
+    "duplicate-property": ("DuplicateProperty", ()),
+    "omitted-field": ("OmittedField", ()),
+    "pydantic-dataclass": ("HoldsByNameDataclass", ()),
+    "pydantic-dataclass-by-alias": ("HoldsByNameDataclass", ("--read-input-model-dataclass-fields-by-alias",)),
+    "stdlib-dataclass-typeddict": ("StdlibDataclassTypedDict", ()),
+    "no-alias": ("NoAlias", ()),
+    "both-modes": ("BothModes", ()),
+    "by-name-reuse-all": ("ByName", _REUSE_ALL),
+    "nested-config-reuse-all": ("NestedConfig", _REUSE_ALL),
+    "by-name-dataclass": ("ByName", ("--output-model-type", "dataclasses.dataclass")),
+    "by-name-msgspec": ("ByName", ("--output-model-type", "msgspec.Struct")),
+}
+
+
+@pytest.mark.parametrize("case", WRITTEN_PROPERTY_CASES)
+def test_input_model_unserializable_field_of_written_property(case: str, tmp_path: Path) -> None:
+    """A field JSON Schema cannot type keeps its Python type under the property name Pydantic writes for it (#7706).
+
+    A model read by name, not by alias (``validate_by_alias=False``), writes its aliased field under the field name,
+    where the output used to type a ``Callable`` ``str`` and an arbitrary class ``dict[str, Any]``, which no value of
+    the field validates. Each field is paired with the property written for it, also in a class held by another, a
+    child, a serialization schema, a Pydantic dataclass, a stdlib dataclass and a TypedDict. An aliased ``set`` keeps
+    its schema's ``list[str]``, two fields of one property keep the last one's schema, and a field Pydantic omits
+    writes nothing.
+    """
+    model, extra_args = WRITTEN_PROPERTY_CASES[case]
+    run_input_model_and_assert(
+        input_model=f"{WRITTEN_PROPERTY_MODULE}:{model}",
+        output_path=tmp_path / "output.py",
+        extra_args=["--disable-timestamp", "--formatters", "builtin", *extra_args],
+    )
+
+
+INPUT_MODEL_FIXTURES = "tests.data.python.input_model"
+VALUE_DEFINITION_CASES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "issue": ("structured_annotations:RefHolder", ()),
+    "twice": ("structured_annotations:Twice", ()),
+    "containers": ("structured_annotations:RefContainers", ()),
+    "nested": ("structured_annotations:RefOuter", ()),
+    "others": ("structured_annotations:Others", ()),
+    "type-aliases": ("structured_annotations:Aliases", ()),
+    "held-root": ("structured_annotations:HoldsArbitraryRoot", ()),
+    "stdlib-dataclass-root": ("structured_annotations:StdlibHolder", ()),
+    "stdlib-dataclass-root-keep": (
+        "structured_annotations:StdlibHolder",
+        ("--keep-typed-input-model-root-python-types",),
+    ),
+    "pydantic-dataclass-root": ("structured_annotations:RefPydanticDataclassHolder", ()),
+    "typeddict-root": ("structured_annotations:RefTypedDictHolder", ()),
+    "issue-reuse-all": ("structured_annotations:RefHolder", _REUSE_ALL),
+    "twice-reuse-all": ("structured_annotations:Twice", _REUSE_ALL),
+    "issue-reuse-foreign": ("structured_annotations:RefHolder", ("--input-model-ref-strategy", "reuse-foreign")),
+    "issue-pydantic-dataclass": ("structured_annotations:RefHolder", ("--output-model-type", "pydantic_v2.dataclass")),
+    "issue-dataclass": ("structured_annotations:RefHolder", ("--output-model-type", "dataclasses.dataclass")),
+    "issue-typeddict": ("structured_annotations:RefHolder", ("--output-model-type", "typing.TypedDict")),
+    "issue-msgspec": ("structured_annotations:RefHolder", ("--output-model-type", "msgspec.Struct")),
+    "container-shapes": ("structured_annotations:ContainerShapes", ()),
+    "mutual-recursion": ("structured_annotations:MutualRoot", ()),
+    "mutual-recursion-reuse-all": ("structured_annotations:MutualRoot", _REUSE_ALL),
+    "two-modules": ("collision_b:HolderB", ()),
+    "two-modules-exact-imports": ("collision_b:HolderB", ("--use-exact-imports",)),
+    "two-modules-reuse-model": ("collision_b:HolderB", ("--reuse-model",)),
+    "two-modules-reuse-all": ("collision_b:HolderB", _REUSE_ALL),
+}
+
+
+@pytest.mark.parametrize("case", VALUE_DEFINITION_CASES)
+def test_input_model_value_definition_with_ref(case: str, tmp_path: Path) -> None:
+    """A class whose core schema has a ``ref`` and no JSON Schema is imported, not written as an empty class (#7602).
+
+    Pydantic writes such a schema (an instance check, a plain validator, a type alias of one) as a definition that the
+    output wrote as a class no instance of the class validates. Each reference now reads as the same schema without a
+    ``ref``, so the field takes the class it is annotated with, in a union, a container, a held class and each output
+    type, whatever order the definitions referring to it are written in (models that refer to each other, in one
+    module or two that each have a class of the name). A definition holding the class in a list (``ListRef``) and a
+    referenced schema Pydantic writes stay definitions. In a container, each item and value of a class with no JSON
+    Schema takes its class, with or without a ``ref`` (#7828).
+    """
+    model, extra_args = VALUE_DEFINITION_CASES[case]
+    run_input_model_and_assert(
+        input_model=f"{INPUT_MODEL_FIXTURES}.{model}",
+        output_path=tmp_path / "output.py",
+        extra_args=["--disable-timestamp", "--formatters", "builtin", *extra_args],
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "valid", "invalid"),
+    [
+        pytest.param(
+            wire_types.ByName,
+            {"cb": str, "plain_cb": str},
+            {"cb": "x", "plain_cb": str},
+            id="by-name",
+        ),
+        pytest.param(
+            wire_types.ArbitraryClass,
+            {"p": wire_types.SchemalessClass()},
+            {"p": {}},
+            id="arbitrary-class",
+        ),
+        pytest.param(
+            structured_annotations.RefHolder,
+            {"a": structured_annotations.Arbitrary(), "b": structured_annotations.NoRef()},
+            {"a": {}},
+            id="issue",
+        ),
+        pytest.param(structured_annotations.Twice, {"a1": structured_annotations.Arbitrary()}, {"u": {}}, id="twice"),
+        pytest.param(
+            structured_annotations.RefContainers,
+            {"la": [structured_annotations.Arbitrary()], "da": {"k": structured_annotations.Arbitrary()}},
+            {"la": [{}], "da": {}},
+            id="containers",
+        ),
+        pytest.param(
+            structured_annotations.ListOnly,
+            {"things": [structured_annotations.Thing()], "by_key": {"k": structured_annotations.Thing()}},
+            {"things": [{}], "by_key": {}},
+            id="containers-without-ref",
+        ),
+        pytest.param(
+            structured_annotations.MutualRoot,
+            {
+                "pong": {"a": structured_annotations.Arbitrary(), "ping": {"a": structured_annotations.Arbitrary()}},
+                "ping": {"a": structured_annotations.Arbitrary()},
+            },
+            {"pong": {"a": {}}, "ping": {"a": {}}},
+            id="mutual-recursion",
+        ),
+        pytest.param(
+            collision_b.HolderB,
+            {"a": collision_b.Arb(), "holder": {"a": collision_a.Arb()}, "other": collision_a.Arb()},
+            {"a": collision_a.Arb()},
+            id="two-modules",
+        ),
+    ],
+)
+def test_input_model_unserializable_types_validate(
+    source: type[BaseModel], valid: dict[str, object], invalid: dict[str, object], tmp_path: Path
+) -> None:
+    """The model generated where the output used to accept no value of a field validates as its source (#7602, #7706).
+
+    A valid input gives the values the source model gives, the default included; an input the source rejects fails.
+    """
+    output = tmp_path / "output.py"
+    run_input_model_and_assert(
+        input_model=f"{source.__module__}:{source.__name__}",
+        output_path=output,
+        extra_args=["--disable-timestamp", "--formatters", "builtin"],
+    )
+    model = source.__name__
+    with _generated_model(output, f"_generated_unserializable_{model.lower()}", model) as generated:
+        assert generated.model_validate(valid).model_dump() == source.model_validate(valid).model_dump()
+        for validated in (generated, source):
+            with pytest.raises(ValidationError):
+                validated.model_validate(invalid)
 
 
 @pytest.mark.parametrize("model", ["RootThing", "RootInstanceOf", "HoldsRootThing"])
@@ -2076,7 +2246,6 @@ referenced types directly.""",
     expected_stdout="",
 )
 def test_input_model_ref_strategy_regenerate_all_default(tmp_path: Path) -> None:
-    """Test default regenerate-all strategy regenerates all types."""
     run_input_model_and_assert(
         input_model="tests.data.python.input_model.nested_models:User",
         output_path=tmp_path / "output.py",
@@ -2085,7 +2254,6 @@ def test_input_model_ref_strategy_regenerate_all_default(tmp_path: Path) -> None
 
 
 def test_input_model_ref_strategy_regenerate_all_explicit(tmp_path: Path) -> None:
-    """Test explicit regenerate-all strategy regenerates all types."""
     run_input_model_and_assert(
         input_model="tests.data.python.input_model.nested_models:User",
         output_path=tmp_path / "output.py",
@@ -2204,7 +2372,6 @@ def test_input_model_ref_strategy_no_nested_types(tmp_path: Path) -> None:
 
 
 def test_input_model_ref_strategy_dataclass_reuse_foreign(tmp_path: Path) -> None:
-    """Test reuse-foreign strategy with dataclass input."""
     run_input_model_and_assert(
         input_model="tests.data.python.input_model.dataclass_nested:Task",
         output_path=tmp_path / "output.py",
@@ -2218,7 +2385,6 @@ def test_input_model_ref_strategy_dataclass_reuse_foreign(tmp_path: Path) -> Non
 
 
 def test_input_model_ref_strategy_typeddict_reuse_all(tmp_path: Path) -> None:
-    """Test reuse-all strategy with TypedDict input."""
     run_input_model_and_assert(
         input_model="tests.data.python.input_model.typeddict_nested:Member",
         output_path=tmp_path / "output.py",
@@ -2413,7 +2579,6 @@ def test_input_model_single_with_inheritance(tmp_path: Path) -> None:
 
 
 def test_input_model_single_multi_level_inheritance(tmp_path: Path) -> None:
-    """Test single --input-model with multi-level inheritance."""
     run_input_model_and_assert(
         input_model="tests.data.python.input_model.inheritance_models:GrandChild",
         output_path=tmp_path / "output.py",
@@ -2422,7 +2587,6 @@ def test_input_model_single_multi_level_inheritance(tmp_path: Path) -> None:
 
 
 def test_input_model_single_no_inheritance(tmp_path: Path) -> None:
-    """Test single --input-model with model that has no inheritance."""
     run_input_model_and_assert(
         input_model="tests.data.python.input_model.inheritance_models:NoInheritance",
         output_path=tmp_path / "output.py",
@@ -2455,7 +2619,6 @@ def test_input_model_multiple_mixed_inheritance(tmp_path: Path) -> None:
 
 
 def test_input_model_multiple_with_pydantic_output(tmp_path: Path) -> None:
-    """Test multiple --input-model works with Pydantic output."""
     run_multiple_input_models_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2467,7 +2630,6 @@ def test_input_model_multiple_with_pydantic_output(tmp_path: Path) -> None:
 
 
 def test_input_model_multiple_with_dataclass_output(tmp_path: Path) -> None:
-    """Test multiple --input-model works with dataclass output."""
     run_multiple_input_models_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2482,7 +2644,6 @@ def test_input_model_multiple_non_basemodel_error(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test error when multiple --input-model includes non-BaseModel."""
     run_multiple_input_models_error_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2497,7 +2658,6 @@ def test_input_model_multiple_non_basemodel_error(
 def test_input_model_multiple_invalid_format_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test error when multiple --input-model has invalid format."""
     run_multiple_input_models_error_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2511,7 +2671,6 @@ def test_input_model_multiple_invalid_format_error(
 def test_input_model_multiple_file_not_found_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test error when multiple --input-model file doesn't exist."""
     run_multiple_input_models_error_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2525,7 +2684,6 @@ def test_input_model_multiple_file_not_found_error(
 def test_input_model_multiple_module_not_found_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test error when multiple --input-model module doesn't exist."""
     run_multiple_input_models_error_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2539,7 +2697,6 @@ def test_input_model_multiple_module_not_found_error(
 def test_input_model_multiple_attribute_not_found_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test error when multiple --input-model attribute doesn't exist."""
     run_multiple_input_models_error_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2554,7 +2711,6 @@ def test_input_model_multiple_non_jsonschema_error(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test error when multiple --input-model used with non-jsonschema type."""
     run_multiple_input_models_error_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2580,7 +2736,6 @@ def test_input_model_multiple_same_module(tmp_path: Path) -> None:
 
 
 def test_input_model_multiple_file_path_format(tmp_path: Path) -> None:
-    """Test multiple --input-model with file path format."""
     run_multiple_input_models_and_assert(
         input_models=[
             "tests/data/python/input_model/inheritance_models.py:ChildA",
@@ -2667,7 +2822,6 @@ def test_input_model_multiple_file_path_format_restores_sys_modules(tmp_path: Pa
 
 
 def test_input_model_multiple_with_ref_strategy(tmp_path: Path) -> None:
-    """Test multiple --input-model works with --input-model-ref-strategy."""
     run_multiple_input_models_and_assert(
         input_models=[
             "tests.data.python.input_model.inheritance_models:ChildA",
@@ -2719,7 +2873,6 @@ def test_input_model_multiple_import_error(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Test error when module import fails for multiple models."""
     import importlib
     import importlib.util
 
@@ -2865,7 +3018,6 @@ def test_input_model_output_model_type_default() -> None:
 
 
 def test_simple_type_name_none_type() -> None:
-    """Test _simple_type_name with NoneType."""
     from datamodel_code_generator.input_model import _simple_type_name
 
     result = _simple_type_name(type(None))
@@ -2881,7 +3033,6 @@ def test_simple_type_name_generic_type() -> None:
 
 
 def test_full_type_name_string_annotation() -> None:
-    """Test _full_type_name with string annotation."""
     from datamodel_code_generator.input_model import _full_type_name
 
     result = _full_type_name("SomeType")
@@ -2889,7 +3040,6 @@ def test_full_type_name_string_annotation() -> None:
 
 
 def test_full_type_name_forward_ref() -> None:
-    """Test _full_type_name with ForwardRef."""
     from typing import ForwardRef
 
     from datamodel_code_generator.input_model import _full_type_name
@@ -2921,7 +3071,6 @@ def test_full_type_name_typing_special() -> None:
 
 
 def test_serialize_python_type_full_annotated() -> None:
-    """Test _serialize_python_type_full with Annotated type."""
     from typing import Annotated
 
     from datamodel_code_generator.input_model import _serialize_python_type_full
@@ -2958,7 +3107,6 @@ def test_full_type_name_builtin_type() -> None:
 
 
 def test_full_type_name_collections_abc_type() -> None:
-    """Test _full_type_name with collections.abc type."""
     from collections.abc import Iterable
 
     from datamodel_code_generator.input_model import _full_type_name
@@ -3485,7 +3633,7 @@ def test_validation_property_user_extensions(case: str) -> None:
 @pytest.mark.parametrize("entrypoint", ["cli", "api"])
 @pytest.mark.parametrize("formatter", ["external", "builtin"])
 def test_validation_property_owner_scope(tmp_path: Path, roots: str, entrypoint: str, formatter: str) -> None:
-    """Ordinary roots do not install owner hooks or inherit cleanup from prior roots."""
+    """Ordinary roots install no owner hook, and each root clears once the owners its own generation wrote."""
     import sys
 
     module_name = "tests.data.python.input_model.wire_owner_scope"

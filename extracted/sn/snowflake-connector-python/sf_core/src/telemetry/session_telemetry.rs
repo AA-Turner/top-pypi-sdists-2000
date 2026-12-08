@@ -259,6 +259,7 @@ mod tests {
                 include_retry_reason: false,
                 external_session_id: None,
                 service_name: None,
+                dpop_key: None,
             },
             session_token: Arc::new(AsyncRwLock::new(Some(tokens))),
         })
@@ -286,6 +287,7 @@ mod tests {
                 TraceState::default(),
             ),
             parent_span_id: SpanId::INVALID,
+            parent_span_is_remote: false,
             span_kind: SpanKind::Internal,
             name: "test_span".into(),
             start_time: UNIX_EPOCH + std::time::Duration::from_millis(1700000000000),

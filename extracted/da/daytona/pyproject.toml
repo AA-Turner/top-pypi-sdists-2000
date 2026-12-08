@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "daytona"
-version = "2.8.0"
+version = "2.9.0"
 description = "Daytona Python SDK."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -56,28 +56,29 @@ Issues = "https://github.com/daytona/clients/issues"
 v0-sdk = [
   "python-dotenv>=1.0.0,<2.0.0",
   "pydantic>=2.8.0,<3.0.0",
-  "Deprecated>=1.2.18,<2.0.0",
-  "httpx>=0.28.0,<0.29.0",
+  "Deprecated>=1.2.13,<4.0.0",
+  "httpx>=0.26.0,<0.30.0",
   "httpx-ws>=0.7.0,<1.0.0",
-  "aiohttp>=3.14.1,<4.0.0",
+  "aiohttp>=3.14.4,<4.0.0",
   "wsproto>=1.2.0,<2.0.0",
-  "aiofiles>=24.1.0,<25.2.0",
+  "aiofiles>=24.1.0,<26.0.0",
   "toml>=0.10.0,<0.11.0",
-  "obstore>=0.8.0,<0.12.0",
+  "obstore>=0.8.0,<0.13.0",
   "python-multipart>=0.0.31,<0.1.0",
-  "typing-extensions>=4.0.0",
-  "opentelemetry-api>=1.27.0,<2.0.0",
-  "opentelemetry-sdk>=1.27.0,<2.0.0",
-  "opentelemetry-exporter-otlp-proto-http>=1.27.0,<2.0.0",
-  "opentelemetry-instrumentation-aiohttp-client>=0.59b0",
-  "urllib3>=2.1.0,<3.0.0",
-  "python-socketio[asyncio-client,client]>=5.0.0,<6.0.0",
-  "daytona_api_client==0.234.3",
-  "daytona_api_client_async==0.234.3",
-  "daytona_toolbox_api_client==0.234.3",
-  "daytona_toolbox_api_client_async==0.234.3",
-  "daytona_analytics_api_client==0.234.3",
-  "daytona_analytics_api_client_async==0.234.3",
+  "typing-extensions>=4.6.1,<5",
+  "opentelemetry-api>=1.28.0,<2.0.0",
+  "opentelemetry-sdk>=1.28.0,<2.0.0",
+  "opentelemetry-exporter-otlp-proto-http>=1.28.0,<2.0.0",
+  "opentelemetry-instrumentation-aiohttp-client>=0.49b0,<1",
+  "urllib3>=2.8.0,<3.0.0",
+  "python-engineio>=4.1.0,<5.0.0",
+  "python-socketio[asyncio-client,client]>=5.2.1,<6.0.0",
+  "daytona_api_client==0.240.0",
+  "daytona_api_client_async==0.240.0",
+  "daytona_toolbox_api_client==0.240.0",
+  "daytona_toolbox_api_client_async==0.240.0",
+  "daytona_analytics_api_client==0.240.0",
+  "daytona_analytics_api_client_async==0.240.0",
 ]
 otel = [
   "opentelemetry-api>=1.27,<2",
@@ -95,6 +96,13 @@ dev = [
   # Installed so the tests prove the SDK stays on HTTP/1.1 when h2 is present.
   "h2>=4",
 ]
+
+[dependency-groups]
+# The public type-completeness ratchet (`pyright --verifytypes`, run by
+# scripts/python-type-completeness.py in sdk-ci). Pinned: the score and the
+# gaps it reports depend on the pyright release. Not installed by
+# `uv sync --extra dev`; the ratchet job adds `--group typecheck`.
+typecheck = ["pyright[nodejs]==1.1.414"]
 
 [tool.hatch.build]
 # The publish-time v0 bundle is git-ignored (never committed), and hatch skips

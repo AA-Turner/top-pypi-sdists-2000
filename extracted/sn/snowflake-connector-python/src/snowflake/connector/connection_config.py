@@ -52,6 +52,12 @@ class ConnectionConfig(ConnectionConfigMixin):
     authenticator: str | None = None
     """Authenticator type for the connection"""
 
+    chunk_download_read_timeout: int | None = None
+    """Seconds a result chunk download may receive no data, while waiting for the response or between body reads, before
+    the download is retried. 0 or a negative value disables the timer. When unset, an explicit retry_timeout applies,
+    otherwise 30.
+    """
+
     client_app_id: str | None = None
     """Driver identity sent as CLIENT_APP_ID in the login request (e.g. PythonConnector, SnowSQL)"""
 
@@ -139,6 +145,13 @@ class ConnectionConfig(ConnectionConfigMixin):
 
     enable_connection_diag: bool | None = None
     """Run connectivity diagnostics during connect and write a report"""
+
+    enable_dpop_bound_session: bool | None = False
+    """Bind the session to a DPoP key (RFC 9449) generated at login, so every request carries a proof from that key
+    (SNOWFLAKE_JWT and WORKLOAD_IDENTITY only).
+
+    Default: False
+    """
 
     enable_server_session_keep_alive_auto_detection: bool | None = None
     """Enable auto-detection of async queries before logout (SNOW-2314152)"""
@@ -329,7 +342,10 @@ class ConnectionConfig(ConnectionConfigMixin):
     """
 
     retry_max_attempts: int | None = 6
-    """Maximum total attempts for general HTTP calls (login, query, logout). 1 = no retry. Default: 6"""
+    """Maximum total attempts for general HTTP calls (login, query, logout) and result chunk downloads. 1 = no retry.
+
+    Default: 6
+    """
 
     retry_timeout: int | None = None
     """Per-request timeout in seconds for a single HTTP attempt within a retry loop (0 = no timeout, absent = 300)"""
@@ -353,6 +369,16 @@ class ConnectionConfig(ConnectionConfigMixin):
 
     ssl: bool | None = None
     """Enable or disable SSL/TLS (sets protocol to https or http). Deprecated: use protocol instead"""
+
+    tls_prefer_post_quantum: bool | None = False
+    """Prefer the post-quantum X25519MLKEM768 key exchange over a classical group (X25519, or P-256 in FIPS builds), in
+    FIPS builds too. The preferred group is listed first and its key share is sent in the ClientHello; servers that
+    honor the client's order negotiate it, others pick their own. Applies to the connection's clients: login, queries,
+    stage transfers and workload identity during login. CRL downloads, platform detection and the standalone workload
+    identity attestation call prefer a classical group.
+
+    Default: False
+    """
 
     tls_skip_verify: bool | None = False
     """Skip all TLS verification with a single switch: disables both certificate and hostname checks (and, since
@@ -385,6 +411,9 @@ class ConnectionConfig(ConnectionConfigMixin):
 
     Default: False
     """
+
+    use_core_arrow: bool | None = None
+    """Python-only. Use the core Arrow converter for result fetches"""
 
     use_current_catalog: bool | None = False
     """When true, a NULL CatalogName on catalog functions is the current database. When false (default), the catalog is

@@ -10,7 +10,7 @@ Alarms can be in this state:
 The alarms can only work on the properties of the event like
 DTSTART, DTEND, and DURATION.
 
-See https://github.com/collective/icalendar/issues/716
+See https://github.com/PyCalendar/icalendar/issues/716
 """
 
 from datetime import date, datetime, timedelta, timezone

@@ -63,7 +63,7 @@ __all__ = ["Texttable", "ArraySizeError"]
 
 __author__ = 'Gerome Fournier <jef(at)foutaise.org>'
 __license__ = 'MIT'
-__version__ = '1.7.4'
+__version__ = '1.7.5'
 __credits__ = """\
 Jeff Kowalczyk:
     - textwrap improved import
@@ -208,11 +208,18 @@ class Texttable:
         """Reset the instance
 
         - reset rows and header
+        - reset alignment settings
+        - reset cols datatypes
+        - reset explicit width
         """
 
         self._row_size = None
         self._header = []
         self._rows = []
+        for attr in ["_header_align", "_align", "_valign",
+                     "_dtype", "_width_explicit"]:
+            if hasattr(self, attr):
+                delattr(self, attr)
         return self
 
     def set_max_width(self, max_width):
@@ -396,13 +403,16 @@ class Texttable:
         # nb: don't use 'iter' on by-dimensional arrays, to get a
         #     usable code for python 2.1
         if header:
-            if hasattr(rows, '__next__'):
-                self.header(next(rows))
-            elif hasattr(rows, '__iter__') and hasattr(rows, 'next'):
-                self.header(rows.next())
-            else:
-                self.header(rows[0])
-                rows = rows[1:]
+            try:
+                if hasattr(rows, '__next__'):
+                    self.header(next(rows))
+                elif hasattr(rows, '__iter__') and hasattr(rows, 'next'):
+                    self.header(rows.next())
+                else:
+                    self.header(rows[0])
+                    rows = rows[1:]
+            except (IndexError, StopIteration):
+                return self
         for row in rows:
             self.add_row(row)
         return self

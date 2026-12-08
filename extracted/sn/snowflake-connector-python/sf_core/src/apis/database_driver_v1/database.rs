@@ -4,6 +4,7 @@ use tokio::sync::Mutex;
 use super::error::*;
 use super::global_state::DatabaseDriverV1;
 use super::validation::{ValidationIssue, resolve_and_apply_options};
+use crate::apis::operation_ctx::{OperationCtx, run_opt};
 use crate::chunks::{ChunkFormatKind, FetchChunkInput, PrefetchConfig, fetch_chunks_reader};
 use crate::config::ParamStore;
 use crate::config::settings::Setting;
@@ -73,7 +74,32 @@ impl DatabaseDriverV1 {
         }
     }
 
+    /// Cancelling drops in-flight chunk downloads. A chunk fetch submits no
+    /// query, so nothing is aborted on the server.
     pub async fn database_fetch_chunk(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        conn_handle: Option<Handle>,
+        chunks: Vec<FetchChunkInput>,
+        chunk_format: ChunkFormatKind,
+        nullable_flags: &[bool],
+        row_types: Vec<RowType>,
+    ) -> Result<Box<FFI_ArrowArrayStream>, ApiError> {
+        run_opt(
+            operation_ctx,
+            "database_fetch_chunk",
+            Box::pin(self.database_fetch_chunk_inner(
+                conn_handle,
+                chunks,
+                chunk_format,
+                nullable_flags,
+                row_types,
+            )),
+        )
+        .await
+    }
+
+    async fn database_fetch_chunk_inner(
         &self,
         conn_handle: Option<Handle>,
         chunks: Vec<FetchChunkInput>,
@@ -94,8 +120,7 @@ impl DatabaseDriverV1 {
                     .http_client
                     .clone()
                     .ok_or_else(|| ConnectionNotInitializedSnafu.build())?;
-                let session_params = conn.session_parameters.read().await;
-                let prefetch_config = PrefetchConfig::from_session_params(&session_params);
+                let prefetch_config = conn.prefetch_config().await;
                 let xp_backend = conn.xp_backend_arc().context(QuerySnafu)?;
                 (client, prefetch_config, xp_backend)
             }
@@ -113,16 +138,6 @@ impl DatabaseDriverV1 {
                 (client, PrefetchConfig::default(), None)
             }
         };
-        if xp_backend.is_some()
-            && chunks
-                .iter()
-                .any(|chunk| matches!(chunk, FetchChunkInput::Remote(_)))
-        {
-            return Err(crate::rest::snowflake::RestError::from(
-                crate::xp_backend::BackendError::unsupported("download_query_chunk"),
-            ))
-            .context(QuerySnafu);
-        }
         let reader = fetch_chunks_reader(
             chunks,
             chunk_format,
@@ -130,6 +145,7 @@ impl DatabaseDriverV1 {
             nullable_flags,
             client,
             &prefetch_config,
+            xp_backend,
         )
         .await
         .context(ChunkFetchSnafu)?;

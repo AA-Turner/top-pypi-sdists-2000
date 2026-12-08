@@ -1,6 +1,6 @@
 //! GetObjects engine — implements the ADBC-shaped `ConnectionGetObjects` RPC.
 //!
-//! This is the shared metadata engine used by all driver wrappers (ODBC, JDBC, ADBC).
+//! This metadata engine is exposed through the core RPC; in-repo wrappers do not call it.
 //! It executes `SHOW` commands against Snowflake and returns a nested Arrow result set.
 //!
 //! ## Depth constants
@@ -33,10 +33,17 @@ use super::connection::{Connection, with_valid_session};
 use super::error::*;
 use super::global_state::DatabaseDriverV1;
 use super::like_pattern;
+use super::query_submit::{
+    AbortReport, PollRefresh, abort_on_cancel, poll_until_complete, run_reporting_abort,
+};
+use crate::apis::operation_ctx::{CleanupScope, OperationCtx};
 use crate::chunks::PrefetchConfig;
 use crate::config::settings::Settings;
 use crate::handle_manager::Handle;
-use crate::rest::snowflake::{QueryInput, QueryOptions, RestError, snowflake_query_with_client};
+use crate::rest::snowflake::{
+    DetachableQueryOutcome, OBJECT_NOT_FOUND, QueryInput, QueryOptions,
+    SHARED_DATABASE_UNAVAILABLE, SHOW_NO_MATCH, snowflake_query_with_client_detachable,
+};
 // ---------------------------------------------------------------------------
 // Depth constants (public — used by wrapper to map SQLTables special cases)
 // ---------------------------------------------------------------------------
@@ -194,8 +201,8 @@ fn escape_dq(s: &str) -> String {
 /// literal backslash must be doubled before the value is wrapped in single
 /// quotes. Order matters: escape `\` first, then `'`. Otherwise a trailing
 /// backslash (e.g. `AB\`) would escape the closing quote and produce an
-/// unterminated literal — which surfaces as SQLSTATE 42000 and is then swallowed
-/// as an empty result set, silently returning wrong (empty) metadata.
+/// unterminated literal — which fails GetObjects with a SQLSTATE 42000 syntax
+/// error.
 fn escape_show_like(pattern: &str) -> String {
     pattern.replace('\\', "\\\\").replace('\'', "\\'")
 }
@@ -204,74 +211,99 @@ fn escape_show_like(pattern: &str) -> String {
 // Main entry point
 // ---------------------------------------------------------------------------
 
+/// A cancellable `SHOW`: the scope the abort cleanup registers on, and the
+/// report that cleanup writes. `None` when this call cannot be cancelled.
+type ShowCancel = Option<(CleanupScope, AbortReport)>;
+
 impl DatabaseDriverV1 {
+    /// Cancelling aborts each in-flight `SHOW` by the request id it was submitted
+    /// with, and stops a chunk drain that is still reading a result.
+    /// A missing, unauthorized, or unshared scope yields no rows; other SHOW errors fail the call.
     pub async fn connection_get_objects(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         req: GetObjectsRequest,
     ) -> Result<super::result_set::ResultSetInfo, ApiError> {
-        let conn_ptr = self
-            .connections
-            .get_obj(req.conn_handle)
-            .context(InvalidArgumentSnafu {
-                argument: "Connection handle not found".to_string(),
-            })?;
-        let _session_guard = self.lock_session_if_needed(&conn_ptr).await;
+        let report = AbortReport::default();
+        let show_cancel =
+            operation_ctx.map(|operation| (operation.cleanup_scope().clone(), report.clone()));
+        let fetch = async move {
+            let conn_ptr =
+                self.connections
+                    .get_obj(req.conn_handle)
+                    .context(InvalidArgumentSnafu {
+                        argument: "Connection handle not found".to_string(),
+                    })?;
+            let _session_guard = self.lock_session_if_needed(&conn_ptr).await;
 
-        let (catalog_filter, schema_filter) = {
-            let conn = conn_ptr.lock().await;
-            apply_connection_context(&conn, req.catalog, req.db_schema).await
-        };
+            let (catalog_filter, schema_filter) = {
+                let conn = conn_ptr.lock().await;
+                apply_connection_context(&conn, req.catalog, req.db_schema).await
+            };
 
-        // `depth` arrives as a raw proto i32. Dispatch only the implemented depths
-        // explicitly; reject COLUMNS (deferred) and unknown values rather than
-        // letting them fall through to a TABLES catch-all.
-        let batch = match req.depth {
-            DEPTH_CATALOGS => fetch_catalogs(&conn_ptr, catalog_filter.as_deref()).await?,
-            DEPTH_DB_SCHEMAS => {
-                fetch_schemas(
-                    &conn_ptr,
-                    catalog_filter.as_deref(),
-                    schema_filter.as_deref(),
-                )
-                .await?
-            }
-            DEPTH_TABLES => {
-                let table_types = normalize_table_types(&req.table_type);
-                fetch_tables(
-                    &conn_ptr,
-                    catalog_filter.as_deref(),
-                    schema_filter.as_deref(),
-                    req.table_name.as_deref(),
-                    &table_types,
-                )
-                .await?
-            }
-            DEPTH_COLUMNS => {
-                fetch_columns(
-                    &conn_ptr,
-                    catalog_filter.as_deref(),
-                    schema_filter.as_deref(),
-                    req.table_name.as_deref(),
-                    req.column_name.as_deref(),
-                )
-                .await?
-            }
-            other => {
-                return InvalidArgumentSnafu {
-                    argument: format!("GetObjects depth {other} is invalid (expected 1..=4)"),
+            // `depth` arrives as a raw proto i32. Dispatch only the implemented depths
+            // explicitly; reject COLUMNS (deferred) and unknown values rather than
+            // letting them fall through to a TABLES catch-all.
+            let batch = match req.depth {
+                DEPTH_CATALOGS => {
+                    fetch_catalogs(&conn_ptr, catalog_filter.as_deref(), show_cancel).await?
                 }
-                .fail();
-            }
-        };
+                DEPTH_DB_SCHEMAS => {
+                    fetch_schemas(
+                        &conn_ptr,
+                        catalog_filter.as_deref(),
+                        schema_filter.as_deref(),
+                        show_cancel,
+                    )
+                    .await?
+                }
+                DEPTH_TABLES => {
+                    let table_types = normalize_table_types(&req.table_type);
+                    fetch_tables(
+                        &conn_ptr,
+                        catalog_filter.as_deref(),
+                        schema_filter.as_deref(),
+                        req.table_name.as_deref(),
+                        &table_types,
+                        show_cancel,
+                    )
+                    .await?
+                }
+                DEPTH_COLUMNS => {
+                    fetch_columns(
+                        &conn_ptr,
+                        catalog_filter.as_deref(),
+                        schema_filter.as_deref(),
+                        req.table_name.as_deref(),
+                        req.column_name.as_deref(),
+                        show_cancel,
+                    )
+                    .await?
+                }
+                other => {
+                    return InvalidArgumentSnafu {
+                        argument: format!("GetObjects depth {other} is invalid (expected 1..=4)"),
+                    }
+                    .fail();
+                }
+            };
 
-        let http_client = {
-            let conn = conn_ptr.lock().await;
-            conn.http_client
-                .clone()
-                .context(ConnectionNotInitializedSnafu)?
-        };
+            let http_client = {
+                let conn = conn_ptr.lock().await;
+                conn.http_client
+                    .clone()
+                    .context(ConnectionNotInitializedSnafu)?
+            };
 
-        self.register_arrow_batch_as_result_set(&batch, http_client)
+            self.register_arrow_batch_as_result_set(&batch, http_client)
+        };
+        run_reporting_abort(
+            operation_ctx,
+            "connection_get_objects",
+            &report,
+            Box::pin(fetch),
+        )
+        .await
     }
 }
 
@@ -309,16 +341,18 @@ async fn apply_connection_context(
 async fn fetch_catalogs(
     conn_ptr: &Arc<Mutex<Connection>>,
     catalog_filter: Option<&str>,
+    show_cancel: ShowCancel,
 ) -> Result<RecordBatch, ApiError> {
-    let names = fetch_catalog_names(conn_ptr, catalog_filter).await?;
+    let names = fetch_catalog_names(conn_ptr, catalog_filter, show_cancel).await?;
     build_catalogs_batch(names)
 }
 
 async fn fetch_catalog_names(
     conn_ptr: &Arc<Mutex<Connection>>,
     catalog_filter: Option<&str>,
+    show_cancel: ShowCancel,
 ) -> Result<Vec<String>, ApiError> {
-    let rows = execute_show(conn_ptr, "SHOW DATABASES IN ACCOUNT").await?;
+    let rows = execute_show(conn_ptr, "SHOW DATABASES IN ACCOUNT", show_cancel).await?;
     Ok(rows
         .iter()
         .filter_map(|row| {
@@ -336,10 +370,13 @@ async fn fetch_catalog_names(
 async fn resolve_catalog_pattern(
     conn_ptr: &Arc<Mutex<Connection>>,
     catalog_filter: Option<&str>,
+    show_cancel: ShowCancel,
 ) -> Result<Option<Vec<String>>, ApiError> {
     match catalog_filter {
         Some(pattern) if like_pattern::is_exact(pattern).is_none() => {
-            fetch_catalog_names(conn_ptr, Some(pattern)).await.map(Some)
+            fetch_catalog_names(conn_ptr, Some(pattern), show_cancel)
+                .await
+                .map(Some)
         }
         _ => Ok(None),
     }
@@ -353,10 +390,17 @@ async fn fetch_schemas(
     conn_ptr: &Arc<Mutex<Connection>>,
     catalog_filter: Option<&str>,
     schema_filter: Option<&str>,
+    show_cancel: ShowCancel,
 ) -> Result<RecordBatch, ApiError> {
-    let catalogs = resolve_catalog_pattern(conn_ptr, catalog_filter).await?;
-    let schemas =
-        fetch_schema_names(conn_ptr, catalog_filter, schema_filter, catalogs.as_deref()).await?;
+    let catalogs = resolve_catalog_pattern(conn_ptr, catalog_filter, show_cancel.clone()).await?;
+    let schemas = fetch_schema_names(
+        conn_ptr,
+        catalog_filter,
+        schema_filter,
+        catalogs.as_deref(),
+        show_cancel,
+    )
+    .await?;
     build_schemas_batch(schemas)
 }
 
@@ -382,9 +426,10 @@ async fn fetch_schema_names(
     catalog_filter: Option<&str>,
     schema_filter: Option<&str>,
     resolved_catalogs: Option<&[String]>,
+    show_cancel: ShowCancel,
 ) -> Result<BTreeMap<String, Vec<String>>, ApiError> {
     let scopes = schema_lookup_scopes(catalog_filter, resolved_catalogs);
-    let rows = execute_scoped_show(conn_ptr, "SHOW SCHEMAS", "", &scopes).await?;
+    let rows = execute_scoped_show(conn_ptr, "SHOW SCHEMAS", "", &scopes, show_cancel).await?;
     Ok(schema_names_from_rows(&rows, catalog_filter, schema_filter))
 }
 
@@ -476,16 +521,23 @@ async fn object_show_scopes(
     catalog_filter: Option<&str>,
     schema_filter: Option<&str>,
     exact_table: Option<&str>,
+    show_cancel: ShowCancel,
 ) -> Result<Vec<String>, ApiError> {
     let exact_catalog = catalog_filter.and_then(like_pattern::is_exact);
     let exact_schema = schema_filter.and_then(like_pattern::is_exact);
     if (catalog_filter.is_some() && exact_catalog.is_none())
         || (schema_filter.is_some() && exact_schema.is_none())
     {
-        let catalogs = resolve_catalog_pattern(conn_ptr, catalog_filter).await?;
-        let schemas =
-            fetch_schema_names(conn_ptr, catalog_filter, schema_filter, catalogs.as_deref())
-                .await?;
+        let catalogs =
+            resolve_catalog_pattern(conn_ptr, catalog_filter, show_cancel.clone()).await?;
+        let schemas = fetch_schema_names(
+            conn_ptr,
+            catalog_filter,
+            schema_filter,
+            catalogs.as_deref(),
+            show_cancel,
+        )
+        .await?;
         return Ok(scopes_for_schemas(&schemas, exact_table));
     }
     Ok(vec![scope_for_exact_names(
@@ -534,6 +586,7 @@ async fn fetch_tables(
     schema_filter: Option<&str>,
     table_name_filter: Option<&str>,
     table_types: &TableTypeFilter,
+    show_cancel: ShowCancel,
 ) -> Result<RecordBatch, ApiError> {
     if matches!(table_types, TableTypeFilter::Unsupported) {
         return build_tables_batch(BTreeMap::new());
@@ -543,14 +596,22 @@ async fn fetch_tables(
         return build_tables_batch(BTreeMap::new());
     }
 
-    let scopes = object_show_scopes(conn_ptr, catalog_filter, schema_filter, None).await?;
+    let scopes = object_show_scopes(
+        conn_ptr,
+        catalog_filter,
+        schema_filter,
+        None,
+        show_cancel.clone(),
+    )
+    .await?;
     // Always issue `SHOW OBJECTS`: it lists both tables and views with a
     // reliable `kind` column. `SHOW VIEWS` omits `kind` on some Snowflake
     // versions, so switching commands per requested type leaves the row
     // loop unable to tell tables and views apart. The TABLE/VIEW distinction
     // is applied client-side via the `kind`-derived `normalized_type` below.
     let like_clause = build_like_clause(table_name_filter);
-    let rows = execute_scoped_show(conn_ptr, "SHOW OBJECTS", &like_clause, &scopes).await?;
+    let rows =
+        execute_scoped_show(conn_ptr, "SHOW OBJECTS", &like_clause, &scopes, show_cancel).await?;
 
     let mut by_cat_sch: BTreeMap<String, BTreeMap<String, Vec<(String, String)>>> = BTreeMap::new();
 
@@ -634,11 +695,15 @@ async fn execute_scoped_show(
     show_cmd: &str,
     like_clause: &str,
     scopes: &[String],
+    show_cancel: ShowCancel,
 ) -> Result<Vec<Vec<(String, String)>>, ApiError> {
-    let results: Vec<_> = futures::stream::iter(0..scopes.len())
-        .map(|index| {
-            let sql = format_show_sql(show_cmd, like_clause, &scopes[index]);
-            async move { execute_show(conn_ptr, &sql).await }
+    let conn_ptr = Arc::clone(conn_ptr);
+    let results: Vec<_> = futures::stream::iter(scopes.iter().cloned())
+        .map(|scope| {
+            let sql = format_show_sql(show_cmd, like_clause, &scope);
+            let conn_ptr = Arc::clone(&conn_ptr);
+            let show_cancel = show_cancel.clone();
+            async move { execute_show(&conn_ptr, &sql, show_cancel).await }
         })
         .buffered(MAX_CONCURRENT_METADATA_SHOWS)
         .try_collect()
@@ -650,21 +715,15 @@ async fn execute_scoped_show(
 // SHOW query execution
 // ---------------------------------------------------------------------------
 
-/// SQLSTATEs the legacy ODBC driver treats as "no metadata" for SHOW queries.
-const SHOW_NOT_FOUND_SQLSTATES: &[&str] = &["02000", "42000", "42S02"];
-
-fn is_show_not_found_sql_state(sql_state: Option<&str>) -> bool {
-    sql_state.is_some_and(|s| SHOW_NOT_FOUND_SQLSTATES.contains(&s))
-}
-
-fn api_error_sql_state(err: &ApiError) -> Option<&str> {
-    let ApiError::Query { source, .. } = err else {
-        return None;
-    };
-    let RestError::QueryFailed { sql_state, .. } = source.as_ref() else {
-        return None;
-    };
-    sql_state.as_deref()
+/// Snowflake codes for a missing or unauthorized object (2003), a SHOW with no
+/// match (2043), or a shared database that is no longer available (3030).
+/// SQLSTATE alone is insufficient: 42000 also covers syntax and access errors.
+fn is_show_not_found(err: &ApiError) -> bool {
+    matches!(err, ApiError::Query { .. })
+        && matches!(
+            err.vendor_code(),
+            Some(OBJECT_NOT_FOUND | SHOW_NO_MATCH | SHARED_DATABASE_UNAVAILABLE)
+        )
 }
 
 fn map_execute_show_error(
@@ -672,7 +731,7 @@ fn map_execute_show_error(
     sql: &str,
     log_query_text: bool,
 ) -> Result<Vec<Vec<(String, String)>>, ApiError> {
-    if is_show_not_found_sql_state(api_error_sql_state(&err)) {
+    if is_show_not_found(&err) {
         if log_query_text {
             tracing::info!("SHOW query not found (returning empty): {sql}: {err}");
         } else {
@@ -685,11 +744,41 @@ fn map_execute_show_error(
 }
 
 /// Executes a SHOW query and returns rows as `Vec<Vec<(column_name, value)>>`.
-/// Only maps the legacy "not found / no data" SQLSTATEs to an empty result;
+/// Only maps Snowflake's missing-object / no-match / unshared codes to an empty result;
 /// all other failures propagate as [`ApiError`].
 async fn execute_show(
     conn_ptr: &Arc<Mutex<Connection>>,
     sql: &str,
+    show_cancel: ShowCancel,
+) -> Result<Vec<Vec<(String, String)>>, ApiError> {
+    match execute_rows(conn_ptr, sql, show_cancel).await {
+        Err(err) => {
+            let log_query_text = conn_ptr
+                .lock()
+                .await
+                .query_transport_parameters()
+                .await
+                .is_ok_and(|params| params.log_query_text);
+            map_execute_show_error(err, sql, log_query_text)
+        }
+        rows => rows,
+    }
+}
+
+/// Executes `sql` and returns rows as `Vec<Vec<(column_name, value)>>`, with
+/// every failure propagated. For driver-internal statements such as the `ls`
+/// behind XP-mode PUT/GET.
+pub(crate) async fn execute_sql_rows(
+    conn_ptr: &Arc<Mutex<Connection>>,
+    sql: &str,
+) -> Result<Vec<Vec<(String, String)>>, ApiError> {
+    execute_rows(conn_ptr, sql, None).await
+}
+
+async fn execute_rows(
+    conn_ptr: &Arc<Mutex<Connection>>,
+    sql: &str,
+    show_cancel: ShowCancel,
 ) -> Result<Vec<Vec<(String, String)>>, ApiError> {
     let (query_parameters, http_client, retry_policy, prefetch_config, xp_backend) = {
         let conn = conn_ptr.lock().await;
@@ -699,8 +788,7 @@ async fn execute_show(
             .context(ConnectionNotInitializedSnafu)?;
         let query_parameters = conn.query_transport_parameters().await?;
         let retry_policy = conn.retry_policy.clone();
-        let session_params = conn.session_parameters.read().await;
-        let prefetch_config = PrefetchConfig::from_session_params(&session_params);
+        let prefetch_config = conn.prefetch_config().await;
         (
             query_parameters,
             http_client,
@@ -712,43 +800,78 @@ async fn execute_show(
 
     let sql_owned = sql.to_string();
     let query_input = QueryInput::new(sql_owned.clone());
+    let request_id = uuid::Uuid::new_v4();
 
-    let response = with_valid_session(conn_ptr, |token| {
+    let submit = Box::pin(async {
         let http_client = http_client.clone();
         let query_parameters = query_parameters.clone();
         let query_input = query_input.clone();
         let retry_policy = retry_policy.clone();
         let xp_backend = xp_backend.clone();
-        async move {
-            snowflake_query_with_client(
-                &http_client,
-                query_parameters,
-                token.reveal(),
-                query_input,
-                QueryOptions {
-                    retry_policy,
-                    ..Default::default()
-                },
-                xp_backend.as_deref(),
-            )
-            .await
+        let posted = with_valid_session(conn_ptr, |token| {
+            let http_client = http_client.clone();
+            let query_parameters = query_parameters.clone();
+            let query_input = query_input.clone();
+            let retry_policy = retry_policy.clone();
+            let xp_backend = xp_backend.clone();
+            async move {
+                match snowflake_query_with_client_detachable(
+                    &http_client,
+                    &query_parameters,
+                    token.reveal(),
+                    query_input,
+                    QueryOptions {
+                        retry_policy,
+                        request_id: Some(request_id),
+                        ..Default::default()
+                    },
+                    xp_backend.as_deref(),
+                )
+                .await
+                {
+                    DetachableQueryOutcome::Completed(result) => result.map(Ok),
+                    DetachableQueryOutcome::Detached(detached_ctx) => Ok(Err(*detached_ctx)),
+                }
+            }
+        })
+        .await?;
+        match posted {
+            Ok(response) => Ok(response),
+            Err(detached_ctx) => {
+                poll_until_complete(
+                    conn_ptr,
+                    &http_client,
+                    &query_parameters,
+                    &retry_policy,
+                    detached_ctx,
+                    PollRefresh::ValidSession,
+                )
+                .await
+            }
         }
-    })
-    .await;
-
-    let response = match response {
-        Ok(resp) => resp,
-        Err(err) => {
-            return map_execute_show_error(err, &sql_owned, query_parameters.log_query_text);
+    });
+    let response = match show_cancel {
+        Some((scope, report)) => {
+            let cleanup = abort_on_cancel(
+                Arc::clone(conn_ptr),
+                request_id,
+                sql_owned.clone(),
+                &report,
+                "metadata SHOW",
+            );
+            scope.with_cleanup(cleanup, submit).await
         }
+        None => submit.await,
     };
+
+    let response = response?;
 
     // Reuse the canonical reader, which downloads and concatenates external
     // result chunks for every rowset shape (JSON/Arrow, single/multi-chunk).
     // Account-wide `SHOW OBJECTS` spills to external chunks; parsing only the
     // inline rowset here would silently drop most rows.
     let rowset_data = response.data.into_rowset_data();
-    let reader =
+    let (reader, _prefetch_stop) =
         super::query::read_batches(rowset_data, http_client, &prefetch_config, None, xp_backend)
             .await
             .map_err(|e| {
@@ -1240,6 +1363,7 @@ async fn fetch_columns(
     schema_filter: Option<&str>,
     table_name_filter: Option<&str>,
     column_name_filter: Option<&str>,
+    show_cancel: ShowCancel,
 ) -> Result<RecordBatch, ApiError> {
     // Empty string means "match nothing".
     if matches!(table_name_filter, Some("")) || matches!(column_name_filter, Some("")) {
@@ -1254,11 +1378,19 @@ async fn fetch_columns(
         catalog_filter,
         schema_filter,
         exact_table.as_deref(),
+        show_cancel.clone(),
     )
     .await?;
     // Coarse column-name pushdown; build_like_clause handles None/"" → no LIKE.
     let col_like_clause = build_like_clause(column_name_filter);
-    let rows = execute_scoped_show(conn_ptr, "SHOW COLUMNS", &col_like_clause, &scopes).await?;
+    let rows = execute_scoped_show(
+        conn_ptr,
+        "SHOW COLUMNS",
+        &col_like_clause,
+        &scopes,
+        show_cancel,
+    )
+    .await?;
 
     // Group columns by (catalog, schema, table), preserving SHOW row order for
     // ordinal_position assignment. BTreeMap gives deterministic lexicographic sort.
@@ -1475,7 +1607,7 @@ fn build_full_columns_schema_list_array(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rest::snowflake::QueryIds;
+    use crate::rest::snowflake::{QueryIds, RestError};
     use arrow::ipc::reader::StreamReader;
 
     // --- Schema contract ---
@@ -1764,12 +1896,28 @@ mod tests {
     }
 
     #[test]
-    fn show_not_found_sql_states_are_recognized() {
-        assert!(is_show_not_found_sql_state(Some("02000")));
-        assert!(is_show_not_found_sql_state(Some("42000")));
-        assert!(is_show_not_found_sql_state(Some("42S02")));
-        assert!(!is_show_not_found_sql_state(Some("42501")));
-        assert!(!is_show_not_found_sql_state(None));
+    fn map_execute_show_error_propagates_other_errors_regardless_of_sql_state() {
+        use snafu::IntoError;
+        for sql_state in ["02000", "42000", "42S02"] {
+            for code in [Some(1003), None] {
+                let err = QuerySnafu.into_error(RestError::QueryFailed {
+                    message: "syntax error".to_string(),
+                    code,
+                    sql_state: Some(sql_state.to_string()),
+                    query_context: None,
+                    ids: QueryIds::default(),
+                    location: snafu::Location::new("test", 1, 1),
+                });
+                let err = map_execute_show_error(err, "SHOW TABLES", false).unwrap_err();
+                let ApiError::Query { source, .. } = err else {
+                    panic!("expected the original query error");
+                };
+                assert!(matches!(
+                    source.as_ref(),
+                    RestError::QueryFailed { code: actual, .. } if *actual == code
+                ));
+            }
+        }
     }
 
     #[test]
@@ -1787,31 +1935,52 @@ mod tests {
     }
 
     #[test]
-    fn map_execute_show_error_swallows_not_found_sql_states() {
+    fn map_execute_show_error_swallows_not_found_codes_with_any_sql_state() {
         use snafu::IntoError;
-        let err = QuerySnafu.into_error(RestError::QueryFailed {
-            message: "does not exist".to_string(),
-            code: Some(2003),
-            sql_state: Some("42S02".to_string()),
-            query_context: None,
-            ids: QueryIds::default(),
-            location: snafu::Location::new("test", 1, 1),
-        });
-        assert!(
-            map_execute_show_error(err, "SHOW TABLES", false)
-                .unwrap()
-                .is_empty()
-        );
+        for code in [2003, 2043, 3030] {
+            for sql_state in [Some("42S02"), Some("42000"), Some("02000"), None] {
+                let err = QuerySnafu.into_error(RestError::QueryFailed {
+                    message: "does not exist".to_string(),
+                    code: Some(code),
+                    sql_state: sql_state.map(str::to_string),
+                    query_context: None,
+                    ids: QueryIds::default(),
+                    location: snafu::Location::new("test", 1, 1),
+                });
+                assert!(
+                    map_execute_show_error(err, "SHOW TABLES", false)
+                        .unwrap()
+                        .is_empty()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn map_execute_show_error_classifies_xp_backend_vendor_codes() {
+        use snafu::IntoError;
+        for code in [2003, 2043, 3030, 1003, 3001] {
+            let err = QuerySnafu.into_error(RestError::Backend {
+                source: crate::xp_backend::BackendError::new(code, "SHOW failed"),
+                location: snafu::Location::new("test", 1, 1),
+            });
+            let result = map_execute_show_error(err, "SHOW TABLES", false);
+            if matches!(code, 2003 | 2043 | 3030) {
+                assert!(result.unwrap().is_empty());
+            } else {
+                assert_eq!(result.unwrap_err().vendor_code(), Some(code));
+            }
+        }
     }
 
     #[tokio::test]
     async fn missing_show_scope_keeps_other_rows_but_unrelated_errors_fail() {
         use snafu::IntoError;
 
-        let error = |sql_state: &str| {
+        let error = |code, sql_state: &str, message: &str| {
             QuerySnafu.into_error(RestError::QueryFailed {
-                message: "object does not exist or not authorized".to_string(),
-                code: Some(2003),
+                message: message.to_string(),
+                code: Some(code),
                 sql_state: Some(sql_state.to_string()),
                 query_context: None,
                 ids: QueryIds::default(),
@@ -1820,7 +1989,7 @@ mod tests {
         };
         let found = vec![vec![("name".to_string(), "SURVIVING_TABLE".to_string())]];
         let missing = map_execute_show_error(
-            error("42S02"),
+            error(2003, "42S02", "object does not exist or not authorized"),
             "SHOW COLUMNS IN SCHEMA \"DB\".\"DROPPED\"",
             false,
         );
@@ -1833,7 +2002,7 @@ mod tests {
         assert_eq!(rows.into_iter().flatten().collect::<Vec<_>>(), found);
 
         let other = map_execute_show_error(
-            error("42501"),
+            error(3001, "42501", "permission denied"),
             "SHOW COLUMNS IN SCHEMA \"DB\".\"NOT_PERMITTED\"",
             false,
         );
@@ -1943,8 +2112,8 @@ mod tests {
         assert_eq!(clause.matches('\'').count(), 2);
     }
 
-    #[test]
-    fn rows_from_reader_round_trip() {
+    #[tokio::test]
+    async fn rows_from_reader_round_trip() {
         use crate::chunks::single_chunk_reader;
         use arrow::ipc::writer::StreamWriter;
         use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
@@ -1969,7 +2138,7 @@ mod tests {
             writer.finish().unwrap();
         }
         let chunk_base64 = BASE64.encode(&buf);
-        let reader = single_chunk_reader(&chunk_base64, None).unwrap();
+        let reader = single_chunk_reader(chunk_base64, None).await.unwrap();
         let rows = rows_from_reader(reader).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0][0].1, "MY_TABLE");

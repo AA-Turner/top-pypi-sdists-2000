@@ -8,8 +8,8 @@ use super::global_state::DatabaseDriverV1;
 use super::multistatement;
 use super::query::{StageInfoRefreshContext, perform_put_get_transfer};
 use super::query_submit::{
-    AbortReport, abort_on_cancel, abort_query_by_request_id, query_context, submit_query,
-    update_caches,
+    AbortReport, abort_on_cancel, abort_query_by_request_id, query_context, run_reporting_abort,
+    submit_query, update_caches,
 };
 use super::result_set::{
     ColumnMetadata, ExecuteQueryResult, fetch_query_response_data, resolve_reader_ctx,
@@ -82,28 +82,6 @@ pub enum BindingType<'a> {
     Json(DataPtr<'a>),
     /// CSV bindings - pointer to raw CSV data bytes for bulk upload.
     Csv(DataPtr<'a>),
-}
-
-/// Run a query-submitting operation under `operation_ctx`, attaching to a resulting
-/// cancellation whatever its abort-cleanup reported.
-///
-/// Shared by both entry points into `execute_query_internal` so the
-/// "cancelled → attach the acknowledgement" step cannot be wired into one and
-/// forgotten in the other. Safe to call after `run_opt`: `OperationCtx::run`
-/// awaits registered cleanup before reporting, so in the healthy case the report
-/// is already final by the time this reads it.
-async fn run_reporting_abort<T, F>(
-    operation_ctx: Option<&OperationCtx>,
-    method: &str,
-    report: &AbortReport,
-    fut: F,
-) -> Result<T, ApiError>
-where
-    F: Future<Output = Result<T, ApiError>>,
-{
-    run_opt(operation_ctx, method, fut)
-        .await
-        .map_err(|e| report.attach(e))
 }
 
 /// Result returned from async query submission (non-blocking).
@@ -409,6 +387,7 @@ impl DatabaseDriverV1 {
             self.root_store_provider.clone(),
             operation_ctx.map(OperationCtx::cleanup_scope),
             xp_backend,
+            self.governor.clone(),
         )
         .await;
         let request_id = uuid::Uuid::new_v4();
@@ -452,6 +431,19 @@ impl DatabaseDriverV1 {
 
         self.ensure_file_transfer_allowed(&query, &stmt.conn)
             .await?;
+
+        if describe_only != Some(true)
+            && is_file_transfer(&query)
+            && let Some(info) = self
+                .try_xp_sql_stage_transfer(operation_ctx, &stmt.conn, &query)
+                .await?
+        {
+            stmt.state = StatementState::Executed;
+            return Ok(ExecuteQueryResult::Single {
+                info,
+                request_id: Some(request_id.unwrap_or_else(uuid::Uuid::new_v4)),
+            });
+        }
 
         let transport = query_context(&stmt.conn).await?;
 
@@ -604,13 +596,12 @@ impl DatabaseDriverV1 {
                     retry_policy,
                     use_s3_regional_url_session_param,
                     unsafe_file_write,
-                    tls_config,
-                    proxy_config,
                     put_fastfail,
                     put_compress_level,
                     put_tempdir,
                     get_fastfail,
-                    connection_crl,
+                    stage_transport,
+                    http_client_cache,
                 ) = {
                     let conn = conn.lock().await;
                     let effective_settings = conn.effective_settings();
@@ -618,8 +609,6 @@ impl DatabaseDriverV1 {
                         crate::config::retry::RetryPolicy::put_get(&effective_settings),
                         conn.use_s3_regional_url_session_param().await,
                         conn.unsafe_file_write(),
-                        conn.tls_config(),
-                        conn.proxy_config(),
                         // precedence: statement setting > session override > connection seed > wrapper preset
                         put_fastfail_override
                             .or_else(|| conn.put_fastfail())
@@ -629,7 +618,16 @@ impl DatabaseDriverV1 {
                         get_fastfail_override
                             .or_else(|| conn.get_fastfail())
                             .unwrap_or(self.wrapper_presets.put_get_fastfail_default),
-                        conn.connection_crl_or(&self.crl_manager),
+                        conn.stage_transport(
+                            &self.crl_manager,
+                            &self.root_store_provider,
+                            self.governor
+                                .register_command(data.resolved_command_parallel()),
+                        ),
+                        conn.storage_http_client_cache.clone().unwrap_or_else(|| {
+                            debug_assert!(false, "PUT/GET on a connection that never logged in");
+                            crate::file_manager::StorageHttpClientCache::new()
+                        }),
                     )
                 };
                 perform_put_get_transfer(
@@ -647,10 +645,8 @@ impl DatabaseDriverV1 {
                     get_fastfail,
                     cwd,
                     unsafe_file_write,
-                    tls_config,
-                    proxy_config,
-                    connection_crl,
-                    self.root_store_provider.clone(),
+                    stage_transport,
+                    &http_client_cache,
                 )
                 .await
                 .context(QueryResponseProcessSnafu)
@@ -885,7 +881,23 @@ impl DatabaseDriverV1 {
         run_opt(operation_ctx, "connection_get_query_result", fetch).await
     }
 
+    /// Cancelling drops the in-flight abort-request. The server may already
+    /// have processed it. This call does not send another abort.
     pub async fn connection_abort_query(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        conn_handle: Handle,
+        query_id: String,
+    ) -> Result<AbortOutcome, ApiError> {
+        run_opt(
+            operation_ctx,
+            "connection_abort_query",
+            Box::pin(self.connection_abort_query_inner(conn_handle, query_id)),
+        )
+        .await
+    }
+
+    async fn connection_abort_query_inner(
         &self,
         conn_handle: Handle,
         query_id: String,

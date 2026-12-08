@@ -492,6 +492,9 @@ def _Candidate_from_mldev(
         ),
     )
 
+  if getv(from_object, ['finishMessage']) is not None:
+    setv(to_object, ['finish_message'], getv(from_object, ['finishMessage']))
+
   if getv(from_object, ['tokenCount']) is not None:
     setv(to_object, ['token_count'], getv(from_object, ['tokenCount']))
 
@@ -1335,6 +1338,12 @@ def _ImageConfig_to_mldev(
         ' Agent Platform mode, not in Gemini Developer API mode.'
     )
 
+  if getv(from_object, ['background']) is not None:
+    setv(to_object, ['background'], getv(from_object, ['background']))
+
+  if getv(from_object, ['task']) is not None:
+    setv(to_object, ['task'], getv(from_object, ['task']))
+
   return to_object
 
 
@@ -1622,6 +1631,9 @@ def _Part_to_mldev(
 
   if getv(from_object, ['audio_metadata']) is not None:
     setv(to_object, ['audioMetadata'], getv(from_object, ['audio_metadata']))
+
+  if getv(from_object, ['image_metadata']) is not None:
+    setv(to_object, ['imageMetadata'], getv(from_object, ['image_metadata']))
 
   return to_object
 

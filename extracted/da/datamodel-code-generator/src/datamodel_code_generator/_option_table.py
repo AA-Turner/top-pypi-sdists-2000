@@ -297,7 +297,6 @@ def _external_ref_mapping(value: str) -> str:
 
 
 def _json_value_or_file(value: str) -> dict[str, object]:
-    """Parse a JSON value or load it from a JSON file path."""
     from datamodel_code_generator.json_config import JsonConfigError, validate_json_value_or_file  # noqa: PLC0415
 
     try:
@@ -647,6 +646,25 @@ OPTIONS: Final[tuple[Option, ...]] = (
     ),
     toggle(
         (Section.MODEL, _G.ROOT_MODEL),
+        "--keep-discriminators-on-collapsed-root-models",
+        help="Under --collapse-root-models, keep the discriminator of a discriminated union root model wherever a "
+        "holder takes its type: beside null or other types in a union, as a map value, or as a list item that admits "
+        "null (`Annotated[A | B, Field(discriminator='kind')] | None`, `dict[str, Annotated[A | B, "
+        "Field(discriminator='kind')]]`), as a field or list item that names it keeps it; without it only those keep "
+        "it and the other sites write the plain union, as in 0.108.0",
+        preset=PresetJoin(
+            "20261206",
+            {"keep_discriminators_on_collapsed_root_models": True},
+            title="Discriminators of collapsed root models",
+            description=(
+                "A discriminated union root model that --collapse-root-models inlines beside null or other types, as "
+                "a map value or as a list item admitting null keeps its discriminator there, as it does as a field or "
+                "a list item, so Pydantic picks the variant by its tag."
+            ),
+        ),
+    ),
+    toggle(
+        (Section.MODEL, _G.ROOT_MODEL),
         "--collapse-constrained-root-models-as-annotated",
         help="Under --collapse-root-models with --use-annotated, inline a root model of a string with constraints into "
         "the union, list, dict or other container of its holder as `Annotated[str, Field(...)]`, which keeps the "
@@ -666,6 +684,35 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "`RootModel[list[Node | Leaf]]`), and serialize the root of a type list that lists such an array as any "
         "subclass under --use-serialize-as-any; msgspec output, which cannot decode such a type alias, keeps the bare "
         "`list`; without it the array is written as a bare `list`, as in 0.90.0",
+    ),
+    toggle(
+        (Section.MODEL, _G.ROOT_MODEL),
+        "--keep-root-model-bases-of-fieldless-children",
+        help="Keep the root model of a model that inherits it and adds no field and no other base, such as "
+        "`{description, allOf: [$ref Labels]}` over a map whose keys propertyNames constrains: a root model class "
+        "stays its base (`class PodLabels(Labels)`, as a root model class written under --use-root-model-type-alias "
+        "already is) and an output whose root is a type alias (dataclasses, TypedDict, msgspec, Pydantic "
+        "dataclasses, --use-type-alias) writes it as an alias of that root (`PodLabels: TypeAlias = Labels`), so its "
+        "values are those of the root; a model whose schema forbids the keys it does not declare "
+        "(additionalProperties: false) stays a class of its own under a root model whose value may be an object, "
+        "whose Pydantic forms reject every key as its schema does and whose TypedDict is written closed=True "
+        "(dataclasses and msgspec drop the keys); "
+        "without it such a model is an empty class that parses every map to `{}`, and one under a root model class "
+        "accepts the keys its schema forbids, as in 0.108.0. A model whose schema names another base, such as a "
+        "second root model, is written as without the option. Where the model becomes an alias it is no longer a "
+        "class of its own, so "
+        "`PodLabels()` builds no empty instance and `isinstance(x, PodLabels)` no longer works; where it stays a "
+        "root model class it is built from the root value, `PodLabels(root={...})`",
+        preset=PresetJoin(
+            "20261206",
+            {"keep_root_model_bases_of_fieldless_children": True},
+            title="Root models kept by their fieldless children",
+            description=(
+                "A model that inherits a root model and adds no field and no other base keeps the values of that root "
+                "model, as a subclass of the root model class or as an alias of the root type, instead of an empty "
+                "class that parses every map to `{}`."
+            ),
+        ),
     ),
     toggle(
         (Section.MODEL, _G.MODEL_REUSE),
@@ -2191,9 +2238,30 @@ OPTIONS: Final[tuple[Option, ...]] = (
     value(
         (Section.TEMPLATE, _C.FIELD),
         "--deserialize-default-values",
-        help="Deserialize serialized schema defaults for selected generated types. Supported values: decimal, enum.",
+        help="Deserialize serialized schema defaults for selected generated types. Supported values: decimal, enum, "
+        "model. With model, dataclasses.dataclass output builds the models a default holds at every depth, in lists, "
+        "tuples and maps and in the fields of a model, so `stops: list[Address] | None = field(default_factory=lambda: "
+        "[Address(city='Tokyo')])` gives Address instances, and decimal and enum, where selected, are applied at every "
+        "depth of every list, tuple, set and map default, whether or not it holds a model (`dict[str, Level]` "
+        "default `{'a': 2}` gives `{'a': Level.integer_2}`), and in the fields of a built model. Without model only "
+        "a default that is one object for the field's model is built, and the fields of that object keep their JSON "
+        "values, enum and decimal values included; the others stay dicts, as in 0.108.0. A default holding an object "
+        "that builds no model or more than one, or a model the field's module does not name, is written as without "
+        "model; the other output types are not changed.",
         choices=_values(DefaultValueType),
         nargs="+",
+        preset=PresetJoin(
+            "20261206",
+            {"deserialize_default_values": (DefaultValueType.Decimal, DefaultValueType.Enum, DefaultValueType.Model)},
+            title="Model instances in dataclass defaults",
+            description=(
+                "A dataclass default holding objects for models builds those models at every depth, in lists, tuples "
+                "and maps too, instead of leaving them dicts, and the Decimal and enum values of every list, tuple, "
+                "set and map default, also one that holds no model, are deserialized at every depth, in the fields "
+                "of a built model as well."
+            ),
+            output_model_types=frozenset({DataModelType.DataclassesDataclass}),
+        ),
     ),
     clear(
         (Section.TEMPLATE, _C.FIELD),
@@ -2538,6 +2606,30 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "model and a payload with those properties validates; without it they are read only where the $ref member "
         "holds an applicator, if, patternProperties, additionalProperties or unevaluatedProperties, and the model "
         "forbids those properties, as in 0.97.0.",
+    ),
+    toggle(
+        Section.BASE,
+        "--read-one-member-combinators-as-their-member",
+        help="Read an allOf of one schema (beside true or members that write only metadata), or an anyOf or oneOf of "
+        "one schema, as that schema with the keywords beside the combinator applied, at every position, so the site "
+        "is typed and constrained as the schema written in its place: the bounds of a referenced type are kept under "
+        "--field-constraints and --collapse-root-models, the items of a wrapped array keep their constraints, a bound "
+        "beside the combinator applies, and a type beside an allOf of true or {} applies. An allOf of one "
+        "patternProperties object is written as the pattern-key dict the object is written as in its place, which "
+        "rejects keys no pattern names unless --generate-schema-validators is given. A member that is a $ref to "
+        "a model (where an allOf of it is a subclass), a $ref with value keywords beside it, a $dynamicRef or "
+        "$recursiveRef, and a $ref beside nullable only keep their form. Without it such a site keeps a union, model "
+        "or wrapper of its own that may leave those keywords out, as in 0.108.0.",
+        preset=PresetJoin(
+            "20261206",
+            {"read_one_member_combinators_as_their_member": True},
+            title="One-member combinators read as their member",
+            description=(
+                "An allOf, anyOf or oneOf of one schema is typed and constrained as that schema with the keywords "
+                "beside it, so a referenced type's bounds, a wrapped array's item constraints and a bound beside the "
+                "combinator are kept."
+            ),
+        ),
     ),
     toggle(
         Section.BASE,

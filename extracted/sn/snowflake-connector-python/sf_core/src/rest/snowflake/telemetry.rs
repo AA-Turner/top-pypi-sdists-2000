@@ -8,6 +8,7 @@ use snafu::ResultExt;
 use url::Url;
 
 use crate::config::rest_parameters::QueryParameters;
+use crate::http::dpop;
 use crate::rest::snowflake::{
     CommunicationSnafu, PayloadEncodeSnafu, RequestConstructionSnafu, RestError, UrlJoinSnafu,
     apply_json_content_type, apply_query_auth, read_response_json,
@@ -73,7 +74,13 @@ pub async fn send_telemetry(
         request: "telemetry",
     })?;
 
-    let response = client.execute(request).await.context(CommunicationSnafu {
+    let response = dpop::execute(
+        client,
+        request,
+        query_parameters.dpop_binding(session_token),
+    )
+    .await
+    .context(CommunicationSnafu {
         context: "Failed to execute telemetry request",
     })?;
 
@@ -108,6 +115,7 @@ mod tests {
             include_retry_reason: false,
             external_session_id: None,
             service_name: None,
+            dpop_key: None,
         }
     }
 

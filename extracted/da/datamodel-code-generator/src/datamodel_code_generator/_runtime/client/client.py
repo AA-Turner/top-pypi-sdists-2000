@@ -364,6 +364,7 @@ class _Request:
     __slots__ = ("cookies", "headers", "path", "query")
 
     def __init__(self) -> None:
+        super().__init__()
         self.path: dict[str, str] = {}
         self.query: list[str] = []
         self.headers: list[tuple[str, str]] = []
@@ -532,6 +533,7 @@ class _Replayed:
     __slots__ = ("_attempt", "_source")
 
     def __init__(self, attempt: SyncContent, source: BodySource) -> None:
+        super().__init__()
         self._attempt: SyncContent | None = attempt
         self._source = source
 
@@ -550,6 +552,7 @@ class _AsyncReplayed:
     __slots__ = ("_attempt", "_source")
 
     def __init__(self, attempt: AsyncContent, source: BodySource) -> None:
+        super().__init__()
         self._attempt: AsyncContent | None = attempt
         self._source = source
 
@@ -804,11 +807,12 @@ class Call(LogicalCallContext):
     def follow(self, outgoing: httpx2.Request, schemes: tuple[CredentialPosition, ...]) -> bool | None:
         """Return whether HTTPX2 follows a redirect of the outgoing request, or None for the HTTP client's own choice.
 
-        A request carrying a credential at a position a declared security scheme names, other than Authorization,
-        which HTTPX2 drops across origins itself, is never redirected, whether the call's credentials put it there or
-        a patch or a parameter did; any other takes the call's setting, or else the HTTP client's.
+        A request carrying a credential that HTTPX2 would forward to another origin, Proxy-Authorization, Cookie2, or
+        one at a position a declared security scheme names (all but Authorization and Cookie, which HTTPX2 drops or
+        replaces itself), is never redirected, whether the call's credentials put it there or a default header, a patch
+        or a parameter did; any other takes the call's setting, or else the HTTP client's.
         """
-        if (self.placements and positional(self.placements)) or (schemes and credentialed(outgoing, schemes)):
+        if (self.placements and positional(self.placements)) or credentialed(outgoing, schemes):
             return False
         return self.settings.follow_redirects
 
@@ -842,6 +846,7 @@ class _Shared(Generic[AdapterT]):
     """The native client and construction ownership shared by root and option views."""
 
     def __init__(self, defaults: ClientDefaults, http_client: AdapterT, *, created: bool) -> None:
+        super().__init__()
         self.http_client = http_client
         self.created = created
         self.closed = False
@@ -867,6 +872,7 @@ class Core(Generic[AdapterT, HandleT]):
     _CLOSE_ERRORS: ClassVar[type[BaseException]] = SDKError
 
     def __init__(self, shared: _Shared[AdapterT], settings: Settings) -> None:
+        super().__init__()
         self._shared = shared
         self._settings = settings
         self._urls: dict[int, tuple[tuple[ServerPlan, ...], str]] = {}
@@ -1300,7 +1306,7 @@ class Core(Generic[AdapterT, HandleT]):
             except BaseException as error:  # noqa: BLE001
                 failure = self._failure(error, call)
                 if isinstance(failure, SDKError) and info is not None:
-                    failure.with_info(info)
+                    _ = failure.with_info(info)
                 if response is not None and not call.response_transferred:
                     await self._close_response(response, call, failure)
                 if not is_transport(failure) or call.sends == sends_before:
@@ -1497,9 +1503,9 @@ class ClientCore(Core["httpx2.Client", "RawResponse"]):
         if shared.created:
             try:
                 with ExitStack() as closing:
-                    closing.callback(shared.http_client.close)
+                    _ = closing.callback(shared.http_client.close)
                     for close in tuple(shared.sockets):
-                        closing.callback(close)
+                        _ = closing.callback(close)
             except Exception as error:  # noqa: BLE001
                 raise SDKError(reason="close_failed", cause=error) from None
 

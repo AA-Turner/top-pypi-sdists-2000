@@ -10,20 +10,23 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{Query, State};
-use axum::response::Html;
+use axum::http::StatusCode;
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use serde::Deserialize;
 use snafu::ResultExt;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, oneshot};
+use tokio_util::task::AbortOnDropHandle;
 use tracing::instrument::WithSubscriber;
 use url::Url;
 
 use super::error::{
-    BrowserTimeoutSnafu, IdpSnafu, MissingAuthorizationCodeSnafu, OAuthError, PortBindSnafu,
-    RedirectUriParseSnafu,
+    BrowserResponseRendererSnafu, BrowserTimeoutSnafu, IdpSnafu, MissingAuthorizationCodeSnafu,
+    OAuthError, PortBindSnafu, RedirectUriMismatchSnafu, RedirectUriParseSnafu,
 };
 use crate::config::configured_redirect_uri::ConfiguredRedirectUri;
+use crate::config::rest_parameters::BrowserResponseRenderFn;
 use crate::sensitive::SensitiveString;
 
 const SUCCESS_HTML: &str = concat!(
@@ -192,9 +195,12 @@ impl LoopbackBinding {
     ///
     /// `timeout` is the total deadline for receiving the redirect,
     /// mirroring the browser-response-timeout knob in JDBC and ODBC.
+    /// Dropping the returned future (for example when a pasted redirect
+    /// wins the race) aborts the server and releases the listener.
     pub(crate) async fn wait_for_redirect(
         self,
         timeout: Duration,
+        renderer: Option<BrowserResponseRenderFn>,
     ) -> Result<RedirectResult, OAuthError> {
         let LoopbackBinding {
             listener,
@@ -207,13 +213,14 @@ impl LoopbackBinding {
         let state = RedirectState {
             tx: Arc::new(Mutex::new(Some(result_tx))),
             shutdown: Arc::new(Mutex::new(Some(shutdown_tx))),
+            renderer,
         };
 
         let app: Router<()> = Router::new()
             .route(redirect_uri.parsed().path(), get(handle_redirect))
             .with_state(state);
 
-        let server_task = tokio::spawn(
+        let mut server_task = AbortOnDropHandle::new(tokio::spawn(
             async move {
                 let _ = axum::serve(listener, app)
                     .with_graceful_shutdown(async move {
@@ -222,7 +229,7 @@ impl LoopbackBinding {
                     .await;
             }
             .with_current_subscriber(),
-        );
+        ));
 
         let (outcome, handler_fired) = tokio::select! {
             received = result_rx => {
@@ -236,11 +243,11 @@ impl LoopbackBinding {
         if handler_fired {
             // Handler triggered the graceful shutdown; give axum a brief
             // window to drain the response back to the browser.
-            let _ = tokio::time::timeout(Duration::from_secs(2), server_task).await;
+            let _ = tokio::time::timeout(Duration::from_secs(2), &mut server_task).await;
         } else {
             // Timeout path — abort the spawn so the listener is released.
             server_task.abort();
-            let _ = server_task.await;
+            let _ = (&mut server_task).await;
         }
 
         outcome
@@ -253,29 +260,89 @@ type RedirectSender = oneshot::Sender<Result<RedirectResult, OAuthError>>;
 struct RedirectState {
     tx: Arc<Mutex<Option<RedirectSender>>>,
     shutdown: Arc<Mutex<Option<oneshot::Sender<()>>>>,
+    renderer: Option<BrowserResponseRenderFn>,
 }
 
 #[tracing::instrument(skip(state, query))]
 async fn handle_redirect(
     State(state): State<RedirectState>,
     Query(query): Query<RedirectQuery>,
-) -> Html<&'static str> {
+) -> Response {
     tracing::debug!("OAuth loopback handler received redirect");
     let result = parse_redirect_query(query);
-    let body = if result.is_ok() {
-        SUCCESS_HTML
-    } else {
-        ERROR_HTML
+    let rendered = match (&state.renderer, &result) {
+        (Some(renderer), _) => render_page(renderer, result.as_ref().err()).await,
+        (None, Ok(_)) => Ok(SUCCESS_HTML.to_string()),
+        (None, Err(_)) => Ok(ERROR_HTML.to_string()),
+    };
+
+    let (outcome, response) = match rendered {
+        Ok(body) => (result, Html(body).into_response()),
+        Err(reason) => (
+            BrowserResponseRendererSnafu { reason }.fail(),
+            (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(),
+        ),
     };
 
     if let Some(tx) = state.tx.lock().await.take() {
-        let _ = tx.send(result);
+        let _ = tx.send(outcome);
     }
     if let Some(stop) = state.shutdown.lock().await.take() {
         let _ = stop.send(());
     }
 
-    Html(body)
+    response
+}
+
+async fn render_page(
+    renderer: &BrowserResponseRenderFn,
+    error: Option<&OAuthError>,
+) -> Result<String, String> {
+    let render = Arc::clone(renderer);
+    let escaped = error.map(|err| html_escape::encode_safe(&err.to_string()).into_owned());
+    tokio::task::spawn_blocking(move || -> Result<String, String> { render(escaped.as_deref()) })
+        .await
+        .unwrap_or_else(|join_err| Err(join_err.to_string()))
+}
+
+/// Parse the redirect URL a user copied from the browser address bar.
+/// The URL must match `expected` in scheme, host, effective port and path.
+/// Text that is not a URL, and a URL that repeats `code`, `state`, `error`
+/// or `error_description`, is treated like a redirect without `code`. The
+/// loopback handler's query extractor rejects the repeated form as well.
+pub(crate) fn parse_pasted_redirect(
+    pasted: &str,
+    expected: &Url,
+) -> Result<RedirectResult, OAuthError> {
+    let Ok(url) = Url::parse(pasted) else {
+        return MissingAuthorizationCodeSnafu.fail();
+    };
+    snafu::ensure!(
+        url.scheme() == expected.scheme()
+            && url.host() == expected.host()
+            && url.port_or_known_default() == expected.port_or_known_default()
+            && url.path() == expected.path(),
+        RedirectUriMismatchSnafu
+    );
+    let mut query = RedirectQuery {
+        code: None,
+        state: None,
+        error: None,
+        error_description: None,
+    };
+    for (key, value) in url.query_pairs() {
+        let slot = match key.as_ref() {
+            "code" => &mut query.code,
+            "state" => &mut query.state,
+            "error" => &mut query.error,
+            "error_description" => &mut query.error_description,
+            _ => continue,
+        };
+        if slot.replace(value.into_owned()).is_some() {
+            return MissingAuthorizationCodeSnafu.fail();
+        }
+    }
+    parse_redirect_query(query)
 }
 
 fn parse_redirect_query(query: RedirectQuery) -> Result<RedirectResult, OAuthError> {
@@ -299,7 +366,8 @@ fn parse_redirect_query(query: RedirectQuery) -> Result<RedirectResult, OAuthErr
 mod tests {
     use super::*;
     use std::net::IpAddr;
-    use tokio::io::AsyncWriteExt;
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
     fn hint(raw: &str) -> ConfiguredRedirectUri {
@@ -473,7 +541,8 @@ mod tests {
         assert_eq!(b.redirect_uri.parsed().host_str(), Some("localhost"));
         let addr = b.listener.local_addr().unwrap();
 
-        let join = tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5)).await });
+        let join =
+            tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5), None).await });
         let mut s = TcpStream::connect(addr).await.expect("connect loopback");
         s.write_all(b"GET /cb?code=LH-CODE&state=LH-STATE HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .await
@@ -488,7 +557,8 @@ mod tests {
         let b = bind(None).await.expect("bind");
         let addr = b.listener.local_addr().unwrap();
 
-        let join = tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5)).await });
+        let join =
+            tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5), None).await });
         let mut s = TcpStream::connect(addr).await.expect("connect loopback");
         s.write_all(
             b"GET /?code=AUTH-CODE-123&state=STATE-XYZ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
@@ -505,7 +575,8 @@ mod tests {
         let b = bind(None).await.expect("bind");
         let addr = b.listener.local_addr().unwrap();
 
-        let join = tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5)).await });
+        let join =
+            tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5), None).await });
         let mut s = TcpStream::connect(addr).await.expect("connect loopback");
         s.write_all(
             b"GET /?error=access_denied&error_description=user%20declined HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
@@ -524,11 +595,126 @@ mod tests {
         }
     }
 
+    fn expected_redirect() -> Url {
+        Url::parse("http://127.0.0.1:50123/callback").unwrap()
+    }
+
+    #[test]
+    fn pasted_redirect_matching_the_redirect_uri_yields_code_and_state() {
+        let redirect = parse_pasted_redirect(
+            "http://127.0.0.1:50123/callback?code=PASTED-CODE&state=PASTED-STATE",
+            &expected_redirect(),
+        )
+        .expect("must parse");
+        assert_eq!(redirect.code.reveal(), "PASTED-CODE");
+        assert_eq!(redirect.state, "PASTED-STATE");
+    }
+
+    #[test]
+    fn pasted_redirect_with_explicit_default_port_matches_implicit_port() {
+        let expected = Url::parse("https://callback.snowflake.com/cb").unwrap();
+        let redirect = parse_pasted_redirect(
+            "https://callback.snowflake.com:443/cb?code=C&state=S",
+            &expected,
+        )
+        .expect("an explicit default port is the same effective port");
+        assert_eq!(redirect.code.reveal(), "C");
+    }
+
+    #[test]
+    fn pasted_redirect_for_another_callback_surfaces_redirect_uri_mismatch() {
+        for pasted in [
+            "https://127.0.0.1:50123/callback?code=C&state=S",
+            "http://localhost:50123/callback?code=C&state=S",
+            "http://127.0.0.2:50123/callback?code=C&state=S",
+            "http://127.0.0.1:50124/callback?code=C&state=S",
+            "http://127.0.0.1/callback?code=C&state=S",
+            "http://127.0.0.1:50123/other?code=C&state=S",
+            "http://127.0.0.1:50123/?code=C&state=S",
+        ] {
+            let err = parse_pasted_redirect(pasted, &expected_redirect()).expect_err("must fail");
+            assert!(
+                matches!(err, OAuthError::RedirectUriMismatch { .. }),
+                "{pasted}: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pasted_redirect_without_url_shape_surfaces_missing_code() {
+        let err = parse_pasted_redirect("not a url", &expected_redirect()).expect_err("must fail");
+        assert!(matches!(err, OAuthError::MissingAuthorizationCode { .. }));
+    }
+
+    #[test]
+    fn pasted_redirect_with_idp_error_surfaces_idp_error() {
+        let err = parse_pasted_redirect(
+            "http://127.0.0.1:50123/callback?error=access_denied&error_description=user%20declined",
+            &expected_redirect(),
+        )
+        .expect_err("must fail");
+        match err {
+            OAuthError::IdpError {
+                error, description, ..
+            } => {
+                assert_eq!(error, "access_denied");
+                assert_eq!(description, "user declined");
+            }
+            other => panic!("unexpected error variant: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pasted_redirect_with_repeated_keys_surfaces_missing_code() {
+        for pasted in [
+            "http://127.0.0.1:50123/callback?code=A&code=B&state=S",
+            "http://127.0.0.1:50123/callback?code=A&state=S&state=T",
+        ] {
+            let err = parse_pasted_redirect(pasted, &expected_redirect()).expect_err("must fail");
+            assert!(
+                matches!(err, OAuthError::MissingAuthorizationCode { .. }),
+                "{pasted}: {err:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn dropping_wait_for_redirect_releases_the_listener() {
+        let b = bind(None).await.expect("bind");
+        let addr = b.listener.local_addr().unwrap();
+        let wait = tokio::spawn(b.wait_for_redirect(Duration::from_secs(30), None));
+
+        let mut stream = TcpStream::connect(addr).await.expect("connect");
+        stream
+            .write_all(b"GET /unrouted HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.unwrap();
+        assert!(response.starts_with("HTTP/1.1 404"), "got {response:?}");
+
+        wait.abort();
+        let _ = wait.await;
+
+        let mut released = false;
+        for _ in 0..40 {
+            if std::net::TcpListener::bind(addr).is_ok() {
+                released = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(
+            released,
+            "the port must be free once the wait future is dropped"
+        );
+    }
+
     #[tokio::test]
     async fn timeout_surfaces_browser_timeout() {
         let b = bind(None).await.expect("bind");
         let err = b
-            .wait_for_redirect(Duration::from_millis(50))
+            .wait_for_redirect(Duration::from_millis(50), None)
             .await
             .expect_err("must time out");
         assert!(matches!(err, OAuthError::BrowserTimeout { .. }));
@@ -559,7 +745,8 @@ mod tests {
         let b = bind(None).await.expect("bind");
         let addr = b.listener.local_addr().unwrap();
 
-        let join = tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5)).await });
+        let join =
+            tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5), None).await });
         let mut s = TcpStream::connect(addr).await.expect("connect loopback");
         s.write_all(b"GET /?state=ONLY HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
             .await
@@ -736,7 +923,8 @@ mod tests {
         assert_eq!(b.redirect_uri.parsed().path(), "/");
 
         let addr = b.listener.local_addr().unwrap();
-        let join = tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5)).await });
+        let join =
+            tokio::spawn(async move { b.wait_for_redirect(Duration::from_secs(5), None).await });
         let mut s = TcpStream::connect(addr).await.expect("connect loopback");
         s.write_all(b"GET /?code=VB-CODE&state=VB-STATE HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .await
@@ -745,5 +933,137 @@ mod tests {
         let res = join.await.unwrap().expect("wait_for_redirect");
         assert_eq!(res.code.reveal(), "VB-CODE");
         assert_eq!(res.state, "VB-STATE");
+    }
+
+    async fn read_loopback_response(addr: std::net::SocketAddr, request: &str) -> (String, String) {
+        let mut stream = TcpStream::connect(addr).await.expect("connect loopback");
+        stream
+            .write_all(request.as_bytes())
+            .await
+            .expect("write redirect");
+        let mut response = Vec::new();
+        let _ = stream.read_to_end(&mut response).await;
+        let response = String::from_utf8_lossy(&response);
+        let (head, body) = response.split_once("\r\n\r\n").expect("HTTP response");
+        let status = head.lines().next().expect("status line");
+        (status.to_string(), body.to_string())
+    }
+
+    #[tokio::test]
+    async fn renderer_replaces_the_success_page() {
+        let b = bind(None).await.expect("bind");
+        let addr = b.listener.local_addr().unwrap();
+        let renderer: BrowserResponseRenderFn = Arc::new(|error| {
+            assert!(error.is_none());
+            Ok("Custom message".to_string())
+        });
+        let join = tokio::spawn(async move {
+            b.wait_for_redirect(Duration::from_secs(5), Some(renderer))
+                .await
+        });
+        let (status, body) = read_loopback_response(
+            addr,
+            "GET /?code=AUTH-CODE&state=STATE HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        )
+        .await;
+        let res = join.await.unwrap().expect("success redirect");
+        assert_eq!(res.code.reveal(), "AUTH-CODE");
+        assert_eq!(status, "HTTP/1.1 200 OK");
+        assert_eq!(body, "Custom message");
+    }
+
+    async fn render_idp_error_into(template: fn(&str) -> String, description: &str) -> String {
+        let b = bind(None).await.expect("bind");
+        let addr = b.listener.local_addr().unwrap();
+        let renderer: BrowserResponseRenderFn =
+            Arc::new(move |error| Ok(template(error.expect("idp error text"))));
+        let join = tokio::spawn(async move {
+            b.wait_for_redirect(Duration::from_secs(5), Some(renderer))
+                .await
+        });
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("error", "access_denied")
+            .append_pair("error_description", description)
+            .finish();
+        let (status, body) = read_loopback_response(
+            addr,
+            &format!("GET /?{query} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
+        )
+        .await;
+        let err = join.await.unwrap().expect_err("idp error");
+        assert!(matches!(err, OAuthError::IdpError { .. }), "got {err:?}");
+        assert_eq!(status, "HTTP/1.1 200 OK");
+        body
+    }
+
+    #[tokio::test]
+    async fn renderer_receives_escaped_idp_error_text() {
+        let body = render_idp_error_into(|e| e.to_string(), "<script>").await;
+        assert_eq!(
+            body,
+            "Identity Provider responded with error: access_denied: &lt;script&gt;"
+        );
+    }
+
+    #[tokio::test]
+    async fn renderer_error_text_stays_inside_an_element() {
+        let body =
+            render_idp_error_into(|e| format!("<p>{e}</p>"), "<script>alert(1)</script>").await;
+        assert_eq!(
+            body,
+            "<p>Identity Provider responded with error: access_denied: &lt;script&gt;alert(1)&lt;&#x2F;script&gt;</p>"
+        );
+    }
+
+    #[tokio::test]
+    async fn renderer_error_text_stays_inside_a_double_quoted_attribute() {
+        let body = render_idp_error_into(
+            |e| format!(r#"<div title="{e}"></div>"#),
+            r#"" autofocus onfocus="alert(1)"#,
+        )
+        .await;
+        assert_eq!(
+            body,
+            r#"<div title="Identity Provider responded with error: access_denied: &quot; autofocus onfocus=&quot;alert(1)"></div>"#
+        );
+    }
+
+    #[tokio::test]
+    async fn renderer_error_text_stays_inside_a_script_string() {
+        let body = render_idp_error_into(
+            |e| format!(r#"<script>var errorText = "{e}";</script>"#),
+            r#"";alert(1)//"#,
+        )
+        .await;
+        assert_eq!(
+            body,
+            r#"<script>var errorText = "Identity Provider responded with error: access_denied: &quot;;alert(1)&#x2F;&#x2F;";</script>"#
+        );
+    }
+
+    #[tokio::test]
+    async fn renderer_error_fails_the_redirect() {
+        let b = bind(None).await.expect("bind");
+        let addr = b.listener.local_addr().unwrap();
+        let renderer: BrowserResponseRenderFn = Arc::new(|_| Err("render failed".to_string()));
+        let join = tokio::spawn(async move {
+            b.wait_for_redirect(Duration::from_secs(5), Some(renderer))
+                .await
+        });
+        let (status, body) = read_loopback_response(
+            addr,
+            "GET /?code=AUTH-CODE&state=STATE HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        )
+        .await;
+        let err = join.await.unwrap().expect_err("renderer error");
+        assert!(
+            matches!(
+                err,
+                OAuthError::BrowserResponseRenderer { ref reason, .. } if reason == "render failed"
+            ),
+            "got {err:?}"
+        );
+        assert_eq!(status, "HTTP/1.1 500 Internal Server Error");
+        assert_eq!(body, "");
     }
 }

@@ -1152,7 +1152,7 @@ class TestConfluenceServer:
         """Test get_space_permissions method."""
         mock_get.return_value = {"results": [{"userName": "test", "permission": "ADMIN"}]}
         result = confluence_server.get_space_permissions("TEST")
-        mock_get.assert_called_once_with("space/TEST/permission", **{})
+        mock_get.assert_called_once_with("space/TEST/permissions", **{})
         assert result == {"results": [{"userName": "test", "permission": "ADMIN"}]}
 
     @patch.object(ConfluenceServer, "get")
@@ -1242,12 +1242,12 @@ class TestConfluenceServer:
         ]
         assert mock_get_group_members.call_args_list[1].kwargs["start"] == 2
 
-    @patch.object(ConfluenceServer, "post")
-    def test_add_user_to_group(self, mock_post, confluence_server):
+    @patch.object(ConfluenceServer, "put")
+    def test_add_user_to_group(self, mock_put, confluence_server):
         """Test add_user_to_group method."""
-        mock_post.return_value = {"success": True}
+        mock_put.return_value = {"success": True}
         result = confluence_server.add_user_to_group("group1", "user1")
-        mock_post.assert_called_once_with("group/group1/member", data={"name": "user1"}, **{})
+        mock_put.assert_called_once_with("user/user1/group/group1", **{})
         assert result == {"success": True}
 
     @patch.object(ConfluenceServer, "delete")
@@ -1255,7 +1255,31 @@ class TestConfluenceServer:
         """Test remove_user_from_group method."""
         mock_delete.return_value = {"success": True}
         result = confluence_server.remove_user_from_group("group1", "user1")
-        mock_delete.assert_called_once_with("group/group1/member/user1", **{})
+        mock_delete.assert_called_once_with("user/user1/group/group1", **{})
+        assert result == {"success": True}
+
+    @patch.object(ConfluenceServer, "post")
+    def test_add_user_uses_admin_rest_api(self, mock_post, confluence_server):
+        """Test add_user posts to the admin user REST endpoint (JSON-RPC was removed in Confluence 9)."""
+        mock_post.return_value = {"userKey": "key-1"}
+        result = confluence_server.add_user("u@example.com", "User One", "user1", "pass-pass")
+        mock_post.assert_called_once_with(
+            "rest/api/admin/user",
+            data={"userName": "user1", "fullName": "User One", "email": "u@example.com", "password": "pass-pass"},
+            headers={"X-Atlassian-Token": "no-check", "Content-Type": "application/json"},
+        )
+        assert result == {"userKey": "key-1"}
+
+    @patch.object(ConfluenceServer, "post")
+    def test_add_space_permissions_sends_dc_payload(self, mock_post, confluence_server):
+        """Test add_space_permissions sends the SpacePermissionsForSubject payload."""
+        mock_post.return_value = {"success": True}
+        result = confluence_server.add_space_permissions("TEST", "user", "key-1", "read", "space")
+        mock_post.assert_called_once_with(
+            "rest/api/space/TEST/permissions",
+            data=[{"userKey": "key-1", "operations": [{"targetType": "space", "operationKey": "read"}]}],
+            headers=ConfluenceServer.experimental_headers,
+        )
         assert result == {"success": True}
 
     # Label Management Tests
@@ -1953,3 +1977,150 @@ class TestUpdateOrCreateEndToEnd:
             result = confluence.update_or_create("12615685", "Report 2026-09-11", "<p>Body</p>")
 
         assert result["id"] == "201"
+
+
+class TestConfluenceServerRabEndpoints:
+    """Methods discovered via the REST API Browser catalog of Confluence 10.2 DC."""
+
+    @staticmethod
+    def _response(payload=None, status=200):
+        response = Response()
+        response.status_code = status
+        response.reason = "OK" if status < 400 else "Error"
+        response._content = json.dumps(payload if payload is not None else {}).encode()
+        response.headers["Content-Type"] = "application/json"
+        return response
+
+    @pytest.fixture
+    def confluence(self):
+        return ConfluenceServer(url="https://test.confluence.com", token="token")
+
+    def _get(self, confluence, payload=None):
+        response = self._response(payload)
+        with patch.object(confluence._session, "request", return_value=response) as mock:
+            result = getattr(confluence, self._method)(*self._args, **self._kwargs)
+        return result, mock.call_args
+
+    # --- webhooks ---
+    def test_get_webhooks(self, confluence):
+        result, args = self._run(confluence, "get_webhooks", (), {"event": "page_created", "statistics": True})
+        url = args.kwargs["url"]
+        assert url.split("?")[0].endswith("/rest/api/webhooks")
+        assert "event=page_created" in url and "statistics=True" in url
+
+    def test_create_webhook(self, confluence):
+        data = {"url": "https://example.com/hook", "events": ["page_created"]}
+        result, args = self._run(confluence, "create_webhook", (), {"data": data})
+        assert args.kwargs["url"].endswith("/rest/api/webhooks")
+        assert json.loads(args.kwargs["data"]) == data
+
+    def test_webhook_lifecycle_urls(self, confluence):
+        for method, suffix in [
+            ("get_webhook", "webhooks/1"),
+            ("update_webhook", "webhooks/1"),
+            ("delete_webhook", "webhooks/1"),
+            ("get_webhook_latest_invocations", "webhooks/1/latest"),
+            ("get_webhook_statistics", "webhooks/1/statistics"),
+            ("get_webhook_statistics_summary", "webhooks/1/statistics/summary"),
+        ]:
+            kwargs = {"data": {}} if method == "update_webhook" else {}
+            _, args = self._run(confluence, method, (), {"webhook_id": 1, **kwargs})
+            assert args.kwargs["url"].endswith(f"/rest/api/{suffix}"), method
+
+    def test_test_webhook(self, confluence):
+        _, args = self._run(confluence, "test_webhook", (), {"url": "https://example.com/x"})
+        assert args.kwargs["url"].split("?")[0].endswith("/rest/api/webhooks/test")
+        assert "url=https%3A%2F%2Fexample.com%2Fx" in args.kwargs["url"] or "url=" in args.kwargs["url"]
+
+    # --- labels ---
+    def test_label_endpoint_urls(self, confluence):
+        cases = [
+            ("get_popular_labels", (), {"limit": 5}, "label/popular?limit=5"),
+            ("get_recently_used_labels", (), {}, "label/recent"),
+            ("get_related_labels", ("mylabel",), {}, "label/mylabel/related"),
+            ("get_labels_detailed", (), {"label_name": "x"}, "label/labels?labelName=x"),
+            ("get_space_labels", ("TST",), {}, "space/TST/labels"),
+            ("get_space_popular_labels", ("TST",), {}, "space/TST/labels/popular"),
+            ("get_space_recent_labels", ("TST",), {}, "space/TST/labels/recent"),
+            ("get_space_related_labels", ("TST", "mylabel"), {}, "space/TST/labels/mylabel/related"),
+        ]
+        for method, args, kwargs, suffix in cases:
+            _, call_args = self._run(confluence, method, args, kwargs)
+            assert call_args.kwargs["url"].endswith(f"/rest/api/{suffix}"), method
+
+    # --- groups ---
+    def test_group_endpoint_urls(self, confluence):
+        cases = [
+            ("get_group_by_name", ("sysadmins",), {}, "group/sysadmins"),
+            ("get_group_ancestors", (), {"group_name": "sysadmins"}, "group/groupancestor?groupName=sysadmins"),
+            ("get_group_ancestors_by_name", ("sysadmins",), {}, "group/sysadmins/groupancestor"),
+            ("get_group_parents", (), {"group_name": "sysadmins"}, "group/groupparent?groupName=sysadmins"),
+            ("get_group_parents_by_name", ("sysadmins",), {}, "group/sysadmins/groupparent"),
+        ]
+        for method, args, kwargs, suffix in cases:
+            _, call_args = self._run(confluence, method, args, kwargs)
+            assert call_args.kwargs["url"].endswith(f"/rest/api/{suffix}"), method
+
+    # --- user watch / memberships ---
+    def test_user_membership_and_watch_urls(self, confluence):
+        cases = [
+            ("get_user_group_memberships", (), {"username": "admin"}, "user/memberof?username=admin"),
+            ("get_user_list", (), {}, "user/list"),
+            ("update_current_user", (), {"data": {"fullName": "X"}}, "user/current"),
+            ("change_current_user_password", (), {"new_password": "pw"}, "user/current/password"),
+            ("get_content_watcher", ("123",), {}, "user/watch/content/123"),
+            ("watch_content", ("123",), {}, "user/watch/content/123"),
+            ("stop_watching_content", ("123",), {}, "user/watch/content/123"),
+            ("get_space_watcher", ("TST",), {}, "user/watch/space/TST"),
+            ("watch_space", ("TST",), {}, "user/watch/space/TST"),
+            ("stop_watching_space", ("TST",), {}, "user/watch/space/TST"),
+        ]
+        for method, args, kwargs, suffix in cases:
+            _, call_args = self._run(confluence, method, args, kwargs)
+            assert call_args.kwargs["url"].endswith(f"/rest/api/{suffix}"), method
+
+    def test_watch_content_sends_only_given_params(self, confluence):
+        _, args = self._run(confluence, "watch_content", (), {"content_id": "123", "username": "admin"})
+        assert args.kwargs["url"].endswith("/rest/api/user/watch/content/123?username=admin")
+
+    def test_watch_space_sends_content_type(self, confluence):
+        _, args = self._run(
+            confluence, "watch_space", (), {"space_key": "TST", "username": "admin", "content_type": "page"}
+        )
+        url = args.kwargs["url"]
+        assert url.split("?")[0].endswith("/rest/api/user/watch/space/TST")
+        assert "username=admin" in url and "contentType=page" in url
+
+    # --- cluster, color schemes, permissions, watchers ---
+    def test_cluster_color_permissions_urls(self, confluence):
+        cases = [
+            ("get_cluster_nodes", (), {}, "cluster/nodes"),
+            ("get_color_schemes", (), {}, "color-scheme"),
+            ("get_default_color_scheme", (), {}, "color-scheme/default"),
+            ("update_color_schemes", (), {"data": {}}, "color-scheme"),
+            ("reset_color_schemes", (), {}, "color-scheme/reset"),
+            ("get_space_color_scheme", ("TST",), {}, "space/TST/color-scheme"),
+            ("set_space_color_scheme", ("TST",), {"data": {}}, "space/TST/color-scheme"),
+            ("reset_space_color_scheme", ("TST",), {}, "space/TST/color-scheme/reset"),
+            ("get_space_color_scheme_type", ("TST",), {}, "space/TST/color-scheme/type"),
+            ("set_space_color_scheme_type", ("TST",), {"data": {}}, "space/TST/color-scheme/type"),
+            ("get_global_permissions", (), {}, "permissions"),
+            ("get_anonymous_permissions", (), {}, "permissions/anonymous"),
+            ("get_unlicensed_permissions", (), {}, "permissions/unlicensed"),
+            ("get_group_permissions", ("admins",), {}, "permissions/group/admins"),
+            ("get_user_permissions", ("2c9",), {}, "permissions/user/2c9"),
+            ("get_space_group_permissions", ("TST", "admins"), {}, "space/TST/permissions/group/admins"),
+            ("get_space_user_permissions", ("TST", "2c9"), {}, "space/TST/permissions/user/2c9"),
+            ("get_content_watchers", ("123",), {}, "content/123/watchers"),
+            ("get_space_watchers", ("TST",), {}, "space/TST/watchers"),
+            ("get_descendant_page_count", ("123",), {}, "content/123/descendant/page/count"),
+        ]
+        for method, args, kwargs, suffix in cases:
+            _, call_args = self._run(confluence, method, args, kwargs)
+            assert call_args.kwargs["url"].endswith(f"/rest/api/{suffix}"), method
+
+    def _run(self, confluence, method, args, kwargs):
+        response = self._response({})
+        with patch.object(confluence._session, "request", return_value=response) as mock:
+            result = getattr(confluence, method)(*args, **kwargs)
+        return result, mock.call_args

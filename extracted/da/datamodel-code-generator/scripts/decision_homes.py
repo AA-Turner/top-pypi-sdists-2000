@@ -299,6 +299,27 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
     ),
     DecisionHome(
         decision=(
+            "the form of a one-member combinator site: the one schema member an allOf site is parsed as in its place "
+            "beside boolean members only, the member and `$ref` of an allOf of one schema member, none of them where "
+            "the site writes `properties`, and the `$ref` an allOf site names as its one class where its other members "
+            "and its own keywords are metadata and `nullable` only and no schema validator rule keeps it a model"
+        ),
+        homes=(
+            Home("parser/_all_of_values.py", "one_member_site"),
+            Home("parser/_all_of_values.py", "OneMemberSite"),
+        ),
+        core=(
+            "`parser/_all_of_values.py`: `one_member_site` (`OneMemberSite`: `lone_member`, `ref_member`, "
+            "`member_ref`, `class_ref`)"
+        ),
+        callers=(
+            Caller("parser/jsonschema.py", "JsonSchemaParser._parse_all_of_single_ref"),
+            Caller("parser/jsonschema.py", "JsonSchemaParser._parse_all_of_field_item"),
+            Caller("parser/jsonschema.py", "JsonSchemaParser._types_all_of_site"),
+        ),
+    ),
+    DecisionHome(
+        decision=(
             "where a schema object's null comes from (a `type` of null or a `type` list holding null, an "
             "`anyOf`/`oneOf` member typed null, `nullable`, a null `enum` value) and what each L1 site reads from it; "
             "OpenAPI passes `nullable` under `--strict-nullable` as a fact (a marker the first `_get_data_type` call "
@@ -1275,6 +1296,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             Caller("_generation.py"),
             Caller("model/base.py"),
             Caller("model/scalar.py"),
+            Caller("parser/_avro_defaults.py"),
             Caller("parser/_field_copies.py"),
             Caller("parser/_passes/_shared.py"),
             Caller("parser/_passes/modules.py"),
@@ -2070,7 +2092,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             Caller("parser/avro.py", "_AvroSchemaConverter._convert_schema"),
             Caller("parser/avro.py", "_AvroSchemaConverter._convert_schema_dict"),
             Caller("parser/avro.py", "_AvroSchemaConverter._validate_union"),
-            Caller("parser/avro.py", "_logical_default_expression"),
+            Caller("parser/_avro_defaults.py", "_logical_default_expression"),
             Caller("parser/base.py"),
             Caller("parser/jsonschema.py"),
             Caller("parser/mcp.py"),
@@ -2344,9 +2366,9 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "`_isoformat_expression`, `_rfc3339_expression`"
         ),
         callers=(
-            Caller("parser/_passes/render_prep.py"),
+            Caller("parser/_avro_defaults.py"),
+            Caller("parser/_passes/_default_reading.py"),
             Caller("parser/_xmlschema_literals.py"),
-            Caller("parser/avro.py"),
             Caller("parser/xmlschema.py"),
         ),
     ),
@@ -2359,6 +2381,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
         core="`python_literal.py:_text_constructor_expression`",
         callers=(
             Caller("model/pydantic_v2/base_model.py"),
+            Caller("parser/_passes/_default_reading.py"),
             Caller("parser/_passes/_shared.py"),
             Caller("parser/_passes/render_prep.py"),
         ),
@@ -2499,9 +2522,10 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
         core="`_copy_on_change.py:unchanged`",
         callers=(
             Caller("_python_type_annotation.py"),
+            Caller("model/dataclass.py"),
             Caller("parser/_imports_plan.py"),
             Caller("parser/_inherited_schemas.py"),
-            Caller("parser/_passes/render_prep.py"),
+            Caller("parser/_passes/_default_reading.py"),
             Caller("python_literal.py"),
         ),
     ),
@@ -5409,6 +5433,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             Caller("parser/_all_of_values.py"),
             Caller("parser/_inherited_schemas.py"),
             Caller("parser/_intersection.py"),
+            Caller("parser/_schema_object.py"),
             Caller("parser/_schema_validators.py"),
             Caller("parser/_value_keywords.py"),
             Caller("parser/jsonschema.py"),

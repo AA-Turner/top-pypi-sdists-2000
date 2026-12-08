@@ -9,6 +9,7 @@ then carries an HTTPX2 WebSocket session, through which the typed session sends 
 from __future__ import annotations
 
 import base64
+import operator
 import os
 import socket
 import threading
@@ -22,6 +23,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Generic, Literal, cast, final
 
 import anyio
+from httpcore2 import NetworkStream
 from httpx2.websockets import AsyncWebSocketSession as _AsyncNative
 from httpx2.websockets import WebSocketDisconnect
 from httpx2.websockets import WebSocketSession as _Native
@@ -60,7 +62,6 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
 
     import httpx2
-    from httpcore2 import NetworkStream
     from wsproto.events import BytesMessage, Event
 
     from ..client.logical import LogicalCallContext, OperationSession
@@ -363,6 +364,7 @@ class _Sockets(Generic[SendT, RecvT]):
         call: LogicalCallContext,
     ) -> None:
         """Start an open session on the connection a 101 handed over."""
+        super().__init__()
         self._plan = plan
         self._sends = plan.send_routes or _routes(plan.send_codec, plan.send_frame, encoder=plan.encoder)
         received = plan.receive_routes or _routes(
@@ -462,10 +464,11 @@ class _Sockets(Generic[SendT, RecvT]):
         """Return what a received closure means: a message over the limit, or the server's closure.
 
         HTTPX2 closes with 1009 itself before reporting a message over the limit, so the closure is this end's own then.
+        The code is kept as a plain int, as wsproto reports the codes it knows as `CloseReason` members.
         """
         if connection is ConnectionState.LOCAL_CLOSING:
             return self._stamped(ProtocolDataError(reason="too_large", cause=closed))
-        code = int(closed.code)
+        code = operator.index(closed.code)
         self._closed = (code, _reason(closed.reason), code in _CLEAN)
         return self._close_error()
 
@@ -587,7 +590,7 @@ class _Sockets(Generic[SendT, RecvT]):
 
 
 @final
-class _Stream:
+class _Stream(NetworkStream):
     """A handed-over connection that HTTPX2's synchronous session releases only once no read of it is in progress.
 
     HTTPX2 closes the connection while its reader may still wait in a read on another thread, which closing a socket
@@ -603,6 +606,7 @@ class _Stream:
         self._reads = 0
         self._closed = False
 
+    @override
     def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
         with self._idle:
             reading = not self._closed
@@ -614,9 +618,11 @@ class _Stream:
                 self._reads -= reading
                 self._idle.notify_all()
 
+    @override
     def write(self, buffer: bytes, timeout: float | None = None) -> None:
         self._stream.write(buffer, timeout)
 
+    @override
     def close(self) -> None:
         with self._idle:
             if self._closed:
@@ -626,7 +632,7 @@ class _Stream:
             with suppress(OSError):
                 socket.socket.shutdown(connection, socket.SHUT_RDWR)
             with self._idle:
-                self._idle.wait_for(lambda: not self._reads)
+                _ = self._idle.wait_for(lambda: not self._reads)
         self._stream.close()
 
 
@@ -658,7 +664,7 @@ class WebSocketSession(_Sockets[SendT, RecvT], Closing):
         self._response = response
         self._held = held
         self._native = _Native(
-            cast("NetworkStream", _Stream(upgraded.extensions["network_stream"])),
+            _Stream(upgraded.extensions["network_stream"]),
             **_message_size(limits),
             queue_size=0,
             keepalive_ping_interval_seconds=limits.ping_interval,
@@ -859,7 +865,7 @@ class AsyncWebSocketSession(_Sockets[SendT, RecvT]):
             closing = isinstance(error, LocalProtocolError)
             raise self._closing() if closing else await self._end(self._undelivered(error), "send") from None
         except BaseException:
-            await self._end(self._state_error("send"), "send")
+            _ = await self._end(self._state_error("send"), "send")
             raise
         self._sent += 1
 
@@ -902,7 +908,7 @@ class AsyncWebSocketSession(_Sockets[SendT, RecvT]):
             closing = isinstance(error, LocalProtocolError)
             raise self._closing() if closing else await self._end(self._lost(error), "ping") from None
         except BaseException:
-            await self._end(self._state_error("ping"), "ping")
+            _ = await self._end(self._state_error("ping"), "ping")
             raise
         if waited.cancelled_caught:
             raise await self._end(self._phase_timeout(timeout), "ping")

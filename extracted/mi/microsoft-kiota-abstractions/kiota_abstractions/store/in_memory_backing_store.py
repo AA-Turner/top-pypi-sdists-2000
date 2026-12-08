@@ -119,8 +119,10 @@ class InMemoryBackingStore(BackingStore[T], Generic[T]):
 
         self.__store[key] = value_to_add
         for sub in list(self.__subscriptions):
-            self.__subscriptions[sub](key, None if old_value is None else old_value[1], value)
-            # sub(key, old_value, value_to_add)
+            # An earlier callback may have removed this subscription.
+            callback = self.__subscriptions.get(sub)
+            if callback is not None:
+                callback(key, None if old_value is None else old_value[1], value)
 
     def enumerate_(self) -> list[tuple[str, Any]]:
         """Enumerate the values in the store based on the ReturnOnlyChangedValues configuration
@@ -137,8 +139,7 @@ class InMemoryBackingStore(BackingStore[T], Generic[T]):
                 self._ensure_collection_size_is_consistent(key, val, collection)
 
         return [
-            (key, val if collection is None else collection)
-            for key, (changed, val, collection) in list(self.__store.items())
+            (key, val) for key, (changed, val, _) in list(self.__store.items())
             if changed or not self.return_only_changed_values
         ]
 

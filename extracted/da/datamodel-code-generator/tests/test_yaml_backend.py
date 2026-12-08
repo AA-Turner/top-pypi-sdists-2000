@@ -36,8 +36,6 @@ def _clear_caches() -> Iterator[None]:
 
 
 class TestGetYamlBackend:
-    """Tests for get_yaml_backend()."""
-
     def test_without_ryaml(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """When ryaml is not importable, returns 'pyyaml'."""
         monkeypatch.setitem(sys.modules, "ryaml", None)
@@ -51,8 +49,6 @@ class TestGetYamlBackend:
 
 
 class TestGetYamlParseErrors:
-    """Tests for get_yaml_parse_errors()."""
-
     def test_pyyaml_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Without ryaml, only yaml.YAMLError is returned."""
         monkeypatch.setitem(sys.modules, "ryaml", None)
@@ -74,7 +70,6 @@ class TestLoadYaml:
     """Tests for load_yaml() with backend switching."""
 
     def test_load_yaml_dict_from_path_reads_yaml_dict(self, tmp_path: Path) -> None:
-        """Read YAML dict data from a local path."""
         path = tmp_path / "schema.yaml"
         path.write_text("key: value\n", encoding="utf-8")
 

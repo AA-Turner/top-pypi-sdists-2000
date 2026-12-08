@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: sseclient-py
-Version: 2.1.0
+Version: 2.1.1
 Summary: Server-Sent Events client for Python
 Project-URL: Repository, https://github.com/mpetazzoni/sseclient
 Project-URL: Issues, https://github.com/mpetazzoni/sseclient/issues

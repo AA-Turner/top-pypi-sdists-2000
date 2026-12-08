@@ -9,13 +9,15 @@ import platform
 import threading
 import warnings
 
-from collections.abc import Callable, Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from functools import cached_property
 from io import StringIO
 from typing import Any, TypeVar, cast, overload
 
 from .._common.telemetry import TelemetryClient as _InternalTelemetryClient
 from .._internal.api_client.client_api import core_driver
+from .._internal.binding_converters import JsonBindingConverter
+from .._internal.browser_opener import CallerThreadBrowserOpener, register_browser_opener
 from .._internal.config_utils import create_config_settings_from_dict
 from .._internal.connection import (
     APPLICATION_NAME,
@@ -29,6 +31,7 @@ from .._internal.connection import (
     requires_open,
     validate_query_id,
 )
+from .._internal.connection.decorators import is_inherited_through_fork
 from .._internal.connection.freezable_proxy import ConnectionInfoProxy, SessionParametersProxy
 from .._internal.decorators import api_telemetry, backward_compatibility, internal_api, pep249
 from .._internal.errorcode import ER_INVALID_VALUE, ER_INVALID_WIF_SETTINGS
@@ -46,13 +49,15 @@ from .._internal.protobuf_gen.database_driver_v1_pb2 import (
 from .._internal.protobuf_gen.database_driver_v1_services import (
     ConnectionGetQueryStatusResponse,
 )
+from .._internal.query_status import parse_query_status, query_status_info_from_response
 from .._internal.snowflake_restful import SnowflakeRestful
 from .._internal.text_utils import split_statements
-from .._internal.utils import get_application_path
+from .._internal.utils import _rewrite_legacy_statement_params_kwargs, get_application_path
 from ..connection_config import ConnectionConfig
 from ..constants import QueryStatus
 from ..cursor import CursorInstance, CursorType, DictCursor, SnowflakeCursor, SnowflakeCursorBase
 from ..errors import Error, ProgrammingError
+from ..query_status import QueryStatusInfo
 from ..version import __version__
 
 
@@ -127,6 +132,7 @@ class Connection(ConnectionMixin):
         self.db_handle: DatabaseHandle | None = core_driver.database_new().db_handle
         core_driver.database_init(db_handle=self.db_handle)
         self.conn_handle: ConnectionHandle | None = core_driver.connection_new().conn_handle
+        self._owner_pid = os.getpid()
 
         # The LogoutConfig modifier re-applies the legacy Python wrapper
         # behaviour (default ``enable_server_session_keep_alive_auto_detection=True``
@@ -173,7 +179,9 @@ class Connection(ConnectionMixin):
     def _connect(self) -> None:
         """Establish the connection to Snowflake via the Rust core."""
         try:
-            if self.config.mfa_callback is None:
+            if self.config.open_external_browser_callback is not None:
+                self._initialize_core_connection_with_browser_callback(self.config.open_external_browser_callback)
+            elif self.config.mfa_callback is None:
                 self._initialize_core_connection()
             else:
                 self._initialize_core_connection_with_mfa_callback(self.config.mfa_callback)
@@ -209,6 +217,11 @@ class Connection(ConnectionMixin):
                 application_path=get_application_path(),
             ),
         )
+
+    def _initialize_core_connection_with_browser_callback(self, browser_callback: Callable[[str], object]) -> None:
+        opener = CallerThreadBrowserOpener(browser_callback)
+        register_browser_opener(cast(ConnectionHandle, self.conn_handle), opener)
+        opener.run_init(self._initialize_core_connection)
 
     def _initialize_core_connection_with_mfa_callback(self, mfa_callback: Callable[[], Iterator[None]]) -> None:
         callback = mfa_callback()
@@ -478,8 +491,11 @@ class Connection(ConnectionMixin):
 
         Queries Core's authoritative state. If the handle has been released
         (connection_release after close), the query fails — treated as closed
-        since a released handle means close() already completed.
+        since a released handle means close() already completed. A connection
+        inherited through ``fork()`` is closed in the child.
         """
+        if is_inherited_through_fork(self._owner_pid):
+            return True
         try:
             response = core_driver.connection_is_closed(conn_handle=self.conn_handle)  # type: ignore[arg-type]
             return bool(response.is_closed)
@@ -540,6 +556,7 @@ class Connection(ConnectionMixin):
         **kwargs: Any,
     ) -> Iterable[CursorInstance]:
         """Execute a SQL text including multiple statements. This is a non-standard convenience method."""
+        _rewrite_legacy_statement_params_kwargs(kwargs)
         stream = StringIO(sql_text)
         stream_generator = self.execute_stream(
             stream,
@@ -562,6 +579,7 @@ class Connection(ConnectionMixin):
         **kwargs: Any,
     ) -> Generator[CursorInstance, None, None]:
         """Execute a stream of SQL statements. This is a non-standard convenient method."""
+        _rewrite_legacy_statement_params_kwargs(kwargs)
         for sql, is_put_or_get in split_statements(stream, remove_comments=remove_comments):
             if not sql:
                 continue
@@ -585,6 +603,22 @@ class Connection(ConnectionMixin):
     @backward_compatibility
     def _telemetry(self) -> _InternalTelemetryClient:
         return self._telemetry_client
+
+    @internal_api
+    @backward_compatibility(recommendation="Pass the parameters to `cursor.execute()` instead.")
+    def _process_params_qmarks(
+        self,
+        params: Sequence[Any] | None,
+        cursor: SnowflakeCursorBase | None = None,
+    ) -> dict[str, dict[str, Any]] | None:
+        """Convert qmark parameters to server-side binding dicts, as the reference connector does.
+
+        Python stored procedures pass the result to ``_snowflake.execute_sql``.
+        ``cursor`` is accepted for signature compatibility and is unused.
+        """
+        if not params:
+            return None
+        return JsonBindingConverter._process_params(params)
 
     @property
     def _errorhandler_connection(self) -> Connection:
@@ -614,6 +648,16 @@ class Connection(ConnectionMixin):
         return status
 
     @api_telemetry
+    def get_query_status_info(self, sf_qid: str) -> QueryStatusInfo:
+        """Retrieve status and execution metadata for the query with ``sf_qid``.
+
+        Unlike :meth:`get_query_status`, this returns timings (epoch ms start/end
+        and duration in ms), warehouse details, and error fields when present.
+        """
+        status, response = self._get_query_status_with_response(sf_qid)
+        return query_status_info_from_response(response, status, query_id_fallback=sf_qid)
+
+    @api_telemetry
     def get_query_status_throw_if_error(self, sf_qid: str) -> QueryStatus:
         """Retrieve the status of query with sf_qid and raises an exception if the query terminated with an error."""
         status, response = self._get_query_status_with_response(sf_qid)
@@ -629,12 +673,7 @@ class Connection(ConnectionMixin):
         if self.is_closed():
             return QueryStatus.DISCONNECTED, ConnectionGetQueryStatusResponse()
         response = core_driver.connection_get_query_status(conn_handle=self.conn_handle, query_id=sf_qid)  # type: ignore[arg-type]
-        try:
-            status = QueryStatus[response.status_name]
-        except KeyError:
-            logger.warning("Unknown query status %r; treating as NO_DATA", response.status_name)
-            status = QueryStatus.NO_DATA
-        return status, response
+        return parse_query_status(response.status_name), response
 
 
 # Backward compatibility alias

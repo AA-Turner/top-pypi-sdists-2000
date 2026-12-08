@@ -130,6 +130,10 @@ class AuditTrailSummary(object):
             The value to assign to the target_id property of this AuditTrailSummary.
         :type target_id: str
 
+        :param target_type:
+            The value to assign to the target_type property of this AuditTrailSummary.
+        :type target_type: str
+
         :param lifecycle_state:
             The value to assign to the lifecycle_state property of this AuditTrailSummary.
             Allowed values for this property are: "INACTIVE", "UPDATING", "ACTIVE", "DELETING", "FAILED", "NEEDS_ATTENTION", 'UNKNOWN_ENUM_VALUE'.
@@ -172,6 +176,7 @@ class AuditTrailSummary(object):
             'trail_location': 'str',
             'compartment_id': 'str',
             'target_id': 'str',
+            'target_type': 'str',
             'lifecycle_state': 'str',
             'lifecycle_details': 'str',
             'is_auto_purge_enabled': 'bool',
@@ -191,6 +196,7 @@ class AuditTrailSummary(object):
             'trail_location': 'trailLocation',
             'compartment_id': 'compartmentId',
             'target_id': 'targetId',
+            'target_type': 'targetType',
             'lifecycle_state': 'lifecycleState',
             'lifecycle_details': 'lifecycleDetails',
             'is_auto_purge_enabled': 'isAutoPurgeEnabled',
@@ -209,6 +215,7 @@ class AuditTrailSummary(object):
         self._trail_location = None
         self._compartment_id = None
         self._target_id = None
+        self._target_type = None
         self._lifecycle_state = None
         self._lifecycle_details = None
         self._is_auto_purge_enabled = None
@@ -443,7 +450,7 @@ class AuditTrailSummary(object):
     def target_id(self):
         """
         **[Required]** Gets the target_id of this AuditTrailSummary.
-        The OCID of the Data Safe target for which the audit trail is created.
+        The OCID of the target database or target database group for which the audit trail is created.
 
 
         :return: The target_id of this AuditTrailSummary.
@@ -455,13 +462,37 @@ class AuditTrailSummary(object):
     def target_id(self, target_id):
         """
         Sets the target_id of this AuditTrailSummary.
-        The OCID of the Data Safe target for which the audit trail is created.
+        The OCID of the target database or target database group for which the audit trail is created.
 
 
         :param target_id: The target_id of this AuditTrailSummary.
         :type: str
         """
         self._target_id = target_id
+
+    @property
+    def target_type(self):
+        """
+        Gets the target_type of this AuditTrailSummary.
+        The resource type that is represented by the audit trail.
+
+
+        :return: The target_type of this AuditTrailSummary.
+        :rtype: str
+        """
+        return self._target_type
+
+    @target_type.setter
+    def target_type(self, target_type):
+        """
+        Sets the target_type of this AuditTrailSummary.
+        The resource type that is represented by the audit trail.
+
+
+        :param target_type: The target_type of this AuditTrailSummary.
+        :type: str
+        """
+        self._target_type = target_type
 
     @property
     def lifecycle_state(self):

@@ -29,7 +29,7 @@ class LegacyRow(NamedTuple):
     """The ``datamodel-codegen`` arguments, without ``--output``, of the smallest input under ``tests/data`` whose
     generation reaches the row, with the row's option off."""
     option: str | None = None
-    """The option that writes the new form instead, or None where none does."""
+    """The option that writes the new form instead, ``--name`` or ``--name value``, or None where none does."""
 
 
 LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
@@ -1161,11 +1161,12 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
     LegacyRow(
         "legacy-configured-root-model-leaves-every-child",
         (
-            "a root model in the configured representation leaves the bases of every model that inherits it, also of "
-            "one that adds no field and no other base, so `{description, allOf: [$ref Labels]}` over a map root is an "
-            "empty class that parses `{'a': 'x'}` to `{}`, while a root model class written in its place (under "
-            "`--use-root-model-type-alias`) stays the base of such a child and leaves only the children Pydantic "
-            "refuses as its subclass (`parser/_passes/structure.py:_drop_root_model_bases`)"
+            "without `--keep-root-model-bases-of-fieldless-children`, a root model in the configured representation "
+            "leaves the bases of every model that inherits it, also of one that adds no field and no other base, so "
+            "`{description, allOf: [$ref Labels]}` over a map root is an empty class that parses `{'a': 'x'}` to "
+            "`{}`, while a root model class written in its place (under `--use-root-model-type-alias`) stays the base "
+            "of such a child, also of one whose schema forbids other keys "
+            "(`parser/_passes/_shared.py:root_model_base_hold`)"
         ),
         fix=7628,
         witness=(
@@ -1179,6 +1180,7 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
             "--formatters",
             "builtin",
         ),
+        option="--keep-root-model-bases-of-fieldless-children",
     ),
     LegacyRow(
         "legacy-nullable-as-type-list",
@@ -2728,7 +2730,8 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         "legacy.pdc-annotated-strip",
         (
             "a Pydantic dataclass drops the `Annotated` import whenever it must see the field's metadata, also when "
-            "the hint writes `Annotated`"
+            "the field's type writes `Annotated`; the `Annotated` of the discriminator a type takes before `MISSING` "
+            "joins it stays"
         ),
         fix=KEEP,
         witness=(
@@ -3297,6 +3300,61 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         ),
     ),
     LegacyRow(
+        "legacy-collapse-discriminator-in-list-items-only",
+        (
+            "without `--keep-discriminators-on-collapsed-root-models`, the union of a discriminated union root model "
+            "that `--collapse-root-models` inlines keeps `discriminator=` only on a field that names the root and on a "
+            "list item, so beside null or other types, as a map value or as a list item admitting null it is the "
+            "plain union `A \\| B` "
+            "(`parser/_passes/modules.py:inlined_root_discriminator`)"
+        ),
+        fix=KEEP,
+        witness=(
+            "--input",
+            "tests/data/openapi/collapse_nested_discriminators.yaml",
+            "--input-file-type",
+            "openapi",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--collapse-root-models",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ),
+        option="--keep-discriminators-on-collapsed-root-models",
+    ),
+    LegacyRow(
+        "legacy-one-member-site-keeps-its-combinator",
+        (
+            "without `--read-one-member-combinators-as-their-member`, an allOf of one schema (beside `true` or "
+            "metadata-only members) or an anyOf or oneOf of one schema keeps a union, model or wrapper of its own, "
+            "which may leave out the bounds of a referenced type under `--field-constraints` and "
+            "`--collapse-root-models`, the item constraints of a wrapped array, a bound beside the combinator and a "
+            "`type` beside an allOf of `true` (`parser/_all_of_values.py:one_member_site_schema`); with it these "
+            "sites keep that form too: a "
+            "`$ref` member to a model (an allOf of it is a subclass), a `$ref` member with value keywords beside it, a "
+            "`$dynamicRef` or `$recursiveRef` member, and a `$ref` member beside `nullable` only, whose site would "
+            "lose the target's bounds under `--strict-nullable` (#7846); an allOf of one `patternProperties` object "
+            "is written as an empty model without it, and with it as the pattern-key dict the object is written as in "
+            "its place, which rejects keys no pattern names unless `--generate-schema-validators` is given"
+        ),
+        fix=KEEP,
+        witness=(
+            "--input",
+            "tests/data/jsonschema/one_member_combinators.json",
+            "--input-file-type",
+            "jsonschema",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--field-constraints",
+            "--collapse-root-models",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ),
+        option="--read-one-member-combinators-as-their-member",
+    ),
+    LegacyRow(
         "legacy-inherited-enum-by-default-name",
         (
             "the check of a discriminated union finds the Enum typing the tag field a variant inherits by the Python "
@@ -3681,6 +3739,28 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
             "builtin",
         ),
         option="--merge-config-of-generated-bases",
+    ),
+    LegacyRow(
+        "legacy-defaults-build-only-the-field-model",
+        (
+            "a dataclass default is built as a model only where it is one object for a model the field's type names, "
+            "from the object as it is, so the models a list, tuple or mapping default holds stay dicts; the "
+            "`build_default_values` pass decides it with `_DataclassConstruction.released_value` (model/dataclass.py) "
+            "and records the call as a render fact, so `field.default` still holds the object a custom template reads"
+        ),
+        fix=7749,
+        witness=(
+            "--input",
+            "tests/data/jsonschema/model_instances_in_defaults.json",
+            "--input-file-type",
+            "jsonschema",
+            "--output-model-type",
+            "dataclasses.dataclass",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ),
+        option="--deserialize-default-values model",
     ),
     LegacyRow(
         "legacy-custom-type-config-at-init",
@@ -4375,6 +4455,23 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
             "builtin",
         ),
         option="--keep-typed-input-model-root-python-types",
+    ),
+    LegacyRow(
+        "legacy-input-model-validation-alias-property",
+        (
+            "the `x-python-type` an input model writes for a field Pydantic holds goes to the property its validation "
+            "alias names, not to the one Pydantic writes for it: a model read by name (`validate_by_alias=False`) "
+            "types an aliased `set` field by its schema as `list`; the fields JSON Schema cannot type pair with the "
+            "written property (`input_model.py:_model_properties`)"
+        ),
+        fix=7829,
+        witness=(
+            "--input-model",
+            "tests.data.python.input_model.wire_types:SetBesideCallable",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ),
     ),
     LegacyRow(
         "legacy-str-subclass-host-repr",

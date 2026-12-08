@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: blobfile
-Version: 3.3.0
-Summary: Read GCS, ABS and local paths with the same interface, clone of tensorflow.io.gfile
+Version: 4.0.0
+Summary: Read S3, GCS, ABS and local paths with the same interface, clone of tensorflow.io.gfile
 Author: Christopher Hesse
 License: Public Domain
 Project-URL: Homepage, https://github.com/blobfile/blobfile
@@ -10,15 +10,17 @@ Description-Content-Type: text/markdown
 License-File: LICENSE
 Requires-Dist: pycryptodomex>=3.8
 Requires-Dist: urllib3>=2
-Requires-Dist: lxml>=4.9
+Requires-Dist: lxml>=5
 Requires-Dist: filelock>=3.0
+Provides-Extra: s3
+Requires-Dist: boto3[crt]>=1.41.5; extra == "s3"
 Dynamic: license-file
 
 # blobfile
 
-This is a library that provides a Python-like interface for reading local and remote files (only from blob storage), with an API similar to `open()` as well as some of the `os.path` and `shutil` functions.  `blobfile` supports local paths, Google Cloud Storage paths (`gs://<bucket>`), and Azure Blob Storage paths (`az://<account>/<container>` or `https://<account>.blob.core.windows.net/<container>/`).
+This is a library that provides a Python-like interface for reading local and remote files (only from blob storage), with an API similar to `open()` as well as some of the `os.path` and `shutil` functions.  `blobfile` supports local paths, Amazon S3 paths (`s3://<bucket>/<key>`), Google Cloud Storage paths (`gs://<bucket>`), and Azure Blob Storage paths (`az://<account>/<container>` or `https://<account>.blob.core.windows.net/<container>/`).
 
-The main function is `BlobFile`, which lets you open local and remote files that act more or less like local ones.  There are also a few additional functions such as `basename`, `dirname`, and `join`, which mostly do the same thing as their `os.path` namesakes, only they also support GCS paths and ABS paths.
+The main function is `BlobFile`, which lets you open local and remote files that act more or less like local ones.  There are also a few additional functions such as `basename`, `dirname`, and `join`, which mostly do the same thing as their `os.path` namesakes, only they also support cloud storage paths.
 
 This library is inspired by TensorFlow's [`gfile`](https://www.tensorflow.org/api_docs/python/tf/io/gfile/GFile) but does not have exactly the same interface.
 
@@ -27,6 +29,8 @@ This library is inspired by TensorFlow's [`gfile`](https://www.tensorflow.org/ap
 ```sh
 pip install blobfile
 ```
+
+For Amazon S3 support, install the AWS SDK extra with `pip install 'blobfile[s3]'`.
 
 ## Usage
 
@@ -108,6 +112,10 @@ There are a few bonus functions:
 
 ## Authentication
 
+### Amazon S3
+
+S3 uses the AWS SDK credential chain, including environment variables, shared profiles, and IAM roles. Set `AWS_PROFILE` to select a named profile.
+
 ### Google Cloud Storage
 
 The following methods will be tried in order:
@@ -131,7 +139,7 @@ If access using credentials fails, anonymous access will be tried.  `blobfile` s
 
 ## Paths
 
-For Google Cloud Storage and Azure Blobs, directories don't really exist.  These storage systems store the files in a single flat list.  The "/" separators are just part of the filenames and there is no need to call the equivalent of `os.mkdir` on one of these systems.
+For Amazon S3, Google Cloud Storage, and Azure Blobs, directories don't really exist.  These storage systems store the files in a single flat list.  The "/" separators are just part of the filenames and there is no need to call the equivalent of `os.mkdir` on one of these systems.
 
 <!-- As a result, directories can be either "implicit" or "explicit".
 
@@ -151,6 +159,10 @@ GCS paths have the format `gs://<bucket>/<blob>`, you cannot perform any operati
 ### Azure Blobs
 
 Azure Blobs URLs have the format `az://<account>/<container>` or `https://<account>.blob.core.windows.net/<container>/<blob>`.  The highest you can go up the hierarchy is `az://<account>/<container>/`, `blobfile` cannot perform any operations on `az://<account>/`.  The `https://` url is the output format by default, but the `az://` urls are accepted as inputs and you can set `output_az_paths=True` to get `az://` urls as output.
+
+### Amazon S3
+
+Amazon S3 paths have the format `s3://<bucket>/<key>`.
 
 ## Errors
 

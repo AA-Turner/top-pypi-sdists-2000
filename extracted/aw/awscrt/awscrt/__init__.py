@@ -19,7 +19,7 @@ __all__ = [
     'websocket',
 ]
 
-__version__ = '0.38.2'
+__version__ = '0.38.3'
 
 
 class NativeResource:

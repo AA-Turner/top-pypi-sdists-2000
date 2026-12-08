@@ -147,6 +147,10 @@ class AutonomousDatabase(object):
     #: This constant has a value of "LH"
     DB_WORKLOAD_LH = "LH"
 
+    #: A constant which can be used with the db_workload property of a AutonomousDatabase.
+    #: This constant has a value of "VEC"
+    DB_WORKLOAD_VEC = "VEC"
+
     #: A constant which can be used with the data_safe_status property of a AutonomousDatabase.
     #: This constant has a value of "REGISTERING"
     DATA_SAFE_STATUS_REGISTERING = "REGISTERING"
@@ -610,7 +614,7 @@ class AutonomousDatabase(object):
 
         :param db_workload:
             The value to assign to the db_workload property of this AutonomousDatabase.
-            Allowed values for this property are: "OLTP", "DW", "AJD", "APEX", "LH", 'UNKNOWN_ENUM_VALUE'.
+            Allowed values for this property are: "OLTP", "DW", "AJD", "APEX", "LH", "VEC", 'UNKNOWN_ENUM_VALUE'.
             Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
         :type db_workload: str
 
@@ -3213,19 +3217,18 @@ class AutonomousDatabase(object):
         """
         Gets the db_workload of this AutonomousDatabase.
         The Autonomous AI Database workload type. The following values are valid:
+
         - OLTP - indicates an Autonomous AI Transaction Processing database
         - DW - indicates an Autonomous AI Lakehouse database
         - AJD - indicates an Autonomous AI JSON Database
-        - APEX - indicates an Autonomous AI Database with the Oracle APEX AI Application Development workload type.
+        - APEX - indicates an Autonomous AI Database with the Oracle APEX Application Development workload type.
         - LH - indicates an Oracle Autonomous AI Lakehouse database
-
-        **Note** Starting December 2026, DW will not be supported as a valid value for this parameter.
+        - VEC - indicates an Autonomous AI Vector Database
         When creating an Autonomous AI Database, if this parameter is not specified, the default value is `OLTP`.
-
 
         This cannot be updated in parallel with any of the following: licenseModel, dbEdition, cpuCoreCount, computeCount, computeModel, adminPassword, whitelistedIps, isMTLSConnectionRequired, privateEndpointLabel, nsgIds, dbVersion, isRefreshable, dbName, scheduledOperations, dbToolsDetails, isLocalDataGuardEnabled, or isFreeTier.
 
-        Allowed values for this property are: "OLTP", "DW", "AJD", "APEX", "LH", 'UNKNOWN_ENUM_VALUE'.
+        Allowed values for this property are: "OLTP", "DW", "AJD", "APEX", "LH", "VEC", 'UNKNOWN_ENUM_VALUE'.
         Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
 
 
@@ -3239,15 +3242,14 @@ class AutonomousDatabase(object):
         """
         Sets the db_workload of this AutonomousDatabase.
         The Autonomous AI Database workload type. The following values are valid:
+
         - OLTP - indicates an Autonomous AI Transaction Processing database
         - DW - indicates an Autonomous AI Lakehouse database
         - AJD - indicates an Autonomous AI JSON Database
-        - APEX - indicates an Autonomous AI Database with the Oracle APEX AI Application Development workload type.
+        - APEX - indicates an Autonomous AI Database with the Oracle APEX Application Development workload type.
         - LH - indicates an Oracle Autonomous AI Lakehouse database
-
-        **Note** Starting December 2026, DW will not be supported as a valid value for this parameter.
+        - VEC - indicates an Autonomous AI Vector Database
         When creating an Autonomous AI Database, if this parameter is not specified, the default value is `OLTP`.
-
 
         This cannot be updated in parallel with any of the following: licenseModel, dbEdition, cpuCoreCount, computeCount, computeModel, adminPassword, whitelistedIps, isMTLSConnectionRequired, privateEndpointLabel, nsgIds, dbVersion, isRefreshable, dbName, scheduledOperations, dbToolsDetails, isLocalDataGuardEnabled, or isFreeTier.
 
@@ -3255,7 +3257,7 @@ class AutonomousDatabase(object):
         :param db_workload: The db_workload of this AutonomousDatabase.
         :type: str
         """
-        allowed_values = ["OLTP", "DW", "AJD", "APEX", "LH"]
+        allowed_values = ["OLTP", "DW", "AJD", "APEX", "LH", "VEC"]
         if not value_allowed_none_or_none_sentinel(db_workload, allowed_values):
             db_workload = 'UNKNOWN_ENUM_VALUE'
         self._db_workload = db_workload

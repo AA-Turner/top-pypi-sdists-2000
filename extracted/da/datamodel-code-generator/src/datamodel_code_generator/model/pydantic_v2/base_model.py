@@ -15,7 +15,7 @@ from functools import partial
 from itertools import chain
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Optional, TypeVar, cast
 from warnings import warn
 
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -33,7 +33,7 @@ from datamodel_code_generator._model_keys import FIELDLESS_SITE_KEY as FIELDLESS
 from datamodel_code_generator._model_keys import (
     is_fieldless_site,
 )
-from datamodel_code_generator._python_syntax import call_text, holds_lone_surrogate
+from datamodel_code_generator._python_syntax import call_text, holds_lone_surrogate, subscript_text
 from datamodel_code_generator._reference_graph import EdgeKind
 from datamodel_code_generator._regex_syntax import (
     pattern_engine,
@@ -41,7 +41,7 @@ from datamodel_code_generator._regex_syntax import (
 )
 from datamodel_code_generator._requirements import CONFIG_KEY_REQUIREMENTS, REQUIREMENTS, form_path
 from datamodel_code_generator._shared_types import Error
-from datamodel_code_generator.enums import AliasGenerator, DataModelType
+from datamodel_code_generator.enums import AliasGenerator, DataModelType, UnionMode
 from datamodel_code_generator.imports import (
     IMPORT_ANNOTATED,
     IMPORT_ANY,
@@ -813,6 +813,11 @@ def _validates_as_union(data_type: DataType) -> bool:
     return len({*iter_union_choices(bound.expression)}) > 1
 
 
+_UNION_MODES: Final[dict[str, UnionMode]] = {mode.value: mode for mode in UnionMode}
+"""The ``union_mode`` text a schema keeps as a field extra, by the Pydantic mode it names; the field takes the mode,
+the form ``--union-mode`` stores."""
+
+
 class DataModelField(_PydanticBaseDataModelField):
     """Pydantic v2 field with Field() constraints and json_schema_extra support."""
 
@@ -842,7 +847,7 @@ class DataModelField(_PydanticBaseDataModelField):
         "pattern",
     }
     _DEFAULT_FIELD_KEYS: ClassVar[frozenset[str]] = _PYDANTIC_V2_DEFAULT_FIELD_KEYS
-    constraints: Optional[Constraints] = None  # ty: ignore[invalid-mutable-override]
+    constraints: Optional[Constraints] = None  # ty: ignore[incompatible-mutable-override]
     can_have_extra_keys: ClassVar[bool] = False
     _PYDANTIC_EXTRA_FIELD_NAME: ClassVar[str] = "__pydantic_extra__"
     _PYDANTIC_EXTRA_PLAIN_ANNOTATION_KEY: ClassVar[str] = "pydantic_extra_plain_annotation"
@@ -923,6 +928,8 @@ class DataModelField(_PydanticBaseDataModelField):
         """Validate and convert example to examples list."""
         if not isinstance(values, dict):  # pragma: no cover - pydantic validates extras to a dict first
             return values
+        if isinstance(mode := values.get("union_mode"), str) and mode in _UNION_MODES:
+            values["union_mode"] = _UNION_MODES[mode]
         if "examples" in values:
             return values
 
@@ -1031,9 +1038,15 @@ class DataModelField(_PydanticBaseDataModelField):
         return self._type_hint_with_missing_sentinel(type_hint)
 
     def _type_hint_with_missing_sentinel(self, type_hint: str) -> str:
-        """Write ``MISSING`` after the hint as written, which a union in it keeps (``legacy-missing-appended``)."""
+        """Write ``MISSING`` after the hint as written, which a union in it keeps (``legacy-missing-appended``).
+
+        The hint takes the plan's ``annotated_call``, the discriminator of its union, before ``MISSING`` joins it.
+        """
         if not type_hint:
             return _MISSING_SENTINEL
+        if (variants := self._render_plan().annotated_call) is not None:
+            call = self._render_field_call(self._call_arguments(variants))
+            type_hint = subscript_text("Annotated", (type_hint, call))
         return join_union((type_hint, _MISSING_SENTINEL), union_operator=self._use_union_operator)
 
     @property
@@ -1103,13 +1116,13 @@ class DataModelField(_PydanticBaseDataModelField):
             case None:
                 pass
             case union_mode if (
-                union_mode.value
+                isinstance(mode := union_mode.value, UnionMode)
                 and self.data_type.is_union
                 and "discriminator" not in args
                 and _UNION_WRAPPING_CONSTRAINTS.isdisjoint(args.data())
                 and _validates_as_union(self.data_type)
             ):
-                args.put("union_mode", cast("Any", union_mode.value).value, _UNION_MODE, union_mode.items)
+                args.put("union_mode", mode.value, _UNION_MODE, union_mode.items)
             case union_mode:
                 args.omit_entry(union_mode, "union-mode-inapplicable", _UNION_MODE)
 

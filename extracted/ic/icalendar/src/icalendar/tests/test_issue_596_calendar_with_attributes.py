@@ -1,6 +1,6 @@
 """Create a new method for the Calendar class.
 
-See https://github.com/collective/icalendar/issues/596
+See https://github.com/PyCalendar/icalendar/issues/596
 """
 
 import pytest

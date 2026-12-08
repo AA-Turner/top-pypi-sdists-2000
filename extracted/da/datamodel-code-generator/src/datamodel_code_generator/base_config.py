@@ -430,6 +430,7 @@ class BaseGenerateConfig(BaseModel):
     read_refs_in_their_resources: bool = False
     read_single_allof_refs_in_their_documents: bool = False
     read_ref_siblings_in_closed_allof_members: bool = False
+    read_one_member_combinators_as_their_member: bool = False
     ignore_ref_siblings_by_schema_version: bool = False
     read_yaml_1_1_numbers_as_text: bool = False
     use_msgspec_tagged_unions: bool = False
@@ -557,6 +558,7 @@ class BaseGenerateConfig(BaseModel):
     keep_enum_literal_aliases: bool = False
     keep_reference_null_on_collapsed_root_models: bool = False
     keep_shared_members_on_collapsed_root_models: bool = False
+    keep_discriminators_on_collapsed_root_models: bool = False
     collapse_constrained_root_models_as_annotated: bool = False
     remove_unused_models_beside_type_overrides: bool = False
     keep_self_referencing_array_items: bool = False
@@ -570,6 +572,7 @@ class BaseGenerateConfig(BaseModel):
     use_root_model_type_alias: bool = False
     use_validate_default_for_root_model_type_aliases: bool = False
     keep_constrained_map_roots_as_classes: bool = False
+    keep_root_model_bases_of_fieldless_children: bool = False
     use_plain_alias_for_recursive_models: bool = False
     special_field_name_prefix: str | None = None
     remove_special_field_name_prefix: bool = False

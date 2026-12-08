@@ -1,13 +1,16 @@
 mod converter;
+mod exported_arrow_stream;
 
+use crate::apis::database_driver_v1::ApiError;
 use crate::apis::database_driver_v1::BindingType;
 use crate::apis::database_driver_v1::DatabaseDriverV1;
 use crate::apis::database_driver_v1::FetchChunkInput;
 use crate::apis::database_driver_v1::Setting;
+use crate::apis::database_driver_v1::StageTransferOptions;
 use crate::apis::database_driver_v1::error::{
     ConfigurationSnafu, InvalidWifProviderSnafu, WorkloadIdentityAttestationSnafu,
 };
-use crate::apis::operation_ctx::OperationCtx;
+use crate::apis::operation_ctx::{OperationCtx, run_opt};
 use crate::chunks::ChunkFormatKind;
 use crate::config::config_manager;
 use crate::config::path_resolver;
@@ -19,7 +22,7 @@ use crate::rest::snowflake::workload_identity;
 use crate::sensitive::SensitiveString;
 use converter::{
     ToProtobuf, column_metadata_to_row_type, core_validation_issue_to_proto,
-    proto_options_to_hashmap, reader_to_arrow_stream_ptr, toml_value_to_json,
+    proto_options_to_hashmap, reader_to_arrow_stream_ptr,
 };
 use error_trace::ErrorTrace;
 use snafu::{OptionExt, ResultExt};
@@ -29,11 +32,7 @@ use tracing::instrument;
 
 #[allow(clippy::result_large_err)]
 fn required<T>(value: Option<T>, message: &str) -> Result<T, DriverException> {
-    value.ok_or_else(|| DriverException {
-        message: message.to_string(),
-        kind: ErrorKind::InvalidArgument as i32,
-        ..Default::default()
-    })
+    value.ok_or_else(|| invalid_argument(message))
 }
 
 #[allow(clippy::result_large_err)]
@@ -44,16 +43,28 @@ fn binding_type_from_proto(
         .and_then(|b| b.binding_type)
         .map(BindingType::try_from)
         .transpose()
-        .map_err(|e| DriverException {
-            message: e,
-            kind: ErrorKind::InvalidArgument as i32,
-            ..Default::default()
-        })
+        .map_err(invalid_argument)
 }
 
-fn not_implemented(message: &str) -> DriverException {
+fn invalid_argument(message: impl Into<String>) -> DriverException {
     DriverException {
-        message: message.to_string(),
+        message: message.into(),
+        kind: ErrorKind::InvalidArgument as i32,
+        ..Default::default()
+    }
+}
+
+fn internal_error(message: impl Into<String>) -> DriverException {
+    DriverException {
+        message: message.into(),
+        kind: ErrorKind::InternalError as i32,
+        ..Default::default()
+    }
+}
+
+fn not_implemented(message: impl Into<String>) -> DriverException {
+    DriverException {
+        message: message.into(),
         kind: ErrorKind::NotImplemented as i32,
         ..Default::default()
     }
@@ -158,9 +169,13 @@ impl DatabaseDriver for DatabaseDriverImpl {
         Ok(DatabaseReleaseResponse {})
     }
 
-    #[instrument(name = "DatabaseDriverV1::database_fetch_chunk", skip(self, input))]
+    #[instrument(
+        name = "DatabaseDriverV1::database_fetch_chunk",
+        skip(self, operation_ctx, input)
+    )]
     async fn database_fetch_chunk(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: DatabaseFetchChunkRequest,
     ) -> Result<DatabaseFetchChunkResponse, DriverException> {
         let conn_handle = input.conn_handle.map(|h| h.into());
@@ -197,6 +212,7 @@ impl DatabaseDriver for DatabaseDriverImpl {
         let stream = self
             .driver
             .database_fetch_chunk(
+                operation_ctx,
                 conn_handle,
                 chunks,
                 chunk_format,
@@ -312,15 +328,19 @@ impl DatabaseDriver for DatabaseDriverImpl {
         Ok(ConnectionReleaseResponse {})
     }
 
-    #[instrument(name = "DatabaseDriverV1::connection_close", skip(self, input))]
+    #[instrument(
+        name = "DatabaseDriverV1::connection_close",
+        skip(self, operation_ctx, input)
+    )]
     async fn connection_close(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionCloseRequest,
     ) -> Result<ConnectionCloseResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
 
         self.driver
-            .connection_close(conn_handle.into())
+            .connection_close(operation_ctx, conn_handle.into())
             .await
             .to_protobuf()?;
         Ok(ConnectionCloseResponse {})
@@ -375,9 +395,13 @@ impl DatabaseDriver for DatabaseDriverImpl {
         ))
     }
 
-    #[instrument(name = "DatabaseDriverV1::connection_get_objects", skip(self, input))]
+    #[instrument(
+        name = "DatabaseDriverV1::connection_get_objects",
+        skip(self, operation_ctx, input)
+    )]
     async fn connection_get_objects(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionGetObjectsRequest,
     ) -> Result<ConnectionGetObjectsResponse, DriverException> {
         use crate::apis::database_driver_v1::GetObjectsRequest;
@@ -396,7 +420,7 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
         let info = self
             .driver
-            .connection_get_objects(req)
+            .connection_get_objects(operation_ctx, req)
             .await
             .to_protobuf()?;
 
@@ -434,17 +458,18 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     #[instrument(
         name = "DatabaseDriverV1::connection_commit",
-        skip(self, input),
+        skip(self, operation_ctx, input),
         fields(conn_handle = tracing::field::Empty)
     )]
     async fn connection_commit(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionCommitRequest,
     ) -> Result<ConnectionCommitResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
         tracing::Span::current().record("conn_handle", tracing::field::debug(&conn_handle));
         self.driver
-            .connection_commit(conn_handle.into())
+            .connection_commit(operation_ctx, conn_handle.into())
             .await
             .to_protobuf()?;
         Ok(ConnectionCommitResponse {})
@@ -452,17 +477,18 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     #[instrument(
         name = "DatabaseDriverV1::connection_rollback",
-        skip(self, input),
+        skip(self, operation_ctx, input),
         fields(conn_handle = tracing::field::Empty)
     )]
     async fn connection_rollback(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionRollbackRequest,
     ) -> Result<ConnectionRollbackResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
         tracing::Span::current().record("conn_handle", tracing::field::debug(&conn_handle));
         self.driver
-            .connection_rollback(conn_handle.into())
+            .connection_rollback(operation_ctx, conn_handle.into())
             .await
             .to_protobuf()?;
         Ok(ConnectionRollbackResponse {})
@@ -470,18 +496,19 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     #[instrument(
         name = "DatabaseDriverV1::connection_set_autocommit",
-        skip(self, input),
+        skip(self, operation_ctx, input),
         fields(conn_handle = tracing::field::Empty, autocommit = tracing::field::Empty)
     )]
     async fn connection_set_autocommit(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionSetAutocommitRequest,
     ) -> Result<ConnectionSetAutocommitResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
         tracing::Span::current().record("conn_handle", tracing::field::debug(&conn_handle));
         tracing::Span::current().record("autocommit", input.autocommit);
         self.driver
-            .connection_set_autocommit(conn_handle.into(), input.autocommit)
+            .connection_set_autocommit(operation_ctx, conn_handle.into(), input.autocommit)
             .await
             .to_protobuf()?;
         Ok(ConnectionSetAutocommitResponse {})
@@ -489,11 +516,12 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     #[instrument(
         name = "DatabaseDriverV1::connection_use_database",
-        skip(self, input),
+        skip(self, operation_ctx, input),
         fields(conn_handle = tracing::field::Empty, database = tracing::field::Empty)
     )]
     async fn connection_use_database(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionUseDatabaseRequest,
     ) -> Result<ConnectionUseDatabaseResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
@@ -502,7 +530,7 @@ impl DatabaseDriver for DatabaseDriverImpl {
         tracing::Span::current().record("conn_handle", tracing::field::debug(&conn_handle));
         tracing::Span::current().record("database", input.database.trim());
         self.driver
-            .connection_use_database(conn_handle.into(), &input.database)
+            .connection_use_database(operation_ctx, conn_handle.into(), &input.database)
             .await
             .to_protobuf()?;
         Ok(ConnectionUseDatabaseResponse {})
@@ -510,18 +538,24 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     #[instrument(
         name = "DatabaseDriverV1::connection_use_schema",
-        skip(self, input),
+        skip(self, operation_ctx, input),
         fields(conn_handle = tracing::field::Empty, schema = tracing::field::Empty)
     )]
     async fn connection_use_schema(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionUseSchemaRequest,
     ) -> Result<ConnectionUseSchemaResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
         tracing::Span::current().record("conn_handle", tracing::field::debug(&conn_handle));
         tracing::Span::current().record("schema", input.schema.trim());
         self.driver
-            .connection_use_schema(conn_handle.into(), &input.schema)
+            .connection_use_schema(
+                operation_ctx,
+                conn_handle.into(),
+                input.database.as_deref(),
+                &input.schema,
+            )
             .await
             .to_protobuf()?;
         Ok(ConnectionUseSchemaResponse {})
@@ -685,13 +719,80 @@ impl DatabaseDriver for DatabaseDriverImpl {
         input: ConnectionUploadStreamBeginRequest,
     ) -> Result<ConnectionUploadStreamBeginResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
-        let upload_handle = self
-            .driver
-            .connection_upload_stream_begin(conn_handle.into(), input.sql)
-            .await
-            .to_protobuf()?;
+        let target = required(input.target, "Upload stream target is required")?;
+        let upload_handle = match target {
+            connection_upload_stream_begin_request::Target::Sql(sql) => {
+                self.driver
+                    .connection_upload_stream_begin(conn_handle.into(), sql)
+                    .await
+            }
+            connection_upload_stream_begin_request::Target::Stage(stage) => {
+                self.driver
+                    .connection_stage_upload_stream_begin(
+                        conn_handle.into(),
+                        stage.stage_location,
+                        StageTransferOptions::new(stage.options),
+                    )
+                    .await
+            }
+        }
+        .to_protobuf()?;
         Ok(ConnectionUploadStreamBeginResponse {
             upload_handle: Some(upload_handle.into()),
+        })
+    }
+
+    #[instrument(
+        name = "DatabaseDriverV1::connection_stage_upload",
+        skip(self, operation_ctx, input)
+    )]
+    async fn connection_stage_upload(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        input: ConnectionStageUploadRequest,
+    ) -> Result<ConnectionStageUploadResponse, DriverException> {
+        let conn_handle = required(input.conn_handle, "Connection handle is required")?;
+        let info = self
+            .driver
+            .connection_stage_upload(
+                operation_ctx,
+                conn_handle.into(),
+                input.local_file_name,
+                input.stage_location,
+                StageTransferOptions::new(input.options),
+            )
+            .await
+            .to_protobuf()?;
+        Ok(ConnectionStageUploadResponse {
+            result_set_handle: Some(info.handle.into()),
+            result_descriptor: Some(info.descriptor.into()),
+        })
+    }
+
+    #[instrument(
+        name = "DatabaseDriverV1::connection_stage_download",
+        skip(self, operation_ctx, input)
+    )]
+    async fn connection_stage_download(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        input: ConnectionStageDownloadRequest,
+    ) -> Result<ConnectionStageDownloadResponse, DriverException> {
+        let conn_handle = required(input.conn_handle, "Connection handle is required")?;
+        let info = self
+            .driver
+            .connection_stage_download(
+                operation_ctx,
+                conn_handle.into(),
+                input.stage_location,
+                input.target_directory,
+                StageTransferOptions::new(input.options),
+            )
+            .await
+            .to_protobuf()?;
+        Ok(ConnectionStageDownloadResponse {
+            result_set_handle: Some(info.handle.into()),
+            result_descriptor: Some(info.descriptor.into()),
         })
     }
 
@@ -713,16 +814,17 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     #[instrument(
         name = "DatabaseDriverV1::connection_upload_stream_finish",
-        skip(self, input)
+        skip(self, operation_ctx, input)
     )]
     async fn connection_upload_stream_finish(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionUploadStreamFinishRequest,
     ) -> Result<ConnectionUploadStreamFinishResponse, DriverException> {
         let upload_handle = required(input.upload_handle, "Upload stream handle is required")?;
         let rs_info = self
             .driver
-            .connection_upload_stream_finish(upload_handle.into())
+            .connection_upload_stream_finish(operation_ctx, upload_handle.into())
             .await
             .to_protobuf()?;
         Ok(ConnectionUploadStreamFinishResponse {
@@ -749,16 +851,18 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     #[instrument(
         name = "DatabaseDriverV1::connection_download_stream_begin",
-        skip(self, input)
+        skip(self, operation_ctx, input)
     )]
     async fn connection_download_stream_begin(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionDownloadStreamBeginRequest,
     ) -> Result<ConnectionDownloadStreamBeginResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
         let (download_handle, total_len) = self
             .driver
             .download_stream_begin(
+                operation_ctx,
                 conn_handle.into(),
                 input.stage_name,
                 input.source_filename,
@@ -774,19 +878,23 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     #[instrument(
         name = "DatabaseDriverV1::connection_download_stream_chunk",
-        skip(self, input)
+        skip(self, operation_ctx, input)
     )]
     async fn connection_download_stream_chunk(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionDownloadStreamChunkRequest,
     ) -> Result<ConnectionDownloadStreamChunkResponse, DriverException> {
         let download_handle =
             required(input.download_handle, "Download stream handle is required")?;
-        let (data, eof) = self
-            .driver
-            .download_stream_chunk(download_handle.into(), input.max_len)
-            .await
-            .to_protobuf()?;
+        let (data, eof) = run_opt(
+            operation_ctx,
+            "connection_download_stream_chunk",
+            self.driver
+                .download_stream_chunk(download_handle.into(), input.max_len),
+        )
+        .await
+        .to_protobuf()?;
         Ok(ConnectionDownloadStreamChunkResponse { data, eof })
     }
 
@@ -827,16 +935,20 @@ impl DatabaseDriver for DatabaseDriverImpl {
         Ok(result.into())
     }
 
-    #[instrument(name = "DatabaseDriverV1::connection_abort_query", skip(self, input))]
+    #[instrument(
+        name = "DatabaseDriverV1::connection_abort_query",
+        skip(self, operation_ctx, input)
+    )]
     async fn connection_abort_query(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionAbortQueryRequest,
     ) -> Result<ConnectionAbortQueryResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
 
         let outcome = self
             .driver
-            .connection_abort_query(conn_handle.into(), input.query_id)
+            .connection_abort_query(operation_ctx, conn_handle.into(), input.query_id)
             .await
             .to_protobuf()?;
 
@@ -891,11 +1003,7 @@ impl DatabaseDriver for DatabaseDriverImpl {
             Ok(TokenRequestType::Issue) => "ISSUE",
             Ok(TokenRequestType::Renew) => "RENEW",
             _ => {
-                return Err(DriverException {
-                    message: "request_type must be ISSUE or RENEW".to_string(),
-                    kind: ErrorKind::InvalidArgument as i32,
-                    ..Default::default()
-                });
+                return Err(invalid_argument("request_type must be ISSUE or RENEW"));
             }
         };
 
@@ -911,9 +1019,13 @@ impl DatabaseDriver for DatabaseDriverImpl {
         })
     }
 
-    #[instrument(name = "DatabaseDriverV1::connection_heartbeat", skip(self, input))]
+    #[instrument(
+        name = "DatabaseDriverV1::connection_heartbeat",
+        skip(self, operation_ctx, input)
+    )]
     async fn connection_heartbeat(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ConnectionHeartbeatRequest,
     ) -> Result<ConnectionHeartbeatResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
@@ -922,7 +1034,7 @@ impl DatabaseDriver for DatabaseDriverImpl {
             .map(|s| std::time::Duration::from_secs(s as u64));
         let valid = self
             .driver
-            .connection_heartbeat_with_timeout(conn_handle.into(), timeout)
+            .connection_heartbeat_with_timeout(operation_ctx, conn_handle.into(), timeout)
             .await
             .to_protobuf()?;
         Ok(ConnectionHeartbeatResponse { valid })
@@ -1133,20 +1245,51 @@ impl DatabaseDriver for DatabaseDriverImpl {
         ))
     }
 
-    #[instrument(name = "DatabaseDriverV1::result_set_get_stream", skip(self, input))]
+    #[instrument(
+        name = "DatabaseDriverV1::result_set_get_stream",
+        skip(self, operation_ctx, input)
+    )]
     async fn result_set_get_stream(
         &self,
+        operation_ctx: Option<&OperationCtx>,
         input: ResultSetGetStreamRequest,
     ) -> Result<ResultSetGetStreamResponse, DriverException> {
         let handle = required(input.result_set_handle, "ResultSet handle is required")?;
 
-        let result = self
-            .driver
-            .result_set_get_stream(handle.into())
-            .await
-            .to_protobuf()?;
+        let result = run_opt(
+            operation_ctx,
+            "result_set_get_stream",
+            self.driver.result_set_get_stream(handle.into()),
+        )
+        .await
+        .to_protobuf()?;
 
         Ok(result.into())
+    }
+
+    #[instrument(
+        name = "DatabaseDriverV1::result_set_export_stream",
+        skip(self, operation_ctx, input)
+    )]
+    async fn result_set_export_stream(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        input: ResultSetExportStreamRequest,
+    ) -> Result<ResultSetExportStreamResponse, DriverException> {
+        let handle = required(input.result_set_handle, "ResultSet handle is required")?;
+
+        exported_arrow_stream::export_stream(input.out_stream, async {
+            run_opt(
+                operation_ctx,
+                "result_set_export_stream",
+                self.driver.result_set_get_stream(handle.into()),
+            )
+            .await
+            .to_protobuf()
+        })
+        .await?;
+
+        Ok(ResultSetExportStreamResponse {})
     }
 
     #[instrument(name = "DatabaseDriverV1::result_set_get_chunks", skip(self, input))]
@@ -1177,37 +1320,42 @@ impl DatabaseDriver for DatabaseDriverImpl {
         Ok(ResultSetReleaseResponse {})
     }
 
+    #[instrument(
+        name = "DatabaseDriverV1::arrow_stream_get_next_batch",
+        skip(self, operation_ctx, input)
+    )]
+    async fn arrow_stream_get_next_batch(
+        &self,
+        operation_ctx: Option<&OperationCtx>,
+        input: ArrowStreamGetNextBatchRequest,
+    ) -> Result<ArrowStreamGetNextBatchResponse, DriverException> {
+        run_opt(operation_ctx, "arrow_stream_get_next_batch", async {
+            Ok::<_, ApiError>(())
+        })
+        .await
+        .to_protobuf()?;
+        let ArrowStreamGetNextBatchRequest { stream, out_array } = input;
+        exported_arrow_stream::get_next_batch(stream, out_array).await
+    }
+
     #[instrument(name = "DatabaseDriverV1::config_load_all_sections", skip(self, input))]
     async fn config_load_all_sections(
         &self,
         input: ConfigLoadAllSectionsRequest,
     ) -> Result<ConfigLoadAllSectionsResponse, DriverException> {
-        let paths = if input.config_file.is_some() || input.connections_file.is_some() {
-            path_resolver::ConfigPaths {
-                config_file: input.config_file.map(std::path::PathBuf::from),
-                connections_file: input.connections_file.map(std::path::PathBuf::from),
-            }
-        } else {
-            path_resolver::get_config_paths()
-                .context(ConfigurationSnafu)
-                .to_protobuf()?
-        };
         let permission_check = if input.skip_permissions {
             FilePermissionCheck::UnsafeDisabled
         } else {
             FilePermissionCheck::Enabled
         };
-        let merged_toml =
-            config_manager::load_all_config_merged_toml_with_paths(&paths, permission_check)
-                .context(ConfigurationSnafu)
-                .to_protobuf()?;
-
-        let nested_json = toml_value_to_json(&merged_toml);
-        let config_json = serde_json::to_string(&nested_json).map_err(|e| DriverException {
-            message: format!("Failed to serialize config to JSON: {e}"),
-            kind: ErrorKind::InternalError as i32,
-            ..Default::default()
-        })?;
+        let config_json = config_manager::load_all_config_json(
+            input.config_file.map(std::path::PathBuf::from),
+            input.connections_file.map(std::path::PathBuf::from),
+            permission_check,
+        )
+        .context(ConfigurationSnafu)
+        .to_protobuf()?
+        .to_string();
 
         Ok(ConfigLoadAllSectionsResponse { config_json })
     }
@@ -1221,16 +1369,12 @@ impl DatabaseDriver for DatabaseDriverImpl {
             .context(ConfigurationSnafu)
             .to_protobuf()?;
 
-        let config_file = paths.config_file.ok_or_else(|| DriverException {
-            message: "Configuration path for config file is unavailable".to_string(),
-            kind: ErrorKind::InternalError as i32,
-            ..Default::default()
-        })?;
+        let config_file = paths
+            .config_file
+            .ok_or_else(|| internal_error("Configuration path for config file is unavailable"))?;
 
-        let connections_file = paths.connections_file.ok_or_else(|| DriverException {
-            message: "Configuration path for connections file is unavailable".to_string(),
-            kind: ErrorKind::InternalError as i32,
-            ..Default::default()
+        let connections_file = paths.connections_file.ok_or_else(|| {
+            internal_error("Configuration path for connections file is unavailable")
         })?;
 
         Ok(ConfigGetPathsResponse {
@@ -1241,9 +1385,9 @@ impl DatabaseDriver for DatabaseDriverImpl {
 
     // -- Workload Identity Federation (WIF) operations --
 
-    /// Unlike every other `async_first` RPC, cancellation is observed here in the
-    /// dispatch rather than in an `apis::` impl: this operation has no driver-level
-    /// counterpart to observe it in — the whole of it lives in this function.
+    /// Cancellation is observed here in the dispatch rather than in an `apis::`
+    /// impl: this operation has no driver-level counterpart to observe it in — the
+    /// whole of it lives in this function.
     #[instrument(
         name = "DatabaseDriverV1::wif_create_attestation",
         skip(self, operation_ctx, input)
@@ -1290,15 +1434,14 @@ impl DatabaseDriver for DatabaseDriverImpl {
         // — which each await a cloud metadata or IdP endpoint — `operation_ctx` is the only
         // thing that can end the call short of the endpoint answering. The OIDC
         // provider makes no request and so has nothing to observe.
-        let create = async {
+        let create = Box::pin(async {
             workload_identity::create_attestation(&client, None, &config, Some(roots))
                 .await
                 .context(WorkloadIdentityAttestationSnafu)
-        };
-        let attestation =
-            crate::apis::operation_ctx::run_opt(operation_ctx, "wif_create_attestation", create)
-                .await
-                .to_protobuf()?;
+        });
+        let attestation = run_opt(operation_ctx, "wif_create_attestation", create)
+            .await
+            .to_protobuf()?;
 
         Ok(WifCreateAttestationResponse {
             provider: attestation.provider.to_string(),
@@ -1337,16 +1480,13 @@ impl DatabaseDriver for DatabaseDriverImpl {
         input: TelemetrySendWrapperErrorRequest,
     ) -> Result<TelemetrySendResponse, DriverException> {
         let conn_handle = required(input.conn_handle, "Connection handle is required")?;
-        let handle = Handle::from(conn_handle);
-
-        let (telemetry_id, wrapper_identity) =
-            self.driver.telemetry_id_and_identity_for_conn(handle).await;
-        let span = crate::snowflake_op_span!("wrapper_error", telemetry_id);
-        let _guard = span.enter();
-        if let Some(ref identity) = wrapper_identity {
-            crate::telemetry::record_wrapper_identity_on_span(identity);
-        }
-        crate::telemetry::record_exception(&input.exception_type, &input.error_source);
+        self.driver
+            .record_wrapper_error(
+                Handle::from(conn_handle),
+                &input.exception_type,
+                &input.error_source,
+            )
+            .await;
 
         Ok(TelemetrySendResponse {})
     }
@@ -1590,6 +1730,10 @@ pub trait DatabaseDriverClientBlockingExt {
         &self,
         input: ConnectionGetQueryStatusRequest,
     ) -> BlockingProtoResult<ConnectionGetQueryStatusResponse>;
+    fn connection_get_objects_blocking(
+        &self,
+        input: ConnectionGetObjectsRequest,
+    ) -> BlockingProtoResult<ConnectionGetObjectsResponse>;
 }
 
 #[allow(clippy::result_large_err)]
@@ -1876,5 +2020,12 @@ impl DatabaseDriverClientBlockingExt for DatabaseDriverClient {
         input: ConnectionGetQueryStatusRequest,
     ) -> BlockingProtoResult<ConnectionGetQueryStatusResponse> {
         block_on_client_call(self.connection_get_query_status(input))
+    }
+
+    fn connection_get_objects_blocking(
+        &self,
+        input: ConnectionGetObjectsRequest,
+    ) -> BlockingProtoResult<ConnectionGetObjectsResponse> {
+        block_on_client_call(self.connection_get_objects(input))
     }
 }

@@ -1,7 +1,7 @@
 """
 Utilities to ease the differences between async and sync code.
 
-These object offer a similar interface between sync and async versions; the
+These objects offer a similar interface between sync and async versions; the
 script async_to_sync.py will replace the async names with the sync names
 when generating the sync version.
 """
@@ -10,6 +10,7 @@ when generating the sync version.
 
 from __future__ import annotations
 
+import sys
 import time
 import queue
 import asyncio
@@ -19,6 +20,7 @@ from typing import Any, Awaitable, ParamSpec, TypeAlias, overload
 from inspect import isawaitable
 from collections.abc import Callable, Coroutine
 
+from ._stats import LockedStats, LocklessStats
 from ._compat import TypeVar
 
 logger = logging.getLogger("psycopg.pool")
@@ -30,6 +32,8 @@ Event = threading.Event
 Condition = threading.Condition
 Lock = threading.RLock
 ALock = asyncio.Lock
+Stats = LockedStats
+AStats = LocklessStats
 sleep = time.sleep
 
 Worker: TypeAlias = threading.Thread
@@ -123,13 +127,25 @@ def spawn(
     return t
 
 
+def current_task_cancelling() -> bool:
+    """
+    Return `!True` if the current task was requested to cancel.
+
+    The information is not available before Python 3.11: return `!False` there.
+    """
+    if sys.version_info >= (3, 11):
+        return bool((t := asyncio.current_task()) and t.cancelling())
+    else:
+        return False
+
+
 async def agather(
     *tasks: asyncio.Task[Any], timeout: float | None = None, timeout_hint: str = ""
 ) -> None:
     """
     Equivalent to asyncio.gather or Thread.join()
     """
-    wait = asyncio.gather(*tasks)
+    wait = asyncio.gather(*tasks, return_exceptions=True)
     try:
         if timeout is not None:
             await asyncio.wait_for(asyncio.shield(wait), timeout=timeout)

@@ -26,7 +26,19 @@ from itertools import (
 from pathlib import Path
 from stat import S_ISDIR, S_ISREG
 from threading import RLock
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, NamedTuple, Optional, TypeAlias, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Final,
+    Literal,
+    NamedTuple,
+    Optional,
+    Protocol,
+    TypeAlias,
+    TypeVar,
+    cast,
+)
 from warnings import warn
 
 from pydantic import ConfigDict, Field
@@ -66,9 +78,11 @@ from datamodel_code_generator._paths import absolute_form
 from datamodel_code_generator._python_syntax import (
     _normalize_string,
     _single_line_docstring,
+    call_text,
     escape_docstring,
     format_docstring,
     inline_comment_safe,
+    keyword_argument,
 )
 from datamodel_code_generator._python_syntax import comment_safe as comment_safe
 from datamodel_code_generator._records import record
@@ -136,6 +150,7 @@ from datamodel_code_generator.model._rendered_names import (
 from datamodel_code_generator.python_literal import (
     _make_internal_type_expression,
     _make_referencing_type_expression,
+    _ValueCall,
     message_repr,
     represent_python_value,
     stable_pformat,
@@ -211,6 +226,12 @@ _REDECLARED_FIELDS_KEY: Final = "redeclared_python_rejected_fields"
 _HINT_BODY_TYPES_KEY: Final = "_hint_body_types"
 """The copy a field keeps of each type naming a model that its hint writes from a type alias body, beside the type, by
 the ``id`` of the type (``GenerationStore.record_hint_body_types``)."""
+_DEFAULT_NAMED_TYPES_KEY: Final = "_default_named_types"
+"""The copy a field keeps of each type of another field's type that names a model its default builds or an enum its
+default holds a member of, by the ``id`` of the type (``GenerationStore.record_default_named_types``)."""
+_BUILT_DEFAULT_KEY: Final = "_built_default"
+"""The call that builds the dataclass of a field's object default as released, which the built-in renderer writes in
+place of the object (``GenerationStore.record_built_default``)."""
 _HINT_ALIAS_VALUES_KEY: Final = "_hint_alias_values"
 """The values of the evaluated type aliases that the hint of a field writes in their place, by the ``id`` of the
 reference to the alias (``GenerationStore.record_hint_alias_values``)."""
@@ -945,7 +966,6 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
         return (*self._hint_imports(plan), *self._call_imports(plan))
 
     def _hint_imports(self, plan: FieldRenderPlan) -> tuple[Import, ...]:  # noqa: ARG002
-        """Return the imports the field's type hint needs."""
         return self._collect_field_imports(needs_annotated=self.use_annotated and self.needs_annotated_import)
 
     def _call_imports(self, plan: FieldRenderPlan) -> tuple[Import, ...]:  # noqa: PLR6301
@@ -1029,7 +1049,6 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
         needs_annotated: bool,
         data_type: DataType | None = None,
     ) -> bool:
-        """Return whether imports can be collected without rendering the type hint."""
         return _field_imports.can_collect_imports_without_type_hint(
             self, needs_annotated=needs_annotated, data_type=data_type
         )
@@ -1169,7 +1188,6 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
         self._invalidate_parent_render_caches()
 
     def _invalidate_parent_render_caches(self) -> None:
-        """Clear the parent model's render caches."""
         if (parent := self.parent) is None:
             return
         parent.invalidate_render_caches()
@@ -1745,11 +1763,12 @@ class _FieldRender:
     def writes_no_call(self) -> bool:
         """Return whether the field is known to write no call without building a plan.
 
-        The plan the parse froze for the field says it, else its class knows it (``WRITES_NO_CALL_WITHOUT_PLAN``).
+        The plan the parse froze for the field says it, neither after the annotation nor inside it (``annotated_call``),
+        else its class knows it (``WRITES_NO_CALL_WITHOUT_PLAN``).
         """
         field = self.field
         if (ready := self.ready) is not None and (plan := ready.plan_of(field)) is not None:
-            return plan.call is None
+            return plan.call is None and plan.annotated_call is None
         return (known := field.WRITES_NO_CALL_WITHOUT_PLAN) is not None and known(field)
 
     @property
@@ -2295,7 +2314,7 @@ class TemplateBase(ABC):
     @cached_property
     @abstractmethod
     def template_file_path(self) -> Path:
-        """Get the path to the template file."""
+        """Name the Jinja2 file of the subclass; `template` loads it once per instance."""
         raise NotImplementedError
 
     @cached_property
@@ -2309,7 +2328,6 @@ class TemplateBase(ABC):
         raise NotImplementedError
 
     def _render(self, *args: Any, **kwargs: Any) -> str:
-        """Render the template with the given arguments."""
         return self.template.render(*args, **kwargs)
 
     @override
@@ -2450,7 +2468,6 @@ def _get_field_default_info(field: DataModelFieldBase) -> tuple[bool, bool]:
 
 
 def _field_participates_in_constructor(field: DataModelFieldBase) -> bool:
-    """Return whether a field participates in its model constructor."""
     return participates_in_constructor("model", init_excluded=excluded_from_init(field), class_var=field.is_class_var)
 
 
@@ -2614,6 +2631,18 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
     """Whether ``--use-serialize-as-any`` wraps a type naming the model, as the final class hierarchy decides under
     --use-serialize-as-any-for-every-subclass; None where nothing decided it (``_writes_serialize_as_any``)."""
     discriminator_tag: tuple[Any, Any] | None = None
+
+    @classmethod
+    def _default_construction(cls, selected: _SelectedValues) -> _DefaultConstruction | None:
+        """Return how the runtime builds the models the defaults of the model's fields hold, None where it builds none.
+
+        ``selected`` gives the values the selected ``--deserialize-default-values`` give; ``build_default_values``
+        reads and writes the defaults with what this returns.
+        """
+
+    def default_construction(self, selected: _SelectedValues) -> _DefaultConstruction | None:
+        """Return how the runtime builds the models the defaults of this model's fields hold, None for none."""
+        return self._default_construction(selected)
 
     @classmethod
     def resolve_module_import_conflicts(
@@ -3017,6 +3046,7 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
             self.base_classes: list[BaseClassDataType] = [BaseClassDataType(reference=b) for b in base_classes]
         else:
             self.set_base_class()
+        self._schema_base_count: int = len(base_classes) if base_classes else 0
 
         self.file_path: Path | None = path
         self.reference: Reference = reference
@@ -3471,7 +3501,7 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
         if not (self.EVALUATES_ANNOTATIONS_IN_BASES and self.base_classes):
             return {}
         walk = _base_walk((self,))
-        bases = [
+        bases: list[DataModel] = [
             base
             for key in walk.graph.preorder(walk.starts[0], EdgeKind.BASE)
             if (base := walk.node_of[key]) is not self and base.EVALUATES_ANNOTATIONS_IN_BASES
@@ -4027,6 +4057,11 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
         return self._custom_template_dir
 
     @property
+    def schema_base_count(self) -> int:
+        """Return the number of bases the schema of this model names, its ``allOf`` references, when it was parsed."""
+        return self._schema_base_count
+
+    @property
     @override
     def nullable(self) -> bool:
         """Check if this model is nullable."""
@@ -4224,6 +4259,223 @@ def _hint_body_types(field: DataModelFieldBase) -> Mapping[int, tuple[DataType, 
     return field.__dict__.get(_HINT_BODY_TYPES_KEY, {})
 
 
+def _default_named_copies(field: DataModelFieldBase) -> Mapping[int, DataType]:
+    """Return the field's copy of each type of another field's type that its default names a model or an enum by.
+
+    By the ``id`` of the type; none until the default is built (``GenerationStore.record_default_named_types``).
+    """
+    return field.__dict__.get(_DEFAULT_NAMED_TYPES_KEY, {})
+
+
+def _default_named_types(model: DataModel) -> Iterator[DataType]:
+    """Yield the copies of types that the defaults of a model's fields name models or enums by (``_BuiltModel``)."""
+    for field in model.fields:
+        yield from _default_named_copies(field).values()
+
+
+def _built_default(field: DataModelFieldBase) -> _BuiltModel | None:
+    """Return the call that builds the dataclass of a field's object default, which the built-in renderer writes.
+
+    Row ``legacy-defaults-build-only-the-field-model``; ``field.default`` keeps the object, as a custom template reads
+    it. None until the default is built (``GenerationStore.record_built_default``) and where it builds none.
+    """
+    return field.__dict__.get(_BUILT_DEFAULT_KEY)
+
+
+@final
+class _Untaken:
+    """The type of ``_UNTAKEN``."""
+
+
+_UNTAKEN: Final = _Untaken()
+"""What a reading gives for a value the runtime would not take as the default, so the default is written as it is."""
+
+_ArrayValue: TypeAlias = "list[object] | tuple[object, ...] | set[object] | frozenset[object]"
+"""A value a default of an array type holds: a JSON array, or a set ``--use-unique-items-as-set`` wrote."""
+
+_BuildRow: TypeAlias = Literal["every-depth", "legacy-defaults-build-only-the-field-model"]
+"""How a default builds the dataclasses it holds: at every depth under ``--deserialize-default-values model``, or
+only where it is one object for the field's model (row ``legacy-defaults-build-only-the-field-model``)."""
+
+
+@final
+@record(eq=False)
+class _BuiltModel(_ValueCall):
+    """The call that builds a dataclass from an object of a default: ``Model(a=1)``.
+
+    Its text names the model as ``node`` finally writes it (``_default_factory_type_name``): a node of the field's own
+    type, or the field's copy of a node of another type (``GenerationStore.record_default_named_types``). Each argument
+    is a field of the model with its value, written by the field's name at render, so a later rename reaches it.
+    """
+
+    node: DataType
+    model: DataModel
+    arguments: tuple[tuple[DataModelFieldBase, object], ...]
+    row: _BuildRow
+
+    @override
+    def __repr__(self) -> str:
+        """Return the call as the default writes it."""
+        return call_text(
+            _default_factory_type_name(self.node),
+            (keyword_argument(field.name or "", represent_python_value(value)) for field, value in self.arguments),
+        )
+
+    @override
+    def call_values(self) -> tuple[object, ...]:
+        """Return the values of the arguments."""
+        return tuple(value for _, value in self.arguments)
+
+    @override
+    def with_call_values(self, values: tuple[object, ...]) -> _BuiltModel:
+        """Return the call with ``values`` as the values of its arguments, in order."""
+        fields = (field for field, _ in self.arguments)
+        return _BuiltModel(self.node, self.model, tuple(zip(fields, values, strict=True)), self.row)
+
+
+@final
+@record(eq=False)
+class _MemberUse:
+    """A member of an enum that a default holds below its top level: ``Color.red``, named as ``node`` writes the enum.
+
+    ``member`` is the field of the enum that declares the member. The members of an enum are shared by every default
+    that holds them, so the name a module writes the enum by stays with the node of the default that holds it.
+    """
+
+    member: DataModelFieldBase
+    node: DataType
+
+    @override
+    def __repr__(self) -> str:
+        """Return the member as the default writes it."""
+        return f"{_default_factory_type_name(self.node)}.{self.member.name}"
+
+
+def _default_parts(value: object) -> Iterator[_BuiltModel | _MemberUse]:
+    """Yield each ``_BuiltModel`` and ``_MemberUse`` a default holds, at every depth."""
+    pending = [value]
+    while pending:
+        match current := pending.pop():
+            case _BuiltModel():
+                yield current
+                pending.extend(current.call_values())
+            case _MemberUse():
+                yield current
+            case list() | tuple() | set() | frozenset():
+                pending.extend(current)
+            case dict():
+                pending.extend(current.values())
+
+
+def _built_sources(value: object) -> Iterator[DataModel]:
+    """Yield the model of each ``_BuiltModel`` a default holds, at every depth."""
+    return (part.model for part in _default_parts(value) if isinstance(part, _BuiltModel))
+
+
+def _built_row(value: object) -> _BuildRow | None:
+    """Return the row of a ``_BuiltModel`` a default holds at any depth, None where it holds none."""
+    return next((part.row for part in _default_parts(value) if isinstance(part, _BuiltModel)), None)
+
+
+def _holds_mutable_part(value: object) -> bool:
+    """Return whether a default is or holds, at any depth, a list, a dict, a set or a built model (``_BuiltModel``).
+
+    Each instance needs its own copy of such a part, so the default is written as a factory; a tuple or frozenset
+    of immutable values is shared as it is.
+    """
+    pending = [value]
+    while pending:
+        match current := pending.pop():
+            case list() | dict() | set() | _BuiltModel():
+                return True
+            case tuple() | frozenset():
+                pending.extend(current)
+    return False
+
+
+def _untaken_item(items: Iterable[object]) -> bool:
+    """Return whether a reading gave ``_UNTAKEN`` for one of the items, so the container holding them is not taken."""
+    return any(item is _UNTAKEN for item in items)
+
+
+def _renamed_default(value: object, copies: Mapping[int, DataType]) -> object:
+    """Return a default with the node of each ``_BuiltModel`` and ``_MemberUse`` it holds as its copy, by ``id``."""
+    match value:
+        case _BuiltModel():
+            arguments = tuple((field, _renamed_default(item, copies)) for field, item in value.arguments)
+            return _BuiltModel(copies.get(id(value.node), value.node), value.model, arguments, value.row)
+        case _MemberUse():
+            return _MemberUse(value.member, copies.get(id(value.node), value.node))
+        case list() | tuple() | set() | frozenset():
+            return type(value)(_renamed_default(item, copies) for item in value)
+        case dict():
+            return {key: _renamed_default(item, copies) for key, item in value.items()}
+    return value
+
+
+class _DefaultWalker(Protocol):
+    """The walk of a default along a type that a ``_DefaultReading`` reads the parts of a value with."""
+
+    def read(self, node: DataType, value: object, holder: DataModel) -> object:
+        """Return ``value`` as ``node`` reads it in ``holder``."""
+
+    def members_or_leaf(self, node: DataType, value: object, holder: DataModel) -> object:
+        """Return ``value`` as the members of ``node`` read it, or as ``node`` reads it where it has none."""
+
+
+class _DefaultReading(Protocol):
+    """How the runtime of a backend reads each step of a default where backends differ (``read_default``)."""
+
+    def enum_value(self, node: DataType, target: DataModel, value: object) -> object:
+        """Return the value an enum the node names reads."""
+
+    def object_value(self, walk: _DefaultWalker, node: DataType, target: DataModel, value: object) -> object:
+        """Return the value an object model the node names reads, its keys read by ``walk``."""
+
+    def member_value(
+        self, walk: _DefaultWalker, members: Sequence[DataType], value: object, holder: DataModel
+    ) -> object:
+        """Return the value the members of a union, or the item types of a container, read."""
+
+    def places_value(
+        self, walk: _DefaultWalker, places: Sequence[DataType], value: _ArrayValue, holder: DataModel
+    ) -> object:
+        """Return the value a tuple with a type per position reads."""
+
+    def copied_items(self, node: DataType, value: _ArrayValue, items: list[object]) -> object:
+        """Return the array ``node`` reads from ``value`` whose items, as read, are ``items``."""
+
+    def other_kind_value(self, walk: _DefaultWalker, node: DataType, value: object, holder: DataModel) -> object:
+        """Return the value an array or mapping type reads from a value of another kind."""
+
+    def leaf_value(self, node: DataType, value: object, holder: DataModel) -> object:
+        """Return the value a type without members reads."""
+
+
+class _SelectedValues(Protocol):
+    """The values the selected ``--deserialize-default-values`` give the leaves and enum values of a default."""
+
+    def leaf_value(self, node: DataType, value: object) -> object | None:
+        """Return the Python value a selected descriptor's recipe gives a leaf of ``node``, None for none."""
+
+    def enum_member(self, target: DataModel, value: object) -> DataModelFieldBase | None:
+        """Return the field of the member of the enum ``target`` that the value names where ``enum`` is selected."""
+
+
+class _DefaultConstruction(_DefaultReading, Protocol):
+    """How the runtime of a backend builds the models the defaults of its fields hold (``_default_construction``).
+
+    As a ``_DefaultReading`` it reads a default whole, as ``--deserialize-default-values model`` writes it; without
+    that value only the released row builds (``released_value``).
+    """
+
+    def released_value(self, field: DataModelFieldBase) -> _BuiltModel | None:
+        """Return the call that builds the model of a field's object default as released, None where none builds."""
+
+    def builds_again(self, model: DataModel, read_values: Mapping[int, object]) -> bool:
+        """Return whether building ``model`` builds it again through its defaults, ``read_values`` by field ``id``."""
+
+
 def _hint_alias_values(field: DataModelFieldBase) -> Mapping[int, DataType]:
     """Return the values of the evaluated type aliases that the hint of a field writes in their place.
 
@@ -4406,7 +4658,6 @@ class _ModelKeys:
         self._met: set[ModelKey] = set()
 
     def of(self, model: DataModel) -> ModelKey:  # noqa: PLR6301
-        """Return the model key of ``model``."""
         return model_key_of(model.reference)
 
     def first(self, model: DataModel) -> bool:

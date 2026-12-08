@@ -48,13 +48,34 @@ PYRIGHT: Final = ("uvx", "--quiet", "pyright@1.1.414")
 PYRIGHT_RULES: Final = (
     "reportImplicitOverride",
     "reportImplicitStringConcatenation",
+    "reportImportCycles",
     "reportMissingModuleSource",
     "reportPropertyTypeMismatch",
+    "reportUninitializedInstanceVariable",
     "reportUnnecessaryTypeIgnoreComment",
     "reportUnreachable",
 )
 """The rules Pyright's strict mode leaves off that the runs report as errors."""
 PYREFLY: Final = ("uvx", "--quiet", "pyrefly@1.5.2")
+PYREFLY_ERRORS: Final = (
+    "implicit-any",
+    "implicit-any-attribute",
+    "implicit-any-empty-container",
+    "implicit-any-lambda",
+    "implicit-any-parameter",
+    "implicit-any-type-argument",
+    "implicitly-defined-attribute",
+    "unnecessary-type-conversion",
+    "unreachable-except-clause",
+    "uninitialized-instance-variable",
+    "unused-import",
+)
+"""The kinds Pyrefly's strict preset leaves as warnings or off that the runs report as errors, as Pyrefly exits 0 on
+warnings."""
+PYRIGHT_PACKAGE_RULES: Final = ("reportMissingSuperCall", "reportUnusedCallResult")
+PYREFLY_PACKAGE_ERRORS: Final = ("unused-call-result", "unused-parameter")
+"""The rules and kinds the runs report only in generated packages, not in the samples, whose calls made for their
+effect, unused parameters and initializers that skip `object.__init__` are code users write."""
 TIMEOUT: Final = 600
 BIN = Path(sys.executable).parent
 _MYPY = re.compile(r"^(\S+?):(\d+): error: .*\[([\w-]+)\]$", re.MULTILINE)
@@ -129,6 +150,11 @@ def _mypy(root: Path, targets: list[str], python: str | Path = sys.executable) -
     return _diagnostics(completed, [(match[1], int(match[2]), match[3]) for match in _MYPY.finditer(completed.stdout)])
 
 
+def _packages(root: Path, targets: list[str]) -> list[str]:
+    """Return the generated packages among the targets' top directories: those that carry a `py.typed` marker."""
+    return sorted({top for target in targets if (root / (top := target.split("/")[0]) / "py.typed").is_file()})
+
+
 def _pyright(root: Path, targets: list[str], python: str | Path = sys.executable) -> Found:
     (root / "pyrightconfig.json").write_text(
         json.dumps({
@@ -138,6 +164,10 @@ def _pyright(root: Path, targets: list[str], python: str | Path = sys.executable
             "pythonVersion": PYTHON_VERSION,
             "include": targets,
             "extraPaths": ["."],
+            "executionEnvironments": [
+                {"root": package, "extraPaths": ["."], **dict.fromkeys(PYRIGHT_PACKAGE_RULES, "error")}
+                for package in _packages(root, targets)
+            ],
         }),
         encoding="utf-8",
     )
@@ -170,6 +200,14 @@ def _ty(root: Path, targets: list[str], python: str | Path = sys.executable) -> 
             "truthiness-test-of-none-union",
             "--error",
             "unused-ignore-comment",
+            "--error",
+            "unsound-assignment",
+            "--error",
+            "unsound-return",
+            "--error",
+            "disjoint-cast",
+            "--error",
+            "unsound-yield",
             "--config",
             "analysis.respect-type-ignore-comments=false",
             "--python",
@@ -188,7 +226,7 @@ def _ty(root: Path, targets: list[str], python: str | Path = sys.executable) -> 
 
 
 def _pyrefly(root: Path, targets: list[str], python: str | Path = sys.executable) -> Found:
-    """Report Pyrefly's errors under its strict preset, which also checks the modules marked as generated."""
+    """Report Pyrefly's errors under its strict preset and the kinds promoted to errors, in generated modules too."""
     (root / "pyrefly.toml").write_text(
         "\n".join((
             'preset = "strict"',
@@ -196,6 +234,18 @@ def _pyrefly(root: Path, targets: list[str], python: str | Path = sys.executable
             f"python-interpreter-path = {json.dumps(str(python))}",
             'search-path = ["."]',
             "ignore-errors-in-generated-code = false",
+            "[errors]",
+            *(f'{kind} = "error"' for kind in PYREFLY_ERRORS),
+            *(
+                line
+                for package in _packages(root, targets)
+                for line in (
+                    "[[sub-config]]",
+                    f'matches = "{package}/**"',
+                    "[sub-config.errors]",
+                    *(f'{kind} = "error"' for kind in PYREFLY_PACKAGE_ERRORS),
+                )
+            ),
             "",
         )),
         encoding="utf-8",

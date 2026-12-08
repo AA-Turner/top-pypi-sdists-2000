@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: snowflake-connector-python
-Version: 5.2.0
+Version: 5.3.0
 Summary: Snowflake DB driver for Python
 Project-URL: Homepage, https://github.com/snowflakedb/drivers
 Project-URL: Bug Reports, https://github.com/snowflakedb/drivers/issues
@@ -41,6 +41,7 @@ Provides-Extra: pyarrow
 Requires-Dist: pyarrow>=14.0.1; extra == 'pyarrow'
 Provides-Extra: test
 Requires-Dist: brotli; extra == 'test'
+Requires-Dist: gevent>=25.9.1; (python_version < '3.14') and extra == 'test'
 Requires-Dist: hypothesis; extra == 'test'
 Requires-Dist: numpy>=1.23.0; (python_version < '3.12') and extra == 'test'
 Requires-Dist: numpy>=1.26.0; (python_version >= '3.12' and python_version < '3.13') and extra == 'test'
@@ -115,7 +116,7 @@ The `dev` environment is designed for **human developers** during active develop
 - Installs from sources (`skip-install = false`)
 - Editable mode enabled (`dev-mode = true`)
 - Changes to source code are immediately available
-- Supports Python matrix: 3.11, 3.12, 3.13, 3.14, 3.15, 3.15t
+- Supports Python matrix: 3.11, 3.12, 3.13, 3.14, 3.14t, 3.15, 3.15t
 
 **Usage:**
 ```bash

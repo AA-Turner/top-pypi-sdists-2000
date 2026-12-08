@@ -23,7 +23,7 @@ class VideoContent(ChatContent):
 
         :param type:
             The value to assign to the type property of this VideoContent.
-            Allowed values for this property are: "TEXT", "IMAGE"
+            Allowed values for this property are: "TEXT", "IMAGE", "VIDEO", "AUDIO", "DOCUMENT"
         :type type: str
 
         :param video_url:

@@ -3,12 +3,14 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from requests import Response
 
 from atlassian import Bitbucket
 from atlassian.bitbucket import Cloud
-from atlassian.bitbucket.cloud.common.users import User
+from atlassian.bitbucket.cloud.common.users import AppUser, User
 from atlassian.bitbucket.cloud.repositories import WorkspaceRepositories
 from atlassian.bitbucket.cloud.repositories.commits import Commit as RepositoryCommit
+from atlassian.bitbucket.cloud.repositories.downloads import Download
 from atlassian.bitbucket.cloud.repositories.pipelines import Pipeline
 from atlassian.bitbucket.cloud.repositories.refs import Branch, Tag
 from atlassian.bitbucket.cloud.repositories.pullRequests import (
@@ -150,6 +152,59 @@ class TestBasic:
         assert isinstance(ref, ref_class)
         assert ref.name == "fix#123"
         assert ref.hash == "1fbd047cd99a"
+
+    @pytest.mark.parametrize(
+        "author, user_class",
+        [
+            (
+                {
+                    "type": "author",
+                    "raw": "User01 <user01@example.com>",
+                    "user": {"type": "user", "display_name": "User01DisplayName"},
+                },
+                User,
+            ),
+            (
+                {
+                    "type": "author",
+                    "raw": "Bitbucket Pipelines <pipelines@example.com>",
+                    "user": {"type": "app_user", "display_name": "Bitbucket Pipelines"},
+                },
+                AppUser,
+            ),
+            ({"type": "author", "raw": "CI Bot <ci@example.com>"}, None),
+        ],
+        ids=["user", "app_user", "unlinked"],
+    )
+    @pytest.mark.parametrize(
+        "make_object",
+        [
+            lambda author: RepositoryCommit(
+                {"type": "commit", "hash": "1fbd047cd99a", "author": author}, **CLOUD._new_session_args
+            ),
+            lambda author: Branch(
+                {
+                    "type": "branch",
+                    "name": "main",
+                    "target": {"type": "commit", "hash": "1fbd047cd99a", "author": author},
+                },
+                **CLOUD._new_session_args,
+            ),
+            lambda author: Tag(
+                {"type": "tag", "name": "v1.0", "tagger": author, "target": {"type": "commit", "hash": "1fbd047cd99a"}},
+                **CLOUD._new_session_args,
+            ),
+        ],
+        ids=["commit", "branch", "tag"],
+    )
+    def test_commit_branch_tag_author(self, make_object, author, user_class):
+        result = make_object(author).author
+
+        if user_class is None:
+            assert result is None
+        else:
+            assert isinstance(result, user_class)
+            assert result.display_name == author["user"]["display_name"]
 
     def test_repository_commits_each_uses_paged_commit_data(self, monkeypatch):
         repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
@@ -354,6 +409,20 @@ class TestBasic:
         repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
         assert repository.group_permissions.revoke("developers") == {}
 
+    def test_user_permission_update_and_delete(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        permission = repository.user_permissions.get("557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a")
+        assert permission.url.endswith("/permissions-config/users/557058:ba8948b2-49da-43a9-9e8b-e7249b8e324a")
+        assert permission.update("admin").permission == "admin", "Result of [UserPermission.update(...)]"
+        assert permission.delete() == {}, "Result of [UserPermission.delete()]"
+
+    def test_group_permission_update_and_delete(self):
+        repository = CLOUD.workspaces.get("TestWorkspace1").repositories.get("testrepository1")
+        permission = list(repository.group_permissions.each())[0]
+        assert permission.url.endswith("/permissions-config/groups/developers")
+        assert permission.update("write").permission == "write", "Result of [GroupPermission.update(...)]"
+        assert permission.delete() == {}, "Result of [GroupPermission.delete()]"
+
     def test_legacy_repo_grant_user_permissions_cloud(self):
         result = BITBUCKET.repo_grant_user_permissions(
             "TestWorkspace1",
@@ -386,6 +455,37 @@ class TestBasic:
             "account_id"
         ]
         assert result == "DefaultReviewer1AccountId", "Result of [delete_default_reviewer(...)]"
+
+    @pytest.mark.parametrize(
+        "user, user_class",
+        [
+            ({"type": "user", "display_name": "User01DisplayName"}, User),
+            ({"type": "app_user", "display_name": "Bitbucket Pipelines"}, AppUser),
+        ],
+    )
+    def test_download_user(self, user, user_class):
+        download = Download(
+            "https://api.bitbucket.org/2.0/repositories/workspace/repository/downloads/artifact.tar.gz",
+            {"type": "download", "name": "artifact.tar.gz", "user": user},
+            **CLOUD._new_session_args,
+        )
+
+        assert isinstance(download.user, user_class)
+        assert download.user.display_name == user["display_name"]
+
+    @pytest.mark.parametrize("content", [b"\x1f\x8b\x08\x00\xff\xfe", b'{"version": 42}'])
+    def test_download_get_content_returns_bytes(self, monkeypatch, content):
+        download = Download(
+            "https://api.bitbucket.org/2.0/repositories/workspace/repository/downloads/artifact",
+            {"type": "download", "name": "artifact"},
+            **CLOUD._new_session_args,
+        )
+        response = Response()
+        response.status_code = 200
+        response._content = content
+        monkeypatch.setattr(download, "request", lambda *args, **kwargs: response)
+
+        assert download.get_content() == content
 
 
 @pytest.mark.skipif(sys.version_info < (3, 4), reason="requires python3.4")
@@ -468,6 +568,7 @@ class TestPullRequests:
         assert p1.user.account_id == "User03AccountID"
         assert p1.user.nickname == "User03Nickname"
         assert p1.user.avatar == "users/%7BUser03UUID%7D.png"
+        assert p1.avatar == "users/%7BUser03UUID%7D.png"
 
         assert _datetimetostr(p1.participated_on) == _datetimetostr(datetime(2020, 7, 9, 7, 0, 54, 416331))
         assert p1.is_participant
@@ -553,6 +654,8 @@ class TestPullRequests:
         assert t1.is_resolved
         assert isinstance(t2.creator, User)
         assert isinstance(t1.resolved_by, User)
+        assert t2.resolved_by is None
+        assert t2.resolved_on is None
         assert t2.description == "ToDo 1"
         assert _datetimetostr(t1.resolved_on) == _datetimetostr(datetime(2021, 10, 19, 20, 28, 47, 493275))
         assert _datetimetostr(t2.created_on) == _datetimetostr(datetime(2021, 10, 19, 20, 20, 49, 288763))

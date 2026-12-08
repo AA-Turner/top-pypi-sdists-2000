@@ -199,6 +199,11 @@ STRUCTURE_BODY: tuple[StepLike[PipelineHost, _StructureState], ...] = (
             PassSpec("replace_duplicate_name_in_module", late(structure.replace_duplicate_name_in_module)),
         ),
     ),
+    PassSpec(
+        "alias_fieldless_children_of_root_aliases",
+        late(structure.alias_fieldless_children_of_root_aliases),
+        when=lambda self, _: self.keep_root_model_bases_of_fieldless_children,
+    ),
     PassSpec("apply_forced_invalid_dotted_stdout_repair", late(structure.apply_forced_invalid_dotted_stdout_repair)),
     PassSpec(
         "rename_submodules_hidden_by_classes",
@@ -370,6 +375,12 @@ FINALIZE_SEGMENTS: tuple[StepLike[PipelineHost, _FinalizeState[Any]], ...] = (
             ),
             PassSpec("finalize_type_alias_users", late(render_prep.finalize_type_alias_users)),
             PassSpec(
+                "decide_nested_model_default_factories",
+                late(render_prep.decide_nested_model_default_factories),
+                when=lambda self, _: self.use_default_factory_for_optional_nested_models,
+            ),
+            PassSpec("build_default_values", late(render_prep.build_default_values)),
+            PassSpec(
                 "mark_set_item_models_hashable",
                 lambda self, s: render_prep.mark_set_item_models_hashable(self, s.all_models),
             ),
@@ -379,11 +390,6 @@ FINALIZE_SEGMENTS: tuple[StepLike[PipelineHost, _FinalizeState[Any]], ...] = (
                 "finalize_sequence_interface",
                 lambda _, s: render_prep.finalize_sequence_interface(s),
                 when=lambda self, _: self.use_root_model_sequence_interface,
-            ),
-            PassSpec(
-                "decide_nested_model_default_factories",
-                late(render_prep.decide_nested_model_default_factories),
-                when=lambda self, _: self.use_default_factory_for_optional_nested_models,
             ),
             PassSpec(
                 "order_constructor_fields_by_decided_nested_factories",

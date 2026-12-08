@@ -322,6 +322,29 @@ REPLACE_DUPLICATE_NAME_IN_MODULE = PassDecl(
     after=(After("delete_duplicate_models", "renames the duplicates that deletion keeps"),),
     summary="Makes class names unique within a module; row legacy-l3-import-nullability writes nullability first.",
 )
+ALIAS_FIELDLESS_CHILDREN_OF_ROOT_ALIASES = PassDecl(
+    "alias_fieldless_children_of_root_aliases",
+    Phase.STRUCTURE,
+    Scope.GLOBAL,
+    PassKind.TRANSFORM,
+    reads=_facts(
+        Fact.MODELS_EXIST,
+        Fact.MODEL_KIND,
+        Fact.BASES,
+        Fact.FIELD_SET,
+        Fact.FIELD_TYPES,
+        Fact.CONTAINERS,
+        RenderFact.BACKEND_CONFIG,
+        RenderFact.MODULE_MEMBERSHIP,
+    ),
+    writes=_facts(Fact.MODELS_EXIST, Fact.MODEL_KIND, Fact.BASES, Fact.FIELD_SET, Fact.FIELD_TYPES),
+    summary=(
+        "Rebuilds each model that adds nothing to a root model written as a type alias as an alias of that root, "
+        "in its place in its module."
+    ),
+    condition="--keep-root-model-bases-of-fieldless-children",
+    after=(After("delete_duplicate_models", "reads the roots deduplication settled and the children it left on them"),),
+)
 APPLY_FORCED_INVALID_DOTTED_STDOUT_REPAIR = PassDecl(
     "apply_forced_invalid_dotted_stdout_repair",
     Phase.STRUCTURE,
@@ -329,7 +352,10 @@ APPLY_FORCED_INVALID_DOTTED_STDOUT_REPAIR = PassDecl(
     PassKind.TRANSFORM,
     reads=_facts(RenderFact.MODULE_MEMBERSHIP, RenderFact.CLASS_NAMES),
     writes=_facts(RenderFact.MODULE_MEMBERSHIP, RenderFact.CLASS_NAMES),
-    after=(After("replace_duplicate_name_in_module", "flattens invalid roots under the names deduplication gave"),),
+    after=(
+        After("replace_duplicate_name_in_module", "flattens invalid roots under the names deduplication gave"),
+        After("alias_fieldless_children_of_root_aliases", "regroups the module lists that hold the rebuilt aliases"),
+    ),
     summary="Flattens the modules of dotted stdout output that a retry found invalid, then regroups.",
 )
 RENAME_SUBMODULES_HIDDEN_BY_CLASSES = PassDecl(
@@ -344,6 +370,7 @@ RENAME_SUBMODULES_HIDDEN_BY_CLASSES = PassDecl(
             "apply_forced_invalid_dotted_stdout_repair",
             "reads the class names and module paths of the repaired layout",
         ),
+        After("alias_fieldless_children_of_root_aliases", "regroups the module lists that hold the rebuilt aliases"),
     ),
     summary=(
         "Renames each submodule named like a class of its package, by the names an earlier attempt found the package "
@@ -370,6 +397,7 @@ REUSE_MODEL_TREE_SCOPE = PassDecl(
     after=(
         After("apply_forced_invalid_dotted_stdout_repair", "shares the duplicates of the repaired module layout"),
         After("rename_submodules_hidden_by_classes", "shares the duplicates of the renamed submodules"),
+        After("alias_fieldless_children_of_root_aliases", "compares the children as the aliases they became"),
     ),
     summary=(
         "Moves models duplicated across modules into a shared module, whose canonicals of one name take distinct "
@@ -391,6 +419,7 @@ RESOLVE_CIRCULAR_IMPORTS = PassDecl(
             "breaks the cycles of the modules tree-scope reuse leaves, its shared module included",
         ),
         After("rename_submodules_hidden_by_classes", "merges the renamed submodules under the names the merge gives"),
+        After("alias_fieldless_children_of_root_aliases", "reads the aliases, which name their roots instead of bases"),
     ),
     summary=(
         "Merges modules that import each other, or whose import an earlier attempt found to fail, into _internal "
@@ -578,7 +607,7 @@ COLLAPSE_ROOT_MODELS = PassDecl(
     Phase.MODULES,
     Scope.MODULE,
     PassKind.TRANSFORM,
-    reads=_facts(Fact.FIELD_TYPES, Fact.CONSTRAINTS, Fact.MODEL_KIND, RenderFact.PLANS),
+    reads=_facts(Fact.FIELD_TYPES, Fact.CONSTRAINTS, Fact.MODEL_KIND, Fact.DISCRIMINATOR_TAGS, RenderFact.PLANS),
     writes=_facts(
         Fact.FIELD_TYPES,
         Fact.CONSTRAINTS,
@@ -1272,7 +1301,13 @@ APPLY_GENERIC_BASE_CLASS = PassDecl(
     Phase.CROSS_MODULE,
     Scope.GLOBAL,
     PassKind.TRANSFORM,
-    reads=_facts(Fact.BASES, RenderFact.CLASS_NAMES, RenderFact.MODULE_IMPORTS, RenderFact.IMPORT_ALIASES),
+    reads=_facts(
+        Fact.BASES,
+        RenderFact.BACKEND_CONFIG,
+        RenderFact.CLASS_NAMES,
+        RenderFact.MODULE_IMPORTS,
+        RenderFact.IMPORT_ALIASES,
+    ),
     writes=_facts(Fact.BASES, Fact.MODELS_EXIST),
     summary=(
         "Inserts the generated base model, in the module an earlier attempt seeded where its import failed, "
@@ -1521,6 +1556,42 @@ FINALIZE_TYPE_ALIAS_USERS = PassDecl(
     ),
     after=(After("prepare_type_alias_fields", "the alias bodies, whose patterns the copies leave out, are final"),),
 )
+BUILD_DEFAULT_VALUES = PassDecl(
+    "build_default_values",
+    Phase.RENDER_PREPARATION,
+    Scope.GLOBAL,
+    PassKind.TRANSFORM,
+    reads=_facts(
+        Fact.DEFAULTS,
+        Fact.FIELD_TYPES,
+        Fact.FIELD_SET,
+        Fact.FIELD_NAMES,
+        Fact.REQUIRED,
+        Fact.MODEL_KIND,
+        RenderFact.DEFAULT_EXPRESSION,
+        RenderFact.MODULE_MEMBERSHIP,
+        RenderFact.CLASS_NAMES,
+        RenderFact.MODULE_IMPORTS,
+        RenderFact.QUOTING,
+    ),
+    writes=_facts(
+        Fact.DEFAULTS,
+        RenderFact.DEFAULT_EXPRESSION,
+        RenderFact.MODULE_IMPORTS,
+        RenderFact.IMPORT_ALIASES,
+    ),
+    summary=(
+        "Writes the defaults of fields as the values that build the models they hold, as the model type declares "
+        "(`DataModel._default_construction`): under `--deserialize-default-values model` read whole at every depth "
+        "(`read_default`) into the default; else the released row that builds the field's model from one object "
+        "default, kept beside the default, which a custom template still reads as the object (`_built_default`); "
+        "each field keeps its copy of the types of other fields' types its default names a model or an enum by, which "
+        "its module imports. A field the decided nested factories (decide_nested_model_default_factories, before) "
+        "give a factory has a default an object need not set."
+    ),
+    condition="an output model type that builds the models of defaults (dataclasses.dataclass)",
+    after=(After("finalize_type_alias_users", "the field types and the models their references name are final"),),
+)
 MARK_SET_ITEM_MODELS_HASHABLE = PassDecl(
     "mark_set_item_models_hashable",
     Phase.RENDER_PREPARATION,
@@ -1545,6 +1616,9 @@ APPLY_DECIDED_IMPORT_ALIASES = PassDecl(
     after=(
         After("prepare_type_alias_fields", "aliases the types of alias bodies once they are final"),
         After("finalize_type_alias_users", "aliases the types the copies a model redeclares name"),
+        After(
+            "build_default_values", "aliases the runtime expressions and the copies of types the defaults built name"
+        ),
     ),
     summary=(
         "Writes the import aliases each module decided (alias_shadowed_imports) into the types, annotations, runtime "
@@ -1563,6 +1637,7 @@ FINALIZE_STRUCTURED_IMPORTS = PassDecl(
         After("prepare_type_alias_fields", "aliases imports after alias bodies dropped their con* imports"),
         After("finalize_type_alias_users", "aliases imports after the copies a model redeclares imported their models"),
         After("apply_decided_import_aliases", "aliases imports after the types written late took the decided aliases"),
+        After("build_default_values", "aliases imports after the defaults built imported what they name"),
     ),
     summary="Aliases imports that runtime default expressions shadow (Avro also aligns shared defaults).",
     target=Phase.IMPORTS,
@@ -1582,7 +1657,7 @@ DECIDE_NESTED_MODEL_DEFAULT_FACTORIES = PassDecl(
     Phase.RENDER_PREPARATION,
     Scope.GLOBAL,
     PassKind.PLAN,
-    reads=_facts(Fact.DEFAULTS, Fact.FIELD_TYPES, Fact.MODELS_EXIST, RenderFact.MODEL_ORDER),
+    reads=_facts(Fact.FIELD_TYPES, Fact.MODELS_EXIST, RenderFact.MODEL_ORDER),
     condition="use_default_factory_for_optional_nested_models",
     summary=(
         "Decides, from the final model order and reference cycles, the default factories of optional nested models"
@@ -1608,6 +1683,7 @@ ORDER_CONSTRUCTOR_FIELDS_BY_DECIDED_NESTED_FACTORIES = PassDecl(
     ),
     writes=_facts(Fact.REQUIRED, RenderFact.FIELD_ORDER, RenderFact.KEYWORD_ONLY, RenderFact.FORCED_ASSIGNMENT),
     condition="use_default_factory_for_optional_nested_models and order_constructor_fields_by_written_defaults",
+    after=(After("build_default_values", "orders the fields after the defaults they read are written"),),
     summary=(
         "Orders constructor fields again by the decided nested factories, which the orderings before leave out"
         " under --order-constructor-fields-by written-defaults."
@@ -2102,6 +2178,7 @@ PASS_DECLS: tuple[PassDecl, ...] = in_execution_order(
     SNAPSHOT_UNION_TAGS,
     DELETE_DUPLICATE_MODELS,
     REPLACE_DUPLICATE_NAME_IN_MODULE,
+    ALIAS_FIELDLESS_CHILDREN_OF_ROOT_ALIASES,
     APPLY_FORCED_INVALID_DOTTED_STDOUT_REPAIR,
     RENAME_SUBMODULES_HIDDEN_BY_CLASSES,
     REUSE_MODEL_TREE_SCOPE,
@@ -2172,11 +2249,12 @@ PASS_DECLS: tuple[PassDecl, ...] = in_execution_order(
     COLLECT_ALL_MODELS,
     PREPARE_TYPE_ALIAS_FIELDS,
     FINALIZE_TYPE_ALIAS_USERS,
+    DECIDE_NESTED_MODEL_DEFAULT_FACTORIES,
+    BUILD_DEFAULT_VALUES,
     MARK_SET_ITEM_MODELS_HASHABLE,
     APPLY_DECIDED_IMPORT_ALIASES,
     FINALIZE_STRUCTURED_IMPORTS,
     FINALIZE_SEQUENCE_INTERFACE,
-    DECIDE_NESTED_MODEL_DEFAULT_FACTORIES,
     ORDER_CONSTRUCTOR_FIELDS_BY_DECIDED_NESTED_FACTORIES,
     FREEZE_FIELD_RENDER_PLANS,
     SNAPSHOT_MODEL_IMPORTS,
@@ -2386,7 +2464,7 @@ DECISION_DECLS: Final[dict[str, PassDecl]] = {
         Phase.DECIDE,
         Scope.GLOBAL,
         PassKind.TRANSFORM,
-        reads=frozenset({Fact.FIELD_TYPES, Fact.MODEL_KIND}),
+        reads=frozenset({Fact.FIELD_TYPES, Fact.METADATA, Fact.MODEL_KIND}),
         writes=frozenset({Fact.FIELD_TYPES}),
         summary=(
             "Writes the bool members of each union before its first float member, which the union serializer of"
@@ -2401,7 +2479,7 @@ DECISION_DECLS: Final[dict[str, PassDecl]] = {
         ),
         condition="--order-bool-before-float-union-members, without --union-mode left_to_right",
         module="parser/_union_member_order.py",
-        writer_methods=("order_union_members", "order_additional_properties_members"),
+        writer_methods=("keeps_written_order", "order_union_members", "order_additional_properties_members"),
     ),
 }
 """The declaration of each decision of the decision registries (``parser/_phases.py``), by the name its spec gives."""

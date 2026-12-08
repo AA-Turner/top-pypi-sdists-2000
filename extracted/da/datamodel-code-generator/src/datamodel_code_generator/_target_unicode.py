@@ -114,7 +114,6 @@ def _ranges(texts: Iterable[str]) -> list[tuple[int, int]]:
 
 
 def _without(ranges: Sequence[tuple[int, int]], code_points: Iterable[int]) -> list[tuple[int, int]]:
-    """Return ranges without the given code points."""
     points = sorted(code_points)
     result: list[tuple[int, int]] = []
     for start, end in ranges:
@@ -161,7 +160,6 @@ class _TargetUnicode:
 
     @cached_property
     def identifier(self) -> re.Pattern[str]:
-        """Match an identifier."""
         return re.compile(f"[{_class(self._set('IDENTIFIER_START'))}][{_class(self._set('IDENTIFIER_CONTINUE'))}]*")
 
     @cached_property
@@ -261,7 +259,6 @@ class _TargetUnicode:
         return re.compile(f"[^{_class(_without(self.assigned, code_points))}]")
 
     def case_of(self, character: str) -> _Case:
-        """Return the case data of a character."""
         if (case := self.case.get(character)) is not None:
             return case
         if self.unassigned.match(character):
@@ -285,7 +282,6 @@ class _TargetUnicode:
         return _FINAL_SIGMA if final else _SMALL_SIGMA
 
     def normalization_of(self, character: str) -> _Normalization:
-        """Return the normalization data of a character."""
         if (item := self.normalization.get(character)) is not None:
             return item
         if self.unassigned.match(character):

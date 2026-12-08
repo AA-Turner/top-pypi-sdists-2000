@@ -6,7 +6,7 @@ unique" TZID form ``/<vendor>/<Olson/Name>`` (for example
 prefix stopped the timezone from being identified, so the value was parsed as
 timezone-naive and the UTC offset was silently lost.
 
-See https://github.com/collective/icalendar/issues/313
+See https://github.com/PyCalendar/icalendar/issues/313
 """
 
 from datetime import timedelta

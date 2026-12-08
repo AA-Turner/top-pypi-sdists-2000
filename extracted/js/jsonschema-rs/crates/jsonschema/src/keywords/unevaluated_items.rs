@@ -1,9 +1,11 @@
 //! `unevaluatedItems`. Compilation builds an `ItemsValidators` tree; reference cycles share one
 //! `Arc<OnceLock>` cell.
+use ahash::AHashSet;
 use referencing::{Draft, Vocabulary};
 use serde_json::{Map, Value};
 use std::{
     fmt,
+    ops::{Deref, DerefMut},
     sync::{Arc, OnceLock},
 };
 
@@ -17,20 +19,54 @@ use crate::{
 };
 
 use super::{
-    unevaluated::{self, Checked, Marking},
+    ref_,
+    unevaluated::{self, initialized, Checked, Marking, ReferenceTarget},
     CompilationResult,
 };
 
 /// The cell reference cycles share while their target compiles.
 pub(crate) type PendingItemsValidators<F = SerdeJson> = Arc<OnceLock<ItemsValidators<F>>>;
 
+/// A reference keyword and the validators of its target.
+type ItemsReference<F> = Checked<F, ReferenceTarget<ItemsValidators<F>>>;
+
+/// Items of one array already evaluated, by their position in it.
+struct EvaluatedIndexes {
+    indexes: Vec<bool>,
+    /// `$ref` targets already marked into this set: marking one again adds nothing.
+    marked: AHashSet<usize>,
+}
+
+impl EvaluatedIndexes {
+    fn new(items: usize) -> Self {
+        EvaluatedIndexes {
+            indexes: vec![false; items],
+            marked: AHashSet::new(),
+        }
+    }
+}
+
+impl Deref for EvaluatedIndexes {
+    type Target = Vec<bool>;
+
+    fn deref(&self) -> &Vec<bool> {
+        &self.indexes
+    }
+}
+
+impl DerefMut for EvaluatedIndexes {
+    fn deref_mut(&mut self) -> &mut Vec<bool> {
+        &mut self.indexes
+    }
+}
+
 /// Holds compiled validators for items evaluation in unevaluatedItems.
 pub(crate) struct ItemsValidators<F: Json = SerdeJson> {
     unevaluated: Option<SchemaNode<F>>,
     contains: Option<SchemaNode<F>>,
-    ref_: Option<Checked<F, PendingItemsValidators<F>>>,
-    dynamic_ref: Option<Checked<F, PendingItemsValidators<F>>>,
-    recursive_ref: Option<Checked<F, PendingItemsValidators<F>>>,
+    ref_: Option<ItemsReference<F>>,
+    dynamic_ref: Option<ItemsReference<F>>,
+    recursive_ref: Option<ItemsReference<F>>,
     /// Drafts up to 2019-09: `items` marks this many leading items.
     items_limit: Option<usize>,
     /// Items schema present - for Draft 2020-12+ "items" keyword
@@ -41,6 +77,18 @@ pub(crate) struct ItemsValidators<F: Json = SerdeJson> {
     all_of: Option<Vec<(SchemaNode<F>, ItemsValidators<F>)>>,
     any_of: Option<Vec<(SchemaNode<F>, ItemsValidators<F>)>>,
     one_of: Option<Vec<(SchemaNode<F>, ItemsValidators<F>)>>,
+    /// The cell references back into this schema point at, when this is a copy of it.
+    referenced: Option<PendingItemsValidators<F>>,
+}
+
+impl<F: Json> Drop for ItemsValidators<F> {
+    fn drop(&mut self) {
+        unevaluated::drop_references([
+            self.ref_.take(),
+            self.dynamic_ref.take(),
+            self.recursive_ref.take(),
+        ]);
+    }
 }
 
 // Manual impls: derives would require `F: Clone` / `F: Debug` even though `F` is a marker type.
@@ -59,6 +107,7 @@ impl<F: Json> Clone for ItemsValidators<F> {
             all_of: self.all_of.clone(),
             any_of: self.any_of.clone(),
             one_of: self.one_of.clone(),
+            referenced: self.referenced.clone(),
         }
     }
 }
@@ -106,7 +155,7 @@ impl<F: Json> ItemsValidators<F> {
     fn mark_evaluated_indexes_impl(
         &self,
         instance: &F::Node<'_>,
-        indexes: &mut Vec<bool>,
+        indexes: &mut EvaluatedIndexes,
         ctx: &mut ValidationContext,
         include_unevaluated: bool,
         marking: Marking,
@@ -127,7 +176,7 @@ impl<F: Json> ItemsValidators<F> {
     fn mark_evaluated_indexes_inner(
         &self,
         instance: &F::Node<'_>,
-        indexes: &mut Vec<bool>,
+        indexes: &mut EvaluatedIndexes,
         ctx: &mut ValidationContext,
         include_unevaluated: bool,
         marking: Marking,
@@ -146,12 +195,12 @@ impl<F: Json> ItemsValidators<F> {
             .flatten()
         {
             if reference.counts(instance, ctx, marking) {
-                initialized(&reference.validators).mark_evaluated_indexes(
-                    instance,
-                    indexes,
-                    ctx,
-                    Marking::Verdict,
-                );
+                let target = reference.validators.get();
+                // A `$ref` target is reached along many paths, which would otherwise repeat its walk
+                // once per path
+                if indexes.marked.insert(std::ptr::from_ref(&*target) as usize) {
+                    target.mark_evaluated_indexes(instance, indexes, ctx, Marking::Verdict);
+                }
             }
         }
 
@@ -252,7 +301,7 @@ impl<F: Json> ItemsValidators<F> {
     fn mark_evaluated_indexes(
         &self,
         instance: &F::Node<'_>,
-        indexes: &mut Vec<bool>,
+        indexes: &mut EvaluatedIndexes,
         ctx: &mut ValidationContext,
         marking: Marking,
     ) {
@@ -266,7 +315,7 @@ impl<F: Json> ItemsValidators<F> {
     fn mark_evaluated_indexes_by_other_keywords(
         &self,
         instance: &F::Node<'_>,
-        indexes: &mut Vec<bool>,
+        indexes: &mut EvaluatedIndexes,
         ctx: &mut ValidationContext,
     ) {
         self.mark_evaluated_indexes_impl(instance, indexes, ctx, false, Marking::Report);
@@ -277,7 +326,7 @@ impl<F: Json> ConditionalValidators<F> {
     fn mark_evaluated_indexes(
         &self,
         instance: &F::Node<'_>,
-        indexes: &mut Vec<bool>,
+        indexes: &mut EvaluatedIndexes,
         ctx: &mut ValidationContext,
         marking: Marking,
     ) {
@@ -309,26 +358,41 @@ fn compile_items_validators<'a, F: Json>(
     parent: &'a Map<String, Value>,
     root: bool,
 ) -> Result<ItemsValidators<F>, ValidationError<'a>> {
-    let pending = compile_pending_items_validators(ctx, parent, root)?;
-    // Only a reference cycle through this node keeps another handle to the cell
-    Ok(match Arc::try_unwrap(pending) {
-        Ok(cell) => cell
-            .into_inner()
-            .expect("pending node is initialized before it is returned"),
-        Err(shared) => initialized(&shared).clone(),
-    })
+    let deferred = ctx.deferred_items_targets();
+    let pending = Arc::new(OnceLock::new());
+    fill_items_validators(ctx, parent, root, &pending)?;
+    ctx.compile_deferred_items_targets(deferred)?;
+    // References back into this schema hold the cell weakly, so the copy keeps it for them
+    if Arc::weak_count(&pending) > 0 {
+        let mut validators = initialized(&pending).clone();
+        validators.referenced = Some(pending);
+        return Ok(validators);
+    }
+    Ok(Arc::try_unwrap(pending)
+        .ok()
+        .and_then(OnceLock::into_inner)
+        .expect("pending node is initialized before it is returned"))
 }
 
-/// The same compilation, handing back the cell cyclic references share.
+/// The validators of the `$ref` target `parent`, into the cell references to it share.
+fn fill_target_items_validators<'a, F: Json>(
+    ctx: &compiler::Context<'a, F>,
+    parent: &'a Map<String, Value>,
+    pending: &PendingItemsValidators<F>,
+) -> Result<(), ValidationError<'static>> {
+    fill_items_validators(ctx, parent, false, pending).map_err(ValidationError::to_owned)
+}
+
+/// The same compilation, into the cell cyclic references share.
 /// `root` is the schema with the keyword, the only one whose subschemas are checked: below it, a
 /// subschema that validates implies every one it applies in place.
-fn compile_pending_items_validators<'a, F: Json>(
+fn fill_items_validators<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
     root: bool,
-) -> Result<PendingItemsValidators<F>, ValidationError<'a>> {
-    // Create a pending node and cache it before compiling to handle circular refs
-    let pending = Arc::new(OnceLock::new());
+    pending: &PendingItemsValidators<F>,
+) -> Result<(), ValidationError<'a>> {
+    // Cache the cell before compiling to handle circular refs
     let shadowed = ctx.cache_pending_items_validators_for_schema(parent, pending.clone());
 
     let applicator = ctx.has_vocabulary(&Vocabulary::Applicator);
@@ -390,6 +454,7 @@ fn compile_pending_items_validators<'a, F: Json>(
         all_of,
         any_of,
         one_of,
+        referenced: None,
     };
 
     pending
@@ -397,14 +462,7 @@ fn compile_pending_items_validators<'a, F: Json>(
         .expect("pending node should not be initialized yet");
     ctx.restore_pending_items_validators_for_schema(parent, shadowed);
 
-    Ok(pending)
-}
-
-/// Every cell is initialized before compilation returns, so validation never sees an empty one.
-fn initialized<F: Json>(pending: &PendingItemsValidators<F>) -> &ItemsValidators<F> {
-    pending
-        .get()
-        .expect("pending node is initialized before validation")
+    Ok(())
 }
 
 fn compile_unevaluated<'a, F: Json>(
@@ -441,34 +499,31 @@ fn compile_ref<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
     root: bool,
-) -> Result<Option<Checked<F, PendingItemsValidators<F>>>, ValidationError<'a>> {
+) -> Result<Option<ItemsReference<F>>, ValidationError<'a>> {
     let Some(Value::String(reference)) = parent.get("$ref") else {
         return Ok(None);
     };
 
     let resolved = ctx.lookup(reference).map_err(ValidationError::from)?;
 
+    let target = ref_::locate_reference_target(ctx, "$ref", reference, &resolved)
+        .map_err(ValidationError::from)?;
     let (contents, resolver, draft) = resolved.into_inner();
     if let Value::Object(subschema) = &contents {
         let vocabularies = resolver.find_vocabularies(draft, contents);
-        let ref_ctx =
-            ctx.with_resolver_and_draft(resolver, draft, vocabularies, ctx.location().clone())?;
+        // At the target's own location, the same for every reference to it
+        let ref_ctx = ctx
+            .with_resolver_and_draft(resolver, draft, vocabularies, target.location)?
+            .with_resource_start(target.resource_start);
 
-        // Circular reference: the target is already being compiled - return its pending node.
         let check = if root {
             unevaluated::reference(ctx, parent, "$ref").map_err(ValidationError::to_owned)?
         } else {
             None
         };
-        if let Some(pending) = ref_ctx.get_pending_items_validators_for_schema(subschema) {
-            return Ok(Some(Checked::new(check, pending)));
-        }
-
-        Ok(Some(Checked::new(
-            check,
-            compile_pending_items_validators(&ref_ctx, subschema, false)
-                .map_err(ValidationError::to_owned)?,
-        )))
+        let validators =
+            ref_ctx.items_validators_for_target(subschema, fill_target_items_validators)?;
+        Ok(Some(Checked::new(check, validators)))
     } else {
         Ok(None)
     }
@@ -478,7 +533,7 @@ fn compile_dynamic_ref<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &Map<String, Value>,
     root: bool,
-) -> Result<Option<Checked<F, PendingItemsValidators<F>>>, ValidationError<'a>> {
+) -> Result<Option<ItemsReference<F>>, ValidationError<'a>> {
     let Some(Value::String(reference)) = parent.get("$dynamicRef") else {
         return Ok(None);
     };
@@ -487,27 +542,24 @@ fn compile_dynamic_ref<'a, F: Json>(
         .lookup_dynamic_ref(reference)
         .map_err(ValidationError::from)?;
 
+    let target = ref_::locate_reference_target(ctx, "$dynamicRef", reference, &resolved)
+        .map_err(ValidationError::from)?;
     let (contents, resolver, draft) = resolved.into_inner();
     if let Value::Object(subschema) = &contents {
         let vocabularies = resolver.find_vocabularies(draft, contents);
-        let ref_ctx =
-            ctx.with_resolver_and_draft(resolver, draft, vocabularies, ctx.location().clone())?;
+        // At the target's own location, the same for every reference to it
+        let ref_ctx = ctx
+            .with_resolver_and_draft(resolver, draft, vocabularies, target.location)?
+            .with_resource_start(target.resource_start);
 
-        // Circular reference: the target is already being compiled - return its pending node.
         let check = if root {
             unevaluated::reference(ctx, parent, "$dynamicRef").map_err(ValidationError::to_owned)?
         } else {
             None
         };
-        if let Some(pending) = ref_ctx.get_pending_items_validators_for_schema(subschema) {
-            return Ok(Some(Checked::new(check, pending)));
-        }
-
-        Ok(Some(Checked::new(
-            check,
-            compile_pending_items_validators(&ref_ctx, subschema, false)
-                .map_err(ValidationError::to_owned)?,
-        )))
+        let validators =
+            ref_ctx.items_validators_for_target(subschema, fill_target_items_validators)?;
+        Ok(Some(Checked::new(check, validators)))
     } else {
         Ok(None)
     }
@@ -517,10 +569,10 @@ fn compile_recursive_ref<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &Map<String, Value>,
     root: bool,
-) -> Result<Option<Checked<F, PendingItemsValidators<F>>>, ValidationError<'a>> {
-    if !parent.contains_key("$recursiveRef") {
+) -> Result<Option<ItemsReference<F>>, ValidationError<'a>> {
+    let Some(Value::String(reference)) = parent.get("$recursiveRef") else {
         return Ok(None);
-    }
+    };
 
     // For $recursiveRef, we need to resolve the reference and check if it's already being compiled
     let resolved = ctx
@@ -528,29 +580,25 @@ fn compile_recursive_ref<'a, F: Json>(
         .map_err(ValidationError::from)?;
 
     // Create context for the resolved reference and check its cache key
+    let target = ref_::locate_reference_target(ctx, "$recursiveRef", reference, &resolved)
+        .map_err(ValidationError::from)?;
     let (contents, resolver, draft) = resolved.into_inner();
     if let Value::Object(subschema) = &contents {
         let vocabularies = resolver.find_vocabularies(draft, contents);
-        let ref_ctx =
-            ctx.with_resolver_and_draft(resolver, draft, vocabularies, ctx.location().clone())?;
+        // At the target's own location, the same for every reference to it
+        let ref_ctx = ctx
+            .with_resolver_and_draft(resolver, draft, vocabularies, target.location)?
+            .with_resource_start(target.resource_start);
 
-        // Check if we're already compiling this schema (circular reference)
         let check = if root {
             unevaluated::reference(ctx, parent, "$recursiveRef")
                 .map_err(ValidationError::to_owned)?
         } else {
             None
         };
-        if let Some(pending) = ref_ctx.get_pending_items_validators_for_schema(subschema) {
-            return Ok(Some(Checked::new(check, pending)));
-        }
-
-        // Not circular, compile normally
-        Ok(Some(Checked::new(
-            check,
-            compile_pending_items_validators(&ref_ctx, subschema, false)
-                .map_err(ValidationError::to_owned)?,
-        )))
+        let validators =
+            ref_ctx.items_validators_for_target(subschema, fill_target_items_validators)?;
+        Ok(Some(Checked::new(check, validators)))
     } else {
         Ok(None)
     }
@@ -785,11 +833,11 @@ impl UnevaluatedItemsValidator {
 impl<F: Json> Validate<F> for UnevaluatedItemsValidator<F> {
     fn is_valid(&self, instance: &F::Node<'_>, ctx: &mut ValidationContext) -> bool {
         if let Some(array) = instance.as_array() {
-            let mut indexes = vec![false; array.len()];
+            let mut indexes = EvaluatedIndexes::new(array.len());
             self.validators
                 .mark_evaluated_indexes(instance, &mut indexes, ctx, Marking::Verdict);
 
-            for (item, is_evaluated) in array.elements().zip(indexes) {
+            for (item, is_evaluated) in array.elements().zip(indexes.indexes) {
                 if !is_evaluated {
                     if let Some(validator) = &self.validators.unevaluated {
                         if !validator.is_valid(&item, ctx) {
@@ -810,12 +858,12 @@ impl<F: Json> Validate<F> for UnevaluatedItemsValidator<F> {
         ctx: &mut ValidationContext,
     ) -> Result<(), ValidationError<'i>> {
         if let Some(array) = instance.as_array() {
-            let mut indexes = vec![false; array.len()];
+            let mut indexes = EvaluatedIndexes::new(array.len());
             self.validators
                 .mark_evaluated_indexes(instance, &mut indexes, ctx, Marking::Report);
             let mut unevaluated = vec![];
 
-            for (item, is_evaluated) in array.elements().zip(indexes) {
+            for (item, is_evaluated) in array.elements().zip(indexes.indexes) {
                 if !is_evaluated {
                     if let Some(validator) = &self.validators.unevaluated {
                         if !validator.is_valid(&item, ctx) {
@@ -846,7 +894,7 @@ impl<F: Json> Validate<F> for UnevaluatedItemsValidator<F> {
         ctx: &mut ValidationContext,
     ) -> EvaluationResult {
         if let Some(array) = instance.as_array() {
-            let mut indexes = vec![false; array.len()];
+            let mut indexes = EvaluatedIndexes::new(array.len());
             self.validators
                 .mark_evaluated_indexes_by_other_keywords(instance, &mut indexes, ctx);
             let mut children = ChildList::default();
@@ -904,17 +952,18 @@ pub(crate) fn compile<'a, F: Json>(
     parent: &'a Map<String, Value>,
     schema: &'a Value,
 ) -> Option<CompilationResult<'a, F>> {
-    match schema.as_bool() {
-        Some(true) => None,
-        _ => Some(UnevaluatedItemsValidator::compile(ctx, parent)),
+    if let Some(true) = schema.as_bool() {
+        return None;
     }
+    ctx.record_unevaluated();
+    Some(UnevaluatedItemsValidator::compile(ctx, parent))
 }
 
 #[cfg(test)]
 mod tests {
     use crate::{error::ValidationErrorKind, tests_util};
     use referencing::{Draft, Retrieve, Uri};
-    use serde_json::{json, Value};
+    use serde_json::{json, Map, Value};
     use test_case::test_case;
 
     // A non-schema `items` is ignored, as is any `additionalItems` beside it, so neither
@@ -1522,5 +1571,86 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    // Each definition applies the next one twice, so a schema compiled once per path never finishes
+    #[test_case("$ref")]
+    #[test_case("$dynamicRef")]
+    fn shared_reference_targets(reference: &str) {
+        let levels = 32;
+        let mut definitions = Map::new();
+        for level in 0..levels {
+            let next = format!("#/$defs/d{}", level + 1);
+            definitions.insert(
+                format!("d{level}"),
+                json!({"allOf": [{reference: next}, {reference: next}], "prefixItems": [{}]}),
+            );
+        }
+        definitions.insert(format!("d{levels}"), json!({"minItems": 1}));
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$defs": definitions,
+            reference: "#/$defs/d0",
+            "unevaluatedItems": false
+        });
+        assert!(crate::validator_for(&schema).is_ok());
+    }
+
+    // Every `anyOf` branch validates, so each path to a definition reaches it
+    #[test_case(&json!([1]), true; "evaluated")]
+    #[test_case(&json!([1, "s"]), false; "unevaluated")]
+    fn shared_reference_targets_in_any_of(instance: &Value, expected: bool) {
+        let levels = 32;
+        let mut definitions = Map::new();
+        for level in 0..levels {
+            let next = format!("#/$defs/d{}", level + 1);
+            definitions.insert(
+                format!("d{level}"),
+                json!({"anyOf": [{"$ref": next}, {"$ref": next}], "prefixItems": [{}]}),
+            );
+        }
+        definitions.insert(format!("d{levels}"), json!({"minItems": 1}));
+        let validator = crate::validator_for(&json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$defs": definitions,
+            "$ref": "#/$defs/d0",
+            "unevaluatedItems": false
+        }))
+        .expect("schema compiles");
+        assert_eq!(validator.is_valid(instance), expected);
+        assert_eq!(validator.validate(instance).is_ok(), expected);
+    }
+
+    fn reference_chain(levels: usize) -> Value {
+        let mut definitions = Map::new();
+        for level in 0..levels {
+            definitions.insert(
+                format!("d{level}"),
+                json!({"$ref": format!("#/$defs/d{}", level + 1)}),
+            );
+        }
+        definitions.insert(format!("d{levels}"), json!({"prefixItems": [{}]}));
+        json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$defs": definitions,
+            "$ref": "#/$defs/d0",
+            "unevaluatedItems": false
+        })
+    }
+
+    // Far more definitions than nested calls fit on the stack
+    #[test]
+    fn long_reference_chain() {
+        assert!(crate::validator_for(&reference_chain(5000)).is_ok());
+    }
+
+    // Longer than the build compiles on the call stack, so later definitions compile after
+    // their referrers
+    #[test_case(&json!([1]), true; "evaluated")]
+    #[test_case(&json!([1, 2]), false; "unevaluated")]
+    fn deferred_reference_chain(instance: &Value, expected: bool) {
+        let validator = crate::validator_for(&reference_chain(64)).expect("schema compiles");
+        assert_eq!(validator.is_valid(instance), expected);
+        assert_eq!(validator.validate(instance).is_ok(), expected);
     }
 }

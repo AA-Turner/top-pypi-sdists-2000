@@ -57,9 +57,18 @@ use crate::rest::snowflake::{
 use crate::sensitive::SensitiveString;
 
 /// Bump on any change to [`XpBackendCallbacks`]'s layout or a callback signature.
-/// A mismatched host is rejected at registration, so a layout mismatch is an
-/// error message rather than undefined behaviour.
+/// A driver build accepts exactly one layout: this version, this struct size,
+/// and null reserved slots. A host that loads several driver builds passes each
+/// the layout it was built with; any other is rejected at registration, so a
+/// layout mismatch is an error message rather than undefined behaviour.
 pub const XP_BACKEND_ABI_VERSION: u32 = 1;
+
+/// Largest buffer the driver passes to one `upload_stream_write` call.
+pub const UPLOAD_STREAM_CHUNK_LEN: usize = 4 * 1024 * 1024;
+
+/// Null slots at the end of [`XpBackendCallbacks`] for callbacks a later driver
+/// may add without changing `struct_size`.
+pub const RESERVED_CALLBACK_SLOTS: usize = 4;
 
 #[repr(C)]
 struct XpBackendCallbacksHeader {
@@ -135,15 +144,39 @@ pub type GetSessionParamsFn = unsafe extern "C" fn(
     error_out: *mut SfCoreFfiError,
 ) -> i32;
 
-pub type UploadStreamFn = unsafe extern "C" fn(
+/// Opens a write to `destination`. On success `upload_out` receives an opaque
+/// host handle; the driver then calls `upload_stream_write` zero or more times
+/// and exactly one of `upload_stream_finish` or `upload_stream_abort`.
+pub type UploadStreamBeginFn = unsafe extern "C" fn(
     ctx: *mut c_void,
     destination: *const c_char,
+    metadata_json: *const c_char,
+    upload_out: *mut *mut c_void,
+    error_out: *mut SfCoreFfiError,
+) -> i32;
+
+/// Appends `data_len` bytes, at most [`UPLOAD_STREAM_CHUNK_LEN`], to the write.
+/// `data` is driver-owned and valid only for the call.
+pub type UploadStreamWriteFn = unsafe extern "C" fn(
+    ctx: *mut c_void,
+    upload: *mut c_void,
     data: *const u8,
     data_len: usize,
-    metadata_json: *const c_char,
+    error_out: *mut SfCoreFfiError,
+) -> i32;
+
+/// Commits the write and releases `upload`, whether or not it succeeds.
+/// `result_out` receives a JSON object whose integer `padded_file_size` is the
+/// size of the stored object.
+pub type UploadStreamFinishFn = unsafe extern "C" fn(
+    ctx: *mut c_void,
+    upload: *mut c_void,
     result_out: *mut *mut c_char,
     error_out: *mut SfCoreFfiError,
 ) -> i32;
+
+/// Discards the write and releases `upload`.
+pub type UploadStreamAbortFn = unsafe extern "C" fn(ctx: *mut c_void, upload: *mut c_void);
 
 /// On success `data_out` receives a host-allocated buffer of `data_len_out`
 /// bytes, freed by the driver with `libc::free`.
@@ -161,6 +194,18 @@ pub type ListStageFilesFn = unsafe extern "C" fn(
     stage_location: *const c_char,
     is_exact_match: i32,
     result_out: *mut *mut c_char,
+    error_out: *mut SfCoreFfiError,
+) -> i32;
+
+/// `headers_json` is a JSON object of header name to value. On success
+/// `data_out` receives a host-allocated buffer of `data_len_out` bytes, freed
+/// by the driver with `libc::free`.
+pub type DownloadQueryChunkFn = unsafe extern "C" fn(
+    ctx: *mut c_void,
+    url: *const c_char,
+    headers_json: *const c_char,
+    data_out: *mut *mut u8,
+    data_len_out: *mut usize,
     error_out: *mut SfCoreFfiError,
 ) -> i32;
 
@@ -232,17 +277,33 @@ pub struct XpBackendCallbacks {
             error_out: *mut SfCoreFfiError,
         ) -> i32,
     >,
-    pub upload_stream: Option<
+    pub upload_stream_begin: Option<
         unsafe extern "C" fn(
             ctx: *mut c_void,
             destination: *const c_char,
+            metadata_json: *const c_char,
+            upload_out: *mut *mut c_void,
+            error_out: *mut SfCoreFfiError,
+        ) -> i32,
+    >,
+    pub upload_stream_write: Option<
+        unsafe extern "C" fn(
+            ctx: *mut c_void,
+            upload: *mut c_void,
             data: *const u8,
             data_len: usize,
-            metadata_json: *const c_char,
+            error_out: *mut SfCoreFfiError,
+        ) -> i32,
+    >,
+    pub upload_stream_finish: Option<
+        unsafe extern "C" fn(
+            ctx: *mut c_void,
+            upload: *mut c_void,
             result_out: *mut *mut c_char,
             error_out: *mut SfCoreFfiError,
         ) -> i32,
     >,
+    pub upload_stream_abort: Option<unsafe extern "C" fn(ctx: *mut c_void, upload: *mut c_void)>,
     pub download_stream: Option<
         unsafe extern "C" fn(
             ctx: *mut c_void,
@@ -262,6 +323,19 @@ pub struct XpBackendCallbacks {
             error_out: *mut SfCoreFfiError,
         ) -> i32,
     >,
+    pub download_query_chunk: Option<
+        unsafe extern "C" fn(
+            ctx: *mut c_void,
+            url: *const c_char,
+            headers_json: *const c_char,
+            data_out: *mut *mut u8,
+            data_len_out: *mut usize,
+            error_out: *mut SfCoreFfiError,
+        ) -> i32,
+    >,
+    /// Slots for callbacks a later driver may add. Hosts leave them null;
+    /// registration rejects a set slot.
+    pub reserved: [Option<unsafe extern "C" fn()>; RESERVED_CALLBACK_SLOTS],
 }
 
 // ---------------------------------------------------------------------------
@@ -384,6 +458,7 @@ impl From<XpSessionInfo> for LoginResult {
             warehouse_name: info.warehouse_name,
             role_name: info.role_name,
             server_version: info.server_version,
+            dpop_key: None,
         }
     }
 }
@@ -391,6 +466,53 @@ impl From<XpSessionInfo> for LoginResult {
 // ---------------------------------------------------------------------------
 // Entry points
 // ---------------------------------------------------------------------------
+
+/// Validates the host's version and size header and builds the adapter.
+///
+/// # Safety
+///
+/// Same contract as [`sf_core_register_xp_backend`].
+unsafe fn adapter_from_host(
+    callbacks: *const XpBackendCallbacks,
+) -> BackendResult<CBackendAdapter> {
+    if callbacks.is_null() {
+        return Err(BackendError::invalid_argument(
+            "callbacks pointer is null".to_string(),
+        ));
+    }
+    let header = callbacks.cast::<XpBackendCallbacksHeader>();
+    // SAFETY: the caller guarantees a readable header.
+    let abi_version = unsafe { std::ptr::addr_of!((*header).abi_version).read_unaligned() };
+
+    if abi_version != XP_BACKEND_ABI_VERSION {
+        return Err(BackendError::abi_mismatch(
+            XP_BACKEND_ABI_VERSION,
+            abi_version,
+        ));
+    }
+    // SAFETY: the caller guarantees a readable header.
+    let struct_size = unsafe { std::ptr::addr_of!((*header).struct_size).read_unaligned() };
+    let expected_size = std::mem::size_of::<XpBackendCallbacks>();
+    if struct_size != expected_size {
+        return Err(BackendError::new(
+            error_codes::ABI_MISMATCH,
+            format!(
+                "backend callbacks struct size mismatch: driver expects {expected_size} \
+                 bytes, host sent {struct_size}"
+            ),
+        ));
+    }
+
+    // SAFETY: the validated size and the caller's contract guarantee the full layout.
+    let callbacks = unsafe { &*callbacks };
+    if let Some(slot) = callbacks.reserved.iter().position(Option::is_some) {
+        return Err(BackendError::new(
+            error_codes::ABI_MISMATCH,
+            format!("reserved callback slot {slot} is set; this driver defines no callback there"),
+        ));
+    }
+    CBackendAdapter::new(callbacks)
+}
 
 /// Returns `0`, or a negative [`error_codes`] value.
 ///
@@ -403,37 +525,8 @@ impl From<XpSessionInfo> for LoginResult {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sf_core_register_xp_backend(callbacks: *const XpBackendCallbacks) -> i32 {
     let outcome = panic::catch_unwind(|| {
-        if callbacks.is_null() {
-            return Err(BackendError::invalid_argument(
-                "callbacks pointer is null".to_string(),
-            ));
-        }
-        let header = callbacks.cast::<XpBackendCallbacksHeader>();
-        // SAFETY: the caller guarantees a readable header.
-        let abi_version = unsafe { std::ptr::addr_of!((*header).abi_version).read_unaligned() };
-
-        if abi_version != XP_BACKEND_ABI_VERSION {
-            return Err(BackendError::abi_mismatch(
-                XP_BACKEND_ABI_VERSION,
-                abi_version,
-            ));
-        }
-        // SAFETY: the caller guarantees a readable header.
-        let struct_size = unsafe { std::ptr::addr_of!((*header).struct_size).read_unaligned() };
-        let expected_size = std::mem::size_of::<XpBackendCallbacks>();
-        if struct_size != expected_size {
-            return Err(BackendError::new(
-                error_codes::ABI_MISMATCH,
-                format!(
-                    "backend callbacks struct size mismatch: driver expects {expected_size} \
-                     bytes, host sent {struct_size}"
-                ),
-            ));
-        }
-
-        // SAFETY: the validated size and the caller's contract guarantee the full layout.
-        let cb = unsafe { &*callbacks };
-        let adapter = CBackendAdapter::new(cb)?;
+        // SAFETY: forwarded from this function's contract.
+        let adapter = unsafe { adapter_from_host(callbacks) }?;
         registry::register_backend(Arc::new(adapter))
     });
 
@@ -519,15 +612,47 @@ struct CBackendAdapter {
     get_query_result: GetResultFn,
     authenticate: AuthenticateFn,
     get_session_parameters: GetSessionParamsFn,
-    upload_stream: Option<UploadStreamFn>,
+    upload_stream: Option<UploadStreamCallbacks>,
     download_stream: Option<DownloadStreamFn>,
     list_stage_files: Option<ListStageFilesFn>,
+    download_query_chunk: Option<DownloadQueryChunkFn>,
 }
 
 // SAFETY: the host contract requires `context` to be safe for concurrent use, and
 // the function pointers are immutable after registration.
 unsafe impl Send for CBackendAdapter {}
 unsafe impl Sync for CBackendAdapter {}
+
+#[derive(Clone, Copy)]
+struct UploadStreamCallbacks {
+    begin: UploadStreamBeginFn,
+    write: UploadStreamWriteFn,
+    finish: UploadStreamFinishFn,
+    abort: UploadStreamAbortFn,
+}
+
+impl UploadStreamCallbacks {
+    fn from_host(cb: &XpBackendCallbacks) -> BackendResult<Option<Self>> {
+        match (
+            cb.upload_stream_begin,
+            cb.upload_stream_write,
+            cb.upload_stream_finish,
+            cb.upload_stream_abort,
+        ) {
+            (None, None, None, None) => Ok(None),
+            (Some(begin), Some(write), Some(finish), Some(abort)) => Ok(Some(Self {
+                begin,
+                write,
+                finish,
+                abort,
+            })),
+            _ => Err(BackendError::invalid_argument(
+                "upload_stream_begin, upload_stream_write, upload_stream_finish and \
+                 upload_stream_abort must be all set or all null",
+            )),
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct HostContext(*mut c_void);
@@ -560,9 +685,10 @@ impl CBackendAdapter {
             get_query_result: required(cb.get_query_result, "get_query_result")?,
             authenticate: required(cb.authenticate, "authenticate")?,
             get_session_parameters: required(cb.get_session_parameters, "get_session_parameters")?,
-            upload_stream: cb.upload_stream,
+            upload_stream: UploadStreamCallbacks::from_host(cb)?,
             download_stream: cb.download_stream,
             list_stage_files: cb.list_stage_files,
+            download_query_chunk: cb.download_query_chunk,
         })
     }
 }
@@ -696,6 +822,21 @@ fn guard<T>(operation: &str, f: impl FnOnce() -> BackendResult<T>) -> BackendRes
             Err(BackendError::panicked(operation))
         }
     }
+}
+
+/// Fills `buffer` as far as the source allows, so every write but the last is
+/// a full chunk. Returns the number of bytes read; `0` means end of source.
+fn read_chunk(source: &mut dyn std::io::Read, buffer: &mut [u8]) -> std::io::Result<usize> {
+    let mut filled = 0;
+    while filled < buffer.len() {
+        match source.read(&mut buffer[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(filled)
 }
 
 async fn run_callback<T: Send + 'static>(
@@ -911,33 +1052,73 @@ impl SnowflakeBackend for CBackendAdapter {
     async fn upload_stream(
         &self,
         destination: &str,
-        data: &[u8],
         metadata_json: &str,
+        mut source: Box<dyn std::io::Read + Send>,
     ) -> BackendResult<String> {
         const OP: &str = "upload_stream";
-        let Some(callback) = self.upload_stream else {
+        let Some(callbacks) = self.upload_stream else {
             return Err(BackendError::unsupported(OP));
         };
         let destination = destination.to_string();
-        let data = data.to_vec();
         let metadata_json = metadata_json.to_string();
         let context = self.context;
         let payload = run_callback(OP, move || {
             let destination_c = to_c_string(&destination, "upload destination")?;
             let metadata_c = to_c_string(&metadata_json, "upload metadata")?;
-            let mut result = std::ptr::null_mut();
+            let mut upload: *mut c_void = std::ptr::null_mut();
             let mut error = SfCoreFfiError::empty();
+            // SAFETY: registration validated the callbacks; the strings and out
+            // pointers outlive the call.
             let ret = unsafe {
-                callback(
+                (callbacks.begin)(
                     context.as_ptr(),
                     destination_c.as_ptr(),
-                    data.as_ptr(),
-                    data.len(),
                     metadata_c.as_ptr(),
-                    &mut result,
+                    &mut upload,
                     &mut error,
                 )
             };
+            // SAFETY: `error.message` is host-allocated per the callback contract.
+            unsafe { take_result(ret, error, OP, || Ok(()), || {}) }?;
+
+            let abort = |err: BackendError| {
+                // SAFETY: `upload` came from a successful begin and has not been
+                // finished or aborted.
+                unsafe { (callbacks.abort)(context.as_ptr(), upload) };
+                Err(err)
+            };
+            let mut buffer = vec![0u8; UPLOAD_STREAM_CHUNK_LEN];
+            loop {
+                let len = match read_chunk(source.as_mut(), &mut buffer) {
+                    Ok(0) => break,
+                    Ok(len) => len,
+                    Err(e) => {
+                        return abort(BackendError::new(
+                            error_codes::SOURCE_READ,
+                            format!("reading the upload source failed: {e}"),
+                        ));
+                    }
+                };
+                let mut error = SfCoreFfiError::empty();
+                // SAFETY: `upload` is open; `buffer` holds `len` initialized bytes
+                // for the duration of the call.
+                let ret = unsafe {
+                    (callbacks.write)(context.as_ptr(), upload, buffer.as_ptr(), len, &mut error)
+                };
+                // SAFETY: `error.message` is host-allocated per the callback contract.
+                if let Err(err) = unsafe { take_result(ret, error, OP, || Ok(()), || {}) } {
+                    return abort(err);
+                }
+            }
+
+            let mut result = std::ptr::null_mut();
+            let mut error = SfCoreFfiError::empty();
+            // SAFETY: `upload` is open and released by this call; the out pointers
+            // outlive it.
+            let ret =
+                unsafe { (callbacks.finish)(context.as_ptr(), upload, &mut result, &mut error) };
+            // SAFETY: `result` and `error.message` are host-allocated per the
+            // callback contract.
             unsafe { take_string_result(ret, result, error, OP) }
         })
         .await?;
@@ -1010,6 +1191,52 @@ impl SnowflakeBackend for CBackendAdapter {
         })
         .await?;
         guard(OP, || require_payload(payload, OP))
+    }
+
+    fn has_stage_listing(&self) -> bool {
+        self.list_stage_files.is_some()
+    }
+
+    async fn download_query_chunk(
+        &self,
+        url: &str,
+        headers: &HashMap<String, String>,
+    ) -> BackendResult<Vec<u8>> {
+        const OP: &str = "download_query_chunk";
+        let Some(callback) = self.download_query_chunk else {
+            return Err(BackendError::unsupported(OP));
+        };
+        let url = url.to_string();
+        let headers = headers.clone();
+        let context = self.context;
+        run_callback(OP, move || {
+            let url_c = to_c_string(&url, "chunk url")?;
+            let headers_c = to_c_string(&to_json(&headers, OP)?, "chunk headers")?;
+            let mut data: *mut u8 = std::ptr::null_mut();
+            let mut data_len: usize = 0;
+            let mut error = SfCoreFfiError::empty();
+            let ret = unsafe {
+                callback(
+                    context.as_ptr(),
+                    url_c.as_ptr(),
+                    headers_c.as_ptr(),
+                    &mut data,
+                    &mut data_len,
+                    &mut error,
+                )
+            };
+
+            unsafe {
+                take_result(
+                    ret,
+                    error,
+                    OP,
+                    || take_host_buffer(data, data_len, OP),
+                    || free_host_buffer(data),
+                )
+            }
+        })
+        .await
     }
 }
 
@@ -1239,13 +1466,26 @@ mod tests {
     #[cfg(target_pointer_width = "64")]
     fn callbacks_layout_is_pinned_to_the_declared_abi_version() {
         assert_eq!(XP_BACKEND_ABI_VERSION, 1);
-        // u32 + 4 padding + struct_size + context + 9 function pointers.
+        // u32 + 4 padding + struct_size + context + 13 function pointers + 4 reserved slots.
         assert_eq!(
             std::mem::size_of::<XpBackendCallbacks>(),
-            4 + 4 + 8 + 8 + 9 * 8,
-            "layout changed: bump XP_BACKEND_ABI_VERSION and regenerate \
+            4 + 4 + 8 + 8 + (13 + 4) * 8,
+            "layout changed: update this size and regenerate \
              include/sf_core_providers.h"
         );
+    }
+
+    #[test]
+    fn an_unknown_abi_version_is_rejected() {
+        let header = XpBackendCallbacksHeader {
+            abi_version: XP_BACKEND_ABI_VERSION + 1,
+            struct_size: std::mem::size_of::<XpBackendCallbacks>(),
+        };
+
+        let code = unsafe {
+            sf_core_register_xp_backend((&raw const header).cast::<XpBackendCallbacks>())
+        };
+        assert_eq!(code, error_codes::ABI_MISMATCH);
     }
 
     #[test]
@@ -1387,9 +1627,14 @@ mod tests {
             get_query_result: Some(unused_result),
             authenticate: Some(unused_auth),
             get_session_parameters: Some(unused_session_params),
-            upload_stream: None,
+            upload_stream_begin: None,
+            upload_stream_write: None,
+            upload_stream_finish: None,
+            upload_stream_abort: None,
             download_stream: None,
             list_stage_files: None,
+            download_query_chunk: None,
+            reserved: [None; RESERVED_CALLBACK_SLOTS],
         }
     }
 
@@ -1462,5 +1707,212 @@ mod tests {
             Ok(_) => panic!("pending C adapter should be consumed once"),
         };
         assert_eq!(err.code, error_codes::NOT_REGISTERED);
+    }
+
+    /// Echoes `url` and `headers_json` back in the response body so the test
+    /// can confirm both crossed the FFI boundary intact.
+    unsafe extern "C" fn echo_chunk(
+        _ctx: *mut c_void,
+        url: *const c_char,
+        headers_json: *const c_char,
+        data_out: *mut *mut u8,
+        data_len_out: *mut usize,
+        _error_out: *mut SfCoreFfiError,
+    ) -> i32 {
+        // SAFETY: the driver guarantees both strings are valid for the call.
+        unsafe {
+            let url = CStr::from_ptr(url).to_str().unwrap();
+            let headers = CStr::from_ptr(headers_json).to_str().unwrap();
+            let body = format!("{url}|{headers}").into_bytes();
+            let ptr = libc::malloc(body.len()).cast::<u8>();
+            assert!(!ptr.is_null(), "test allocation failed");
+            std::ptr::copy_nonoverlapping(body.as_ptr(), ptr, body.len());
+            *data_out = ptr;
+            *data_len_out = body.len();
+        }
+        0
+    }
+
+    #[tokio::test]
+    async fn download_query_chunk_round_trips_the_url_and_headers() {
+        let mut callbacks = minimal_callbacks();
+        callbacks.download_query_chunk = Some(echo_chunk);
+        let adapter = CBackendAdapter::new(&callbacks).expect("callbacks should be valid");
+
+        let headers = HashMap::from([("x-chunk-token".to_string(), "secret".to_string())]);
+        let bytes = adapter
+            .download_query_chunk("https://chunk.test/c1", &headers)
+            .await
+            .expect("the callback should serve the chunk");
+        let body = String::from_utf8(bytes).expect("echoed body should be UTF-8");
+
+        assert!(body.starts_with("https://chunk.test/c1|"));
+        assert!(body.contains(r#""x-chunk-token":"secret""#));
+    }
+
+    #[tokio::test]
+    async fn download_query_chunk_is_unsupported_when_the_callback_is_null() {
+        let callbacks = minimal_callbacks();
+        let adapter = CBackendAdapter::new(&callbacks).expect("callbacks should be valid");
+
+        let err = adapter
+            .download_query_chunk("https://chunk.test/c1", &HashMap::new())
+            .await
+            .expect_err("a null callback must not be treated as success");
+
+        assert_eq!(err.code, error_codes::UNSUPPORTED);
+        assert!(err.message.contains("download_query_chunk"));
+    }
+
+    unsafe extern "C" fn unreachable_listing(
+        _ctx: *mut c_void,
+        _stage_location: *const c_char,
+        _is_exact_match: i32,
+        _result_out: *mut *mut c_char,
+        _error_out: *mut SfCoreFfiError,
+    ) -> i32 {
+        unreachable!("has_stage_listing must not call the host")
+    }
+
+    #[test]
+    fn has_stage_listing_reports_whether_the_callback_is_set() {
+        let mut callbacks = minimal_callbacks();
+        let without = CBackendAdapter::new(&callbacks).expect("callbacks should be valid");
+        assert!(!without.has_stage_listing());
+
+        callbacks.list_stage_files = Some(unreachable_listing);
+        let with = CBackendAdapter::new(&callbacks).expect("callbacks should be valid");
+        assert!(with.has_stage_listing());
+    }
+
+    #[test]
+    fn registration_rejects_a_partial_set_of_upload_callbacks() {
+        let mut callbacks = minimal_callbacks();
+        callbacks.upload_stream_begin = Some(counting_begin);
+
+        let err = match CBackendAdapter::new(&callbacks) {
+            Err(err) => err,
+            Ok(_) => panic!("a partial upload callback set must be rejected"),
+        };
+        assert_eq!(err.code, error_codes::INVALID_ARGUMENT);
+        assert!(err.message.contains("upload_stream_abort"));
+    }
+
+    #[derive(Default)]
+    struct UploadCalls {
+        writes: std::sync::atomic::AtomicUsize,
+        finishes: std::sync::atomic::AtomicUsize,
+        aborts: std::sync::atomic::AtomicUsize,
+    }
+
+    unsafe extern "C" fn counting_begin(
+        _ctx: *mut c_void,
+        _destination: *const c_char,
+        _metadata_json: *const c_char,
+        upload_out: *mut *mut c_void,
+        _error_out: *mut SfCoreFfiError,
+    ) -> i32 {
+        // SAFETY: the driver passes a writable out pointer.
+        unsafe { *upload_out = std::ptr::dangling_mut::<u8>().cast() };
+        0
+    }
+
+    unsafe extern "C" fn counting_write(
+        ctx: *mut c_void,
+        _upload: *mut c_void,
+        _data: *const u8,
+        _data_len: usize,
+        _error_out: *mut SfCoreFfiError,
+    ) -> i32 {
+        // SAFETY: `ctx` is the `UploadCalls` the test registered.
+        let calls = unsafe { &*ctx.cast::<UploadCalls>() };
+        calls
+            .writes
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        0
+    }
+
+    unsafe extern "C" fn counting_finish(
+        ctx: *mut c_void,
+        _upload: *mut c_void,
+        result_out: *mut *mut c_char,
+        _error_out: *mut SfCoreFfiError,
+    ) -> i32 {
+        // SAFETY: `ctx` is the `UploadCalls` the test registered, and
+        // `result_out` is writable.
+        unsafe {
+            (*ctx.cast::<UploadCalls>())
+                .finishes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            *result_out = libc::strdup(c"{\"padded_file_size\":0}".as_ptr());
+        }
+        0
+    }
+
+    unsafe extern "C" fn counting_abort(ctx: *mut c_void, _upload: *mut c_void) {
+        // SAFETY: `ctx` is the `UploadCalls` the test registered.
+        let calls = unsafe { &*ctx.cast::<UploadCalls>() };
+        calls
+            .aborts
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    struct FailsAfterOneChunk(usize);
+
+    impl std::io::Read for FailsAfterOneChunk {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0 == 0 {
+                return Err(std::io::Error::other("disk went away"));
+            }
+            let n = buf.len().min(self.0);
+            self.0 -= n;
+            Ok(n)
+        }
+    }
+
+    fn counting_upload_adapter(calls: &UploadCalls) -> CBackendAdapter {
+        let mut callbacks = minimal_callbacks();
+        callbacks.context = std::ptr::from_ref(calls).cast_mut().cast();
+        callbacks.upload_stream_begin = Some(counting_begin);
+        callbacks.upload_stream_write = Some(counting_write);
+        callbacks.upload_stream_finish = Some(counting_finish);
+        callbacks.upload_stream_abort = Some(counting_abort);
+        CBackendAdapter::new(&callbacks).expect("callbacks should be valid")
+    }
+
+    #[tokio::test]
+    async fn upload_stream_writes_full_chunks_then_finishes() {
+        let calls = UploadCalls::default();
+        let adapter = counting_upload_adapter(&calls);
+
+        let source = std::io::Cursor::new(vec![7u8; UPLOAD_STREAM_CHUNK_LEN + 1]);
+        adapter
+            .upload_stream("@st/f", "{}", Box::new(source))
+            .await
+            .expect("upload should succeed");
+
+        assert_eq!(calls.writes.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(calls.finishes.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(calls.aborts.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_source_read_failure_mid_upload_aborts_the_host_upload() {
+        let calls = UploadCalls::default();
+        let adapter = counting_upload_adapter(&calls);
+
+        let err = adapter
+            .upload_stream(
+                "@st/f",
+                "{}",
+                Box::new(FailsAfterOneChunk(UPLOAD_STREAM_CHUNK_LEN)),
+            )
+            .await
+            .expect_err("a read failure must fail the upload");
+
+        assert_eq!(err.code, error_codes::SOURCE_READ);
+        assert_eq!(calls.writes.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(calls.finishes.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(calls.aborts.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

@@ -23,7 +23,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use oauth2::basic::{BasicClient, BasicErrorResponse, BasicErrorResponseType};
 use oauth2::{
@@ -31,75 +31,27 @@ use oauth2::{
     PkceCodeVerifier, RedirectUrl, RefreshToken, RequestTokenError, Scope, StandardErrorResponse,
     TokenResponse, TokenUrl,
 };
-use snafu::{IntoError, OptionExt, ResultExt};
+use snafu::{IntoError, ResultExt};
 use url::Url;
 
-use super::dpop::{self, DPoPKey};
+use super::deadline::FlowDeadline;
 use super::error::{
-    AuthenticationTimeoutSnafu, BrowserCallbackSnafu, EndpointUrlParseSnafu, IdpSnafu,
-    MissingAccessTokenSnafu, OAuthError, RedirectUriParseSnafu, RefreshTokenExchangeSnafu,
-    StateMismatchSnafu, TokenResponseDecodeSnafu,
+    BrowserCallbackSnafu, EndpointUrlParseSnafu, IdpSnafu, MissingAccessTokenSnafu, OAuthError,
+    RedirectInputFailedSnafu, RedirectUriParseSnafu, RefreshTokenExchangeSnafu, StateMismatchSnafu,
+    TokenResponseDecodeSnafu,
 };
-use super::http_client::make_http_client;
+use super::http_client::{TokenGrant, make_http_client};
 use super::loopback_server::{self, RedirectResult};
 use super::pkce;
-use super::random;
 use super::token;
-use crate::config::rest_parameters::OAuthAuthorizationCodeConfig;
+use crate::config::rest_parameters::{
+    OAuthAuthorizationCodeConfig, RedirectInputError, RedirectInputFn, RedirectInputRequest,
+};
+use crate::config::retry::RetryPolicy;
+use crate::crypto::dpop::{self, DPoPKey};
+use crate::crypto::random;
 use crate::sensitive::SensitiveString;
 use crate::token_cache::{CacheKey, TokenCache, TokenType, normalize_identifier, normalize_url};
-
-/// Drift B.3: shared deadline for the AC flow. Tracks the start instant
-/// and the configured `authentication_timeout` budget so that the
-/// loopback wait, the IdP token exchange, and the refresh exchange
-/// all share one end-to-end deadline rather than each getting its own
-/// 120 s window. `remaining()` returns `None` once the budget is
-/// exhausted, at which point [`run_with_deadline`] short-circuits with
-/// [`OAuthError::AuthenticationTimeout`].
-#[derive(Clone, Copy, Debug)]
-struct FlowDeadline {
-    start: Instant,
-    budget: Duration,
-}
-
-impl FlowDeadline {
-    fn new(budget_secs: u64) -> Self {
-        Self {
-            start: Instant::now(),
-            budget: Duration::from_secs(budget_secs),
-        }
-    }
-
-    fn remaining(&self) -> Option<Duration> {
-        self.budget.checked_sub(self.start.elapsed())
-    }
-
-    fn elapsed_secs(&self) -> u64 {
-        self.start.elapsed().as_secs()
-    }
-}
-
-/// Run `fut` under the deadline; on timeout return
-/// [`OAuthError::AuthenticationTimeout`] without dragging the caller's
-/// own error type into the signature.
-async fn run_with_deadline<F, T>(deadline: FlowDeadline, fut: F) -> Result<T, OAuthError>
-where
-    F: Future<Output = Result<T, OAuthError>>,
-{
-    let Some(remaining) = deadline.remaining() else {
-        return AuthenticationTimeoutSnafu {
-            elapsed_secs: deadline.elapsed_secs(),
-        }
-        .fail();
-    };
-    match tokio::time::timeout(remaining, fut).await {
-        Ok(inner) => inner,
-        Err(_) => AuthenticationTimeoutSnafu {
-            elapsed_secs: deadline.elapsed_secs(),
-        }
-        .fail(),
-    }
-}
 
 /// What an OAuth flow returns to the caller (the wiring layer hands
 /// the access token, and optionally the DPoP JWK, to the Snowflake
@@ -110,9 +62,9 @@ pub(crate) struct AcquiredOAuthToken {
     /// Refresh token returned by the IdP, when issued. Persisted by the
     /// flow itself; the wiring layer does not consume it directly.
     pub(crate) refresh_token: Option<SensitiveString>,
-    /// Present iff DPoP was negotiated. Carries the JWK JSON so the
-    /// Snowflake login-request can reuse the same key when signing.
-    pub(crate) dpop_jwk_json: Option<SensitiveString>,
+    /// Present iff DPoP was negotiated. The same key signs the Snowflake
+    /// login request's DPoP proof.
+    pub(crate) dpop_key: Option<DPoPKey>,
     /// IdP-reported lifetime of the access token, when present. Snowflake
     /// drives session validity itself, so this is informational only.
     #[allow(dead_code)]
@@ -121,8 +73,8 @@ pub(crate) struct AcquiredOAuthToken {
 
 /// Closure-shaped browser launcher. Production callers go through
 /// [`crate::rest::snowflake::browser::open_url`] (WSL-safe; see
-/// SNOW-3649282) with a stdout paste fallback (drift C.6 — the fallback
-/// URL is stdout per `features/auth/NOMIRROR/oauth.md` §3), and only after the URL passes
+/// SNOW-3649282) and report [`LaunchOutcome::NotOpened`] when no browser
+/// opens (drift C.6 — see the internal OAuth design notes, §3), and only after the URL passes
 /// [`crate::rest::snowflake::browser::validate_browser_url`]; tests can
 /// substitute a deterministic driver that pokes the loopback directly.
 ///
@@ -130,8 +82,19 @@ pub(crate) struct AcquiredOAuthToken {
 /// an `Arc<dyn Fn() -> BrowserLaunchFn + …>` factory field — letting
 /// tests inject deterministic launchers as configuration data rather
 /// than through global mutable state.
-pub(crate) type BrowserLaunchFn =
-    Box<dyn FnOnce(Url, Url) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send>> + Send>;
+pub(crate) type BrowserLaunchFn = Box<
+    dyn FnOnce(Url, Url) -> Pin<Box<dyn Future<Output = Result<LaunchOutcome, String>> + Send>>
+        + Send,
+>;
+
+/// Whether the launcher opened a browser. `NotOpened` means the system
+/// browser could not be launched for a validated URL; the flow then hands
+/// the URL to the redirect-input provider, or prints it when there is none.
+#[derive(Debug)]
+pub(crate) enum LaunchOutcome {
+    Opened,
+    NotOpened,
+}
 
 fn default_browser_launch() -> BrowserLaunchFn {
     Box::new(|authorize_url, _redirect_uri| {
@@ -142,16 +105,19 @@ fn default_browser_launch() -> BrowserLaunchFn {
                 "Opening system browser for OAuth authorization"
             );
             // Validate the URL and route it through the WSL-safe launcher
-            // (SNOW-3649282). The paste fallback is printed only when a
-            // *validated* URL fails to launch.
+            // (SNOW-3649282). The fallback runs only when a *validated* URL
+            // fails to launch.
             let url = authorize_url.to_string();
-            let pasted = std::cell::Cell::new(false);
+            let launch_failed = std::cell::Cell::new(false);
             let result =
                 launch_authorize_url(&url, crate::rest::snowflake::browser::open_url, || {
-                    pasted.set(true);
-                    println!("Open this URL in your browser to continue: {url}")
+                    launch_failed.set(true);
                 });
-            if pasted.get() { Ok(()) } else { result }
+            if launch_failed.get() {
+                Ok(LaunchOutcome::NotOpened)
+            } else {
+                result.map(|()| LaunchOutcome::Opened)
+            }
         })
     })
 }
@@ -166,8 +132,8 @@ fn default_browser_launch() -> BrowserLaunchFn {
 ///   hand-open the very URL we rejected).
 /// * URL is valid ⇒ hand it to `open`; on launch `Err` the caller-supplied
 ///   `fallback` runs and the `Err` is returned. The system-browser path
-///   prints a paste URL there and swallows the `Err`; a custom opener
-///   passes a no-op so login fails with no paste.
+///   records the failure and reports `NotOpened` instead of the `Err`; a
+///   custom opener passes a no-op so login fails without a fallback.
 fn launch_authorize_url(
     url: &str,
     open: impl FnOnce(&str) -> Result<(), String>,
@@ -198,11 +164,48 @@ pub(crate) fn launcher_from_url_opener(
                 })
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()))
+                .map(|()| LaunchOutcome::Opened)
             })
         })
     })
 }
 
+/// Waits for the redirect after the system browser could not be opened.
+/// With a redirect-input provider, the provider races the loopback
+/// listener, and whichever finishes first wins; the loser is dropped. The
+/// loopback future carries the remaining authentication budget, so its
+/// timeout also bounds the provider. A provider error fails the login at
+/// once. The pasted URL carries the authorization code and is never logged.
+async fn await_redirect_without_browser(
+    redirect_input: Option<&RedirectInputFn>,
+    request: RedirectInputRequest,
+    mut loopback: Pin<&mut impl Future<Output = Result<RedirectResult, OAuthError>>>,
+) -> Result<RedirectResult, OAuthError> {
+    let Some(redirect_input) = redirect_input else {
+        // User-facing fallback on stdout (drift C.6), not a diagnostic.
+        println!(
+            "Open this URL in your browser to continue: {}",
+            request.authorize_url.reveal()
+        );
+        return loopback.await;
+    };
+    let advertised = Url::parse(&request.redirect_uri).context(RedirectUriParseSnafu)?;
+    let pasted = redirect_input(request);
+    tokio::select! {
+        biased;
+        redirect = &mut loopback => redirect,
+        pasted = pasted => match pasted {
+            Err(RedirectInputError { reason }) => RedirectInputFailedSnafu { reason }.fail(),
+            Ok(Some(pasted)) => loopback_server::parse_pasted_redirect(pasted.reveal().trim(), &advertised),
+            Ok(None) => {
+                tracing::debug!("Redirect-input provider returned no URL; waiting on loopback");
+                loopback.await
+            }
+        },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 #[tracing::instrument(
     skip(client, config, token_cache),
     fields(server_url = %server_url, username = %config.username),
@@ -222,6 +225,7 @@ pub(crate) async fn run_oauth_authorization_code(
     token_cache: Option<std::sync::Arc<dyn TokenCache>>,
     disable_parallel_user_prompt: bool,
     prompt_locks: Option<&std::sync::Arc<super::super::prompt_lock::PromptLockMap>>,
+    retry_policy: &RetryPolicy,
 ) -> Result<AcquiredOAuthToken, OAuthError> {
     let server_url_parsed = Url::parse(server_url).context(EndpointUrlParseSnafu {
         url: server_url.to_string(),
@@ -241,6 +245,7 @@ pub(crate) async fn run_oauth_authorization_code(
         launch_browser,
         disable_parallel_user_prompt,
         prompt_locks,
+        retry_policy,
     )
     .await
 }
@@ -267,6 +272,7 @@ async fn run_authorization_code_flow(
     launch_browser: BrowserLaunchFn,
     disable_parallel_user_prompt: bool,
     prompt_locks: Option<&std::sync::Arc<super::super::prompt_lock::PromptLockMap>>,
+    retry_policy: &RetryPolicy,
 ) -> Result<AcquiredOAuthToken, OAuthError> {
     tracing::info!("Starting OAuth authorization code flow");
 
@@ -322,6 +328,7 @@ async fn run_authorization_code_flow(
         config,
         token_cache.clone(),
         deadline,
+        retry_policy,
     )
     .await
     {
@@ -336,6 +343,7 @@ async fn run_authorization_code_flow(
         config,
         launch_browser,
         deadline,
+        retry_policy,
     )
     .await?;
 
@@ -370,6 +378,7 @@ async fn try_cache_short_circuit(
     config: &OAuthAuthorizationCodeConfig,
     token_cache: Option<std::sync::Arc<dyn TokenCache>>,
     deadline: FlowDeadline,
+    retry_policy: &RetryPolicy,
 ) -> Option<AcquiredOAuthToken> {
     if !config.client_store_temporary_credential {
         tracing::debug!("OAuth token cache disabled; skipping cache lookup");
@@ -380,10 +389,10 @@ async fn try_cache_short_circuit(
         return None;
     };
 
-    // Drift B.11: when DPoP is enabled, look up the bundled cache entry
-    // first. The bundle carries both the access token and the JWK JSON
-    // so the same DPoP key can sign the Snowflake login leg without
-    // re-running the interactive flow.
+    // When DPoP is enabled, look up the bundled cache entry first. The
+    // bundle carries both the access token and the JWK JSON so the same
+    // DPoP key can sign the Snowflake login without re-running the
+    // interactive flow.
     if config.flow_options.enable_dpop
         && let Some((cached_at, jwk_json)) = token::try_get_cached_oauth_dpop_bundled(
             idp_url,
@@ -394,17 +403,15 @@ async fn try_cache_short_circuit(
         )
         .await
     {
-        // Validate the cached JWK before handing the bundle back to
-        // the caller. A corrupt JWK would only surface later when
-        // the Snowflake-login DPoP signing path tries to rehydrate
-        // the key, so fail fast here and evict the bad entry.
+        // Parse the cached JWK here, so a corrupt entry is evicted instead
+        // of failing the Snowflake login later.
         match dpop::DPoPKey::from_jwk_json(jwk_json.reveal()) {
-            Ok(_) => {
+            Ok(key) => {
                 tracing::debug!("OAuth access token served from DPoP-bundled cache");
                 return Some(AcquiredOAuthToken {
                     access_token: cached_at,
                     refresh_token: None,
-                    dpop_jwk_json: Some(jwk_json),
+                    dpop_key: Some(key),
                     expires_in: None,
                 });
             }
@@ -438,7 +445,7 @@ async fn try_cache_short_circuit(
         return Some(AcquiredOAuthToken {
             access_token: cached,
             refresh_token: None,
-            dpop_jwk_json: None,
+            dpop_key: None,
             expires_in: None,
         });
     }
@@ -476,6 +483,7 @@ async fn try_cache_short_circuit(
             refresh.reveal(),
             dpop_key.as_ref(),
             deadline,
+            retry_policy,
         )
         .await
         {
@@ -519,6 +527,12 @@ async fn try_cache_short_circuit(
                 }
                 return Some(refreshed);
             }
+            Err(e) if refresh_failure_keeps_token(&e, config.enable_single_use_refresh_tokens) => {
+                tracing::warn!(
+                    error = %e,
+                    "Cached OAuth refresh token failed to exchange; keeping it and falling back to full flow"
+                );
+            }
             Err(e) => {
                 tracing::warn!(
                     error = %e,
@@ -549,6 +563,7 @@ async fn run_interactive_flow(
     config: &OAuthAuthorizationCodeConfig,
     launch_browser: BrowserLaunchFn,
     deadline: FlowDeadline,
+    retry_policy: &RetryPolicy,
 ) -> Result<AcquiredOAuthToken, OAuthError> {
     let authorize_url_base = resolve_authorize_url(server_url, config.authorization_url.as_ref())?;
     let binding = loopback_server::bind(config.redirect_uri.as_ref()).await?;
@@ -566,7 +581,7 @@ async fn run_interactive_flow(
         config,
         authorize_url_base.clone(),
         token_url.clone(),
-        redirect_uri_advertised,
+        redirect_uri_advertised.clone(),
     )?;
 
     // PKCE S256 is on by default across drivers; Python
@@ -617,23 +632,48 @@ async fn run_interactive_flow(
     let listener = binding;
     let loopback_budget = deadline
         .remaining()
-        .with_context(|| AuthenticationTimeoutSnafu {
-            elapsed_secs: deadline.elapsed_secs(),
-        })?;
+        .ok_or_else(|| deadline.timeout_error())?;
 
-    let launch_fut = launch_browser(authorize_url, redirect_uri);
-    tokio::pin!(launch_fut);
-    let redirect: RedirectResult = tokio::select! {
-        biased;
-        redirect = listener.wait_for_redirect(loopback_budget) => redirect?,
-        Err(reason) = &mut launch_fut => return BrowserCallbackSnafu { reason }.fail(),
+    let authorize_url_text = SensitiveString::from(authorize_url.to_string());
+    let redirect: RedirectResult = {
+        let redirect_fut =
+            listener.wait_for_redirect(loopback_budget, config.browser_response_renderer.clone());
+        tokio::pin!(redirect_fut);
+        let launch_fut = launch_browser(authorize_url, redirect_uri.clone());
+        tokio::pin!(launch_fut);
+        tokio::select! {
+            biased;
+            redirect = &mut redirect_fut => redirect?,
+            launched = &mut launch_fut => match launched {
+                Err(reason) => return BrowserCallbackSnafu { reason }.fail(),
+                Ok(LaunchOutcome::Opened) => redirect_fut.await?,
+                Ok(LaunchOutcome::NotOpened) => {
+                    await_redirect_without_browser(
+                        config.redirect_input.as_ref(),
+                        RedirectInputRequest {
+                            authorize_url: authorize_url_text,
+                            redirect_uri: redirect_uri_advertised,
+                        },
+                        redirect_fut,
+                    )
+                    .await?
+                }
+            },
+        }
     };
 
     // CSRF check via timing-safe equality on `oauth2::CsrfToken`.
     let received = CsrfToken::new(redirect.state.clone());
     snafu::ensure!(received == state, StateMismatchSnafu);
 
-    let http = make_http_client(client, dpop_key.as_ref(), token_url);
+    let http = make_http_client(
+        client,
+        dpop_key.as_ref(),
+        token_url,
+        TokenGrant::AuthorizationCode,
+        retry_policy,
+        deadline,
+    );
 
     let mut exchange =
         oauth_client.exchange_code(AuthorizationCode::new(redirect.code.reveal().to_string()));
@@ -647,14 +687,10 @@ async fn run_interactive_flow(
     }
 
     tracing::debug!("Starting OAuth code exchange");
-    // Drift B.3: token exchange shares the same end-to-end budget.
-    let response = run_with_deadline(deadline, async {
-        exchange
-            .request_async(&http)
-            .await
-            .map_err(map_request_token_error)
-    })
-    .await?;
+    let response = exchange
+        .request_async(&http)
+        .await
+        .map_err(map_request_token_error)?;
 
     let access_token = SensitiveString::from(response.access_token().secret().clone());
     if access_token.reveal().is_empty() {
@@ -667,15 +703,10 @@ async fn run_interactive_flow(
         .map(SensitiveString::from);
     let expires_in = response.expires_in();
 
-    let dpop_jwk_json = match dpop_key.as_ref() {
-        Some(k) => Some(k.to_jwk_json()?),
-        None => None,
-    };
-
     Ok(AcquiredOAuthToken {
         access_token,
         refresh_token,
-        dpop_jwk_json,
+        dpop_key,
         expires_in,
     })
 }
@@ -687,6 +718,7 @@ async fn refresh_access_token(
     refresh_token: &str,
     dpop_key: Option<&DPoPKey>,
     deadline: FlowDeadline,
+    retry_policy: &RetryPolicy,
 ) -> Result<AcquiredOAuthToken, OAuthError> {
     tracing::debug!("Refreshing OAuth access token");
     // For the refresh leg we don't need authorize_url; reuse the same
@@ -703,7 +735,19 @@ async fn refresh_access_token(
     // Drift B.12: reuse the caller-supplied DPoP key on the refresh hop
     // so the IdP can verify the proof and so the new access token can be
     // rebundled under the same JWK below.
-    let http = make_http_client(client, dpop_key, token_url);
+    // The refresh gets half of what is left of the flow deadline, so the
+    // browser login still has time after a stalled refresh.
+    let refresh_deadline = deadline
+        .half_of_remaining()
+        .ok_or_else(|| deadline.timeout_error())?;
+    let http = make_http_client(
+        client,
+        dpop_key,
+        token_url,
+        TokenGrant::RefreshToken,
+        retry_policy,
+        refresh_deadline,
+    );
 
     let refresh = RefreshToken::new(refresh_token.to_string());
     let mut request = oauth_client.exchange_refresh_token(&refresh);
@@ -711,15 +755,10 @@ async fn refresh_access_token(
         request = request.add_scope(Scope::new(scope.to_string()));
     }
 
-    // Drift B.3: refresh exchange shares the AC flow's end-to-end
-    // deadline.
-    let response = run_with_deadline(deadline, async {
-        request
-            .request_async(&http)
-            .await
-            .map_err(map_refresh_token_error)
-    })
-    .await?;
+    let response = request
+        .request_async(&http)
+        .await
+        .map_err(map_refresh_token_error)?;
 
     let access_token = SensitiveString::from(response.access_token().secret().clone());
     if access_token.reveal().is_empty() {
@@ -731,19 +770,13 @@ async fn refresh_access_token(
         .filter(|s| !s.is_empty())
         .map(SensitiveString::from);
 
-    // Drift B.12: serialize the DPoP JWK alongside the new access token
-    // so `persist_access_token` takes the bundled-cache write path
-    // (DPoP key + access token lives under the bundled entry, not
-    // `OAUTH_ACCESS_TOKEN`).
-    let dpop_jwk_json = match dpop_key {
-        Some(k) => Some(k.to_jwk_json()?),
-        None => None,
-    };
-
+    // Keep the DPoP key with the new access token, so `persist_access_token`
+    // writes the bundled cache entry (DPoP key + access token) rather than
+    // `OAUTH_ACCESS_TOKEN`.
     Ok(AcquiredOAuthToken {
         access_token,
         refresh_token,
-        dpop_jwk_json,
+        dpop_key: dpop_key.cloned(),
         expires_in: response.expires_in(),
     })
 }
@@ -757,10 +790,11 @@ fn build_oauth_client(
     BasicClient<EndpointSet, EndpointNotSet, EndpointNotSet, EndpointNotSet, EndpointSet>,
     OAuthError,
 > {
-    // Snowflake-as-IdP substitutes `LOCAL_APPLICATION` for missing
-    // client_id/client_secret (drift B.1). We treat "user did not override
-    // the token URL" as the
-    // Snowflake-as-IdP signal, matching JDBC's `OAuthUtil` heuristic.
+    // Snowflake-as-IdP substitutes `LOCAL_APPLICATION` only when `client_id`
+    // is unset (drift B.1). An empty secret is not itself a reason to
+    // substitute, so a public client keeps its id. "User did not override
+    // the token URL" is the Snowflake-as-IdP signal, matching JDBC's
+    // `OAuthUtil` heuristic.
     let snowflake_idp = config.token_url.is_none();
     let (client_id, client_secret) = resolve_client_credentials(config, snowflake_idp);
     // Use `RedirectUrl::new` (not `from_url`) so the verbatim user-supplied
@@ -770,34 +804,42 @@ fn build_oauth_client(
     // breaking IdPs that do RFC 6749 §3.1.2.3 exact-string `redirect_uri`
     // matching (e.g. Okta).
     let redirect_url = RedirectUrl::new(redirect_uri_advertised).context(RedirectUriParseSnafu)?;
-    Ok(BasicClient::new(ClientId::new(client_id))
-        .set_client_secret(ClientSecret::new(client_secret))
+    let client = BasicClient::new(ClientId::new(client_id));
+    let client = if client_secret.is_empty() {
+        client
+    } else {
+        client.set_client_secret(ClientSecret::new(client_secret))
+    };
+    Ok(client
         .set_auth_uri(AuthUrl::from_url(authorize_url))
         .set_token_uri(TokenUrl::from_url(token_url))
         .set_redirect_uri(redirect_url))
 }
 
-/// Drift B.1: if no client credentials were provided and Snowflake is
-/// the IdP, substitute the literal `LOCAL_APPLICATION` for both
-/// `client_id` and `client_secret` (matches JDBC, ODBC, Python, .NET,
-/// Go and Node). External IdPs require explicit
-/// credentials, so the empty values fall through unchanged.
+/// Drift B.1: when Snowflake is the IdP and `client_id` is unset,
+/// substitute the literal `LOCAL_APPLICATION` for `client_id`. An empty
+/// `client_secret` is substituted only in that case, so a caller-supplied
+/// public client id is kept and does not pick up the default secret.
+/// External IdPs require explicit credentials, so empty values fall
+/// through unchanged.
 fn resolve_client_credentials(
     config: &OAuthAuthorizationCodeConfig,
     snowflake_idp: bool,
 ) -> (String, String) {
     const LOCAL_APPLICATION: &str = "LOCAL_APPLICATION";
-    let client_id = if snowflake_idp && config.client_id.is_empty() {
-        LOCAL_APPLICATION.to_string()
-    } else {
-        config.client_id.clone()
-    };
-    let client_secret = if snowflake_idp && config.client_secret.reveal().is_empty() {
-        LOCAL_APPLICATION.to_string()
-    } else {
-        config.client_secret.reveal().to_string()
-    };
-    (client_id, client_secret)
+    let client_id_unset = config.client_id.is_empty();
+    if snowflake_idp && client_id_unset {
+        let client_secret = if config.client_secret.reveal().is_empty() {
+            LOCAL_APPLICATION.to_string()
+        } else {
+            config.client_secret.reveal().to_string()
+        };
+        return (LOCAL_APPLICATION.to_string(), client_secret);
+    }
+    (
+        config.client_id.clone(),
+        config.client_secret.reveal().to_string(),
+    )
 }
 
 /// Translate the `oauth2` crate's `RequestTokenError` into an
@@ -854,17 +896,37 @@ where
 }
 
 /// Refresh-leg specialization: surfaces [`OAuthError::RefreshTokenExchange`]
-/// for any failure so cache-eviction logic in
-/// [`run_oauth_authorization_code`] can match on a single variant.
+/// for any failure, carrying the mapped cause so cache-eviction logic in
+/// [`try_cache_short_circuit`] can tell transient failures from rejections.
 pub(super) fn map_refresh_token_error<RE>(
     err: RequestTokenError<RE, StandardErrorResponse<BasicErrorResponseType>>,
 ) -> OAuthError
 where
     RE: std::error::Error + Send + Sync + 'static,
 {
-    tracing::debug!(error = %err, "OAuth refresh-token exchange failed");
-    let _ = err;
-    RefreshTokenExchangeSnafu.build()
+    RefreshTokenExchangeSnafu.into_error(map_request_token_error(err))
+}
+
+/// A refresh token is kept when the IdP most likely never consumed it:
+/// the connection was never established, or the endpoint answered 429/503. Other
+/// transport failures, other 5xx answers, and timeouts are ambiguous; a
+/// single-use refresh token may already be spent, so it is kept only when
+/// single-use tokens are off. IdP rejections and malformed responses evict.
+fn refresh_failure_keeps_token(err: &OAuthError, single_use_refresh_tokens: bool) -> bool {
+    let cause = match err {
+        OAuthError::RefreshTokenExchange { source, .. } => source.as_ref(),
+        other => other,
+    };
+    match cause {
+        OAuthError::Transport { source, .. } if source.is_connect() => true,
+        OAuthError::TokenEndpointStatus {
+            status: 429 | 503, ..
+        } => true,
+        OAuthError::Transport { .. }
+        | OAuthError::TokenEndpointStatus { .. }
+        | OAuthError::AuthenticationTimeout { .. } => !single_use_refresh_tokens,
+        _ => false,
+    }
 }
 
 fn error_type_as_str(err: &BasicErrorResponseType) -> String {
@@ -891,14 +953,21 @@ async fn persist_access_token(
         return;
     }
 
-    if let Some(jwk_json) = acquired.dpop_jwk_json.as_ref().map(SensitiveString::reveal) {
+    if let Some(key) = acquired.dpop_key.as_ref() {
+        let jwk_json = match key.to_jwk_json() {
+            Ok(jwk_json) => jwk_json,
+            Err(error) => {
+                tracing::warn!(%error, "Failed to serialize the DPoP key; not caching the access token");
+                return;
+            }
+        };
         token::store_oauth_dpop_bundled(
             idp_url,
             snowflake_url,
             &config.username,
             role,
             acquired.access_token.reveal(),
-            jwk_json,
+            jwk_json.reveal(),
             token_cache,
         )
         .await;
@@ -1000,11 +1069,14 @@ const _: fn() = || {
 mod tests {
     use super::*;
     use crate::config::rest_parameters::{DEFAULT_AUTHENTICATION_TIMEOUT_SECS, OAuthFlowOptions};
+    use crate::config::retry::RetryPolicy;
+    use crate::rest::snowflake::oauth::error::AuthenticationTimeoutSnafu;
     use crate::token_cache::TokenCacheError;
     use base64::Engine as _;
     use std::collections::HashMap;
     use std::sync::Arc;
     use std::sync::Mutex;
+    use std::time::Instant;
     use wiremock::matchers::{body_string_contains, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -1072,6 +1144,441 @@ mod tests {
         assert_eq!(result, Err("no browser available".to_string()));
     }
 
+    fn authorize_state(authorize_url: &str) -> String {
+        Url::parse(authorize_url)
+            .unwrap()
+            .query_pairs()
+            .find(|(k, _)| k == "state")
+            .map(|(_, v)| v.into_owned())
+            .unwrap_or_default()
+    }
+
+    fn browser_not_opened() -> BrowserLaunchFn {
+        Box::new(|_authorize_url, _redirect_uri| Box::pin(async { Ok(LaunchOutcome::NotOpened) }))
+    }
+
+    fn browser_not_opened_then_loopback_hit(code: &'static str) -> BrowserLaunchFn {
+        Box::new(move |authorize_url, redirect_uri| {
+            Box::pin(async move {
+                let state = authorize_state(authorize_url.as_str());
+                tokio::spawn(async move {
+                    use tokio::io::AsyncWriteExt;
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    let mut s = tokio::net::TcpStream::connect((
+                        redirect_uri.host_str().unwrap(),
+                        redirect_uri.port().unwrap(),
+                    ))
+                    .await
+                    .expect("connect loopback");
+                    let req = format!(
+                        "GET /?code={code}&state={state} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+                    );
+                    let _ = s.write_all(req.as_bytes()).await;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                });
+                Ok(LaunchOutcome::NotOpened)
+            })
+        })
+    }
+
+    fn pasting_provider(
+        code: &'static str,
+        state: Option<&'static str>,
+        seen: Arc<Mutex<Vec<RedirectInputRequest>>>,
+    ) -> RedirectInputFn {
+        Arc::new(move |request: RedirectInputRequest| {
+            let seen = Arc::clone(&seen);
+            Box::pin(async move {
+                let state = state
+                    .map(str::to_string)
+                    .unwrap_or_else(|| authorize_state(request.authorize_url.reveal()));
+                let pasted = format!(" {}?code={code}&state={state} \n", request.redirect_uri);
+                seen.lock().unwrap().push(request);
+                Ok(Some(SensitiveString::from(pasted)))
+            })
+        })
+    }
+
+    struct SetOnDrop(Arc<std::sync::atomic::AtomicBool>);
+
+    impl Drop for SetOnDrop {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    fn pending_provider(dropped: Arc<std::sync::atomic::AtomicBool>) -> RedirectInputFn {
+        Arc::new(move |_request| {
+            let guard = SetOnDrop(Arc::clone(&dropped));
+            Box::pin(async move {
+                let _guard = guard;
+                std::future::pending::<Result<Option<SensitiveString>, RedirectInputError>>().await
+            })
+        })
+    }
+
+    async fn token_endpoint(code: &str, access_token: &str, server: &MockServer) {
+        Mock::given(method("POST"))
+            .and(path("/oauth/token"))
+            .and(body_string_contains("grant_type=authorization_code"))
+            .and(body_string_contains(format!("code={code}")))
+            .and(body_string_contains("code_verifier="))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                format!(
+                    r#"{{"access_token":"{access_token}","token_type":"Bearer","expires_in":600}}"#
+                ),
+                "application/json",
+            ))
+            .expect(1)
+            .mount(server)
+            .await;
+    }
+
+    fn interactive_cfg(server: &MockServer) -> OAuthAuthorizationCodeConfig {
+        let token_url = Url::parse(&format!("{}/oauth/token", server.uri())).unwrap();
+        let mut config = cfg_with_token_url(token_url);
+        config.authorization_url =
+            Some(Url::parse("https://idp.snowflake.com/oauth/authorize").unwrap());
+        config.client_store_temporary_credential = false;
+        config.flow_options.authentication_timeout_secs = 30;
+        config
+    }
+
+    async fn run_flow(
+        config: &OAuthAuthorizationCodeConfig,
+        launch: BrowserLaunchFn,
+    ) -> Result<AcquiredOAuthToken, OAuthError> {
+        let client = reqwest::Client::new();
+        run_authorization_code_flow(
+            &client,
+            &server_url(),
+            server_url().as_str(),
+            config,
+            "",
+            None,
+            launch,
+            false,
+            None,
+            &RetryPolicy::default(),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn pasted_redirect_completes_exchange_without_loopback_hit() {
+        let server = MockServer::start().await;
+        token_endpoint("PASTED-CODE", "AT-PASTED", &server).await;
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mut config = interactive_cfg(&server);
+        config.redirect_input = Some(pasting_provider("PASTED-CODE", None, Arc::clone(&seen)));
+
+        let started = Instant::now();
+        let acquired = run_flow(&config, browser_not_opened())
+            .await
+            .expect("pasted redirect must complete the flow");
+        assert_eq!(acquired.access_token.reveal(), "AT-PASTED");
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "a pasted redirect must not wait for the loopback listener"
+        );
+
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(
+            seen[0]
+                .authorize_url
+                .reveal()
+                .starts_with("https://idp.snowflake.com/oauth/authorize?"),
+            "got {:?}",
+            seen[0].authorize_url.reveal()
+        );
+        let advertised = Url::parse(&seen[0].redirect_uri).unwrap();
+        assert_eq!(advertised.host_str(), Some("127.0.0.1"));
+        assert!(advertised.port().is_some());
+    }
+
+    #[tokio::test]
+    async fn provider_is_not_called_when_the_browser_opened() {
+        let server = MockServer::start().await;
+        token_endpoint("THE-CODE", "AT-LOOPBACK", &server).await;
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mut config = interactive_cfg(&server);
+        config.redirect_input = Some(pasting_provider("PASTED-CODE", None, Arc::clone(&seen)));
+
+        let acquired = run_flow(&config, loopback_redirect_with("THE-CODE"))
+            .await
+            .expect("loopback redirect must complete the flow");
+        assert_eq!(acquired.access_token.reveal(), "AT-LOOPBACK");
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn pasted_redirect_with_foreign_state_surfaces_state_mismatch() {
+        let server = MockServer::start().await;
+        let mut config = interactive_cfg(&server);
+        config.redirect_input = Some(pasting_provider(
+            "PASTED-CODE",
+            Some("ATTACKER-SUPPLIED"),
+            Arc::new(Mutex::new(Vec::new())),
+        ));
+        let err = run_flow(&config, browser_not_opened())
+            .await
+            .expect_err("a pasted redirect with a foreign state must fail");
+        assert!(
+            matches!(err, OAuthError::StateMismatch { .. }),
+            "got {err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn pasted_redirect_for_another_callback_surfaces_redirect_uri_mismatch() {
+        let server = MockServer::start().await;
+        let mut config = interactive_cfg(&server);
+        config.redirect_input = Some(Arc::new(|request: RedirectInputRequest| {
+            Box::pin(async move {
+                let state = authorize_state(request.authorize_url.reveal());
+                Ok(Some(SensitiveString::from(format!(
+                    "https://callback.snowflake.com/?code=C&state={state}"
+                ))))
+            })
+        }));
+        let err = run_flow(&config, browser_not_opened())
+            .await
+            .expect_err("a pasted URL for another callback must fail");
+        assert!(
+            matches!(err, OAuthError::RedirectUriMismatch { .. }),
+            "got {err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn loopback_redirect_wins_over_pending_provider_and_drops_it() {
+        let server = MockServer::start().await;
+        token_endpoint("LOOPBACK-CODE", "AT-LOOPBACK", &server).await;
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut config = interactive_cfg(&server);
+        config.redirect_input = Some(pending_provider(Arc::clone(&dropped)));
+
+        let acquired = run_flow(
+            &config,
+            browser_not_opened_then_loopback_hit("LOOPBACK-CODE"),
+        )
+        .await
+        .expect("a loopback redirect must complete the flow while the provider waits");
+        assert_eq!(acquired.access_token.reveal(), "AT-LOOPBACK");
+        assert!(
+            dropped.load(std::sync::atomic::Ordering::Relaxed),
+            "the provider future must be dropped once the loopback wins"
+        );
+    }
+
+    #[tokio::test]
+    async fn provider_failure_fails_the_login_immediately() {
+        let server = MockServer::start().await;
+        let mut config = interactive_cfg(&server);
+        config.redirect_input = Some(Arc::new(|_request| {
+            Box::pin(async {
+                Err(RedirectInputError {
+                    reason: "input closed".to_string(),
+                })
+            })
+        }));
+
+        let started = Instant::now();
+        let err = run_flow(&config, browser_not_opened())
+            .await
+            .expect_err("a provider failure must fail the login");
+        assert!(
+            matches!(&err, OAuthError::RedirectInputFailed { reason, .. } if reason == "input closed"),
+            "got {err:?}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "a provider failure must not wait for the authentication timeout"
+        );
+    }
+
+    #[tokio::test]
+    async fn pasted_redirect_matches_the_advertised_scheme_not_the_listener_scheme() {
+        let server = MockServer::start().await;
+        token_endpoint("PASTED-CODE", "AT-PASTED", &server).await;
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut config = interactive_cfg(&server);
+        config.redirect_uri = Some(
+            crate::config::configured_redirect_uri::ConfiguredRedirectUri::parse(format!(
+                "https://localhost:{port}/callback"
+            ))
+            .unwrap(),
+        );
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        config.redirect_input = Some(pasting_provider("PASTED-CODE", None, Arc::clone(&seen)));
+
+        let acquired = run_flow(&config, browser_not_opened())
+            .await
+            .expect("a paste of the advertised redirect URI must be accepted");
+        assert_eq!(acquired.access_token.reveal(), "AT-PASTED");
+        assert_eq!(
+            seen.lock().unwrap()[0].redirect_uri,
+            format!("https://localhost:{port}/callback")
+        );
+    }
+
+    #[tokio::test]
+    async fn provider_returning_none_leaves_the_flow_on_the_loopback() {
+        let server = MockServer::start().await;
+        token_endpoint("LOOPBACK-CODE", "AT-LOOPBACK", &server).await;
+        let mut config = interactive_cfg(&server);
+        config.redirect_input = Some(Arc::new(|_request| Box::pin(async { Ok(None) })));
+
+        let acquired = run_flow(
+            &config,
+            browser_not_opened_then_loopback_hit("LOOPBACK-CODE"),
+        )
+        .await
+        .expect("the loopback must still complete the flow");
+        assert_eq!(acquired.access_token.reveal(), "AT-LOOPBACK");
+    }
+
+    #[tokio::test]
+    async fn without_provider_a_failed_launch_waits_on_the_loopback() {
+        let server = MockServer::start().await;
+        token_endpoint("LOOPBACK-CODE", "AT-LOOPBACK", &server).await;
+        let config = interactive_cfg(&server);
+        assert!(config.redirect_input.is_none());
+
+        let acquired = run_flow(
+            &config,
+            browser_not_opened_then_loopback_hit("LOOPBACK-CODE"),
+        )
+        .await
+        .expect("the loopback must complete the flow");
+        assert_eq!(acquired.access_token.reveal(), "AT-LOOPBACK");
+    }
+
+    #[tokio::test]
+    async fn authentication_timeout_drops_pending_provider() {
+        let server = MockServer::start().await;
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut config = interactive_cfg(&server);
+        config.flow_options.authentication_timeout_secs = 1;
+        config.redirect_input = Some(pending_provider(Arc::clone(&dropped)));
+
+        let err = run_flow(&config, browser_not_opened())
+            .await
+            .expect_err("a provider that never answers must time out");
+        assert!(
+            matches!(
+                err,
+                OAuthError::BrowserTimeout { .. } | OAuthError::AuthenticationTimeout { .. }
+            ),
+            "got {err:?}"
+        );
+        assert!(
+            dropped.load(std::sync::atomic::Ordering::Relaxed),
+            "the provider future must be dropped once the flow times out"
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_flows_each_complete_with_their_own_pasted_redirect() {
+        let server = MockServer::start().await;
+        token_endpoint("CODE-A", "AT-A", &server).await;
+        token_endpoint("CODE-B", "AT-B", &server).await;
+
+        let delayed_provider = |code: &'static str, delay_ms: u64| -> RedirectInputFn {
+            Arc::new(move |request: RedirectInputRequest| {
+                Box::pin(async move {
+                    tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                    let state = authorize_state(request.authorize_url.reveal());
+                    Ok(Some(SensitiveString::from(format!(
+                        "{}?code={code}&state={state}",
+                        request.redirect_uri
+                    ))))
+                })
+            })
+        };
+        let mut config_a = interactive_cfg(&server);
+        config_a.redirect_input = Some(delayed_provider("CODE-A", 300));
+        let mut config_b = interactive_cfg(&server);
+        config_b.redirect_input = Some(delayed_provider("CODE-B", 100));
+
+        let (a, b) = tokio::join!(
+            run_flow(&config_a, browser_not_opened()),
+            run_flow(&config_b, browser_not_opened()),
+        );
+        assert_eq!(a.expect("flow A").access_token.reveal(), "AT-A");
+        assert_eq!(b.expect("flow B").access_token.reveal(), "AT-B");
+    }
+
+    #[tokio::test]
+    async fn loopback_redirect_arriving_after_the_launcher_returned_completes_the_flow() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/oauth/token"))
+            .and(body_string_contains("code=LATE-CODE"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                r#"{"access_token":"AT-LATE","token_type":"Bearer","expires_in":600}"#,
+                "application/json",
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let token_url = Url::parse(&format!("{}/oauth/token", server.uri())).unwrap();
+        let mut config = cfg_with_token_url(token_url);
+        config.authorization_url =
+            Some(Url::parse("https://idp.snowflake.com/oauth/authorize").unwrap());
+        config.client_store_temporary_credential = false;
+        config.flow_options.authentication_timeout_secs = 30;
+
+        let late_loopback: BrowserLaunchFn = Box::new(|authorize_url, redirect_uri| {
+            Box::pin(async move {
+                let state = authorize_url
+                    .query_pairs()
+                    .find(|(k, _)| k == "state")
+                    .map(|(_, v)| v.into_owned())
+                    .unwrap_or_default();
+                tokio::spawn(async move {
+                    use tokio::io::AsyncWriteExt;
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    let mut s = tokio::net::TcpStream::connect((
+                        redirect_uri.host_str().unwrap(),
+                        redirect_uri.port().unwrap(),
+                    ))
+                    .await
+                    .expect("connect loopback");
+                    let req = format!(
+                        "GET /?code=LATE-CODE&state={state} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+                    );
+                    let _ = s.write_all(req.as_bytes()).await;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                });
+                Ok(LaunchOutcome::Opened)
+            })
+        });
+
+        let client = reqwest::Client::new();
+        let acquired = run_authorization_code_flow(
+            &client,
+            &server_url(),
+            server_url().as_str(),
+            &config,
+            "",
+            None,
+            late_loopback,
+            false,
+            None,
+            &RetryPolicy::default(),
+        )
+        .await
+        .expect("a loopback redirect after the launcher returned must complete the flow");
+        assert_eq!(acquired.access_token.reveal(), "AT-LATE");
+    }
+
     struct StubTokenCache {
         store: Mutex<HashMap<String, String>>,
     }
@@ -1136,6 +1643,8 @@ mod tests {
             // (see `loopback_redirect_with`). Cache / refresh-only paths
             // never invoke the launcher, so `None` is safe.
             browser_launcher: None,
+            browser_response_renderer: None,
+            redirect_input: None,
         }
     }
 
@@ -1233,6 +1742,137 @@ mod tests {
         assert_eq!(client_secret, "");
     }
 
+    fn snowflake_idp_config() -> OAuthAuthorizationCodeConfig {
+        let mut config = cfg_with_token_url(server_url());
+        config.token_url = None;
+        config.token_url_raw = None;
+        config
+    }
+
+    fn basic_authorization(client_id: &str, client_secret: &str) -> String {
+        use base64::engine::general_purpose::STANDARD;
+        let raw = format!("{client_id}:{client_secret}");
+        format!("Basic {}", STANDARD.encode(raw.as_bytes()))
+    }
+
+    async fn capture_code_exchange(config: &OAuthAuthorizationCodeConfig) -> wiremock::Request {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/oauth/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                r#"{"access_token":"AT","token_type":"Bearer","expires_in":3600}"#,
+                "application/json",
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let token_url = Url::parse(&format!("{}/oauth/token", server.uri())).unwrap();
+        let oauth_client = build_oauth_client(
+            config,
+            token_url.clone(),
+            token_url.clone(),
+            "http://127.0.0.1:8730/".to_string(),
+        )
+        .expect("client builds");
+        let http = make_http_client(
+            &reqwest::Client::new(),
+            None,
+            &token_url,
+            TokenGrant::AuthorizationCode,
+            &RetryPolicy::default(),
+            FlowDeadline::new(30),
+        );
+        oauth_client
+            .exchange_code(AuthorizationCode::new("auth-code".to_string()))
+            .request_async(&http)
+            .await
+            .expect("token endpoint accepts the request");
+        let received = server.received_requests().await.expect("recorded requests");
+        assert_eq!(received.len(), 1);
+        received.into_iter().next().expect("one request")
+    }
+
+    #[tokio::test]
+    async fn snowflake_idp_client_credentials_keeps_public_client_id() {
+        let mut config = snowflake_idp_config();
+        config.client_id = "custom-public-client-id".to_string();
+        config.client_secret = SensitiveString::from(String::new());
+
+        let (client_id, client_secret) = resolve_client_credentials(&config, true);
+        assert_eq!(client_id, "custom-public-client-id");
+        assert_eq!(client_secret, "");
+        assert_ne!(client_id, "LOCAL_APPLICATION");
+        assert_ne!(client_secret, "LOCAL_APPLICATION");
+
+        let request = capture_code_exchange(&config).await;
+        assert!(request.headers.get(http::header::AUTHORIZATION).is_none());
+        let body = String::from_utf8(request.body).expect("utf8 body");
+        assert!(body.contains("client_id=custom-public-client-id"));
+        assert!(!body.contains("client_secret"));
+        assert!(!body.contains("LOCAL_APPLICATION"));
+    }
+
+    #[tokio::test]
+    async fn snowflake_idp_client_credentials_defaults_when_client_id_unset() {
+        let mut config = snowflake_idp_config();
+        config.client_id = String::new();
+        config.client_secret = SensitiveString::from(String::new());
+
+        let (client_id, client_secret) = resolve_client_credentials(&config, true);
+        assert_eq!(client_id, "LOCAL_APPLICATION");
+        assert_eq!(client_secret, "LOCAL_APPLICATION");
+
+        let request = capture_code_exchange(&config).await;
+        let authorization = request
+            .headers
+            .get(http::header::AUTHORIZATION)
+            .expect("default Snowflake client sends HTTP Basic")
+            .to_str()
+            .expect("authorization is ascii");
+        assert_eq!(
+            authorization,
+            basic_authorization("LOCAL_APPLICATION", "LOCAL_APPLICATION")
+        );
+    }
+
+    #[tokio::test]
+    async fn snowflake_idp_client_credentials_sends_provided_secret() {
+        let mut config = snowflake_idp_config();
+        config.client_id = "custom-public-client-id".to_string();
+        config.client_secret = SensitiveString::from("provided-secret".to_string());
+
+        let (client_id, client_secret) = resolve_client_credentials(&config, true);
+        assert_eq!(client_id, "custom-public-client-id");
+        assert_eq!(client_secret, "provided-secret");
+
+        let request = capture_code_exchange(&config).await;
+        let authorization = request
+            .headers
+            .get(http::header::AUTHORIZATION)
+            .expect("a provided client secret is sent as HTTP Basic")
+            .to_str()
+            .expect("authorization is ascii");
+        assert_eq!(
+            authorization,
+            basic_authorization("custom-public-client-id", "provided-secret")
+        );
+        let body = String::from_utf8(request.body).expect("utf8 body");
+        assert!(!body.contains("provided-secret"));
+        assert!(!body.contains("LOCAL_APPLICATION"));
+    }
+
+    #[tokio::test]
+    async fn external_idp_public_client_sends_client_id_in_body() {
+        let mut config = cfg_with_token_url(server_url());
+        config.client_id = "custom-public-client-id".to_string();
+        config.client_secret = SensitiveString::from(String::new());
+
+        let request = capture_code_exchange(&config).await;
+        assert!(request.headers.get(http::header::AUTHORIZATION).is_none());
+        let body = String::from_utf8(request.body).expect("utf8 body");
+        assert!(body.contains("client_id=custom-public-client-id"));
+    }
+
     #[tokio::test]
     async fn cached_access_token_short_circuits_full_flow() {
         let cache: Arc<dyn TokenCache> = Arc::new(StubTokenCache::new());
@@ -1257,12 +1897,13 @@ mod tests {
             Some(cache.clone()),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("cache hit");
         assert_eq!(acquired.access_token.reveal(), "CACHED-AT");
         assert!(acquired.refresh_token.is_none());
-        assert!(acquired.dpop_jwk_json.is_none());
+        assert!(acquired.dpop_key.is_none());
     }
 
     #[tokio::test]
@@ -1303,6 +1944,7 @@ mod tests {
             Some(cache.clone()),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("refresh succeeds");
@@ -1350,7 +1992,8 @@ mod tests {
         )
         .await;
 
-        let launch: BrowserLaunchFn = Box::new(|_, _| Box::pin(async { Ok(()) }));
+        let launch: BrowserLaunchFn =
+            Box::new(|_, _| Box::pin(async { Ok(LaunchOutcome::Opened) }));
         let mut config_short =
             cfg_with_token_url(Url::parse(&format!("{}/oauth/token", server.uri())).unwrap());
         config_short.flow_options.authentication_timeout_secs = 1;
@@ -1365,6 +2008,7 @@ mod tests {
             launch,
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await;
         assert!(result.is_err());
@@ -1380,6 +2024,224 @@ mod tests {
             stored_rt.is_none(),
             "expired refresh token must be evicted from the cache"
         );
+    }
+
+    async fn connect_refused_error() -> reqwest::Error {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        drop(listener);
+        reqwest::Client::new()
+            .post(format!("http://{addr}/oauth/token"))
+            .send()
+            .await
+            .expect_err("nothing listens on the port")
+    }
+
+    async fn read_timeout_error() -> reqwest::Error {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let _server = tokio::spawn(async move {
+            let (_sock, _) = listener.accept().await.expect("accept");
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        });
+        reqwest::Client::new()
+            .post(format!("http://{addr}/oauth/token"))
+            .timeout(Duration::from_millis(100))
+            .send()
+            .await
+            .expect_err("the server never answers")
+    }
+
+    #[tokio::test]
+    async fn refresh_failure_keeps_token_only_when_the_idp_likely_did_not_consume_it() {
+        use crate::rest::snowflake::oauth::error::{TokenEndpointStatusSnafu, TransportSnafu};
+        let refresh_failure = |cause: OAuthError| RefreshTokenExchangeSnafu.into_error(cause);
+        let status = |status: u16| refresh_failure(TokenEndpointStatusSnafu { status }.build());
+        let cases: Vec<(&str, OAuthError, bool, bool)> = vec![
+            (
+                "connection refused",
+                refresh_failure(TransportSnafu.into_error(connect_refused_error().await)),
+                true,
+                true,
+            ),
+            ("HTTP 429", status(429), true, true),
+            ("HTTP 503", status(503), true, true),
+            ("HTTP 502", status(502), true, false),
+            ("HTTP 500", status(500), true, false),
+            (
+                "read timeout",
+                refresh_failure(TransportSnafu.into_error(read_timeout_error().await)),
+                true,
+                false,
+            ),
+            (
+                "client deadline",
+                refresh_failure(AuthenticationTimeoutSnafu { elapsed_secs: 1u64 }.build()),
+                true,
+                false,
+            ),
+            (
+                "flow deadline",
+                AuthenticationTimeoutSnafu { elapsed_secs: 1u64 }.build(),
+                true,
+                false,
+            ),
+            (
+                "invalid_grant",
+                refresh_failure(
+                    IdpSnafu {
+                        error: "invalid_grant".to_string(),
+                        description: String::new(),
+                    }
+                    .build(),
+                ),
+                false,
+                false,
+            ),
+            (
+                "missing access token",
+                refresh_failure(MissingAccessTokenSnafu.build()),
+                false,
+                false,
+            ),
+        ];
+        for (name, err, keep_reusable, keep_single_use) in cases {
+            assert_eq!(
+                refresh_failure_keeps_token(&err, false),
+                keep_reusable,
+                "{name} with reusable refresh tokens"
+            );
+            assert_eq!(
+                refresh_failure_keeps_token(&err, true),
+                keep_single_use,
+                "{name} with single-use refresh tokens"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn transient_refresh_failure_keeps_cached_refresh_token() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/oauth/token"))
+            .and(body_string_contains("grant_type=refresh_token"))
+            .respond_with(ResponseTemplate::new(503))
+            .mount(&server)
+            .await;
+
+        let token_url = Url::parse(&format!("{}/oauth/token", server.uri())).unwrap();
+        let cache: Arc<dyn TokenCache> = Arc::new(StubTokenCache::new());
+        token::store_oauth_refresh_token(
+            token_url.as_str(),
+            server_url().as_str(),
+            "alice",
+            "",
+            "RT-KEEP",
+            Some(cache.clone()),
+        )
+        .await;
+
+        let mut config = cfg_with_token_url(token_url.clone());
+        config.enable_single_use_refresh_tokens = true;
+        config.flow_options.authentication_timeout_secs = 1;
+        let fast_policy = RetryPolicy {
+            max_attempts: 2,
+            backoff: crate::config::retry::BackoffConfig {
+                base: Duration::ZERO,
+                factor: 1.0,
+                cap: Duration::ZERO,
+                jitter: crate::config::retry::Jitter::None,
+            },
+            ..RetryPolicy::default()
+        };
+        let launch: BrowserLaunchFn =
+            Box::new(|_, _| Box::pin(async { Ok(LaunchOutcome::Opened) }));
+        let result = run_authorization_code_flow(
+            &reqwest::Client::new(),
+            &server_url(),
+            server_url().as_str(),
+            &config,
+            "",
+            Some(cache.clone()),
+            launch,
+            false,
+            None,
+            &fast_policy,
+        )
+        .await;
+
+        assert!(
+            matches!(
+                result,
+                Err(OAuthError::AuthenticationTimeout { .. } | OAuthError::BrowserTimeout { .. })
+            ),
+            "the browser login is never completed, got {result:?}"
+        );
+        let stored_rt = token::try_get_cached_oauth_refresh_token(
+            token_url.as_str(),
+            server_url().as_str(),
+            "alice",
+            "",
+            Some(cache.clone()),
+        )
+        .await
+        .map(|s| s.reveal().to_string());
+        assert_eq!(stored_rt.as_deref(), Some("RT-KEEP"));
+    }
+
+    #[tokio::test]
+    async fn stalled_refresh_leaves_time_for_browser_login() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/oauth/token"))
+            .and(body_string_contains("grant_type=refresh_token"))
+            .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/oauth/token"))
+            .and(body_string_contains("grant_type=authorization_code"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                r#"{"access_token":"AT-BROWSER","token_type":"Bearer"}"#,
+                "application/json",
+            ))
+            .mount(&server)
+            .await;
+
+        let token_url = Url::parse(&format!("{}/oauth/token", server.uri())).unwrap();
+        let cache: Arc<dyn TokenCache> = Arc::new(StubTokenCache::new());
+        token::store_oauth_refresh_token(
+            token_url.as_str(),
+            server_url().as_str(),
+            "alice",
+            "",
+            "RT-STALLED",
+            Some(cache.clone()),
+        )
+        .await;
+
+        let mut config = cfg_with_token_url(token_url);
+        config.authorization_url =
+            Some(Url::parse("https://idp.example.com/oauth/authorize").unwrap());
+        config.flow_options.authentication_timeout_secs = 4;
+        let acquired = run_authorization_code_flow(
+            &reqwest::Client::new(),
+            &server_url(),
+            server_url().as_str(),
+            &config,
+            "",
+            Some(cache.clone()),
+            loopback_redirect_with("THE-CODE"),
+            false,
+            None,
+            &RetryPolicy::default(),
+        )
+        .await
+        .expect("the browser login runs in the time the refresh left");
+
+        assert_eq!(acquired.access_token.reveal(), "AT-BROWSER");
     }
 
     #[tokio::test]
@@ -1441,6 +2303,7 @@ mod tests {
             loopback_redirect_with(AUTHORIZATION_CODE),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("browser login after refresh failure");
@@ -1527,6 +2390,7 @@ mod tests {
             loopback_redirect_with(AUTHORIZATION_CODE),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect_err("empty HTTP 400 from the token endpoint must fail the code exchange");
@@ -1572,6 +2436,7 @@ mod tests {
             loopback_redirect_with("THE-CODE"),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("interactive flow succeeds");
@@ -1614,6 +2479,7 @@ mod tests {
             loopback_redirect_with("THE-CODE"),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("interactive flow succeeds");
@@ -1695,7 +2561,7 @@ mod tests {
                 );
                 let _ = s.write_all(req.as_bytes()).await;
                 tokio::time::sleep(Duration::from_millis(100)).await;
-                Ok(())
+                Ok(LaunchOutcome::Opened)
             })
         });
 
@@ -1710,6 +2576,7 @@ mod tests {
             launch,
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("interactive flow succeeds");
@@ -1844,6 +2711,7 @@ mod tests {
             launch,
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("interactive flow succeeds");
@@ -1879,6 +2747,7 @@ mod tests {
             launch,
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect_err("custom opener Err must fail the flow");
@@ -1927,7 +2796,7 @@ mod tests {
                 use tokio::io::AsyncWriteExt;
                 let _ = s.write_all(req.as_bytes()).await;
                 tokio::time::sleep(Duration::from_millis(100)).await;
-                Ok(())
+                Ok(LaunchOutcome::Opened)
             })
         });
         let client = reqwest::Client::new();
@@ -1941,6 +2810,7 @@ mod tests {
             launch,
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect_err("must fail with IdpError");
@@ -1980,7 +2850,7 @@ mod tests {
                 let req = "GET /?code=THE-CODE&state=ATTACKER-SUPPLIED HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
                 let _ = s.write_all(req.as_bytes()).await;
                 tokio::time::sleep(Duration::from_millis(100)).await;
-                Ok(())
+                Ok(LaunchOutcome::Opened)
             })
         });
         let client = reqwest::Client::new();
@@ -1994,6 +2864,7 @@ mod tests {
             launch,
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect_err("must fail with state mismatch");
@@ -2076,7 +2947,7 @@ mod tests {
                 // race with axum's handler invocation (mirrors the same
                 // guard in `full_interactive_flow_drives_loopback_and_stores_tokens`).
                 tokio::time::sleep(Duration::from_millis(100)).await;
-                Ok(())
+                Ok(LaunchOutcome::Opened)
             })
         })
     }
@@ -2133,6 +3004,7 @@ mod tests {
             loopback_redirect_with("THE-CODE"),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("flow succeeds after one DPoP-nonce retry");
@@ -2209,6 +3081,7 @@ mod tests {
                 loopback_redirect_with("CODE-OK"),
                 false,
                 None,
+                &RetryPolicy::default(),
             )
             .await
             .unwrap_or_else(|e| panic!("enable={enable} flow failed: {e:?}"));
@@ -2265,6 +3138,7 @@ mod tests {
             Some(cache.clone()),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("refresh succeeds");
@@ -2321,6 +3195,7 @@ mod tests {
             Some(cache.clone()),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("refresh without new RT still succeeds");
@@ -2382,6 +3257,7 @@ mod tests {
             Some(cache.clone()),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("refresh without new RT still succeeds");
@@ -2435,6 +3311,7 @@ mod tests {
             loopback_redirect_with("CODE"),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("faulting cache must not abort the flow");
@@ -2479,6 +3356,7 @@ mod tests {
             loopback_redirect_observing("CODE", Some(authorize_url.clone())),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("scope-less AC succeeds");
@@ -2530,6 +3408,7 @@ mod tests {
             Some(cache.clone()),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("refresh without scope succeeds");
@@ -2581,6 +3460,7 @@ mod tests {
             loopback_redirect_with(AUTH_CODE),
             false,
             None,
+            &RetryPolicy::default(),
         )
         .await
         .expect("happy path");

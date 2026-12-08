@@ -1,13 +1,14 @@
 use crate::crl::cache::{BackgroundRefresher, CrlCache};
 use crate::crl::config::CrlConfig;
 use crate::crl::error::CrlError;
-use crate::crl::stats_buffer::CrlStatsBuffer;
+use crate::crl::stats_buffer::PreSessionStatsBuffer;
 use crate::crl::worker::{CrlWorker, SharedCrlWorker};
 use crate::telemetry::session_telemetry::SessionTelemetry;
 use crate::tls::RootStoreSnapshot;
 use crate::utils::sync::MutexRecoverExt;
 use once_cell::sync::OnceCell;
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// Owns the CRL worker, the cache, and the `crl-refresh` thread for one driver.
@@ -21,14 +22,28 @@ struct ManagerInner {
     worker: SharedCrlWorker,
     cache: OnceCell<Arc<CrlCache>>,
     refresher: Mutex<Option<BackgroundRefresher>>,
+    default_cache_dir: Option<PathBuf>,
 }
 
 impl CrlManager {
+    /// Reads `XDG_CACHE_HOME`/`HOME` to resolve the default CRL cache directory.
+    /// Call on an application thread, never from async code or a driver thread.
     pub fn new() -> Self {
+        Self::with_default_cache_dir(CrlConfig::default_cache_dir())
+    }
+
+    /// Does not read the environment; a cache opened from it has no default
+    /// disk directory. For clients whose TLS config never enables CRL checks.
+    pub(crate) fn without_default_cache_dir() -> Self {
+        Self::with_default_cache_dir(None)
+    }
+
+    fn with_default_cache_dir(default_cache_dir: Option<PathBuf>) -> Self {
         Self(Arc::new(ManagerInner {
             worker: CrlWorker::new_lazy(),
             cache: OnceCell::new(),
             refresher: Mutex::new(None),
+            default_cache_dir,
         }))
     }
 
@@ -47,10 +62,9 @@ impl CrlManager {
         config: CrlConfig,
         roots: &RootStoreSnapshot<'_>,
     ) -> Result<Arc<CrlCache>, CrlError> {
-        let cache = self
-            .0
-            .cache
-            .get_or_try_init(|| CrlCache::open_cache(config, roots))?;
+        let cache = self.0.cache.get_or_try_init(|| {
+            CrlCache::open_cache(config, self.0.default_cache_dir.clone(), roots)
+        })?;
         let mut slot = self.0.refresher.lock_recover();
         if slot.is_none() {
             *slot = CrlCache::spawn_background_refresher(Arc::clone(cache));
@@ -59,40 +73,41 @@ impl CrlManager {
     }
 
     /// A copy that shares this manager's worker and caches and carries a new
-    /// `client_crl_stats` buffer. Clones of the returned handle share that buffer.
+    /// pre-session telemetry buffer. Clones of the returned handle share that buffer.
     pub fn connection_crl(&self) -> ConnectionCrl {
         ConnectionCrl {
             manager: self.clone(),
-            stats: CrlStatsBuffer::new(),
+            stats: PreSessionStatsBuffer::new(),
         }
     }
 }
 
-/// The driver's [`CrlManager`] plus the `client_crl_stats` buffer for one connection.
+/// The driver's [`CrlManager`] plus a pre-session telemetry buffer. Connections
+/// that share a client share the buffer of the connection that built it.
 ///
 /// [`Deref`] forwards cache and worker calls to the shared manager. Cloning keeps
 /// both the manager and this connection's buffer.
 #[derive(Clone, Debug)]
 pub struct ConnectionCrl {
     manager: CrlManager,
-    stats: CrlStatsBuffer,
+    stats: PreSessionStatsBuffer,
 }
 
 impl ConnectionCrl {
-    pub(crate) fn stats(&self) -> CrlStatsBuffer {
+    pub(crate) fn stats(&self) -> PreSessionStatsBuffer {
         self.stats.clone()
     }
 
-    pub(crate) fn flush_crl_stats(&self, telemetry: &SessionTelemetry, telemetry_id: u64) {
+    pub(crate) fn flush_stats(&self, telemetry: &SessionTelemetry, telemetry_id: u64) {
         self.stats.flush_to(telemetry, telemetry_id);
     }
 
-    pub(crate) fn discard_crl_stats(&self) {
+    pub(crate) fn discard_stats(&self) {
         self.stats.discard();
     }
 
     #[cfg(test)]
-    pub(crate) fn pending_crl_stats(&self) -> Vec<crate::crl::stats_buffer::CrlStat> {
+    pub(crate) fn pending_stats(&self) -> Vec<crate::crl::stats_buffer::Parked> {
         self.stats.pending()
     }
 }
@@ -138,14 +153,14 @@ mod tests {
         assert!(Arc::ptr_eq(&account_a.worker(), &account_b.worker()));
 
         let telemetry_a = crate::crl::stats_buffer::disconnected_session_telemetry(1);
-        account_a.flush_crl_stats(&telemetry_a, 1);
+        account_a.flush_stats(&telemetry_a, 1);
         account_b
             .stats()
             .record("http://crl.snowflake.com/b.crl", None, None, None, None);
 
         assert!(telemetry_a.raw_log_messages(1).is_empty());
-        let pending_b = account_b.pending_crl_stats();
-        let [stat] = pending_b.as_slice() else {
+        let pending_b = account_b.pending_stats();
+        let [crate::crl::stats_buffer::Parked::Crl(stat)] = pending_b.as_slice() else {
             panic!("expected one parked event for account B, got {pending_b:?}");
         };
         assert_eq!(stat.url, "http://crl.snowflake.com/b.crl");
@@ -154,7 +169,7 @@ mod tests {
         cloned
             .stats()
             .record("http://crl.snowflake.com/b2.crl", None, None, None, None);
-        assert_eq!(account_b.pending_crl_stats().len(), 2);
+        assert_eq!(account_b.pending_stats().len(), 2);
     }
 
     #[test]

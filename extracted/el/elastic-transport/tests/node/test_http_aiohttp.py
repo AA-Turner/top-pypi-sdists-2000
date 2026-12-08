@@ -78,10 +78,10 @@ class TestAiohttpHttpNode:
                 "user-agent": DEFAULT_USER_AGENT,
             },
             "timeout": aiohttp.ClientTimeout(
-                total=10,
+                total=0,
                 connect=None,
                 sock_read=None,
-                sock_connect=None,
+                sock_connect=10,
             ),
         }
 
@@ -122,7 +122,8 @@ class TestAiohttpHttpNode:
                 total=aiohttp_timeout,
                 connect=None,
                 sock_read=None,
-                sock_connect=None,
+                # Without a request timeout, connecting is still limited.
+                sock_connect=10 if aiohttp_timeout == 0 else None,
             ),
         }
 
@@ -146,6 +147,26 @@ class TestAiohttpHttpNode:
             "user-agent": DEFAULT_USER_AGENT,
         }
         assert gzip.decompress(kwargs["data"]) == b"{}"
+
+    @pytest.mark.asyncio
+    async def test_http_compression_level(self):
+        node = await self._get_mock_node(
+            NodeConfig(
+                scheme="http",
+                host="localhost",
+                port=80,
+                http_compress=True,
+                http_compress_level=0,
+            )
+        )
+        body = b"a" * 1000
+        await node.perform_request("POST", "/", body=body)
+
+        args, kwargs = node.session.request.call_args
+        assert gzip.decompress(kwargs["data"]) == body
+        # Level 0 stores data without compressing it, so gzip framing
+        # makes the payload larger than the original body.
+        assert len(kwargs["data"]) > len(body)
 
     @pytest.mark.parametrize("http_compress", [None, False])
     @pytest.mark.asyncio

@@ -29,7 +29,7 @@ from .base import AttemptWithBackoff, BasePool
 from .sched import Scheduler
 from .errors import PoolClosed, PoolTimeout, TooManyRequests
 from ._compat import PSYCOPG_VERSION, PoolConnection, Self
-from ._acompat import Condition, Event, Lock, Queue, Worker, current_thread_name
+from ._acompat import Condition, Event, Lock, Queue, Stats, Worker, current_thread_name
 from ._acompat import gather, sleep, spawn
 
 CLIENT_EXCEPTIONS = Exception
@@ -85,6 +85,7 @@ class ConnectionPool(Generic[CT], BasePool):
         self._tasks: Queue[MaintenanceTask]
 
         self._waiting = deque[WaitingClient[CT]]()
+        self._stats = Stats()
 
         # to notify that the pool is full
         self._pool_full_event: Event | None = None
@@ -146,8 +147,8 @@ class ConnectionPool(Generic[CT], BasePool):
         Calling this method is not mandatory: you can try and use the pool
         immediately after its creation. The first client will be served as soon
         as a connection is ready. You can use this method if you prefer your
-        program to terminate in case the environment is not configured
-        properly, rather than trying to stay up the hardest it can.
+        program to terminate if the environment is not configured
+        properly, rather than trying to stay up as hard as it can.
         """
         self._check_open_getconn()
 
@@ -158,13 +159,13 @@ class ConnectionPool(Generic[CT], BasePool):
             self._pool_full_event = Event()
 
         logger.info("waiting for pool %r initialization", self.name)
-        if not self._pool_full_event.wait(timeout):
-            self.close()  # stop all the tasks
-            raise PoolTimeout(f"pool initialization incomplete after {timeout} sec")
-
-        with self._lock:
-            assert self._pool_full_event
-            self._pool_full_event = None
+        try:
+            if not self._pool_full_event.wait(timeout):
+                self.close()  # stop all the tasks
+                raise PoolTimeout(f"pool initialization incomplete after {timeout} sec")
+        finally:
+            with self._lock:
+                self._pool_full_event = None
 
         logger.info("pool %r is ready to use", self.name)
 
@@ -178,8 +179,8 @@ class ConnectionPool(Generic[CT], BasePool):
 
         Upon context exit, return the connection to the pool. Apply the normal
         :ref:`connection context behaviour <with-connection>` (commit/rollback
-        the transaction in case of success/error). If the connection is no more
-        in working state, replace it with a new one.
+        the transaction in case of success/error). If the connection is no longer
+        in a working state, replace it with a new one.
         """
         conn = self.getconn(timeout=timeout)
         try:
@@ -189,13 +190,13 @@ class ConnectionPool(Generic[CT], BasePool):
         finally:
             self.putconn(conn)
             t1 = monotonic()
-            self._stats[self._USAGE_MS] += int(1000.0 * (t1 - t0))
+            self._stats.incr(self._USAGE_MS, int(1000.0 * (t1 - t0)))
 
     def getconn(self, timeout: float | None = None) -> CT:
         """Obtain a connection from the pool.
 
         You should preferably use `connection()`. Use this function only if
-        it is not possible to use the connection as context manager.
+        it is not possible to use the connection as a context manager.
 
         After using this function you *must* call a corresponding `putconn()`:
         failing to do so will deplete the pool. A depleted pool is a sad pool:
@@ -206,7 +207,7 @@ class ConnectionPool(Generic[CT], BasePool):
         deadline = monotonic() + timeout
 
         logger.info("connection requested from %r", self.name)
-        self._stats[self._REQUESTS_NUM] += 1
+        self._stats.incr(self._REQUESTS_NUM)
 
         self._check_open_getconn()
 
@@ -259,7 +260,7 @@ class ConnectionPool(Generic[CT], BasePool):
                 t0 = monotonic()
                 pos: WaitingClient[CT] = WaitingClient()
                 self._waiting.append(pos)
-                self._stats[self._REQUESTS_QUEUED] += 1
+                self._stats.incr(self._REQUESTS_QUEUED)
 
                 # If there is space for the pool to grow, let's do it
                 self._maybe_grow_pool()
@@ -272,11 +273,17 @@ class ConnectionPool(Generic[CT], BasePool):
             except CLIENT_EXCEPTIONS:
                 if pos.conn:
                     self.run_task(ReturnConnection(self, pos.conn, from_getconn=True))
-                self._stats[self._REQUESTS_ERRORS] += 1
+                self._stats.incr(self._REQUESTS_ERRORS)
+                with self._lock:
+                    try:
+                        self._waiting.remove(pos)
+                    except ValueError:
+                        # A returning connection or pool close already removed it.
+                        pass
                 raise
             finally:
                 t1 = monotonic()
-                self._stats[self._REQUESTS_WAIT_MS] += int(1000.0 * (t1 - t0))
+                self._stats.incr(self._REQUESTS_WAIT_MS, int(1000.0 * (t1 - t0)))
 
         # Tell the connection it belongs to a pool to avoid closing on __exit__
         # Note that this property shouldn't be set while the connection is in
@@ -296,7 +303,7 @@ class ConnectionPool(Generic[CT], BasePool):
             if len(self._pool) < self._nconns_min:
                 self._nconns_min = len(self._pool)
         elif self.max_waiting and len(self._waiting) >= self.max_waiting:
-            self._stats[self._REQUESTS_ERRORS] += 1
+            self._stats.incr(self._REQUESTS_ERRORS)
             raise TooManyRequests(
                 f"the pool {self.name!r} has already {len(self._waiting)} requests waiting"
             )
@@ -366,7 +373,7 @@ class ConnectionPool(Generic[CT], BasePool):
     def _maybe_close_connection(self, conn: CT) -> bool:
         """Close a returned connection if necessary.
 
-        Return `!True if the connection was closed.
+        Return `!True` if the connection was closed.
         """
         # If the pool is closed just close the connection instead of returning
         # it to the pool. For extra refcare remove the pool reference from it.
@@ -377,7 +384,7 @@ class ConnectionPool(Generic[CT], BasePool):
         return True
 
     def open(self, wait: bool = False, timeout: float = 30.0) -> None:
-        """Open the pool by starting connecting and and accepting clients.
+        """Open the pool by starting to connect and accepting clients.
 
         If *wait* is `!False`, return immediately and let the background worker
         fill the pool if `min_size` > 0. Otherwise wait up to *timeout* seconds
@@ -502,12 +509,11 @@ class ConnectionPool(Generic[CT], BasePool):
         """Change the size of the pool during runtime."""
         min_size, max_size = self._check_size(min_size, max_size)
 
-        ngrow = max(0, min_size - self._min_size)
-
         logger.info(
             "resizing %r to min_size=%s max_size=%s", self.name, min_size, max_size
         )
         with self._lock:
+            ngrow = max(0, min_size - self._nconns)
             self._min_size = min_size
             self._max_size = max_size
             self._nconns += ngrow
@@ -525,28 +531,40 @@ class ConnectionPool(Generic[CT], BasePool):
             conns = list(self._pool)
             self._pool.clear()
 
-            # Give a chance to the pool to grow if it has no connection.
-            # In case there are enough connection, or the pool is already
-            # growing, this is a no-op.
-            self._maybe_grow_pool()
+            # Give a chance to the pool to grow if too low on connections
+            # (because the client got disconnected and all reconnection
+            # attempts failed, therefore _nconns went below min, see #438).
+            # If the pool is already growing this will be no-op.
+            if self._nconns < self._min_size:
+                self._maybe_grow_pool()
 
         while conns:
             conn = conns.pop()
 
-            # Check for expired connections
-            if conn._expire_at <= monotonic():
-                logger.info("discarding expired connection %s", conn)
-                self._close_connection(conn)
-                self.run_task(AddConnection(self))
-                continue
-
-            # Check for broken connections
             try:
+                # Check for expired connections
+                if conn._expire_at <= monotonic():
+                    logger.info("discarding expired connection %s", conn)
+                    self._close_connection(conn)
+                    self.run_task(AddConnection(self))
+                    continue
+
+                # Check for broken connections
                 self.check_connection(conn)
-            except CLIENT_EXCEPTIONS:
-                self._stats[self._CONNECTIONS_LOST] += 1
+            except Exception:
+                self._stats.incr(self._CONNECTIONS_LOST)
                 logger.warning("discarding broken connection: %s", conn)
                 self.run_task(AddConnection(self))
+                self._close_connection(conn)
+            except BaseException:
+                # Cancellation, KeyboardInterrupt etc.: the connection is not
+                # known to be broken. Return it through the normal path, which
+                # replaces it if expired or unusable (see #1401), and put back
+                # the connections not checked yet, still counted in _nconns.
+                self._putconn(conn, from_getconn=True)
+                for conn in conns:
+                    self._add_to_pool(conn)
+                raise
             else:
                 self._add_to_pool(conn)
 
@@ -591,11 +609,11 @@ class ConnectionPool(Generic[CT], BasePool):
 
     @classmethod
     def worker(cls, q: Queue[MaintenanceTask]) -> None:
-        """Runner to execute pending maintenance task.
+        """Runner to execute pending maintenance tasks.
 
         The function is designed to run as a task.
 
-        Block on the queue *q*, run a task received. Finish running if a
+        Block on the queue *q*, run the tasks received. Finish running if a
         StopWorker is received.
         """
         while True:
@@ -613,7 +631,7 @@ class ConnectionPool(Generic[CT], BasePool):
 
     def _connect(self, timeout: float | None = None) -> CT:
         """Return a new connection configured for the pool."""
-        self._stats[self._CONNECTIONS_NUM] += 1
+        self._stats.incr(self._CONNECTIONS_NUM)
         conninfo = self._resolve_conninfo()
         kwargs = self._resolve_kwargs()
         if timeout:
@@ -623,11 +641,11 @@ class ConnectionPool(Generic[CT], BasePool):
         try:
             conn = self.connection_class.connect(conninfo, **kwargs)
         except CLIENT_EXCEPTIONS:
-            self._stats[self._CONNECTIONS_ERRORS] += 1
+            self._stats.incr(self._CONNECTIONS_ERRORS)
             raise
         else:
             t1 = monotonic()
-            self._stats[self._CONNECTIONS_MS] += int(1000.0 * (t1 - t0))
+            self._stats.incr(self._CONNECTIONS_MS, int(1000.0 * (t1 - t0)))
 
         conn._pool = self
 
@@ -665,8 +683,8 @@ class ConnectionPool(Generic[CT], BasePool):
     ) -> None:
         """Try to connect and add the connection to the pool.
 
-        If failed, reschedule a new attempt in the future for a few times, then
-        give up, decrease the pool connections number and call
+        If it fails, reschedule a new attempt in the future a few times, then
+        give up, decrease the number of pool connections and call
         `self.reconnect_failed()`.
 
         """
@@ -717,18 +735,44 @@ class ConnectionPool(Generic[CT], BasePool):
         Return a connection to the pool after usage.
         """
         self._reset_connection(conn)
+
+        self._add_or_replace_connection(conn, from_getconn=from_getconn)
+
+    def _add_or_replace_connection(self, conn: CT, from_getconn: bool) -> None:
+        """
+        Add a connection to the pool after reset, or replace it if unusable.
+        """
         if from_getconn:
             if conn.pgconn.transaction_status == TransactionStatus.UNKNOWN:
-                self._stats[self._CONNECTIONS_LOST] += 1
+                self._stats.incr(self._CONNECTIONS_LOST)
                 # Connection no more in working state: create a new one.
                 logger.info("not serving connection found broken")
                 self.run_task(AddConnection(self))
                 return
         elif conn.pgconn.transaction_status == TransactionStatus.UNKNOWN:
-            self._stats[self._RETURNS_BAD] += 1
+            self._stats.incr(self._RETURNS_BAD)
             # Connection no more in working state: create a new one.
             logger.warning("discarding closed connection: %s", conn)
             self.run_task(AddConnection(self))
+            return
+
+        # If the pool was resized below the number of connections it holds,
+        # close the connection instead of returning it. Waiting for `max_idle`
+        # wouldn't be enough: in a busy pool connections are never idle.
+        # (max_size is 0 in a null pool with no limit)
+        # Check without the lock first, to avoid taking it on every return.
+        excess = False
+        if 0 < self._max_size < self._nconns:
+            with self._lock:
+                if excess := (0 < self._max_size < self._nconns):
+                    self._nconns -= 1
+        if excess:
+            logger.info(
+                "closing connection returned to %r: pool larger than max_size=%s",
+                self.name,
+                self._max_size,
+            )
+            self._close_connection(conn)
             return
 
         # Check if the connection is past its best before date
@@ -746,8 +790,8 @@ class ConnectionPool(Generic[CT], BasePool):
 
         The connection can be a fresh one or one already used in the pool.
 
-        If a client is already waiting for a connection pass it on, otherwise
-        put it back into the pool
+        If a client is already waiting for a connection, pass it on, otherwise
+        put it back into the pool.
         """
         # Remove the pool reference from the connection before returning it
         # to the state, to avoid to create a reference loop.
@@ -953,7 +997,7 @@ class MaintenanceTask(ABC):
         self._run(pool)
 
     def tick(self) -> None:
-        """Run the scheduled task
+        """Run the scheduled task.
 
         This function is called by the scheduler task. Use a worker to
         run the task for real in order to free the scheduler immediately.
@@ -1022,7 +1066,7 @@ class ShrinkPool(MaintenanceTask):
 class Schedule(MaintenanceTask):
     """Schedule a task in the pool scheduler.
 
-    This task is a trampoline to allow to use a sync call (pool.run_task)
+    This task is a trampoline to allow using a sync call (pool.run_task)
     to execute an async one (pool.schedule_task). It is pretty much no-op
     in sync code.
     """

@@ -67,6 +67,8 @@ test = [
     "zstandard",
     "tomlkit",
     "tzdata",
+    # No free-threaded wheels (3.14t/3.15t), so installing gevent there would build it from source.
+    "gevent>=25.9.1; python_version < '3.14'",
     "numpy>=1.23.0; python_version < '3.12'",
     "numpy>=1.26.0; python_version >= '3.12' and python_version < '3.13'",
     "numpy>=2.1.0; python_version >= '3.13'",
@@ -197,6 +199,13 @@ omit = [
     "*/protobuf_gen/*",
 ]
 
+[tool.coverage.paths]
+connector = [
+    "src/snowflake/connector",
+    "*/site-packages/snowflake/connector",
+    "*/dist-packages/snowflake/connector",
+]
+
 [tool.coverage.report]
 exclude_lines = [
     "pragma: no cover",
@@ -237,7 +246,7 @@ disallow_untyped_defs = false
 disallow_incomplete_defs = false
 
 [[tool.mypy.overrides]]
-module = ["pyarrow", "pyarrow.*", "pandas", "pandas.*", "numpy", "numpy.*", "sqlalchemy", "sqlalchemy.*"]
+module = ["pyarrow", "pyarrow.*", "pandas", "pandas.*", "numpy", "numpy.*", "sqlalchemy", "sqlalchemy.*", "gevent", "gevent.*"]
 ignore_missing_imports = true
 
 # ===== Hatch Configuration =====
@@ -313,7 +322,7 @@ PARAMETER_PATH = "{env:PARAMETER_PATH:../parameters.json}"
 SKIP_CORE_BUILD = "{env:SKIP_CORE_BUILD:1}"
 
 [[tool.hatch.envs.dev.matrix]]
-python = ["3.11", "3.12", "3.13", "3.14", "3.15", "3.15t"]
+python = ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]
 
 [tool.hatch.envs.dev.scripts]
 # Per-test retries come from addopts --reruns 2 (not a second whole-suite run).
@@ -336,7 +345,7 @@ skip-install = true
 dev-mode = false
 
 [[tool.hatch.envs.test.matrix]]
-python = ["3.11", "3.12", "3.13", "3.14", "3.15", "3.15t"]
+python = ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]
 
 [tool.hatch.envs.test.scripts]
 # Install from wheel
@@ -346,12 +355,14 @@ install-wheel = "uv pip install {env:WHEEL_PATH:dist/*.whl}"
 unit = "pytest tests/unit {args}"
 integ = "pytest tests/integ {args}"
 e2e = "pytest tests/e2e --ignore=tests/e2e/pandas --ignore=tests/e2e/numpy {args}"
-cov = "pytest tests/ --ignore=tests/packaging --ignore=tests/e2e/pandas --ignore=tests/e2e/numpy --cov=src/snowflake --cov-report=xml --cov-report=html {args}"
+cov = "pytest tests/ --ignore=tests/packaging --ignore=tests/e2e/pandas --ignore=tests/e2e/numpy --cov=snowflake.connector --cov-report=xml --cov-report=html {args}"
 # Runs only tests marked @pytest.mark.flaky. `-m flaky` overrides the default
 # `-m "not flaky"` from [tool.pytest.ini_options].addopts.
 flaky = "pytest tests/ --ignore=tests/packaging --ignore=tests/e2e/pandas --ignore=tests/e2e/numpy -m flaky --no-cov {args}"
 # Runs @pytest.mark.requires_no_mfa tests (parameters_aws_local.json).
 no_mfa = "pytest tests/e2e/authentication/test_user_password.py -m requires_no_mfa -n 0 --no-cov {args}"
+# Runs a pytest selection inside a stored procedure; see tests/stored_proc/run_stored_proc.py.
+sproc = "python -m tests.stored_proc.run_stored_proc {args}"
 
 # Same unit/integ/e2e split as `test`. The harness sets use_core_arrow.
 [tool.hatch.envs.test-native-arrow]
@@ -369,10 +380,10 @@ template = "test"
 features = ["test", "dev", "pandas"]
 
 [[tool.hatch.envs.test-pandas.matrix]]
-python = ["3.11", "3.12", "3.13", "3.14", "3.15", "3.15t"]
+python = ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]
 
 [tool.hatch.envs.test-pandas.scripts]
-cov = "pytest tests/e2e/pandas tests/e2e/numpy --cov=src/snowflake --cov-report=xml --cov-report=html {args}"
+cov = "pytest tests/e2e/pandas tests/e2e/numpy --cov=snowflake.connector --cov-report=xml --cov-report=html {args}"
 
 # Packaging tests environment - tests sdist build and installation
 [tool.hatch.envs.packaging]

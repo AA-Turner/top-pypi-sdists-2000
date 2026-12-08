@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 
+from collections.abc import Mapping
 from typing import Any
 
 from snowflake.connector._internal.error_kinds import (
@@ -62,6 +63,10 @@ from ..protobuf_gen.database_driver_v1_pb2 import (
     ConnectionSetOptionsResponse,
     ConnectionSetSessionParametersRequest,
     ConnectionSetSessionParametersResponse,
+    ConnectionStageDownloadRequest,
+    ConnectionStageDownloadResponse,
+    ConnectionStageUploadRequest,
+    ConnectionStageUploadResponse,
     ConnectionTokenRequest,
     ConnectionTokenResponse,
     ConnectionUploadStreamAbortRequest,
@@ -95,6 +100,7 @@ from ..protobuf_gen.database_driver_v1_pb2 import (
     ResultSetReleaseRequest,
     ResultSetReleaseResponse,
     ResultSetResponse,
+    StageUploadTarget,
     StatementExecuteAsyncRequest,
     StatementExecuteAsyncResponse,
     StatementExecuteQueryRequest,
@@ -456,9 +462,47 @@ class CoreDriver:
     # Connection chunked upload streaming (PUT)
     # =====================================================================
 
-    def upload_stream_begin(self, conn_handle: ConnectionHandle, sql: str) -> ConnectionUploadStreamBeginResponse:
-        request = ConnectionUploadStreamBeginRequest(conn_handle=conn_handle, sql=sql)
+    def upload_stream_begin(
+        self,
+        conn_handle: ConnectionHandle,
+        sql: str | None = None,
+        *,
+        stage_location: str | None = None,
+        options: Mapping[str, str] | None = None,
+    ) -> ConnectionUploadStreamBeginResponse:
+        """Open an upload session for PUT *sql*, or for the stage file *stage_location*."""
+        if sql is not None:
+            request = ConnectionUploadStreamBeginRequest(conn_handle=conn_handle, sql=sql)
+        elif stage_location is not None:
+            request = ConnectionUploadStreamBeginRequest(
+                conn_handle=conn_handle,
+                stage=StageUploadTarget(stage_location=stage_location, options=options),
+            )
+        else:
+            raise ValueError("upload_stream_begin needs either sql or stage_location")
         return self.client.connection_upload_stream_begin(request)
+
+    def stage_upload(
+        self, conn_handle: ConnectionHandle, local_file_name: str, stage_location: str, options: Mapping[str, str]
+    ) -> ConnectionStageUploadResponse:
+        request = ConnectionStageUploadRequest(
+            conn_handle=conn_handle,
+            local_file_name=local_file_name,
+            stage_location=stage_location,
+            options=options,
+        )
+        return self.client.connection_stage_upload(request)
+
+    def stage_download(
+        self, conn_handle: ConnectionHandle, stage_location: str, target_directory: str, options: Mapping[str, str]
+    ) -> ConnectionStageDownloadResponse:
+        request = ConnectionStageDownloadRequest(
+            conn_handle=conn_handle,
+            stage_location=stage_location,
+            target_directory=target_directory,
+            options=options,
+        )
+        return self.client.connection_stage_download(request)
 
     def upload_stream_chunk(
         self, upload_handle: UploadStreamHandle, data: bytes
@@ -536,9 +580,14 @@ class CoreDriver:
         return self.client.statement_set_options(request)
 
     def statement_execute_query(
-        self, stmt_handle: StatementHandle, bindings: QueryBindings | None = None
+        self,
+        stmt_handle: StatementHandle,
+        bindings: QueryBindings | None = None,
+        timeout_seconds: int | None = None,
     ) -> ExecuteQueryResponse:
-        request = StatementExecuteQueryRequest(stmt_handle=stmt_handle, bindings=bindings)
+        request = StatementExecuteQueryRequest(
+            stmt_handle=stmt_handle, bindings=bindings, timeout_seconds=timeout_seconds
+        )
         return self.client.statement_execute_query(request)
 
     def statement_execute_async(
@@ -891,10 +940,13 @@ class AsyncCoreDriver:
         )
 
     async def statement_execute_query(
-        self, stmt_handle: StatementHandle, bindings: QueryBindings | None = None
+        self,
+        stmt_handle: StatementHandle,
+        bindings: QueryBindings | None = None,
+        timeout_seconds: int | None = None,
     ) -> ExecuteQueryResponse:
         return await self.client.statement_execute_query(
-            StatementExecuteQueryRequest(stmt_handle=stmt_handle, bindings=bindings)
+            StatementExecuteQueryRequest(stmt_handle=stmt_handle, bindings=bindings, timeout_seconds=timeout_seconds)
         )
 
     async def statement_execute_async(

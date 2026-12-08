@@ -578,7 +578,6 @@ class Condition:
 
     @property
     def kind(self) -> str:
-        """The kind of the condition."""
         return self.test.kind
 
     @property
@@ -1764,7 +1763,6 @@ class SourceModule(_TypingForms):
 
     @property
     def module_scope(self) -> Scope:
-        """The module's scope."""
         _ask("bindings")
         return self._module_scope
 
@@ -2806,7 +2804,6 @@ class SourceTree:
         self._modules: dict[str, SourceModule] = {}
 
     def module(self, name: str) -> SourceModule:
-        """Return the model of a module of the tree."""
         if name not in self._modules:
             path = self.paths[name]
             relative = path.relative_to(self.root).as_posix()

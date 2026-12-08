@@ -41,6 +41,7 @@ ClientT = TypeVar("ClientT")
 _NAME: Final = 3
 _SITE: Final = 2
 _REDACTED: Final = "[redacted]"
+_VALIDATION: Final[JsonSchemaMode] = "validation"
 SearchLimit = Annotated[int, Field(ge=1)]
 """The type of the `limit` of `search`, which its signature, its check, and the schema of a tool that searches share."""
 _NAMING: Final = frozenset({"$defs", "definitions", "dependentSchemas", "patternProperties", "properties"})
@@ -362,6 +363,7 @@ class _Table(Generic[ClientT]):
 
         `max_result_bytes` is the budget of a result's JSON text in UTF-8 bytes; None, the default, sets none.
         """
+        super().__init__()
         self.client = client
         self.read_only = read_only
         self.max_result_bytes = checked_budget(max_result_bytes)
@@ -423,26 +425,27 @@ class _Table(Generic[ClientT]):
         A table without `prose` leaves the `description`, `title`, and `examples` of every schema out of both.
         """
         plan = self._plan(name)
-        return self.arguments_schema(plan.arguments), _adapter(plan.result).json_schema(
+        result = pydantic_adapters.adapter(plan.result.type).json_schema(
             mode="serialization", schema_generator=self._generator
         )
+        return self.arguments_schema(plan.arguments), _json_object(result)
 
     def arguments_schema(self, arguments: Sequence[ToolArgument]) -> dict[str, JSONValue]:
         """Return the JSON schema of an arguments object, from the library's schema of each argument's type."""
-        inputs: list[tuple[str, JsonSchemaMode, TypeAdapter[object]]] = [
-            (argument.name, "validation", _adapter(argument.codec)) for argument in arguments
-        ]
-        schemas, definitions = TypeAdapter.json_schemas(inputs, schema_generator=self._generator)
+        schemas, definitions = TypeAdapter.json_schemas(
+            [(argument.name, _VALIDATION, pydantic_adapters.adapter(argument.codec.type)) for argument in arguments],
+            schema_generator=self._generator,
+        )
         properties: dict[str, JSONValue] = {
-            argument.name: {**schemas[argument.name, "validation"], "default": argument.default}
+            argument.name: {**_json_object(schemas[argument.name, "validation"]), "default": argument.default}
             if isinstance(argument, DefaultedArgument)
-            else schemas[argument.name, "validation"]
+            else _json_object(schemas[argument.name, "validation"])
             for argument in arguments
         }
         schema: dict[str, JSONValue] = {"type": "object", "properties": properties, "additionalProperties": False}
         if required := [argument.name for argument in arguments if argument.required]:
             schema["required"] = [*required]
-        return {**schema, **definitions}
+        return {**schema, **_json_object(definitions)}
 
     @property
     def _generator(self) -> type[GenerateJsonSchema]:
@@ -540,7 +543,7 @@ def checked_arguments(
     refuses is a problem, all reported together; an argument that is not given has no value.
     """
     known = {argument.name: argument for argument in arguments}
-    problems = [problem(str(key), "Unknown argument", "extra_forbidden") for key in given if key not in known]
+    problems = [problem(key, "Unknown argument", "extra_forbidden") for key in given if key not in known]
     problems.extend(
         problem(argument.name, "Field required", "missing")
         for argument in arguments
@@ -585,9 +588,9 @@ def _codec(hint: TypeForm[object]) -> ArgumentCodec:
     return pydantic_adapters.AdapterCodec[object](hint)
 
 
-def _adapter(codec: ArgumentCodec) -> TypeAdapter[object]:
-    """Return the shared type adapter of a codec's type, which describes the type as the codec validates it."""
-    return pydantic_adapters.adapter(codec.type)
+def _json_object(schema: Mapping[str, object]) -> dict[str, JSONValue]:
+    """Return a JSON schema the models' library derived as JSON values, each member copied through its JSON text."""
+    return {key: json_value(json_bytes(value)) for key, value in schema.items()}
 
 
 def _is_mapping(value: object) -> TypeIs[Mapping[str, object]]:
@@ -615,7 +618,7 @@ def _answered(plan: ToolPlan, result: Never, placed: Collection[str], budget: in
     if cleared == value:
         return ToolOutcome(value)
     try:
-        plan.result.decode(json_bytes(cleared))
+        _ = plan.result.decode(json_bytes(cleared))
     except ValidationError:
         return ToolOutcome(redacted_result(cleared), error=True)
     return ToolOutcome(cleared)

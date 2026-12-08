@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: docling-slim
-Version: 2.156.0
+Version: 2.157.0
 Summary: Modular version of the Docling package: SDK and CLI for parsing PDF, DOCX, HTML, and more, to a unified document representation for powering downstream workflows such as gen AI applications.
 Project-URL: homepage, https://github.com/docling-project/docling
 Project-URL: repository, https://github.com/docling-project/docling
@@ -354,7 +354,7 @@ pip install docling-slim[service-client]
 | Extra | Description | Use Case |
 |-------|-------------|----------|
 | `format-web` | HTML and Markdown | Web content |
-| `format-html` | HTML parsing | Web pages and HTML files |
+| `format-html` | HTML and MediaWiki conversion | Web pages, HTML files, MediaWiki XML exports, and wikitext |
 | `format-markdown` | Markdown parsing | .md files |
 
 #### Other Formats

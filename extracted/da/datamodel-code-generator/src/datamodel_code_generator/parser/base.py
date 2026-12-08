@@ -144,6 +144,7 @@ from datamodel_code_generator.model.base import (
     _bind_bare_loads,
     _build_for_target,
     _class_body_fields,
+    _default_named_types,
     _has_root_field_constraints,
     _hint_replaced_alias_types,
     _keep_inherited_dataclass_config,
@@ -259,7 +260,7 @@ from datamodel_code_generator.parser._union_member_order import ORDER_BOOL_BEFOR
 from datamodel_code_generator.parser._unique_sets import WRITE_UNIQUE_ITEMS_AS_SETS
 from datamodel_code_generator.parser.generation import GenerationStore
 from datamodel_code_generator.parser.schema_version import SchemaFeaturesT
-from datamodel_code_generator.python_literal import stable_repr
+from datamodel_code_generator.python_literal import runtime_expression_imports, stable_repr
 from datamodel_code_generator.reference import (
     ModelResolver,
     ModelType,
@@ -510,7 +511,6 @@ def _hint_data_types(model: DataModel) -> Iterator[tuple[DataModelFieldBase, Dat
 
 
 def _joined_models(texts: Iterable[str]) -> str:
-    """Join the rendered texts of models into a single code string."""
     return "\n\n\n".join(texts)
 
 
@@ -877,7 +877,8 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
 
         The field gets exactly the ``facts`` given, which also override the options they name. A given ``alias`` splits
         into the alias and the validation aliases, beside the ``--serialization-aliases`` entry of the class ``scope``
-        for a field with a ``name`` and the ``source_name`` it is read from.
+        for a field with a ``name`` and the ``source_name`` it is read from. A default that holds runtime expressions,
+        as a converted Avro or XML Schema default does, records the imports they name.
         """
         aliases: dict[str, Any] = {}
         if "alias" in facts:
@@ -886,9 +887,12 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
             )
             if row not in FIELD_ROWS_WITHOUT_VALIDATION_ALIASES:
                 aliases["validation_aliases"] = validation_aliases
-        return self._field_policy[row](
+        field = self._field_policy[row](
             data_type=data_type, **{**aliases, **facts}, **self._data_model_field_common_kwargs_cache
         )
+        if imports := runtime_expression_imports(field.default):
+            self._graph_builder.set_field_runtime_default(field, field.default, imports)
+        return field
 
     def _field_aliases(
         self,
@@ -986,13 +990,12 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
                 "DataTypeManager": DataTypeManager,
             },
         )
-        return config_class.model_validate(options)  # ty: ignore[invalid-return-type]
+        return config_class.model_validate(options)  # ty: ignore[invalid-explicit-return]
 
     def _create_data_model(self, model_type: type[DataModel] | None = None, **kwargs: Any) -> DataModel:
         """Create data model instance with dataclass_arguments support for DataClass."""
         if self.config.aliases and (fields := kwargs.get("fields")):
             self.model_resolver.prepare_explicit_field_aliases(fields, kwargs["reference"], self.field_name_model_type)
-        # Add class decorators if not already provided
         if "decorators" not in kwargs and self.class_decorators:
             kwargs["decorators"] = list(self.class_decorators)
         data_model_class = model_type or self.data_model_type
@@ -1415,6 +1418,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         self.keep_enum_literal_aliases = config.keep_enum_literal_aliases
         self.keep_reference_null_on_collapsed_root_models = config.keep_reference_null_on_collapsed_root_models
         self.keep_shared_members_on_collapsed_root_models = config.keep_shared_members_on_collapsed_root_models
+        self.keep_discriminators_on_collapsed_root_models = config.keep_discriminators_on_collapsed_root_models
         self.collapse_constrained_root_models_as_annotated = config.collapse_constrained_root_models_as_annotated
         self.remove_unused_models_beside_type_overrides = config.remove_unused_models_beside_type_overrides
         self.keep_self_referencing_array_items = config.keep_self_referencing_array_items
@@ -1449,6 +1453,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         self.use_typed_map_values_beside_other_types = config.use_typed_map_values_beside_other_types
         self.use_single_dict_for_object_maps = config.use_single_dict_for_object_maps
         self.keep_constrained_map_roots_as_classes = config.keep_constrained_map_roots_as_classes
+        self.keep_root_model_bases_of_fieldless_children = config.keep_root_model_bases_of_fieldless_children
         self.read_unevaluated_properties = config.read_unevaluated_properties
         self.read_kubernetes_extensions = config.read_kubernetes_extensions
         self.read_yaml_1_1_numbers_as_text = config.read_yaml_1_1_numbers_as_text
@@ -2064,6 +2069,8 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
                 hint_type.walk(collect_data_type_names)
                 for data_type in _hint_replaced_alias_types(field):
                     collect_data_type_names(data_type)
+            for data_type in _default_named_types(model):
+                data_type.walk(collect_data_type_names)
             for data_type in _data_types_beside_fields(model):
                 collect_data_type_names(data_type)
         return names
@@ -2162,7 +2169,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         with_import: bool | None,
         disable_future_imports: bool,
     ) -> bool:
-        """Return whether generated annotations use deferred evaluation."""
         if (
             disable_future_imports or not with_import
         ) and self.data_model_type.REQUIRES_EXPLICIT_DEFERRED_ANNOTATIONS_FOR_FORWARD_REFS:
@@ -2232,7 +2238,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         config: ParseConfig,
         future_imports_str: str,
     ) -> str:
-        """Return future imports required by a single generated module."""
         if not self._writes_module_future_annotations(ctx.models, config):
             return future_imports_str
         self._import_ledger.append(ctx.imports, IMPORT_ANNOTATIONS, _DEFERRED_ANNOTATIONS)
@@ -2256,7 +2261,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         all_exports_collision_strategy: AllExportsCollisionStrategy | None,
         module_split_mode: ModuleSplitMode | None,
     ) -> ParseConfig:
-        """Prepare configuration for the parse operation."""
         use_deferred_annotations = self._uses_deferred_annotations(
             with_import=with_import, disable_future_imports=disable_future_imports
         )
@@ -2413,19 +2417,24 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         sorted_data_models: SortedDataModels,
         module_split_mode: ModuleSplitMode | None,
         all_exports_scope: AllExportsScope | None,
+        model_identities: Mapping[DataModel, str] | None = None,
     ) -> tuple[
         ModuleModels,
         set[ModulePath],
         ForwarderMap,
         dict[DataModel, tuple[ModulePath, list[DataModel]]],
         dict[str, str],
+        Mapping[DataModel, str] | None,
     ]:
         """Build module structure from sorted models.
 
         Reuse compares the tags of discriminated unions as their mappings give them before any model is merged,
-        since merging redirects the variants of a union to models that its mapping does not name.
+        since merging redirects the variants of a union to models that its mapping does not name. The reference path
+        of each model (``model_identities``, for the model metadata) is returned with the model that replaces it.
         """
-        state = _StructureState(sorted_data_models, module_split_mode, all_exports_scope)
+        state = _StructureState(
+            sorted_data_models, module_split_mode, all_exports_scope, model_identities=model_identities
+        )
         self.__runner().run_steps(STRUCTURE_BODY, self, state)
         return (
             state.module_models,
@@ -2433,6 +2442,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
             state.forwarder_map,
             state.model_to_module_models,
             state.model_path_to_module_name,
+            state.model_identities,
         )
 
     def _process_single_module(  # noqa: PLR0917
@@ -2446,7 +2456,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         require_update_action_models: list[str],
         unused_models: list[DataModel],
     ) -> ModuleContext:
-        """Process a single module and return its context."""
         imports = Imports(self.use_exact_imports)
         module, is_init = _resolve_module_file(module_, results)
         module_name = dotted_module(module_)
@@ -2727,7 +2736,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         future_imports_str: str,
         shared_imports_str: str,
     ) -> None:
-        """Generate exports for empty __init__.py files."""
         if (scope := config.all_exports_scope) is None:  # pragma: no cover - not proven unreachable
             return
         processed_init_modules = {ctx.module for ctx in contexts if is_package_init(ctx.module[-1])}
@@ -2870,8 +2878,8 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
 
         A root the configured representation cannot write, such as a constrained root under
         ``--use-root-model-type-alias``, is written as a root model class instead (``_concrete_root_model_type``,
-        ``write_rule_aliases_as_classes``). A model that keeps a root model class as its base and adds nothing to it
-        (``keeps_root_model_base``) is one to Pydantic too, so a chain of such models is read through its bases. The
+        ``write_rule_aliases_as_classes``). A model that keeps a root model class as its base
+        (``root_model_base_hold``) is one to Pydantic too, so a chain of such models is read through its bases. The
         readers that keep a root model out of a role only an object model takes, a base of a model Pydantic refuses as
         its subclass or the user of a generated base class, read both forms. A chain that comes back to a model it
         passed (an inheritance cycle) reaches no root model class.
@@ -2886,9 +2894,15 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
             reference = next((base.reference for base in model.base_classes if base.reference is not None), None)
             if (
                 reference is None
-                or not _shared.keeps_root_model_base(model, reference)
                 or not isinstance(base_model := reference.source, DataModel)
-                or self._is_root_model(base_model)
+                or _shared.root_model_base_hold(
+                    model,
+                    base_model,
+                    configured=self._is_root_model(base_model),
+                    fieldless_children=self.keep_root_model_bases_of_fieldless_children,
+                    data_type_manager=self.data_type_manager,
+                )
+                != "base"
             ):
                 return None
             model = base_model

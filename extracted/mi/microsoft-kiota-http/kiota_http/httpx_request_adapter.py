@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import warnings
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from typing import Any, Optional, TypeVar, Union
 from urllib import parse
 
@@ -109,9 +109,10 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         Returns:
             str: The base url
         """
-        return self._base_url or str(
+        base_url = self._base_url or str(
             self._http_client.base_url
         ) if self._http_client.base_url is not None else ""
+        return base_url.rstrip("/")
 
     @base_url.setter
     def base_url(self, value: str) -> None:
@@ -371,26 +372,37 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 root_node = await self.get_root_parse_node(response, parent_span, parent_span)
                 if not root_node:
                     return None
-                value: Optional[Union[str, int, float, bool, datetime, bytes]] = None
+                value: Optional[Union[str, int, float, bool, datetime, date, time, timedelta,
+                                      bytes]] = None
                 if response_type == "str":
                     value = root_node.get_str_value()
-                if response_type == "int":
+                elif response_type == "int":
                     value = root_node.get_int_value()
-                if response_type == "float":
+                elif response_type == "float":
                     value = root_node.get_float_value()
-                if response_type == "bool":
+                elif response_type == "bool":
                     value = root_node.get_bool_value()
-                if response_type == "datetime":
+                # generated request builders pass "datetime.datetime", "datetime.date", etc.
+                elif response_type in ("datetime", "datetime.datetime"):
                     value = root_node.get_datetime_value()
+                elif response_type == "datetime.date":
+                    value = root_node.get_date_value()
+                elif response_type == "datetime.time":
+                    value = root_node.get_time_value()
+                elif response_type == "datetime.timedelta":
+                    value = root_node.get_timedelta_value()
+                else:
+                    exc = TypeError(
+                        f"Error handling the response, unexpected type {response_type!r}"
+                    )
+                    parent_span.record_exception(exc)
+                    raise exc
+                # A null body is a valid response for a supported type
                 if value is not None:
                     parent_span.set_attribute(DESERIALIZED_MODEL_NAME_KEY, value.__class__.__name__)
-                    return value  # type: ignore
+                return value  # type: ignore
             finally:
                 _deserialized_span.end()
-
-            exc = TypeError(f"Error handling the response, unexpected type {response_type!r}")
-            parent_span.record_exception(exc)
-            raise exc
 
         finally:
             parent_span.end()
@@ -756,6 +768,7 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 parent_span.record_exception(exc)
                 raise exc
 
+            self.set_base_url_for_request_information(request_info)
             await self._authentication_provider.authenticate_request(request_info)
 
             request = self.get_request_from_request_information(

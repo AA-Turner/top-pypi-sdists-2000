@@ -101,7 +101,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from contextlib import AbstractContextManager
 
-    from _pytest.recwarn import WarningsRecorder
     from pytest_mock import MockerFixture
 
 EXTERNAL_REF_MAPPING_DATA_PATH = OPEN_API_DATA_PATH / "external_ref_mapping"
@@ -418,7 +417,6 @@ def test_main_openapi_discriminator_enum_use_enum_values_sanitized(output_file: 
 
 
 def test_main_openapi_discriminator_enum_duplicate(output_file: Path) -> None:
-    """Test OpenAPI generation with duplicate discriminator enum."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "discriminator_enum_duplicate.yaml",
         output_path=output_file,
@@ -635,7 +633,6 @@ def test_main_openapi_discriminator_enum_single_value_anyof(output_file: Path) -
 
 
 def test_main_openapi_discriminator_enum_single_value_anyof_use_enum(output_file: Path) -> None:
-    """Single-value enum with anyOf + --use-enum-values-in-discriminator."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "discriminator_enum_single_value_anyof.yaml",
         output_path=output_file,
@@ -2043,6 +2040,28 @@ def test_main_openapi_discriminator_no_mapping_no_subtypes(output_file: Path) ->
     )
 
 
+def test_main_openapi_allof_array_ref_items_intersected(output_file: Path) -> None:
+    """Test a component allOf of an array ``$ref`` and a member narrowing ``items`` takes both item schemas (#7450).
+
+    Up to 0.108.0 ``ShortTags`` was a model without fields, which rejects every list.
+    """
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / "allof_array_ref_items_intersected.yaml",
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--formatters", "builtin", "--disable-timestamp"],
+        force_exec_validation=True,
+    )
+    assert_generated_model_json_validation(
+        output_file,
+        module_name="openapi_allof_array_ref_items_intersected",
+        model_name="Post",
+        valid_json=json.dumps({"tags": ["x"]}),
+        invalid_json=json.dumps({"tags": ["y"]}),
+        expected_error_type="enum",
+    )
+
+
 def test_main_openapi_allof_with_oneof_ref(output_file: Path) -> None:
     """Test OpenAPI generation with allOf referencing a oneOf schema.
 
@@ -2161,7 +2180,6 @@ def test_target_python_version_314_no_future_annotations(output_file: Path) -> N
 
 @pytest.mark.benchmark
 def test_main_modular(output_dir: Path) -> None:
-    """Test main function on modular file."""
     with freeze_time(TIMESTAMP):
         run_main_and_assert(
             input_path=OPEN_API_DATA_PATH / "modular.yaml",
@@ -2170,7 +2188,6 @@ def test_main_modular(output_dir: Path) -> None:
 
 
 def test_main_modular_reuse_model(output_dir: Path) -> None:
-    """Test main function on modular file."""
     with freeze_time(TIMESTAMP):
         run_main_and_assert(
             input_path=OPEN_API_DATA_PATH / "modular.yaml",
@@ -2234,7 +2251,6 @@ def test_main_modular_allof_inheritance_import_override(output_dir: Path) -> Non
 
 
 def test_main_modular_no_file(tmp_path: Path) -> None:
-    """Test main function on modular file with no output name."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "modular.yaml",
         output_path=tmp_path / "output.py",
@@ -2265,7 +2281,6 @@ def test_main_modular_treat_dot_as_module_keeps_subpackage_initializer(output_di
 
 
 def test_main_modular_filename(output_file: Path) -> None:
-    """Test main function on modular file with filename."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "modular.yaml",
         output_path=output_file,
@@ -3186,7 +3201,6 @@ def test_main_openapi_extra_template_data_config(
 def test_main_custom_template_dir_old_style(
     capsys: pytest.CaptureFixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Test main function with custom template directory."""
     monkeypatch.chdir(tmp_path)
     with freeze_time(TIMESTAMP):
         run_main_and_assert(
@@ -3681,7 +3695,6 @@ def test_main_multiple_aliases_parameters_pydantic_v2(output_file: Path) -> None
 
 
 def test_main_openapi_serialization_aliases_parameters_pydantic_v2(output_file: Path) -> None:
-    """Test OpenAPI parameters with explicit Pydantic v2 serialization aliases."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "serialization_aliases_parameters.yaml",
         output_path=output_file,
@@ -4851,7 +4864,6 @@ def test_main_openapi_use_one_literal_as_default_keeps_nullable(output_file: Pat
 
 @needs("black-before-24")
 def test_main_openapi_enum_models_as_literal_all(min_version: str, output_file: Path) -> None:
-    """Test OpenAPI generation with all enum models as literal."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "enum_models.yaml",
         output_path=output_file,
@@ -4862,7 +4874,6 @@ def test_main_openapi_enum_models_as_literal_all(min_version: str, output_file: 
 
 @needs("black-before-24")
 def test_main_openapi_enum_models_as_literal(output_file: Path) -> None:
-    """Test OpenAPI generation with enum models as literal."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "enum_models.yaml",
         output_path=output_file,
@@ -6065,7 +6076,6 @@ def test_main_openapi_pattern(output_model: str, output_file: Path) -> None:
     ],
 )
 def test_main_openapi_pattern_with_lookaround_pydantic_v2(args: list[str], output_file: Path) -> None:
-    """Test OpenAPI generation with pattern lookaround for Pydantic v2."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "pattern_lookaround.yaml",
         output_path=output_file,
@@ -6082,7 +6092,6 @@ def test_main_openapi_pattern_with_lookaround_pydantic_v2(args: list[str], outpu
     ],
 )
 def test_main_openapi_pattern_with_lookaround_pydantic_v2_dataclass(args: list[str], output_file: Path) -> None:
-    """Test OpenAPI generation with pattern lookaround for Pydantic v2 dataclasses."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "pattern_lookaround.yaml",
         output_path=output_file,
@@ -6270,7 +6279,6 @@ def test_main_openapi_content_in_parameters(output_file: Path) -> None:
 
 
 def test_main_openapi_oas_response_reference(output_file: Path) -> None:
-    """Test OpenAPI generation with OAS response reference."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "oas_response_reference.yaml",
         output_path=output_file,
@@ -6384,7 +6392,6 @@ def test_main_nested_enum(output_file: Path) -> None:
 
 
 def test_openapi_special_yaml_keywords(mocker: MockerFixture, output_file: Path) -> None:
-    """Test OpenAPI generation with special YAML keywords."""
     mock_prance = mocker.patch("prance.BaseParser")
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "special_yaml_keywords.yaml",
@@ -6613,7 +6620,6 @@ def test_main_openapi_complex_reference(output_file: Path) -> None:
 
 
 def test_main_openapi_reference_to_object_properties(output_file: Path) -> None:
-    """Test OpenAPI generation with reference to object properties."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "reference_to_object_properties.yaml",
         output_path=output_file,
@@ -6622,7 +6628,6 @@ def test_main_openapi_reference_to_object_properties(output_file: Path) -> None:
 
 
 def test_main_openapi_reference_to_object_properties_collapse_root_models(output_file: Path) -> None:
-    """Test OpenAPI generation with reference to object properties and collapsed root models."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "reference_to_object_properties.yaml",
         output_path=output_file,
@@ -6632,7 +6637,6 @@ def test_main_openapi_reference_to_object_properties_collapse_root_models(output
 
 
 def test_main_openapi_override_required_all_of_field(output_file: Path) -> None:
-    """Test OpenAPI generation with override required allOf field."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "override_required_all_of.yaml",
         output_path=output_file,
@@ -9218,7 +9222,6 @@ def test_main_openapi_allof_parent_bool_property(output_file: Path) -> None:
 
 
 def test_main_openapi_allof_multiple_parents_same_property(output_file: Path) -> None:
-    """Test OpenAPI allOf with multiple parents having the same property."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "allof_multiple_parents_same_property.yaml",
         output_path=output_file,
@@ -9570,7 +9573,6 @@ def test_main_dataclass_base_class(output_file: Path) -> None:
 
 
 def test_main_openapi_reference_same_hierarchy_directory(tmp_path: Path) -> None:
-    """Test OpenAPI generation with reference in same hierarchy directory."""
     output_file: Path = tmp_path / "output.py"
     with (
         chdir(OPEN_API_DATA_PATH / "reference_same_hierarchy_directory"),
@@ -9708,7 +9710,6 @@ def test_main_openapi_parameter_field_policy(
 def test_main_openapi_use_operation_id_as_name_not_found_operation_id(
     capsys: pytest.CaptureFixture, output_file: Path
 ) -> None:
-    """Test OpenAPI generation with operation ID as name when ID not found."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "body_and_parameters.yaml",
         output_path=output_file,
@@ -9758,7 +9759,6 @@ def test_main_typed_dict_py(min_version: str, output_file: Path) -> None:
     reason="Require Black version 23.3.0 or later ",
 )
 def test_main_modular_typed_dict(output_dir: Path) -> None:
-    """Test main function on modular file."""
     with freeze_time(TIMESTAMP):
         run_main_and_assert(
             input_path=OPEN_API_DATA_PATH / "modular.yaml",
@@ -9943,7 +9943,6 @@ def test_main_custom_file_header_without_future_imports(output_file: Path) -> No
 
 
 def test_main_custom_file_header_empty(output_file: Path) -> None:
-    """Test empty custom header file."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "api.yaml",
         output_path=output_file,
@@ -9953,7 +9952,6 @@ def test_main_custom_file_header_empty(output_file: Path) -> None:
 
 
 def test_main_custom_file_header_invalid_syntax(output_file: Path) -> None:
-    """Test custom header with invalid Python syntax."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "api.yaml",
         output_path=output_file,
@@ -9984,7 +9982,6 @@ def test_main_pydantic_v2(output_file: Path) -> None:
 
 
 def test_main_openapi_custom_id_pydantic_v2(output_file: Path) -> None:
-    """Test OpenAPI generation with custom ID for Pydantic v2."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "custom_id.yaml",
         output_path=output_file,
@@ -10301,6 +10298,49 @@ def test_main_openapi_discriminator_optional_literal(
             *optional_args,
         ],
         force_exec_validation=True,
+    )
+
+
+@EXPERIMENTAL_MISSING_IMPORT_WARNING
+@pytest.mark.parametrize(
+    ("output_model", "extra_args", "target_pydantic_version"),
+    [
+        ("pydantic_v2.BaseModel", (), None),
+        ("pydantic_v2.BaseModel", ("--use-annotated",), None),
+        ("pydantic_v2.BaseModel", ("--no-use-union-operator",), None),
+        ("pydantic_v2.BaseModel", ("--target-pydantic-version", "2.14"), "2.14"),
+        ("pydantic_v2.dataclass", (), None),
+        ("pydantic_v2.dataclass", ("--use-annotated",), None),
+        ("pydantic_v2.BaseModel", ("--use-default-kwarg",), None),
+        ("pydantic_v2.dataclass", ("--use-annotated", "--field-extra-keys", "repr"), None),
+        ("pydantic_v2.BaseModel", ("--use-annotated", "--field-extra-keys", "repr"), None),
+    ],
+)
+def test_main_openapi_discriminator_missing_sentinel(
+    output_model: str, extra_args: tuple[str, ...], target_pydantic_version: str | None, output_file: Path
+) -> None:
+    """Write the discriminator of a union field with the ``MISSING`` default on the union, before ``MISSING`` joins it.
+
+    Pydantic before 2.14 refuses ``MISSING`` among the variants of a discriminated union (#7787), so the field writes
+    ``Annotated[Cat | Dog, Field(discriminator='kind')] | MISSING``, and its alias and description stay in its own
+    ``Field()``; Pydantic 2.14 validates both forms alike.
+    """
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / "discriminator_missing_sentinel.yaml",
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=[
+            "--formatters",
+            "builtin",
+            "--target-python-version",
+            "3.10",
+            "--output-model-type",
+            output_model,
+            "--use-missing-sentinel",
+            *extra_args,
+        ],
+        force_exec_validation=True,
+        skip_code_validation=not installed_pydantic_runs_target(target_pydantic_version),
     )
 
 
@@ -10726,7 +10766,6 @@ def test_main_openapi_pydantic_dataclass_inheritance_parent_default(output_file:
 
 
 def test_main_openapi_keyword_only_dataclass(output_file: Path) -> None:
-    """Test OpenAPI generation with keyword-only dataclass."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "inheritance.yaml",
         output_path=output_file,
@@ -10762,7 +10801,6 @@ def test_main_openapi_dataclass_with_naive_datetime(capsys: pytest.CaptureFixtur
 
 
 def test_main_openapi_keyword_only_msgspec(min_version: str, output_file: Path) -> None:
-    """Test OpenAPI generation with keyword-only msgspec."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "inheritance.yaml",
         output_path=output_file,
@@ -10772,7 +10810,6 @@ def test_main_openapi_keyword_only_msgspec(min_version: str, output_file: Path) 
 
 
 def test_main_openapi_keyword_only_msgspec_with_extra_data(min_version: str, output_file: Path) -> None:
-    """Test OpenAPI generation with keyword-only msgspec and extra data."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "inheritance.yaml",
         output_path=output_file,
@@ -11281,7 +11318,6 @@ def test_main_openapi_extra_fields_forbid(output_file: Path) -> None:
 
 
 def test_main_openapi_same_name_objects(output_file: Path) -> None:
-    """Test OpenAPI generation with same name objects."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "same_name_objects.yaml",
         output_path=output_file,
@@ -11929,7 +11965,6 @@ def test_webhooks_ref_with_external_schema(output_file: Path) -> None:
 
 
 def test_main_openapi_external_ref_with_transitive_local_ref(output_file: Path) -> None:
-    """Test OpenAPI generation with external ref that has transitive local refs."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "external_ref_with_transitive_local_ref" / "openapi.yaml",
         output_path=output_file,
@@ -12261,7 +12296,6 @@ def test_main_openapi_read_only_write_only_all(output_file: Path) -> None:
 
 
 def test_main_openapi_read_only_write_only_allof(output_file: Path) -> None:
-    """Test readOnly/writeOnly with allOf inheritance."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "read_only_write_only_allof.yaml",
         output_path=output_file,
@@ -12325,7 +12359,9 @@ def test_main_openapi_read_only_write_only_allof_member_declarations(output_file
         )
 
 
-def test_main_openapi_read_only_write_only_extra_items_patterns(output_file: Path, recwarn: WarningsRecorder) -> None:
+def test_main_openapi_read_only_write_only_extra_items_patterns(
+    output_file: Path, recwarn: pytest.WarningsRecorder
+) -> None:
     """Warn once about the patterns of a map's values that one regular expression cannot check together.
 
     The request/response walk of ``Account`` reads the values of ``Passwords`` as the TypedDict extra items type with
@@ -12368,7 +12404,6 @@ def test_main_openapi_read_only_write_only_collision(output_file: Path) -> None:
 
 
 def test_main_openapi_read_only_write_only_ref(output_file: Path) -> None:
-    """Test readOnly/writeOnly on $ref target schema."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "read_only_write_only_ref.yaml",
         output_path=output_file,
@@ -12606,7 +12641,6 @@ def test_main_openapi_read_only_write_only_double_collision(output_file: Path) -
 
 
 def test_main_openapi_read_only_write_only_nested_allof(output_file: Path) -> None:
-    """Test readOnly/writeOnly with nested allOf inheritance."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "read_only_write_only_nested_allof.yaml",
         output_path=output_file,
@@ -12621,7 +12655,6 @@ def test_main_openapi_read_only_write_only_nested_allof(output_file: Path) -> No
 
 
 def test_main_openapi_read_only_write_only_union(output_file: Path) -> None:
-    """Test readOnly/writeOnly with Union type field."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "read_only_write_only_union.yaml",
         output_path=output_file,
@@ -12636,7 +12669,6 @@ def test_main_openapi_read_only_write_only_union(output_file: Path) -> None:
 
 
 def test_main_openapi_read_only_write_only_url_ref(mock_httpx_get: HttpxGetMockFactory, output_file: Path) -> None:
-    """Test readOnly/writeOnly with URL $ref to external schema."""
     httpx_get_mock = mock_httpx_get(
         MockHttpxResponse(
             "https://example.com/common.yaml", OPEN_API_DATA_PATH / "read_only_write_only_url_ref_remote.yaml"
@@ -12661,7 +12693,6 @@ def test_main_openapi_read_only_write_only_url_ref(mock_httpx_get: HttpxGetMockF
 def test_main_openapi_read_only_write_only_allof_url_ref(
     mock_httpx_get: HttpxGetMockFactory, output_file: Path
 ) -> None:
-    """Test readOnly/writeOnly with allOf that references external URL schema."""
     httpx_get_mock = mock_httpx_get(
         MockHttpxResponse(
             "https://example.com/common.yaml",
@@ -12771,7 +12802,6 @@ def test_main_openapi_read_only_write_only_anyof(output_file: Path) -> None:
 
 
 def test_main_openapi_read_only_write_only_duplicate_allof_ref(output_file: Path) -> None:
-    """Test readOnly/writeOnly with duplicate $ref in allOf."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "read_only_write_only_duplicate_allof_ref.yaml",
         output_path=output_file,
@@ -13244,7 +13274,6 @@ def test_main_openapi_read_only_write_only_variant_graph_schema_validators(
 
 
 def test_main_openapi_dot_notation_inheritance(output_dir: Path) -> None:
-    """Test dot notation in schema names with inheritance."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "dot_notation_inheritance.yaml",
         output_path=output_dir,
@@ -13970,13 +13999,14 @@ _CROSS_MODULE_ALIAS_PAYLOADS: dict[str, dict[str, tuple[tuple[str, dict[str, obj
             "dataclasses.dataclass",
             ["--use-type-alias-type"],
             id="dataclasses-type-alias-type",
+            marks=needs("recursive-alias-validator"),
         ),
         pytest.param(
             "cross_module_evaluated_alias",
             "dataclasses.dataclass",
             ["--target-python-version", "3.12"],
             id="dataclasses-py312",
-            marks=needs("type-statements"),
+            marks=needs("type-statements", "recursive-alias-validator"),
         ),
         pytest.param("cross_module_evaluated_alias_own_name", "dataclasses.dataclass", [], id="own-name-dataclasses"),
         pytest.param(
@@ -14508,7 +14538,6 @@ def test_main_openapi_module_class_name_collision_deep_pydantic_v2(output_dir: P
 
 
 def test_main_openapi_module_class_name_collision_exact_imports_pydantic_v2(output_dir: Path) -> None:
-    """Test --use-exact-imports with module/class name collision."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "module_class_name_collision" / "openapi.json",
         output_path=output_dir,
@@ -14526,7 +14555,6 @@ def test_main_openapi_module_class_name_collision_exact_imports_pydantic_v2(outp
 
 
 def test_main_openapi_module_class_name_collision_deep_exact_imports_pydantic_v2(output_dir: Path) -> None:
-    """Test --use-exact-imports with deep module/class name collision."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "module_class_name_collision_deep" / "openapi.json",
         output_path=output_dir,
@@ -14913,7 +14941,6 @@ def test_main_openapi_deprecated_field_pydantic26(output_file: Path, target_pyda
 
 
 def test_main_openapi_recursive_ref_discriminator(output_file: Path) -> None:
-    """Test OpenAPI generation with $recursiveRef and discriminator."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "recursive_ref_discriminator.yaml",
         output_path=output_file,
@@ -14922,7 +14949,6 @@ def test_main_openapi_recursive_ref_discriminator(output_file: Path) -> None:
 
 
 def test_main_openapi_recursive_ref_discriminator_pydantic_v2(output_file: Path) -> None:
-    """Test OpenAPI generation with $recursiveRef and discriminator for Pydantic v2."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "recursive_ref_discriminator.yaml",
         output_path=output_file,

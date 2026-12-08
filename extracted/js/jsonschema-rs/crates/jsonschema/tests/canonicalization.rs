@@ -5127,6 +5127,95 @@ fn covers_decides(outer: &Value, inner: &Value, expected: Containment) {
     assert_eq!(outer.covers(&inner).expect("compares"), expected);
 }
 
+// A choice whose exclusion `covers` cannot finish within its allowance.
+fn undecided_choice() -> Value {
+    json!({"oneOf": [
+        {"properties": {"a": {"type": "string"}, "kind": {"enum": ["first"]}}},
+        {"properties": {"b": {"maxLength": 10}, "kind": {"enum": ["second"]}}},
+        {"properties": {"b": {"maxLength": 12}, "c": {"type": "string"}, "kind": {"enum": ["third"]}}, "required": ["kind", "b", "d", "e"]}
+    ]})
+}
+
+// One restriction the argument breaks refutes the coverage, whatever the choice next to it says.
+#[test_case(
+    &json!({"type": "object", "required": ["choice"]}),
+    &json!({"type": "object"});
+    "a required key the argument may leave out"
+)]
+#[test_case(
+    &json!({"type": "object", "properties": {"size": {"type": "integer"}}}),
+    &json!({"type": "object", "properties": {"size": {"type": "string"}}});
+    "a property the argument fills with another type"
+)]
+#[test_case(
+    &json!({"type": "object", "properties": {"inner": {"type": "object", "required": ["key"]}}}),
+    &json!({"type": "object", "properties": {"inner": {"type": "object"}}});
+    "a required key of a property"
+)]
+#[test_case(
+    &json!({"type": "object", "properties": {"inner": {"$ref": "#/$defs/Inner"}}, "$defs": {"Inner": {"type": "object", "properties": {"size": {"type": "integer"}}}}}),
+    &json!({"type": "object", "properties": {"inner": {"type": "object", "properties": {"size": {"type": "string"}}}}});
+    "a property of a referenced property"
+)]
+fn covers_refutes_through_one_restriction_next_to_an_undecided_choice(
+    outer: &Value,
+    inner: &Value,
+) {
+    let with_choice = |schema: &Value| {
+        let mut schema = schema.clone();
+        schema["properties"]["choice"] = undecided_choice();
+        schema
+    };
+    let outer = canonicalize(&with_choice(outer)).expect("canonicalizes");
+    let inner = canonicalize(inner).expect("canonicalizes");
+    assert_eq!(outer.covers(&inner).expect("compares"), Containment::No);
+}
+
+// The property holding the choice is itself undecided, so the refutation rests on one restriction
+// of that property.
+#[test]
+fn covers_refutes_through_one_restriction_of_a_property_holding_an_undecided_choice() {
+    let choice: Vec<Value> = (0..12)
+        .map(|index| {
+            let required = if index % 2 == 0 {
+                json!([])
+            } else {
+                json!(["kind", "number"])
+            };
+            json!({
+                "properties": {
+                    "kind": {"enum": [format!("kind-{index}")]},
+                    "number": {"maxLength": 5 + index},
+                    format!("code-{index}"): {"type": "string"}
+                },
+                "required": required
+            })
+        })
+        .collect();
+    let outer = json!({"type": "object", "properties": {"inner": {
+        "type": "object",
+        "required": ["holder", "choice"],
+        "properties": {"holder": {"type": "string"}, "choice": {"oneOf": choice}}
+    }}});
+    let inner = json!({"type": "object", "properties": {"inner": {"type": "object", "properties": {"iban": {"type": "string"}}}}});
+    let outer = canonicalize(&outer).expect("canonicalizes");
+    let inner = canonicalize(&inner).expect("canonicalizes");
+    assert_eq!(outer.covers(&inner).expect("compares"), Containment::No);
+}
+
+// No single restriction is broken, so the undecided choice keeps the answer open.
+#[test_case(&json!({"type": "object", "required": ["choice"], "properties": {"size": {"type": "integer"}}}); "the same restrictions")]
+#[test_case(&json!({"type": "object", "required": ["choice", "size"], "properties": {"size": {"const": 1}}}); "narrower restrictions")]
+fn covers_stays_open_where_only_an_undecided_choice_differs(inner: &Value) {
+    let outer = json!({"type": "object", "required": ["choice"], "properties": {"size": {"type": "integer"}, "choice": undecided_choice()}});
+    let outer = canonicalize(&outer).expect("canonicalizes");
+    let inner = canonicalize(inner).expect("canonicalizes");
+    assert_eq!(
+        outer.covers(&inner).expect("compares"),
+        Containment::Unknown
+    );
+}
+
 // A cycle closing in place re-enters its target on the same value, so assuming one target inside
 // the other there proves nothing.
 #[test]
@@ -5289,6 +5378,211 @@ fn covers_reads_distinct_references_through_their_targets() {
     let left = view.properties.get("a").expect("property a").clone();
     let right = view.properties.get("b").expect("property b").clone();
     assert_eq!(left.covers(&right).expect("compares"), Containment::Yes);
+}
+
+// Two documents holding one schema under different URIs name equal targets apart, and which name
+// orders first decides nothing.
+#[test_case(
+    &json!({"S": {"additionalProperties": {"$ref": "#/components/schemas/X"}}, "X": {"type": "string"}}),
+    &json!({"S": {"additionalProperties": {"$ref": "#/components/schemas/X"}}, "X": {"type": "string"}}),
+    "urn:a", "urn:b";
+    "additional properties, covering side orders first"
+)]
+#[test_case(
+    &json!({"S": {"additionalProperties": {"$ref": "#/components/schemas/X"}}, "X": {"type": "string"}}),
+    &json!({"S": {"additionalProperties": {"$ref": "#/components/schemas/X"}}, "X": {"type": "string"}}),
+    "urn:b", "urn:a";
+    "additional properties, covering side orders second"
+)]
+#[test_case(
+    &json!({"S": {"propertyNames": {"$ref": "#/components/schemas/X"}}, "X": {"type": "string"}}),
+    &json!({"S": {"propertyNames": {"$ref": "#/components/schemas/X"}}, "X": {"type": "string"}}),
+    "urn:a", "urn:b";
+    "property names, covering side orders first"
+)]
+#[test_case(
+    &json!({"S": {"propertyNames": {"$ref": "#/components/schemas/X"}}, "X": {"type": "string"}}),
+    &json!({"S": {"propertyNames": {"$ref": "#/components/schemas/X"}}, "X": {"type": "string"}}),
+    "urn:b", "urn:a";
+    "property names, covering side orders second"
+)]
+#[test_case(
+    &json!({
+        "S": {"properties": {
+            "c": {"additionalProperties": {"$ref": "#/components/schemas/A"}},
+            "o": {"$ref": "#/components/schemas/O"}
+        }},
+        "A": {},
+        "O": {"properties": {"w": {"$ref": "#/components/schemas/W"}}},
+        "W": {"type": "object"}
+    }),
+    &json!({
+        "S": {"properties": {
+            "c": {"additionalProperties": {"$ref": "#/components/schemas/A"}},
+            "o": {"$ref": "#/components/schemas/O"}
+        }},
+        "A": {"type": "object"},
+        "O": {"properties": {
+            "s": {"$ref": "#/components/schemas/T"},
+            "w": {"$ref": "#/components/schemas/W"}
+        }},
+        "T": {},
+        "W": {"type": "object"}
+    }),
+    "urn:a", "urn:b";
+    "equal target below two targets that differ, covering side orders first"
+)]
+#[test_case(
+    &json!({
+        "S": {"properties": {
+            "c": {"additionalProperties": {"$ref": "#/components/schemas/A"}},
+            "o": {"$ref": "#/components/schemas/O"}
+        }},
+        "A": {},
+        "O": {"properties": {"w": {"$ref": "#/components/schemas/W"}}},
+        "W": {"type": "object"}
+    }),
+    &json!({
+        "S": {"properties": {
+            "c": {"additionalProperties": {"$ref": "#/components/schemas/A"}},
+            "o": {"$ref": "#/components/schemas/O"}
+        }},
+        "A": {"type": "object"},
+        "O": {"properties": {
+            "s": {"$ref": "#/components/schemas/T"},
+            "w": {"$ref": "#/components/schemas/W"}
+        }},
+        "T": {},
+        "W": {"type": "object"}
+    }),
+    "urn:b", "urn:a";
+    "equal target below two targets that differ, covering side orders second"
+)]
+#[test_case(
+    &json!({
+        "S": {"additionalProperties": {"$ref": "#/components/schemas/X"}},
+        "X": {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/X"}}}
+    }),
+    &json!({
+        "S": {"additionalProperties": {"$ref": "#/components/schemas/X"}},
+        "X": {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/X"}}}
+    }),
+    "urn:a", "urn:b";
+    "recursive target, covering side orders first"
+)]
+#[test_case(
+    &json!({
+        "S": {"additionalProperties": {"$ref": "#/components/schemas/X"}},
+        "X": {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/X"}}}
+    }),
+    &json!({
+        "S": {"additionalProperties": {"$ref": "#/components/schemas/X"}},
+        "X": {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/X"}}}
+    }),
+    "urn:b", "urn:a";
+    "recursive target, covering side orders second"
+)]
+#[test_case(
+    &json!({
+        "S": {"additionalProperties": {"$ref": "#/components/schemas/X"}},
+        "X": {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/Y"}}},
+        "Y": {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/X"}}}
+    }),
+    &json!({
+        "S": {"additionalProperties": {"$ref": "#/components/schemas/X"}},
+        "X": {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/X"}}}
+    }),
+    "urn:a", "urn:b";
+    "one cycle written in two steps and in one"
+)]
+fn covers_reads_equal_targets_under_two_base_uris_as_one(
+    covering: &Value,
+    covered: &Value,
+    covering_uri: &str,
+    covered_uri: &str,
+) {
+    let covering_resource = json!({"components": {"schemas": covering}});
+    let covered_resource = json!({"components": {"schemas": covered}});
+    let registry = Registry::new()
+        .add(covering_uri, &covering_resource)
+        .expect("resource URI is valid")
+        .add(covered_uri, &covered_resource)
+        .expect("resource URI is valid")
+        .prepare()
+        .expect("registry prepares");
+    let canonical = |uri: &str| {
+        options()
+            .with_registry(&registry)
+            .canonicalize(&json!({"$ref": format!("{uri}#/components/schemas/S")}))
+            .expect("canonicalizes")
+    };
+    let (covering, covered) = (canonical(covering_uri), canonical(covered_uri));
+    assert_eq!(
+        covering.covers(&covered).expect("compares"),
+        Containment::Yes
+    );
+    assert_eq!(
+        covered
+            .subtract(&covering)
+            .expect("subtracts")
+            .satisfiability(),
+        Satisfiability::No
+    );
+}
+
+// Two cycles that unfold differently keep their names, so neither is read as the other.
+#[test_case("urn:a", "urn:b"; "narrower side orders first")]
+#[test_case("urn:b", "urn:a"; "narrower side orders second")]
+fn covers_tells_apart_recursive_targets_that_differ_below(narrow_uri: &str, wide_uri: &str) {
+    let narrow = json!({"components": {"schemas": {
+        "S": {"additionalProperties": {"$ref": "#/components/schemas/X"}},
+        "X": {"type": "object", "properties": {
+            "next": {"$ref": "#/components/schemas/X"},
+            "leaf": {"type": "string"}
+        }}
+    }}});
+    let wide = json!({"components": {"schemas": {
+        "S": {"additionalProperties": {"$ref": "#/components/schemas/X"}},
+        "X": {"type": "object", "properties": {
+            "next": {"$ref": "#/components/schemas/X"},
+            "leaf": {}
+        }}
+    }}});
+    let registry = Registry::new()
+        .add(narrow_uri, &narrow)
+        .expect("resource URI is valid")
+        .add(wide_uri, &wide)
+        .expect("resource URI is valid")
+        .prepare()
+        .expect("registry prepares");
+    let canonical = |uri: &str| {
+        options()
+            .with_registry(&registry)
+            .canonicalize(&json!({"$ref": format!("{uri}#/components/schemas/S")}))
+            .expect("canonicalizes")
+    };
+    let (narrow, wide) = (canonical(narrow_uri), canonical(wide_uri));
+    assert_eq!(
+        narrow.covers(&wide).expect("compares"),
+        Containment::Unknown
+    );
+}
+
+// Two names for one target accept what either accepts alone, so their union is that target.
+#[test]
+fn covers_reads_a_union_of_two_names_for_one_target_as_that_target() {
+    let both = canonicalize(&json!({
+        "$defs": {"A": {"type": "string"}, "B": {"type": "string"}},
+        "additionalProperties": {"anyOf": [{"$ref": "#/$defs/A"}, {"$ref": "#/$defs/B"}]}
+    }))
+    .expect("canonicalizes");
+    let one = canonicalize(&json!({
+        "$defs": {"A": {"type": "string"}},
+        "additionalProperties": {"$ref": "#/$defs/A"}
+    }))
+    .expect("canonicalizes");
+    assert_eq!(one.covers(&both).expect("compares"), Containment::Yes);
+    assert_eq!(both.covers(&one).expect("compares"), Containment::Yes);
 }
 
 // A cyclic map leaves the pointer unread, so no value the argument names decides the question.

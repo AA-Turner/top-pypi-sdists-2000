@@ -65,7 +65,7 @@ def _parsed(raw_body: bytes, helper_id: str) -> JSONValue:
     """Return a body's JSON value, raising ProtocolDataError with no trace of the body when it does not parse."""
     try:
         wire: JSONValue | _Failed = json_value(raw_body)
-    except (ValueError, UnicodeDecodeError, RecursionError):
+    except (ValueError, RecursionError):
         wire = _Failed.MALFORMED
     if isinstance(wire, _Failed):
         raise ProtocolDataError(reason="malformed", helper_id=helper_id)
@@ -79,6 +79,7 @@ class EventDecoder(Generic[T_co]):
 
     def __init__(self, codec: InboundModelCodec[T_co]) -> None:
         """Keep the codec of the event's use."""
+        super().__init__()
         self._codec = codec
 
     def decode(self, raw_body: bytes, helper_id: str) -> T_co:
@@ -108,6 +109,7 @@ class MappedEventDecoder(Generic[T_co]):
 
     def __init__(self, pointer: str, events: Mapping[str, EventDecoder[T_co]]) -> None:
         """Keep the RFC 6901 pointer of the member naming the type, and the decoder of each type name."""
+        super().__init__()
         self._location = BodySelector(pointer=pointer)
         self._events = dict(events)
 

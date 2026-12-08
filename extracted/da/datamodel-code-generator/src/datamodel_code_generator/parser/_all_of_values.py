@@ -10,6 +10,7 @@ methods that tests call or that other parts of the parser call stay on the parse
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from functools import cached_property, partial, reduce
 from itertools import chain, islice
 from typing import TYPE_CHECKING, Any, Final, Literal, TypeAlias, cast
@@ -21,6 +22,7 @@ from datamodel_code_generator._json_schema import (
     DEFINITION_KEYS,
     INSTANCE_DATA_KEYWORDS,
     SINGLE_SCHEMA_SHAPES,
+    json_value_key,
     non_null_types,
     schema_positions,
 )
@@ -34,6 +36,8 @@ from datamodel_code_generator.model.enum import Enum, enum_value_base
 from datamodel_code_generator.parser import _lightweight_types, _schema_refs, _value_keywords
 from datamodel_code_generator.parser._intersection import (
     BRANCH_COMBINATION_LIMIT,
+    SCALAR_ITEM_KEYWORDS,
+    SCALAR_ITEM_TYPES,
     all_of_member_row,
     branch_combinations,
     common_types,
@@ -65,6 +69,7 @@ from datamodel_code_generator.parser._schema_reading import (
     _merges_ref_siblings,
     _numeric_type_domain,
     _schema_dump,
+    _schema_implies,
     _with_ref_siblings,
 )
 from datamodel_code_generator.python_literal import stable_repr
@@ -85,6 +90,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AllOfValuesHost",
+    "OneMemberSite",
     "ValueSite",
     "adds_map_keywords",
     "all_of_enum_site_schema",
@@ -117,6 +123,7 @@ __all__ = [
     "merge_all_of_root_value_nodes",
     "merge_all_of_value_schema",
     "merged_enum_fails",
+    "one_member_site",
     "output_enforced_value_keywords",
     "patterns_need_holder_engine",
     "raise_unsatisfiable_schema",
@@ -221,7 +228,6 @@ def _is_enumless_const(part: JsonSchemaObject) -> bool:
 
 
 def _non_null_types(type_: str | list[str] | None) -> str | list[str] | None:
-    """Return a ``type`` keyword without null in its list."""
     return non_null_types(type_) if isinstance(type_, list) else type_
 
 
@@ -341,6 +347,9 @@ class AllOfValuesHost(LightweightTypesHost, Protocol):
     ) -> Iterator[JsonSchemaObject]:
         """Yield the schema and its allOf sources, without the document each was read from."""
 
+    def _keeps_schema_validator_model(self, obj: JsonSchemaObject) -> bool:
+        """Return whether a schema validator rule keeps a site a model of its own (--generate-schema-validators)."""
+
     def _merge_all_of_root_validation_keywords(self, merged: dict[str, Any], sources: list[JsonSchemaObject]) -> None:
         """Preserve literal and item intersections while materializing a value reference."""
 
@@ -395,17 +404,7 @@ def schema_requires_model_type(
         ):
             return True
         return schema_requires_model_type(parser, target[0], resolve_ref=True, visited_refs=target[1])
-    return bool(
-        item.properties is not None
-        or item.patternProperties is not None
-        or item.propertyNames is not None
-        or item.additionalProperties is not None
-        or item.unevaluatedProperties is not None
-        or item.required
-        or item.minProperties is not None
-        or item.maxProperties is not None
-        or "object" in declared_types(item.type)
-    )
+    return item.has_model_shape
 
 
 def allof_requires_model_type(
@@ -436,7 +435,7 @@ def schema_has_own_value_keywords(parser: AllOfValuesHost, schema: JsonSchemaObj
 def without_allof_keywords(parser: AllOfValuesHost, schema: JsonSchemaObject) -> JsonSchemaObject:
     schema_dict = schema.model_dump(exclude_unset=True, by_alias=True)
     schema_dict.pop("allOf", None)
-    return parser._schema_object(schema_dict)
+    return schema_of_row(parser, schema_dict)
 
 
 def is_all_of_value_part(parser: AllOfValuesHost, schema: JsonSchemaObject) -> bool:
@@ -601,15 +600,54 @@ def legacy_site_keywords(parser: AllOfValuesHost, site: ValueSite) -> JsonSchema
 
 
 def intersect_typed_value_parts(
-    parser: AllOfValuesHost, parts: list[JsonSchemaObject], where: str | None
+    parser: AllOfValuesHost, parts: list[JsonSchemaObject], where: str | None, *, item_schemas: bool = False
 ) -> JsonSchemaObject:
-    """Return the intersection of value parts whose row is the first typed part with every part's constraints."""
-    return intersect_all_of_value_parts(
-        parser,
-        parts,
-        _lightweight_types.merge_primitive_schemas(parser, parts).model_dump(exclude_unset=True, by_alias=True),
-        where,
+    """Return the intersection of value parts whose row is the first typed part with every part's constraints.
+
+    With ``item_schemas``, where several parts declare ``items``, the row's ``items`` is their conjunction
+    (``conjoined_item_schemas``); else that of the first typed part.
+    """
+    row = _lightweight_types.merge_primitive_schemas(parser, parts).model_dump(exclude_unset=True, by_alias=True)
+    if item_schemas and (items := conjoined_item_schemas(parser, parts)) is not None:
+        row["items"] = items
+    return intersect_all_of_value_parts(parser, parts, row, where)
+
+
+def conjoined_item_schemas(parser: AllOfValuesHost, parts: Sequence[JsonSchemaObject]) -> dict[str, object] | None:
+    """Return the schema of every item of value parts of which two or more declare ``items``, as a dump.
+
+    It is their merge as allOf members (``all_of_member_row``), as for the properties several members declare
+    (``conjoined_declarations``), where that merge implies each part's item schema (``_schema_implies``). None for
+    fewer than two, an ``items`` that is no single schema, item schemas of which one is no scalar schema
+    (``_unmergeable_item_schema``: ``SCALAR_ITEM_KEYWORDS``, which holds no ``$ref``), a merge that may admit a
+    value one of them rejects, and a merge whose item the writer types by literals that leave out a constraint beside
+    them (``literals_drop_constraints``: an ``enum`` of one part beside a ``maximum`` of another keeps every value of
+    the enum). It stands at the first item schema. As no item schema writes a reference, the document each is read
+    from does not change what it asserts.
+    """
+    items = [part.items for part in parts if part.items is not None]
+    schemas = [item for item in items if isinstance(item, JsonSchemaObject)]
+    if len(schemas) <= 1 or len(schemas) < len(items) or any(map(_unmergeable_item_schema, schemas)):
+        return None
+    dumps = [schema.model_dump(exclude_unset=True, by_alias=True) for schema in schemas]
+    merged = reduce(
+        partial(all_of_member_row, conjoin_patterns=all_of_pattern_conjunction(parser)), dumps[1:], dumps[0]
     )
+    if not all(
+        _schema_implies(merged, dump, same_document=True) for dump in dumps
+    ) or _value_keywords.literals_drop_constraints(parser, parser.SCHEMA_OBJECT_TYPE.model_validate(merged)):
+        return None
+    return _located(merged, schemas[0].schema_location)
+
+
+def _unmergeable_item_schema(schema: JsonSchemaObject) -> bool:
+    """Return whether an item schema cannot be merged with the others as allOf members.
+
+    It can be merged where it holds nothing but ``SCALAR_ITEM_KEYWORDS`` and a ``type`` of ``SCALAR_ITEM_TYPES``.
+    """
+    keywords = schema.model_dump(exclude_unset=True, by_alias=True).keys() - {JsonSchemaObject.__extra_key__}
+    types = [schema.type] if isinstance(schema.type, str) else schema.type or []
+    return not (keywords | schema.extras.keys()) <= SCALAR_ITEM_KEYWORDS or not SCALAR_ITEM_TYPES.issuperset(types)
 
 
 def reference_value_parts(parser: AllOfValuesHost, ref: str) -> list[JsonSchemaObject] | None:
@@ -638,6 +676,30 @@ def output_enforced_value_keywords(
     types, null, constraints, written = parser._enforced_value_keywords(schema)
     checked = parser._output_model_context.checks_constraints and not (schema.enum or "const" in schema.extras)
     return types, null, constraints if checked else {}, written
+
+
+def _same_enforced_keywords(
+    left: tuple[frozenset[str], bool, Mapping[str, object], Mapping[str, object]],
+    right: tuple[frozenset[str], bool, Mapping[str, object], Mapping[str, object]],
+) -> bool:
+    """Return whether two schemas enforce the same (``_enforced_value_keywords``), their literals by JSON kind.
+
+    Python equality takes ``True`` for ``1`` and ``False`` for ``0``, which JSON equality (``json_values_equal``) does
+    not, so a schema whose ``enum`` holds ``[1]`` enforces less than one whose ``enum`` holds ``[true, 1]``. Of two
+    values Python equates, a bool and a number are the only ones JSON tells apart, which ``_same_bool_kinds`` compares:
+    ``json_values_equal`` itself would take a value outside JSON, such as a date a YAML default holds, as equal to
+    nothing, not even to itself.
+    """
+    return left == right and _same_bool_kinds(left[3], right[3])
+
+
+def _same_bool_kinds(left: object, right: object) -> bool:
+    """Return whether two values Python equates hold a bool in the same places."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        return all(_same_bool_kinds(value, right[key]) for key, value in left.items())
+    if isinstance(left, list) and isinstance(right, list):
+        return all(map(_same_bool_kinds, left, right))
+    return isinstance(left, bool) is isinstance(right, bool)
 
 
 def layers_on_reference(parser: AllOfValuesHost, target: JsonSchemaObject, keys: Collection[str]) -> bool:
@@ -733,13 +795,17 @@ def reference_site_value(
     if not fails and (
         not satisfiable
         or not parser.config.use_site_models_for_constrained_refs
-        or output_enforced_value_keywords(parser, parser.SCHEMA_OBJECT_TYPE.model_validate({**target_dump, **written}))
-        == output_enforced_value_keywords(parser, intersection)
+        or _same_enforced_keywords(
+            output_enforced_value_keywords(
+                parser, parser.SCHEMA_OBJECT_TYPE.model_validate({**target_dump, **written})
+            ),
+            output_enforced_value_keywords(parser, intersection),
+        )
     ):
         return None
     enforced = parser._enforced_value_keywords(intersection)
     target_enforced = parser._enforced_value_keywords(target)
-    if len(refs) == 1 and enforced == target_enforced and not decoded:
+    if len(refs) == 1 and _same_enforced_keywords(enforced, target_enforced) and not decoded:
         return parts, {"$ref": refs[0]}
     value = intersection.model_dump(exclude_unset=True, by_alias=True)
     added = _added_constraints(intersection, target_dump)
@@ -747,6 +813,7 @@ def reference_site_value(
         parser.field_constraints
         and len(refs) == 1
         and (enforced[0], enforced[1], enforced[3]) == (target_enforced[0], target_enforced[1], target_enforced[3])
+        and _same_bool_kinds(enforced[3], target_enforced[3])
         and layers_on_reference(parser, target, added)
     ):
         return parts, {"allOf": [{"$ref": refs[0]}], **added}
@@ -860,7 +927,9 @@ def all_of_reference_value_schema(parser: AllOfValuesHost, site: ValueSite) -> J
     if layers_on_reference(parser, target, constraints):
         return None
     intersection = intersect_typed_value_parts(parser, parts, named_location(obj.schema_location, "allOf"))
-    if len(refs) == 1 and parser._enforced_value_keywords(intersection) == parser._enforced_value_keywords(target):
+    if len(refs) == 1 and _same_enforced_keywords(
+        parser._enforced_value_keywords(intersection), parser._enforced_value_keywords(target)
+    ):
         return parser._schema_object({"$ref": refs[0]})
     return intersection
 
@@ -1632,17 +1701,21 @@ class ValueSite:
 
 
 def intersects_value_parts(
-    parser: AllOfValuesHost, parts: Sequence[JsonSchemaObject], *, literals: bool = True
+    parser: AllOfValuesHost, parts: Sequence[JsonSchemaObject], *, literals: bool = True, item_schemas: bool = False
 ) -> bool:
     """Return whether the intersection of value parts is taken here, which needs a value keyword in some part.
 
-    It is not for two parts with ``items`` (their conjunction is not intersected here), two different ``format``,
-    and, unless ``literals``, a part with an ``enum`` or ``const``.
+    It is not for two parts with ``items``, unless ``item_schemas`` and their conjunction is taken
+    (``conjoined_item_schemas``), two different ``format``, and, unless ``literals``, a part with an ``enum`` or
+    ``const``.
     """
     return (
         any(schema_has_own_value_keywords(parser, part) for part in parts)
         and (literals or not any(part.enum or "const" in part.extras for part in parts))
-        and sum(part.items is not None for part in parts) <= 1
+        and (
+            sum(part.items is not None for part in parts) <= 1
+            or (item_schemas and conjoined_item_schemas(parser, parts) is not None)
+        )
         and len({part.format for part in parts if part.format}) <= 1
     )
 
@@ -1681,7 +1754,9 @@ def all_of_root_value_schema(parser: AllOfValuesHost, site: ValueSite) -> JsonSc
     A single ``$ref`` member stays the type when the intersection enforces nothing beyond the referenced schema.
     The site's own annotations win, the members' fill in (``_all_of_site_schema``). None when no part has a value
     keyword, and where the site keeps its earlier form: a part with an ``enum`` or ``const`` (an allOf of enum
-    references is decided by ``_all_of_enum_site_schema``) and the parts ``_intersects_value_parts`` leaves out.
+    references is decided by ``_all_of_enum_site_schema``) and the parts ``_intersects_value_parts`` leaves out. Parts
+    with ``items`` are taken where their conjunction is (``conjoined_item_schemas``) and the site writes no array
+    itself (``is_array``); an array site keeps its form beside the parts with ``items``.
     Under ``legacy-all-of-site-form`` only where that model is the type of the site, not the member an array site
     writes beside its own array, and the intersection names a type without objects, whose values the model would
     all reject; the site schema is then marked as one (``FIELDLESS_SITE_KEY``) and admits null as a JSON Schema
@@ -1689,32 +1764,50 @@ def all_of_root_value_schema(parser: AllOfValuesHost, site: ValueSite) -> JsonSc
     the models that use its type (``_patterns_need_holder_engine``): that engine would apply to their other
     patterns.
     """
-    obj, legacy = site.obj, _keeps(parser, "legacy-all-of-site-form")
+    obj, legacy, item_schemas = site.obj, _keeps(parser, "legacy-all-of-site-form"), not site.obj.is_array
     if (
         (obj.is_array and legacy)
         or (parts := parser._satisfiable_all_of_value_parts(site)) is None
-        or not intersects_value_parts(parser, parts, literals=False)
+        or not intersects_value_parts(parser, parts, literals=False, item_schemas=item_schemas)
         or not (
-            _excludes_objects((intersection := intersect_typed_value_parts(parser, parts, None)).type) or not legacy
+            _excludes_objects(
+                (intersection := intersect_typed_value_parts(parser, parts, None, item_schemas=item_schemas)).type
+            )
+            or not legacy
         )
     ):
         return None
     if legacy and patterns_need_holder_engine(parser, intersection):
         return None
     refs = tuple(item.ref for item in obj.allOf if isinstance(item, JsonSchemaObject) and item.ref)
-    value = all_of_site_schema(parser, obj, parts, _value_or_reference(parser, intersection, refs), null_member=legacy)
+    value = all_of_site_schema(
+        parser,
+        obj,
+        parts,
+        _value_or_reference(parser, intersection, refs, item_schemas=item_schemas),
+        null_member=legacy,
+    )
     if legacy:
         value.__dict__[FIELDLESS_SITE_KEY] = True
     return value
 
 
-def _value_or_reference(parser: AllOfValuesHost, intersection: JsonSchemaObject, refs: Sequence[str]) -> dict[str, Any]:
-    """Return the value of value parts: their one ``$ref`` where ``intersection`` enforces nothing beyond its schema."""
+def _value_or_reference(
+    parser: AllOfValuesHost, intersection: JsonSchemaObject, refs: Sequence[str], *, item_schemas: bool = False
+) -> dict[str, Any]:
+    """Return the value of value parts: their one ``$ref`` where ``intersection`` enforces nothing beyond its schema.
+
+    ``item_schemas`` is that of the intersection (``intersect_typed_value_parts``), for the schema of the ``$ref``.
+    """
     if (
         len(refs) == 1
         and (target_parts := reference_value_parts(parser, refs[0])) is not None
-        and parser._enforced_value_keywords(intersection)
-        == parser._enforced_value_keywords(intersect_typed_value_parts(parser, target_parts, None))
+        and _same_enforced_keywords(
+            parser._enforced_value_keywords(intersection),
+            parser._enforced_value_keywords(
+                intersect_typed_value_parts(parser, target_parts, None, item_schemas=item_schemas)
+            ),
+        )
     ):
         return {"$ref": refs[0]}
     return intersection.model_dump(exclude_unset=True, by_alias=True)
@@ -2174,12 +2267,233 @@ def site_schema(
 ) -> JsonSchemaObject:
     """Return ``obj`` as a site reads it: an array ``allOf`` as one value schema, a false allOf as ``false``.
 
-    With ``merge_ref_siblings``, a ``$ref`` whose sibling keywords are parts of it is merged with them first.
+    A one-member combinator is first read as its member (``one_member_site_schema``). With ``merge_ref_siblings``, a
+    ``$ref`` whose sibling keywords are parts of it is merged with them first.
     """
-    site = array_all_of_site_schema(parser, obj)
+    site = array_all_of_site_schema(parser, one_member_site_schema(parser, obj))
     if merge_ref_siblings:
         site = _with_ref_siblings(parser, site)
     return read_false_all_of_values(parser, site)
+
+
+@final
+@dataclass(frozen=True, eq=False)
+class OneMemberSite:
+    """The form of the allOf site ``obj`` where one member stands for it, each field at its first read.
+
+    ``lone_member`` is the one schema member the site is parsed as in its place, beside boolean members only;
+    ``ref_member`` the member of an allOf of one schema member, and ``member_ref`` its ``$ref``; neither exists where
+    the site writes ``properties``. ``class_ref`` is the ``$ref`` the site names as its one class, or None where the
+    site may build a model: its one member with a ``$ref``, written with metadata and ``nullable`` only, beside members
+    and site keywords that are metadata and ``nullable`` only too, where no schema validator rule keeps the site a
+    model of its own. A parse of the site builds the record (``one_member_site``) and drops it with the call.
+    """
+
+    parser: AllOfValuesHost
+    obj: JsonSchemaObject
+
+    @cached_property
+    def lone_member(self) -> JsonSchemaObject | None:
+        obj = self.obj
+        members = [member for member in obj.allOf if isinstance(member, JsonSchemaObject)]
+        return members[0] if len(members) == 1 and len(members) != len(obj.allOf) and not obj.properties else None
+
+    @cached_property
+    def ref_member(self) -> JsonSchemaObject | None:
+        obj = self.obj
+        if len(obj.allOf) != 1 or obj.properties or not isinstance(member := obj.allOf[0], JsonSchemaObject):
+            return None
+        return member
+
+    @property
+    def member_ref(self) -> str | None:
+        return member.ref if (member := self.ref_member) is not None else None
+
+    @cached_property
+    def class_ref(self) -> str | None:
+        obj = self.obj
+        if _writes_keywords_besides(obj, {"allOf", "nullable"}) or self.parser._keeps_schema_validator_model(obj):
+            return None
+        refs: list[str] = []
+        for item in obj.allOf:
+            if not isinstance(item, JsonSchemaObject) or _writes_keywords_besides(item, {"ref", "nullable"}):
+                return None
+            if item.ref:
+                refs.append(item.ref)
+        return refs[0] if len(refs) == 1 else None
+
+    def as_member(self, merged_refs: frozenset[str]) -> tuple[JsonSchemaObject, frozenset[str]] | None:
+        """Return the site read as its one combinator member and the ``$ref`` targets merged so far, else None.
+
+        The member is the one schema of an allOf beside ``true`` or members that write only metadata, or of an anyOf
+        or oneOf of one member, read with the keywords beside the combinator: a ``$ref`` member beside metadata only
+        is that ``$ref`` with the holder's metadata, beside value keywords the conjunction of its target and them (the
+        ``$ref`` with the holder's metadata where they are keywords the target writes with the same value); an
+        inline member is its keyword-by-keyword intersection with them; ``true``, ``{}`` (also as a ``$ref`` target,
+        unless it has an ``x-python-import``: the ``$ref`` then stays, as it types the class it imports) and
+        metadata-only members leave the holder alone. None where the site keeps its combinator: no such member, a
+        ``$ref`` member to a model (an allOf of it is a subclass), with value keywords beside it, beside ``nullable``
+        only, to a false or an already merged target, or kept a site model by --use-site-models-for-constrained-refs,
+        to a target with an ``x-python-import`` beside value keywords of the holder, and a ``$dynamicRef`` or
+        ``$recursiveRef`` member.
+        """
+        if (found := self.obj.one_combinator_member) is None:
+            return None
+        keyword, member = found
+        holder = self.obj.model_dump(exclude_unset=True, by_alias=True)
+        del holder[keyword]
+        if member is None:
+            return self._located(holder), merged_refs
+        if (ref := member.ref) is None:
+            return self._located(self._inline_member_row(keyword, member, holder)), merged_refs
+        if ref in merged_refs or (site := self._ref_member_site(keyword, ref, member, holder)) is None:
+            return None
+        return site, merged_refs | {ref}
+
+    def _located(self, row: Mapping[str, object]) -> JsonSchemaObject:
+        """Return ``row`` as a schema at the site's location."""
+        return schema_of_row(self.parser, row).with_schema_location(self.obj.schema_location)
+
+    def _ref_member_site(
+        self, keyword: str, ref: str, member: JsonSchemaObject, holder: dict[str, object]
+    ) -> JsonSchemaObject | None:
+        """Return the site of the ``$ref`` member ``member`` read with the keywords ``holder`` beside it, else None."""
+        parser = self.parser
+        target = _schema_refs.load_ref_schema_object(parser, ref)
+        holder_obj = self._located(holder)
+        if member.keeps_combinator_as_ref_member(
+            holder_obj, target, target_is_model=allof_requires_model_type(parser, [target], resolve_ref=True)
+        ):
+            return None
+        if not _writes_keywords_besides(target, set()) and "x-python-import" not in target.extras:
+            return self._located(holder)
+        member_dump = member.model_dump(exclude_unset=True, by_alias=True)
+        if not _writes_keywords_besides(holder_obj, {"nullable"}):
+            return self._located({**member_dump, **holder})
+        if parser.config.use_site_models_for_constrained_refs:
+            return None if keyword == "allOf" else self._located({**holder, "allOf": [member_dump]})
+        if self._adds_no_value_keyword(holder, target):
+            metadata = {key: value for key, value in holder.items() if self._is_metadata(key, value)}
+            return self._located({**member_dump, **metadata})
+        return self._merged_ref_site(ref, holder_obj, target)
+
+    def _merged_ref_site(
+        self, ref: str, holder_obj: JsonSchemaObject, target: JsonSchemaObject
+    ) -> JsonSchemaObject | None:
+        """Return the ``$ref`` ``ref`` merged with the keywords ``holder_obj`` beside it, else None.
+
+        None keeps the combinator: for a target that brings an import (``x-python-import``), whose type a merge would
+        lose, and for a merge that still holds a reference.
+        """
+        if "x-python-import" in target.extras:
+            return None
+        conjunction = holder_obj.model_copy(update={"ref": ref})
+        _schema_refs.mark_conjunction_parts(conjunction)
+        merged = _schema_refs.merge_ref_with_schema(self.parser, conjunction)
+        return None if merged.ref else merged.with_schema_location(self.obj.schema_location)
+
+    def _adds_no_value_keyword(self, holder: Mapping[str, object], target: JsonSchemaObject) -> bool:
+        """Return whether every value keyword of ``holder`` is one the schema ``target`` writes with the same value.
+
+        The ``enum`` values are compared as a set; the holder then narrows nothing, so its site is the ``$ref``.
+        """
+        row = target.model_dump(exclude_unset=True, by_alias=True)
+        return all(
+            keyword in row and _same_keyword_value(keyword, value, row[keyword])
+            for keyword, value in holder.items()
+            if not self._is_metadata(keyword, value)
+        )
+
+    def _is_metadata(self, keyword: str, value: object) -> bool:
+        """Return whether the keyword ``keyword`` with ``value`` writes metadata only."""
+        return not _writes_keywords_besides(self._located({keyword: value}), set())
+
+    def _inline_member_row(
+        self, keyword: str, member: JsonSchemaObject, holder: dict[str, object]
+    ) -> Mapping[str, object]:
+        """Return the inline member ``member`` intersected keyword by keyword with the keywords ``holder`` beside it."""
+        member_dump = member.model_dump(exclude_unset=True, by_alias=True)
+        if not _writes_keywords_besides(self._located(holder), set()):
+            return {**member_dump, **holder}
+        return intersected_member_row(
+            self.parser, holder, member_dump, named_location(self.obj.schema_location, keyword), keyword
+        )
+
+
+def _same_keyword_value(keyword: str, value: object, other: object) -> bool:
+    """Return whether two values of the schema keyword ``keyword`` are equal as JSON, ``enum`` as a set of values.
+
+    JSON equality keeps ``1`` and ``true`` apart, which Python's ``==`` does not.
+    """
+    if keyword == "enum" and isinstance(value, list) and isinstance(other, list):
+        return {json_value_key(item) for item in value} == {json_value_key(item) for item in other}
+    return json_value_key(value) == json_value_key(other)
+
+
+def intersected_member_row(
+    parser: AllOfValuesHost, outer: Mapping[str, object], member: Mapping[str, object], where: str, keyword: str
+) -> dict[str, object]:
+    """Return a member of ``keyword`` read with the keywords ``outer`` beside it: their keyword-by-keyword intersection.
+
+    The intersection is taken over their merge (``all_of_member_row`` without bounds, the member's value of a keyword
+    winning), with a warning naming ``where`` for keywords without a common value; neither is the site's own, so a
+    ``type`` keeps null only where each of them that has a ``type`` declares it. ``nullable`` is no part of it: the
+    merge's value stays, so the union reads the null of a copied ``nullable`` as the null rule does (row
+    ``combined-branch`` of ``parser/_null_facts.py``).
+    """
+    row = all_of_member_row(outer, member, intersect_bounds=False)
+    intersection = _intersect_parts(
+        parser,
+        [_without_nullable(outer), _without_nullable(member)],
+        _without_nullable(row),
+        where=where,
+        parts=(f"the keywords beside its {keyword} and its own keywords",),
+        own_last=False,
+    )
+    return intersection.keywords | ({"nullable": row["nullable"]} if "nullable" in row else {})
+
+
+def _without_nullable(row: Mapping[str, object]) -> dict[str, object]:
+    """Return ``row`` without its ``nullable``, which the intersection of a member and its holder leaves out."""
+    return {keyword: value for keyword, value in row.items() if keyword != "nullable"}
+
+
+def schema_of_row(parser: AllOfValuesHost, row: Mapping[str, object]) -> JsonSchemaObject:
+    """Return a dumped schema ``row`` validated as the parser's schema object."""
+    return parser._schema_object(row)
+
+
+OneMemberForm: TypeAlias = Literal["member", "legacy-one-member-site-keeps-its-combinator"]
+"""How a one-member combinator site is read: as its member, or with its combinator as in 0.108.0."""
+
+
+def one_member_site_schema(parser: AllOfValuesHost, obj: JsonSchemaObject) -> JsonSchemaObject:
+    """Return ``obj`` with each one-member combinator read as its member (``OneMemberSite.as_member``).
+
+    Under --read-one-member-combinators-as-their-member, step by step until no such site is left; a ``$ref`` target
+    merged once is not merged again. Without it the row ``legacy-one-member-site-keeps-its-combinator`` keeps ``obj``.
+    """
+    form: OneMemberForm = (
+        "member"
+        if parser.config.read_one_member_combinators_as_their_member
+        else "legacy-one-member-site-keeps-its-combinator"
+    )
+    if form == "legacy-one-member-site-keeps-its-combinator":
+        return obj
+    merged_refs: frozenset[str] = frozenset()
+    while (step := one_member_site(parser, obj).as_member(merged_refs)) is not None:
+        obj, merged_refs = step
+    return obj
+
+
+def _writes_keywords_besides(schema: JsonSchemaObject, ignored: set[str]) -> bool:
+    """Return whether ``schema`` writes a keyword that affects it besides ``ignored`` and the metadata ones."""
+    return schema._writes_schema_keywords_besides(ignored)
+
+
+def one_member_site(parser: AllOfValuesHost, obj: JsonSchemaObject) -> OneMemberSite:
+    """Return the form of the allOf site ``obj`` where one member stands for it: the one home of that form."""
+    return OneMemberSite(parser, obj)
 
 
 def ref_member_narrows_literals(

@@ -218,6 +218,8 @@ impl CancellableTransport for RustTransport {
     ///   observes the token itself, where it still has the state to unwind
     ///   cleanly. Deliberately *not* raced here as well: this layer would resolve
     ///   in nanoseconds and drop the operation before any cleanup could finish.
+    ///   An RPC also marked `limited_cancellation` observes the token only as its
+    ///   proto comment describes, and is not raced either.
     /// * **Unmarked** — no operation to observe the token, so this layer keeps the
     ///   pre-existing race: the work is dropped and the call reports cancelled.
     ///   This is what preserves today's behaviour for every RPC not yet marked.
@@ -456,6 +458,70 @@ mod tests {
         assert!(
             observes_cancellation("statement_execute_async"),
             "statement_execute_async is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_heartbeat"),
+            "connection_heartbeat is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_get_objects"),
+            "connection_get_objects is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_download_stream_begin"),
+            "connection_download_stream_begin is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_download_stream_chunk"),
+            "connection_download_stream_chunk is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_upload_stream_finish"),
+            "connection_upload_stream_finish is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("result_set_get_stream"),
+            "result_set_get_stream is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("result_set_export_stream"),
+            "result_set_export_stream is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("arrow_stream_get_next_batch"),
+            "arrow_stream_get_next_batch is marked async_first (with limited_cancellation) in the proto, so it is not raced"
+        );
+        assert!(
+            observes_cancellation("database_fetch_chunk"),
+            "database_fetch_chunk is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_close"),
+            "connection_close is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_abort_query"),
+            "connection_abort_query is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_commit"),
+            "connection_commit is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_rollback"),
+            "connection_rollback is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_set_autocommit"),
+            "connection_set_autocommit is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_use_database"),
+            "connection_use_database is marked async_first in the proto"
+        );
+        assert!(
+            observes_cancellation("connection_use_schema"),
+            "connection_use_schema is marked async_first in the proto"
         );
         assert!(
             !observes_cancellation("connection_new"),

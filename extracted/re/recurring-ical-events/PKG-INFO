@@ -1,10 +1,10 @@
-Metadata-Version: 2.4
+Metadata-Version: 2.5
 Name: recurring-ical-events
-Version: 3.8.2
+Version: 3.10.0
 Summary: Calculate recurrence times of events, todos, alarms and journals based on icalendar RFC5545.
 Project-URL: Homepage, https://recurring-ical-events.readthedocs.io/
 Project-URL: Repository, https://github.com/niccokunzmann/python-recurring-ical-events
-Project-URL: Source Archive, https://github.com/niccokunzmann/python-recurring-ical-events/archive/10792b9039e5ec1ba01ff3098af3beb705c1e649.zip
+Project-URL: Source Archive, https://github.com/niccokunzmann/python-recurring-ical-events/archive/c9357901eb8fa6dbd5e24c80af8c16a2155a4ee3.zip
 Project-URL: Issues, https://github.com/niccokunzmann/python-recurring-ical-events/issues
 Project-URL: Documentation, https://github.com/niccokunzmann/python-recurring-ical-events
 Project-URL: Changelog, https://github.com/niccokunzmann/python-recurring-ical-events?tab=readme-ov-file#changelog
@@ -33,10 +33,11 @@ Classifier: Programming Language :: Python :: 3.14
 Classifier: Topic :: Office/Business :: Scheduling
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Classifier: Topic :: Utilities
+Classifier: Typing :: Typed
 Requires-Python: >=3.8
 Requires-Dist: backports-zoneinfo; python_version == '3.7' or python_version == '3.8'
 Requires-Dist: icalendar<8.0.0,>=6.1.0
-Requires-Dist: python-dateutil<3.0.0,>=2.8.1
+Requires-Dist: python-dateutil<5.0.0,>=2.8.1
 Requires-Dist: typing-extensions; python_version <= '3.9'
 Requires-Dist: tzdata
 Requires-Dist: x-wr-timezone<3.0.0,>=1.0.0; python_version >= '3.9'
@@ -71,6 +72,8 @@ Recurring ICal events for Python
 ICal has some complexity to it:
 Events, TODOs, Journal entries and Alarms can be repeated, removed from the feed and edited later on.
 This tool takes care of these complexities.
+
+NLNet has supported the development of this library.
 
 Please have a look here:
 

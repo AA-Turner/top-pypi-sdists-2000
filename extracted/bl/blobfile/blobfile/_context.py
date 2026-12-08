@@ -20,7 +20,6 @@ import urllib.parse
 from functools import partial
 from types import TracebackType
 from typing import (
-    Any,
     BinaryIO,
     Callable,
     Iterator,
@@ -38,6 +37,7 @@ import urllib3
 from blobfile import _azure as azure
 from blobfile import _common as common
 from blobfile import _gcp as gcp
+from blobfile import _s3 as s3
 from blobfile._common import (
     CHUNK_SIZE,
     DEFAULT_CONNECTION_POOL_MAX_SIZE,
@@ -67,10 +67,6 @@ DEFAULT_BUFFER_SIZE = 8 * 2**20
 DEFAULT_USE_BLIND_WRITES = os.getenv("BLOBFILE_USE_BLIND_WRITES", "0") == "1"
 
 
-def _execute_fn_and_ignore_result(fn: Callable[..., object], *args: Any):
-    fn(*args)
-
-
 class Context:
     def __init__(self, conf: Config):
         self._conf = conf
@@ -84,7 +80,10 @@ class Context:
         parallel_executor: concurrent.futures.Executor | None = None,
         return_md5: bool = False,
         dst_version: str | None = None,
+        return_version: bool = False,
     ) -> str | None:
+        if return_md5 and return_version:
+            raise ValueError("return_md5 and return_version are mutually exclusive")
         src = path_to_str(src)
         dst = path_to_str(dst)
         # it would be best to check isdir() for remote paths, but that would
@@ -101,14 +100,18 @@ class Context:
                 )
 
         if dst_version is not None:
+            if _is_s3_path(dst):
+                raise NotImplementedError("Cannot specify version for S3 files")
             assert _is_azure_path(
                 dst
             ), f"Destination version was specified, but destination path {dst} does not support a version check"
 
         if parallel:
             copy_fn = None
-            if (_is_azure_path(src) or _is_gcp_path(src)) and _is_local_path(dst):
-                copy_fn = _parallel_download
+            if (_is_gcp_path(src) or _is_azure_path(src) or _is_s3_path(src)) and _is_local_path(
+                dst
+            ):
+                copy_fn = partial(_parallel_download, return_version=return_version)
 
             if _is_local_path(src) and _is_azure_path(dst):
                 copy_fn = partial(azure.parallel_upload, dst_version=dst_version)
@@ -116,7 +119,7 @@ class Context:
             if _is_local_path(src) and _is_gcp_path(dst):
                 copy_fn = gcp.parallel_upload
 
-            if _is_azure_path(src) and _is_azure_path(dst):
+            if not return_version and _is_azure_path(src) and _is_azure_path(dst):
                 src_account, _, _ = azure.split_path(src)
                 dst_account, _, _ = azure.split_path(dst)
                 if src_account != dst_account:
@@ -135,19 +138,34 @@ class Context:
 
         # special case cloud to cloud copy, don't download the file
         if _is_gcp_path(src) and _is_gcp_path(dst):
+            assert not return_version, "Do not specify return_version for remote copy"
             return gcp.remote_copy(self._conf, src=src, dst=dst, return_md5=return_md5)
 
         if _is_azure_path(src) and _is_azure_path(dst):
             # support could be added here for this but it's currently missing
+            assert not return_version, "Do not specify return_version for remote copy"
             assert (
                 dst_version is None
             ), f"Destination version was specified, but destination path {dst} does not support a version check"
             return azure.remote_copy(self._conf, src=src, dst=dst, return_md5=return_md5)
 
+        if _is_s3_path(src) and _is_s3_path(dst):
+            assert not return_version, "Do not specify return_version for remote copy"
+            return s3.remote_copy(self._conf, src=src, dst=dst, return_md5=return_md5)
+
         for attempt, backoff in enumerate(common.exponential_sleep_generator()):
             try:
+                # A version result must describe all bytes copied, including across
+                # range requests and retries. Pin the source before opening it.
+                src_stat = self.stat(src) if return_version and not _is_local_path(src) else None
                 with (
-                    self.BlobFile(src, "rb", streaming=True) as src_f,
+                    self.BlobFile(
+                        src,
+                        "rb",
+                        streaming=True,
+                        file_size=src_stat.size if src_stat is not None else None,
+                        version=src_stat.version if src_stat is not None else None,
+                    ) as src_f,
                     self.BlobFile(
                         dst, "wb", streaming=True, version=dst_version, partial_writes_on_exc=False
                     ) as dst_f,
@@ -160,10 +178,11 @@ class Context:
                         if return_md5:
                             m.update(block)
                         dst_f.write(block)
+                    if src_stat is not None and src_f.tell() != src_stat.size:
+                        raise Error(f"Incomplete download of '{src}'")
                     if return_md5:
                         return m.hexdigest()
-                    else:
-                        return None
+                    return src_stat.version if src_stat is not None else None
             except RestartableStreamingWriteFailure as err:
                 # currently this is the only type of failure we retry, since we can re-read the source
                 # stream from the beginning
@@ -193,6 +212,11 @@ class Context:
             if st is not None:
                 return True
             return self.isdir(path)
+        elif _is_s3_path(path):
+            st = s3.maybe_stat(self._conf, path)
+            if st is not None:
+                return True
+            return self.isdir(path)
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -203,6 +227,9 @@ class Context:
             return obj.split("/")[-1]
         elif _is_azure_path(path):
             _, _, obj = azure.split_path(path)
+            return obj.split("/")[-1]
+        elif _is_s3_path(path):
+            _, obj = s3.split_path(path)
             return obj.split("/")[-1]
         else:
             return os.path.basename(path)
@@ -250,7 +277,7 @@ class Context:
                         )
                     ),
                 )
-        elif _is_gcp_path(pattern) or _is_azure_path(pattern):
+        elif _is_gcp_path(pattern) or _is_azure_path(pattern) or _is_s3_path(pattern):
             if "*" not in pattern:
                 entry = _get_entry(self._conf, pattern)
                 if entry is not None:
@@ -262,11 +289,16 @@ class Context:
                 if "*" in bucket:
                     raise Error("Wildcards cannot be used in bucket name")
                 root = gcp.combine_path(bucket, "")
-            else:
+            elif _is_azure_path(pattern):
                 account, container, blob_prefix = azure.split_path(pattern)
                 if "*" in account or "*" in container:
                     raise Error("Wildcards cannot be used in account or container")
                 root = azure.combine_path(self._conf, account, container, "")
+            else:
+                bucket, blob_prefix = s3.split_path(pattern)
+                if "*" in bucket:
+                    raise Error("Wildcards cannot be used in bucket name")
+                root = s3.combine_path(bucket, "")
 
             if shard_prefix_length == 0:
                 initial_tasks = [_GlobTask("", _split_path(blob_prefix))]
@@ -342,6 +374,8 @@ class Context:
             return gcp.isdir(self._conf, path)
         elif _is_azure_path(path):
             return azure.isdir(self._conf, path)
+        elif _is_s3_path(path):
+            return s3.isdir(self._conf, path)
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -352,7 +386,9 @@ class Context:
 
     def scandir(self, path: RemoteOrLocalPath, shard_prefix_length: int = 0) -> Iterator[DirEntry]:
         path = path_to_str(path)
-        if (_is_gcp_path(path) or _is_azure_path(path)) and not path.endswith("/"):
+        if (_is_gcp_path(path) or _is_azure_path(path) or _is_s3_path(path)) and not path.endswith(
+            "/"
+        ):
             path += "/"
         if not self.exists(path):
             raise FileNotFoundError(f"The system cannot find the path specified: '{path}'")
@@ -383,7 +419,7 @@ class Context:
                             version=None,
                         ),
                     )
-        elif _is_gcp_path(path) or _is_azure_path(path):
+        elif _is_gcp_path(path) or _is_azure_path(path) or _is_s3_path(path):
             if shard_prefix_length == 0:
                 yield from _list_blobs_in_dir(conf=self._conf, prefix=path, exclude_prefix=True)
             else:
@@ -429,6 +465,8 @@ class Context:
             gcp.mkdirfile(self._conf, path)
         elif _is_azure_path(path):
             azure.mkdirfile(self._conf, path)
+        elif _is_s3_path(path):
+            s3.mkdirfile(self._conf, path)
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -446,6 +484,12 @@ class Context:
             if path.endswith("/"):
                 raise IsADirectoryError(f"Is a directory: '{path}'")
             ok = azure.remove(self._conf, path)
+            if not ok:
+                raise FileNotFoundError(f"The system cannot find the path specified: '{path}'")
+        elif _is_s3_path(path):
+            if _guess_isdir(path):
+                raise IsADirectoryError(f"Is a directory: '{path}'")
+            ok = s3.remove(self._conf, path)
             if not ok:
                 raise FileNotFoundError(f"The system cannot find the path specified: '{path}'")
         else:
@@ -472,6 +516,8 @@ class Context:
             _, blob = gcp.split_path(path)
         elif _is_azure_path(path):
             _, _, blob = azure.split_path(path)
+        elif _is_s3_path(path):
+            _, blob = s3.split_path(path)
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -506,6 +552,8 @@ class Context:
                 success_codes=(202,),
             )
             azure.execute_api_request(self._conf, req)
+        elif _is_s3_path(path):
+            s3.delete_object(self._conf, path)
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -524,6 +572,11 @@ class Context:
             if st is None:
                 raise FileNotFoundError(f"No such file: '{path}'")
             return st
+        elif _is_s3_path(path):
+            st = s3.maybe_stat(self._conf, path)
+            if st is None:
+                raise FileNotFoundError(f"No such file: '{path}'")
+            return st
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -537,6 +590,8 @@ class Context:
             return gcp.set_mtime(self._conf, path=path, mtime=mtime, version=version)
         elif _is_azure_path(path):
             return azure.set_mtime(self._conf, path=path, mtime=mtime, version=version)
+        elif _is_s3_path(path):
+            raise NotImplementedError("S3 manages the modification time of objects")
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -552,61 +607,28 @@ class Context:
 
         if _is_local_path(path):
             shutil.rmtree(path)
-        elif _is_gcp_path(path) or _is_azure_path(path):
+        elif _is_gcp_path(path) or _is_azure_path(path) or _is_s3_path(path):
             if not path.endswith("/"):
                 path += "/"
 
+            prefix = _normalize_path(self._conf, path)
             if _is_gcp_path(path):
-
-                def request_generator():
-                    bucket, blob = gcp.split_path(path)
-                    for entry in gcp.list_blobs(self._conf, path):
-                        entry_slash_path = _get_slash_path(entry)
-                        entry_bucket, entry_blob = gcp.split_path(entry_slash_path)
-                        assert entry_bucket == bucket and entry_blob.startswith(blob)
-                        req = Request(
-                            url=gcp.build_url(
-                                "/storage/v1/b/{bucket}/o/{object}",
-                                bucket=bucket,
-                                object=entry_blob,
-                            ),
-                            method="DELETE",
-                            # 404 is allowed in case a failed request successfully deleted the file
-                            # before erroring out
-                            success_codes=(204, 404),
-                        )
-                        yield req
-
-                fn = gcp.execute_api_request
-
+                entries = gcp.list_blobs(self._conf, prefix)
+                delete = gcp.remove
             elif _is_azure_path(path):
-
-                def request_generator():
-                    account, container, blob = azure.split_path(path)
-                    for entry in azure.list_blobs(self._conf, path):
-                        entry_slash_path = _get_slash_path(entry)
-                        entry_account, entry_container, entry_blob = azure.split_path(
-                            entry_slash_path
-                        )
-                        assert (
-                            entry_account == account
-                            and entry_container == container
-                            and entry_blob.startswith(blob)
-                        )
-                        req = Request(
-                            url=azure.build_url(
-                                account, "/{container}/{blob}", container=container, blob=entry_blob
-                            ),
-                            method="DELETE",
-                            # 404 is allowed in case a failed request successfully deleted the file
-                            # before erroring out
-                            success_codes=(202, 404),
-                        )
-                        yield req
-
-                fn = azure.execute_api_request
+                entries = azure.list_blobs(self._conf, prefix)
+                delete = azure.remove
+            elif _is_s3_path(path):
+                entries = s3.list_blobs(self._conf, prefix)
+                delete = s3.delete_object
             else:
                 raise Error(f"Unrecognized path: '{path}'")
+
+            def paths_to_delete():
+                for entry in entries:
+                    entry_path = _get_slash_path(entry)
+                    assert entry_path.startswith(prefix)
+                    yield entry_path
 
             if parallel:
                 if parallel_executor is None:
@@ -620,14 +642,14 @@ class Context:
 
                 futures = []
                 with context:
-                    for req in request_generator():
-                        f = executor.submit(_execute_fn_and_ignore_result, fn, self._conf, req)
+                    for entry_path in paths_to_delete():
+                        f = executor.submit(delete, self._conf, entry_path)
                         futures.append(f)
                 for f in futures:
                     f.result()
             else:
-                for req in request_generator():
-                    fn(self._conf, req)
+                for entry_path in paths_to_delete():
+                    delete(self._conf, entry_path)
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -648,7 +670,7 @@ class Context:
                 if root.endswith(os.sep):
                     root = root[:-1]
                 yield (root, sorted(dirnames), sorted(filenames))
-        elif _is_gcp_path(top) or _is_azure_path(top):
+        elif _is_gcp_path(top) or _is_azure_path(top) or _is_s3_path(top):
             top = _normalize_path(self._conf, top)
             if not top.endswith("/"):
                 top += "/"
@@ -662,6 +684,8 @@ class Context:
                         it = gcp.list_blobs(self._conf, cur, delimiter="/")
                     elif _is_azure_path(top):
                         it = azure.list_blobs(self._conf, cur, delimiter="/")
+                    elif _is_s3_path(top):
+                        it = s3.list_blobs(self._conf, cur, delimiter="/")
                     else:
                         raise Error(f"Unrecognized path: '{top}'")
                     dirnames = []
@@ -681,6 +705,8 @@ class Context:
                     it = gcp.list_blobs(self._conf, top)
                 elif _is_azure_path(top):
                     it = azure.list_blobs(self._conf, top)
+                elif _is_s3_path(top):
+                    it = s3.list_blobs(self._conf, top)
                 else:
                     raise Error(f"Unrecognized path: '{top}'")
 
@@ -723,6 +749,8 @@ class Context:
             return gcp.dirname(self._conf, path)
         elif _is_azure_path(path):
             return azure.dirname(self._conf, path)
+        elif _is_s3_path(path):
+            return s3.dirname(self._conf, path)
         else:
             return os.path.dirname(path)
 
@@ -741,6 +769,8 @@ class Context:
             return azure.get_url(self._conf, path)
         elif _is_local_path(path):
             return f"file://{path}", None
+        elif _is_s3_path(path):
+            return s3.get_url(self._conf, path)
         else:
             raise Error(f"Unrecognized path: '{path}'")
 
@@ -775,6 +805,8 @@ class Context:
                 assert st.version is not None
                 azure.maybe_update_md5(self._conf, path, st.version, h)
             return h
+        elif _is_s3_path(path):
+            return s3.md5(self._conf, path)
         else:
             with self.BlobFile(path, "rb") as f:
                 return common.block_md5(f).hex()
@@ -859,9 +891,9 @@ class Context:
                     * Writing is done by uploading the file on `close()` or during destruction.
                     * Appending is done by downloading the file during construction and uploading on `close()` or during destruction.
             buffer_size: number of bytes to buffer, this can potentially make reading more efficient.
-            cache_dir: a directory in which to cache files for reading, only valid if `streaming=False` and `mode` is in `"r", "rb"`.   You are reponsible for cleaning up the cache directory.
+            cache_dir: a directory in which to cache files for reading, only valid if `streaming=False` and `mode` is in `"r", "rb"`. Cache entries are keyed by object path and version. You are responsible for cleaning up the cache directory.
             file_size: size of the file being opened, can be specified directly to avoid checking the file size when opening the file.  While this will avoid a network request, it also means that you may get an error when first reading a file that does not exist rather than when opening it.  Only valid for modes "r" and "rb".  This valid will be ignored for local files.
-            version: a version number of the file being opened, used to prevent overwriting a file that has changed since it was opened.  Only valid for modes "w", "wb", "a", "ab"
+            version: an expected object version for remote streaming reads, or for Azure writes and appends. The operation fails if the object has changed.
             partial_writes_on_exc: whether to write partially-written data to the file if an exception occurs. Only valid for writing modes, and otherwise ignored. For backwards compatibility, the default is True.
 
         Returns:
@@ -910,14 +942,14 @@ class Context:
                     # underlying file is remote.
                     f = io.BufferedWriter(f, buffer_size=buffer_size)
             elif _is_gcp_path(path):
-                if version:
-                    raise NotImplementedError("Cannot specify version for GCP files")
+                if version is not None and mode not in ("r", "rb"):
+                    raise NotImplementedError("Cannot specify version for file write")
                 if mode in ("w", "wb"):
                     f = gcp.StreamingWriteFile(
                         self._conf, path, partial_writes_on_exc=partial_writes_on_exc
                     )
                 elif mode in ("r", "rb"):
-                    f = gcp.StreamingReadFile(self._conf, path, size=file_size)
+                    f = gcp.StreamingReadFile(self._conf, path, size=file_size, version=version)
                     f = io.BufferedReader(f, buffer_size=buffer_size)
                 else:
                     raise Error(f"Unsupported mode: '{mode}'")
@@ -931,6 +963,18 @@ class Context:
                     f = io.BufferedReader(f, buffer_size=buffer_size)
                 else:
                     raise Error(f"Unsupported mode: '{mode}'")
+            elif _is_s3_path(path):
+                if version and mode not in ("r", "rb"):
+                    raise NotImplementedError("Cannot specify version for file write")
+                if mode in ("w", "wb"):
+                    f = s3.StreamingWriteFile(
+                        self._conf, path, partial_writes_on_exc=partial_writes_on_exc
+                    )
+                elif mode in ("r", "rb"):
+                    f = s3.StreamingReadFile(self._conf, path, size=file_size, version=version)
+                    f = io.BufferedReader(f, buffer_size=buffer_size)
+                else:
+                    raise Error(f"Unsupported mode: '{mode}'")
             else:
                 raise Error(f"Unrecognized path: '{path}'")
 
@@ -940,7 +984,8 @@ class Context:
             if "b" in mode:
                 return binary_f
             else:
-                text_f = io.TextIOWrapper(binary_f, encoding="utf8")
+                wrapper = _TextWriter if mode == "w" else io.TextIOWrapper
+                text_f = wrapper(binary_f, encoding="utf8")
                 # TextIOWrapper bypasses buffering on purpose: https://bugs.python.org/issue13393
                 # Example: https://gist.github.com/christopher-hesse/b4aab4f6f9bcba597d079f3363dfab2c
                 #
@@ -965,7 +1010,7 @@ class Context:
             local_filename = self.basename(path)
             if local_filename == "":
                 local_filename = "local.tmp"
-            if _is_gcp_path(path) or _is_azure_path(path):
+            if _is_gcp_path(path) or _is_azure_path(path) or _is_s3_path(path):
                 remote_path = path
                 if mode in ("a", "ab"):
                     tmp_dir = tempfile.mkdtemp()
@@ -973,6 +1018,8 @@ class Context:
                     if self.exists(remote_path):
                         self.copy(remote_path, local_path)
                 elif mode in ("r", "rb"):
+                    if version is not None:
+                        raise NotImplementedError("Cannot specify version for non-streaming reads")
                     if cache_dir is None:
                         tmp_dir = tempfile.mkdtemp()
                         local_path = self.join(tmp_dir, local_filename)
@@ -981,70 +1028,35 @@ class Context:
                         if not _is_local_path(cache_dir):
                             raise Error(f"cache_dir must be a local path: '{cache_dir}'")
                         self.makedirs(cache_dir)
-                        path_md5 = hashlib.md5(path.encode("utf8")).hexdigest()
-                        lock_path = self.join(cache_dir, f"{path_md5}.lock")
-                        tmp_path = self.join(cache_dir, f"{path_md5}.tmp")
+                        path_hash = hashlib.sha1(path.encode("utf8")).hexdigest()
+                        lock_path = self.join(cache_dir, f"{path_hash}.lock")
+                        tmp_path = self.join(cache_dir, f"{path_hash}.tmp")
                         with filelock.FileLock(lock_path):
-                            remote_version = ""
-                            # get some sort of consistent remote hash so we can check for a local file
-                            if _is_gcp_path(path):
-                                st = gcp.maybe_stat(self._conf, path)
-                                if st is None:
-                                    raise FileNotFoundError(f"No such file: '{path}'")
-                                assert st.version is not None
-                                remote_version = st.version
-                                remote_hash = st.md5
-                            elif _is_azure_path(path):
-                                # in the azure case the remote md5 may not exist
-                                # this duplicates some of md5() because we want more control
-                                st = azure.maybe_stat(self._conf, path)
-                                if st is None:
-                                    raise FileNotFoundError(f"No such file: '{path}'")
-                                assert st.version is not None
-                                remote_version = st.version
-                                remote_hash = st.md5
-                            else:
-                                raise Error(f"Unrecognized path: '{path}'")
-
-                            perform_copy = False
-                            if remote_hash is None:
-                                # there is no remote md5, copy the file
-                                # and attempt to update the md5
-                                perform_copy = True
-                            else:
-                                expected_local_path = self.join(
-                                    cache_dir, remote_hash, local_filename
-                                )
-                                perform_copy = not self.exists(expected_local_path)
-
-                            if perform_copy:
-                                local_hexdigest = self.copy(
-                                    remote_path, tmp_path, overwrite=True, return_md5=True
-                                )
-                                assert local_hexdigest is not None, "failed to return md5"
-                                # the file we downloaded may not match the remote file because
-                                # the remote file changed while we were downloading it
-                                # in this case make sure we don't cache it under the wrong md5
-                                local_path = self.join(cache_dir, local_hexdigest, local_filename)
-                                os.makedirs(self.dirname(local_path), exist_ok=True)
-                                if os.path.exists(local_path):
-                                    # the file is already here, nevermind
-                                    os.remove(tmp_path)
-                                else:
+                            st = self.stat(path)
+                            assert st.version is not None
+                            # Versions are only meaningful within an object. Hash the path
+                            # and version together to obtain a filesystem-safe cache key.
+                            cache_key = hashlib.sha1(
+                                (path + "\0" + st.version).encode("utf8")
+                            ).hexdigest()
+                            local_path = self.join(cache_dir, cache_key, local_filename)
+                            if not os.path.exists(local_path):
+                                try:
+                                    copied_version = self.copy(
+                                        remote_path, tmp_path, overwrite=True, return_version=True
+                                    )
+                                    assert copied_version is not None
+                                    # The source may have changed since the cache lookup.
+                                    # Store the version actually copied, not the lookup version.
+                                    cache_key = hashlib.sha1(
+                                        (path + "\0" + copied_version).encode("utf8")
+                                    ).hexdigest()
+                                    local_path = self.join(cache_dir, cache_key, local_filename)
+                                    os.makedirs(self.dirname(local_path), exist_ok=True)
                                     os.replace(tmp_path, local_path)
-
-                                if remote_hash is None:
-                                    if _is_azure_path(path):
-                                        azure.maybe_update_md5(
-                                            self._conf, path, remote_version, local_hexdigest
-                                        )
-                                    elif _is_gcp_path(path):
-                                        gcp.maybe_update_md5(
-                                            self._conf, path, remote_version, local_hexdigest
-                                        )
-                            else:
-                                assert remote_hash is not None
-                                local_path = self.join(cache_dir, remote_hash, local_filename)
+                                finally:
+                                    if os.path.exists(tmp_path):
+                                        os.remove(tmp_path)
                 else:
                     tmp_dir = tempfile.mkdtemp()
                     local_path = self.join(tmp_dir, local_filename)
@@ -1070,7 +1082,8 @@ class Context:
             if "b" in mode:
                 return binary_f
             else:
-                text_f = io.TextIOWrapper(binary_f, encoding="utf8")
+                wrapper = _TextWriter if mode in ("w", "a") else io.TextIOWrapper
+                text_f = wrapper(binary_f, encoding="utf8")
                 return cast(TextIO, text_f)
 
 
@@ -1095,11 +1108,21 @@ def _is_local_path(path: str) -> bool:
     return not url.scheme and not url.netloc
 
 
+def _is_s3_path(path: str) -> bool:
+    return urllib.parse.urlparse(path).scheme == "s3"
+
+
 def _download_chunk(
-    conf: Config, src: str, dst: str, start: int, size: int, src_file_size: int
+    conf: Config,
+    src: str,
+    dst: str,
+    start: int,
+    size: int,
+    src_file_size: int,
+    src_version: str | None = None,
 ) -> None:
     ctx = Context(conf)
-    with ctx.BlobFile(src, "rb", file_size=src_file_size) as src_f:
+    with ctx.BlobFile(src, "rb", file_size=src_file_size, version=src_version) as src_f:
         src_f.seek(start)
         # open output file such that we can write directly to the correct range
         with open(dst, "rb+") as dst_f:
@@ -1120,7 +1143,12 @@ def _download_chunk(
 
 
 def _parallel_download(
-    conf: Config, executor: concurrent.futures.Executor, src: str, dst: str, return_md5: bool
+    conf: Config,
+    executor: concurrent.futures.Executor,
+    src: str,
+    dst: str,
+    return_md5: bool,
+    return_version: bool,
 ) -> str | None:
     ctx = Context(conf=conf)
 
@@ -1140,7 +1168,14 @@ def _parallel_download(
     futures = []
     while start < s.size:
         future = executor.submit(
-            _download_chunk, conf, src, dst, start, min(part_size, s.size - start), s.size
+            _download_chunk,
+            conf,
+            src,
+            dst,
+            start,
+            min(part_size, s.size - start),
+            s.size,
+            s.version,
         )
         futures.append(future)
         start += part_size
@@ -1150,7 +1185,7 @@ def _parallel_download(
     if return_md5:
         with ctx.BlobFile(dst, "rb") as f:
             return binascii.hexlify(common.block_md5(f)).decode("utf8")
-    return None
+    return s.version if return_version else None
 
 
 def _string_overlap(s1: str, s2: str) -> int:
@@ -1188,6 +1223,8 @@ def _expand_implicit_dirs(root: str, it: Iterator[DirEntry]) -> Iterator[DirEntr
         entry_from_dirpath = gcp.entry_from_dirpath
     elif _is_azure_path(root):
         entry_from_dirpath = azure.entry_from_dirpath
+    elif _is_s3_path(root):
+        entry_from_dirpath = s3.entry_from_dirpath
     else:
         raise Error(f"Unrecognized path '{root}'")
 
@@ -1351,18 +1388,18 @@ def _guess_isdir(path: str) -> bool:
         return True
     elif (_is_gcp_path(path) or _is_azure_path(path)) and path.endswith("/"):
         return True
+    elif _is_s3_path(path):
+        return not s3.split_path(path)[1] or path.endswith("/")
     return False
 
 
 def _list_blobs(conf: Config, path: str, delimiter: str | None = None) -> Iterator[DirEntry]:
-    params = {}
-    if delimiter is not None:
-        params["delimiter"] = delimiter
-
     if _is_gcp_path(path):
         yield from gcp.list_blobs(conf, path, delimiter=delimiter)
     elif _is_azure_path(path):
         yield from azure.list_blobs(conf, path, delimiter=delimiter)
+    elif _is_s3_path(path):
+        yield from s3.list_blobs(conf, path, delimiter=delimiter)
     else:
         raise Error(f"Unrecognized path: '{path}'")
 
@@ -1407,6 +1444,15 @@ def _get_entry(conf: Config, path: str) -> DirEntry | None:
                 return azure.entry_from_path_stat(path, st)
         if ctx.isdir(path):
             return azure.entry_from_dirpath(path)
+    elif _is_s3_path(path):
+        st = s3.maybe_stat(conf, path)
+        if st is not None:
+            if path.endswith("/"):
+                return s3.entry_from_dirpath(path)
+            else:
+                return s3.entry_from_path_stat(path, st)
+        if ctx.isdir(path):
+            return s3.entry_from_dirpath(path)
     else:
         raise Error(f"Unrecognized path: '{path}'")
 
@@ -1437,8 +1483,28 @@ def _join2(conf: Config, a: str, b: str) -> str:
         return gcp.join_paths(conf, a, b)
     elif _is_azure_path(a):
         return azure.join_paths(conf, a, b)
+    elif _is_s3_path(a):
+        return s3.join_paths(conf, a, b)
     else:
         raise Error(f"Unrecognized path: '{a}'")
+
+
+class _TextWriter(io.TextIOWrapper):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        # TextIOWrapper closes its buffer without calling the buffer's __exit__.
+        # Let the writer know about the exception before close decides whether to upload.
+        if exc_val is not None:
+            writer = self.buffer
+            if isinstance(writer, _BufferedWriterForProxyFile):
+                writer = writer.raw
+            if isinstance(writer, (common.BaseStreamingWriteFile, _ProxyFile)):
+                writer.had_exception = True
+        super().__exit__(exc_type, exc_val, exc_tb)
 
 
 class _BufferedWriterForProxyFile(io.BufferedWriter):
@@ -1528,6 +1594,7 @@ def create_context(
     # the chunk size determines the maximum size of an individual blob
     azure_write_chunk_size: int = DEFAULT_AZURE_WRITE_CHUNK_SIZE,
     google_write_chunk_size: int = DEFAULT_GOOGLE_WRITE_CHUNK_SIZE,
+    s3_write_chunk_size: int = s3.DEFAULT_WRITE_CHUNK_SIZE,
     retry_log_threshold: int = DEFAULT_RETRY_LOG_THRESHOLD,
     retry_common_log_threshold: int = DEFAULT_RETRY_COMMON_LOG_THRESHOLD,
     retry_limit: int | None = None,
@@ -1546,6 +1613,8 @@ def create_context(
     """
     Same argument as configure(), but returns a Context object that has all the blobfile methods on it.
     """
+    if not 5 * 2**20 <= s3_write_chunk_size <= 5 * 2**30:
+        raise ValueError("s3_write_chunk_size must be between 5 MiB and 5 GiB")
     conf = Config(
         log_callback=log_callback,
         connection_pool_max_size=connection_pool_max_size,
@@ -1555,6 +1624,7 @@ def create_context(
         retry_common_log_threshold=retry_common_log_threshold,
         retry_limit=retry_limit,
         google_write_chunk_size=google_write_chunk_size,
+        s3_write_chunk_size=s3_write_chunk_size,
         connect_timeout=connect_timeout,
         read_timeout=read_timeout,
         output_az_paths=output_az_paths,

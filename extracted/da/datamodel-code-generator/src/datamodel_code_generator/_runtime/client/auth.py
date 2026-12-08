@@ -57,7 +57,7 @@ OAuthErrorCode: TypeAlias = Literal[
     "invalid_scope",
 ]
 
-OAUTH_ERROR_CODES: Final[tuple[str, ...]] = get_args(OAuthErrorCode)
+OAUTH_ERROR_CODES: Final[tuple[str, ...]] = tuple(map(str, get_args(OAuthErrorCode)))
 Secret: TypeAlias = str | Callable[[], str]
 UserPassword: TypeAlias = tuple[str, str] | Callable[[], tuple[str, str]]
 
@@ -268,6 +268,7 @@ class SchemeAuth(httpx2.Auth):
         async_send: AsyncSend | None = None,
     ) -> None:
         """Keep the placements, the origin they go to, whether a sent request replays, and the token senders."""
+        super().__init__()
         self.placements = placements
         self.origin = origin
         self.replayable = replayable
@@ -325,7 +326,7 @@ class SchemeAuth(httpx2.Auth):
         self._applied(request, values)
         response = yield request
         if self._renewing(response, request, tokens):
-            response.read()
+            _ = response.read()
             values, _ = self._values(request, tokens)
             self._applied(request, values)
             yield request
@@ -340,7 +341,7 @@ class SchemeAuth(httpx2.Auth):
         self._applied(request, values)
         response = yield request
         if self._renewing(response, request, tokens):
-            await response.aread()
+            _ = await response.aread()
             values, _ = await self._avalues(request, tokens)
             self._applied(request, values)
             yield request

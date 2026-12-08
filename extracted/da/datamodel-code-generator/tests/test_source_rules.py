@@ -424,6 +424,49 @@ TREES: dict[str, dict[str, str]] = {
             from .home import _y
         """,
     },
+    "third-party-private-import": {
+        f"{PACKAGE}/dependencies.py": """
+            import dependency._cache
+            import dependency.api as _api
+            from dependency import _helper, public
+            from dependency._internal.store import Store
+            from dependency._internal import *
+            from _dependency_core import value
+            import importlib
+
+            importlib.import_module("dependency._lazy")
+        """,
+        "tests/test_dependencies.py": """
+            from dependency.api import _check
+        """,
+        "scripts/tool.py": """
+            from dependency import _tool
+        """,
+        f"{PACKAGE}/near_misses.py": """
+            import dependency
+            import dependency.api
+            import os._private_stub
+            import _thread
+            import importlib
+            from . import _sibling
+            from ._sibling import _name
+            from .. import _parent
+            from dependency import __version__, public
+            from dependency.__main__ import main
+            from dependency.api import public as _renamed
+            from datamodel_code_generator import _types
+            from datamodel_code_generator._types import _Field
+            from tests import _helpers
+            from tests.conftest import _fixture
+            from scripts._source_model import _private
+            from collections import _count_elements
+            from model._internal import Result
+            from _typeshed import DataclassInstance
+
+            importlib.import_module("dependency.api")
+            importlib.import_module(f"dependency._{dependency}")
+        """,
+    },
     "globals-registry": {
         f"{PACKAGE}/lazy.py": """
             VALUE = 1
@@ -763,6 +806,223 @@ TREES: dict[str, dict[str, str]] = {
             import pytest
 
             pytest.skip("the package holds no tests")
+        """,
+    },
+    "output-name": {
+        "tests/conftest.py": """
+            def assert_output(value, *, name=None, suffix=".txt"):
+                return value, name, suffix
+        """,
+        "tests/main/conftest.py": """
+            from tests.conftest import assert_output
+
+            def run_main_and_assert(*, name=None):
+                assert_output("", name=name)
+        """,
+        "tests/main/test_sites.py": """
+            import pytest
+
+            from tests.conftest import assert_output
+            from tests.main.conftest import run_main_and_assert
+
+            @pytest.mark.parametrize("backend", ["pydantic", "dataclasses"])
+            def test_case_value(backend, changed):
+                assert_output("", name=backend)
+                assert_output("", name=f"{backend}_model")
+                run_main_and_assert(name="tree" if changed else "model")
+                assert_output("", suffix=".snapshot")
+
+            def _helper(text, name):
+                assert_output(text, name=name, suffix=".py")
+
+            def test_whole_pair(models):
+                for pair in zip(("first", "second"), models, strict=True):
+                    assert_output("", name=pair)
+
+            def test_starred_case_names(case_names):
+                for role in ("model", *case_names):
+                    assert_output("", name=role)
+        """,
+        "tests/main/test_near_miss.py": """
+            from tests import conftest
+            from tests.conftest import assert_output
+
+            ROLES = ("runtime", "auxiliary")
+
+            def test_roles(models):
+                assert_output("", name="stdout", suffix=".json")
+                for role in ROLES:
+                    conftest.assert_output("", name=role, suffix=".py")
+                for role, model in zip(("first", "second"), models, strict=True):
+                    assert_output(model, name=role)
+                for script in (*ROLES, "generate"):
+                    assert_output(script, name=script)
+                for role in ("model", *ROLES):
+                    assert_output("", name=role)
+
+            def test_unrelated(record):
+                record(name=f"{record}")
+        """,
+    },
+    "restating-docstring": {
+        "tests/test_sites.py": '''
+            import pathlib
+
+            import pytest
+
+            class TestParseErrors:
+                """Tests for parse errors."""
+
+                @pytest.mark.parametrize("draft", [4, 6])
+                def test_parse_draft(self, draft):
+                    """Test parsing a draft."""
+                    assert draft
+
+            def test_empty_graph():
+                """Empty graph."""
+                assert not {}
+
+            def holds(imports, import_) -> bool:
+                """Return whether ``imports`` holds ``import_``."""
+                return import_ in imports
+
+            def open_path(text) -> pathlib.Path:
+                """Open the path."""
+                return pathlib.Path(text)
+
+            def load(text) -> "models.Model":
+                """Load the model."""
+                return text
+
+            def parse_int(text: str) -> int:
+                """Parse an int."""
+                return int(text)
+
+            def parse_v2(text):
+                """Parse v2 text."""
+                return text
+        ''',
+        "tests/test_near_miss.py": '''
+            from typing import Protocol
+
+            from fastapi import FastAPI
+
+            app = FastAPI()
+
+            class Reader(Protocol):
+                def read_model(self) -> str:
+                    """Read the model."""
+
+            class Errors(Exception):
+                """Errors."""
+
+                code = 1
+
+            @app.get("/pets")
+            def list_pets():
+                """List pets."""
+                return []
+
+            def test_acyclic_graph():
+                """Graph: a -> b -> c."""
+                assert not {}
+
+            def key_of(reference):
+                """Return the key that ``key_at`` returns for ``reference``."""
+                return reference
+
+            def parse(text):
+                """Parse the text.
+
+                A second paragraph says more.
+                """
+                return text
+
+            def run(task):
+                """Return it."""
+                return task
+
+            def parse_natural(text: str) -> int:
+                """Parse an int >= 0."""
+                return int(text)
+
+            def find(names, default):
+                """Return the first of the names, or the default when there is none."""
+                return next(iter(names), default)
+
+            def parse_json(text):
+                """Parse JSON5 text."""
+                return text
+
+            def parse_yaml(text):
+                """Parse YAML 1.2 text."""
+                return text
+
+            def supports_v2(version):
+                """Return whether version >= 2."""
+                return version
+        ''',
+        f"{PACKAGE}/model.py": '''
+            class Model:
+                """The model."""
+
+                name = "model"
+
+                def render(self) -> str:
+                    """Render the model."""
+                    return self.name
+        ''',
+        f"{PACKAGE}/_runtime/client.py": '''
+            def send(request):
+                """Send the request."""
+                return request
+        ''',
+        "tests/api_generation/scenarios/client_regressions.py": '''
+            def fetch(helper):
+                """Fetch the helper."""
+                return helper.__doc__
+        ''',
+    },
+    "environment-picked-output": {
+        "tests/conftest.py": """
+            def assert_output(value, *, name=None, varies_with=()):
+                return value, name, varies_with
+        """,
+        "tests/test_sites.py": """
+            import sys
+
+            from tests.conftest import assert_output
+
+            def test_version(text):
+                if sys.version_info >= (3, 12):
+                    assert_output(text, name="model")
+                else:
+                    assert_output(text, name="legacy")
+
+            def test_platform(text):
+                if sys.platform != "win32":
+                    assert_output(text)
+        """,
+        "tests/test_qualified.py": """
+            import sys
+
+            import tests.conftest
+
+            def test_qualified(text):
+                if sys.platform != "win32":
+                    tests.conftest.assert_output(text)
+        """,
+        "tests/test_near_miss.py": """
+            import sys
+
+            from tests.conftest import assert_output
+
+            def test_declared(text, flag):
+                if flag:
+                    assert_output(text, name="flagged")
+                if sys.platform != "win32":
+                    assert_output(text, against="docs/page.md")
+                assert_output(text.replace(sys.platform, "PLATFORM"), varies_with=("windows",))
         """,
     },
     "dead-capability": {
@@ -1736,6 +1996,63 @@ def test_a_full_suite_command_with_the_tox_default_target_is_no_subset_lane(
     }
     test = 'from tests.capabilities import needs\n\n\n@needs("pydantic-2.1")\ndef test_it():\n    pass\n'
     _write(tmp_path, {**files, "tests/test_it.py": test})
+    (tmp_path / "tests/capabilities.py").write_text(
+        'CAPABILITIES = {"pydantic-2.1": (("pydantic>=2.1",), "the pinned lane lacks it")}\n', encoding="utf-8"
+    )
+
+    assert_output(_run(capsys, "--root", str(tmp_path), "--rule", "dead-capability", "--rule", "never-run"))
+
+
+@pytest.mark.parametrize(
+    "test_path",
+    ["tests/main/test_payload_validation.py", "tests/test_it.py"],
+    ids=["listed", "unlisted"],
+)
+def test_a_capability_only_subset_lanes_lack_lives_where_one_runs_a_test_that_needs_it(
+    test_path: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A subset lane that lacks a capability skips the tests it lists that need it, as a run of the whole suite does.
+
+    The pinned lane lists ``test_numeric_payload_sampling``: needing the capability there keeps it live, needing it in a
+    test the lane does not list leaves it dead.
+    """
+    test = (
+        "from tests.capabilities import needs\n\n\n"
+        '@needs("pydantic-2.1")\ndef test_numeric_payload_sampling():\n    pass\n'
+    )
+    _write(tmp_path, {**LANES, test_path: test})
+    (tmp_path / "tests/capabilities.py").write_text(
+        'CAPABILITIES = {"pydantic-2.1": (("pydantic>=2.1",), "the pinned lane lacks it")}\n', encoding="utf-8"
+    )
+
+    assert_output(_run(capsys, "--root", str(tmp_path), "--rule", "dead-capability", "--rule", "never-run"))
+
+
+@pytest.mark.parametrize(
+    ("param", "selected"),
+    [
+        ('pytest.param(1, id="plain"), pytest.param(2, id="guarded", marks=needs("pydantic-2.1"))', "plain"),
+        ('pytest.param(1, id="plain"), pytest.param(2, id="guarded", marks=needs("pydantic-2.1"))', "guarded"),
+        ('pytest.param(1, id="plain"), pytest.param(2, marks=needs("pydantic-2.1"))', "plain"),
+        ('pytest.param(1, id="plain"), pytest.param(2, marks=needs("pydantic-2.1"))', None),
+    ],
+    ids=["other-param", "same-param", "no-id", "whole-test"],
+)
+def test_a_subset_lane_that_selects_another_parameter_does_not_keep_a_capability_live(
+    param: str, selected: str | None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only the marked parameter needs the capability, so a lane selecting an unmarked one runs no test that does."""
+    test = (
+        "import pytest\nfrom tests.capabilities import needs\n\n\n"
+        f'@pytest.mark.parametrize("value", [{param}])\ndef test_numeric_payload_sampling(value):\n    pass\n'
+    )
+    target = "test_numeric_payload_sampling" + (f"[{selected}]" if selected else "")
+    files = {
+        **LANES,
+        "tox.ini": LANES["tox.ini"].replace("test_numeric_payload_sampling", target),
+        "tests/main/test_payload_validation.py": test,
+    }
+    _write(tmp_path, files)
     (tmp_path / "tests/capabilities.py").write_text(
         'CAPABILITIES = {"pydantic-2.1": (("pydantic>=2.1",), "the pinned lane lacks it")}\n', encoding="utf-8"
     )

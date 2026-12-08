@@ -90,6 +90,7 @@ class OptionalHTTPBasic(SecurityBase):
         self, *, scheme_name: str | None = None, description: str | None = None, auto_error: bool = True
     ) -> None:
         """Declare the `basic` scheme under a name, the class's own without one, as `HTTPBasic` does."""
+        super().__init__()
         self.model = HTTPBaseModel(scheme="basic", description=description)
         self.scheme_name = scheme_name or type(self).__name__
         self.auto_error = auto_error
@@ -127,23 +128,39 @@ class OpenIdConnectBearer(OpenIdConnect):
 async def authenticate(
     requirements: RequirementSets,
     credentials: Credentials,
-    authorize: Callable[..., Awaitable[object]],
+    authorize: AsyncAuthorize[PrincipalT],
     challenge: str,
-) -> object:
+) -> PrincipalT:
     """Return the principal of the requirement sets whose every scheme presented a credential.
 
     The awaited authorize callback receives those sets in declaration order with their credentials, once. Without
-    one, an operation that also accepts no credentials receives None, and any other answers 401.
+    one, the operation answers 401.
     """
-    eligible = tuple(
+    if eligible := _eligible(requirements, credentials):
+        return await _authorized(eligible, credentials, authorize)
+    raise HTTPException(status_code=401, detail="Not authenticated", headers={"WWW-Authenticate": challenge})
+
+
+async def authenticate_anonymous(
+    requirements: RequirementSets,
+    credentials: Credentials,
+    authorize: AsyncAuthorize[PrincipalT],
+) -> PrincipalT | None:
+    """Return the principal as `authenticate` does, or None without one: the operation accepts no credentials too."""
+    if eligible := _eligible(requirements, credentials):
+        return await _authorized(eligible, credentials, authorize)
+    return None
+
+
+def _eligible(requirements: RequirementSets, credentials: Credentials) -> RequirementSets:
+    return tuple(
         requirement
         for requirement in requirements
         if requirement and all(credentials.get(name) is not None for name, _ in requirement)
     )
-    if eligible:
-        return await authorize(
-            eligible, {name: credentials[name] for requirement in eligible for name, _ in requirement}
-        )
-    if not all(requirements):
-        return None
-    raise HTTPException(status_code=401, detail="Not authenticated", headers={"WWW-Authenticate": challenge})
+
+
+async def _authorized(
+    eligible: RequirementSets, credentials: Credentials, authorize: AsyncAuthorize[PrincipalT]
+) -> PrincipalT:
+    return await authorize(eligible, {name: credentials[name] for requirement in eligible for name, _ in requirement})

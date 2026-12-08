@@ -269,7 +269,7 @@ class BodyMedia:
             case "form":
                 return _form_data(value)
             case "binary" if self.codec is not None and isinstance(value, bytes):
-                self.codec.convert(value)
+                _ = self.codec.convert(value)
             case _:
                 pass
         return value
@@ -421,6 +421,7 @@ class Branch(Generic[T_co]):
         paged: Callable[[bytes, ResponseInfo], tuple[T_co, JSONValue]] | None = None,
     ) -> None:
         """Bind the status key, the declared media type (None for no body), and its decoders of values and pages."""
+        super().__init__()
         self.status = status
         self.media_type = media_type
         self._decode = decode
@@ -513,6 +514,7 @@ class _Model(Generic[T_co]):
     __slots__ = ("codec", "read")
 
     def __init__(self, codec: InboundModelCodec[T_co], read: Callable[[bytes, ResponseInfo], object] | None) -> None:
+        super().__init__()
         self.codec = codec
         self.read = read
 
@@ -534,10 +536,11 @@ class _Checked:
     __slots__ = ("codec",)
 
     def __init__(self, codec: InboundModelCodec[object]) -> None:
+        super().__init__()
         self.codec = codec
 
-    def __call__(self, body: bytes, _: ResponseInfo) -> bytes:
-        coded(self.codec, partial(self.codec.text, body), syntax=False)
+    def __call__(self, body: bytes, _info: ResponseInfo) -> bytes:
+        _ = coded(self.codec, partial(self.codec.text, body), syntax=False)
         return body
 
 
@@ -642,6 +645,7 @@ class ResponseDecoder(Generic[T_co]):
         A narrowed decoder keeps the status keys of every success branch, so a status still selects its response, and
         permits a success body only of its concrete media type.
         """
+        super().__init__()
         self._success = success
         self._errors = errors
         self._successes = success_statuses

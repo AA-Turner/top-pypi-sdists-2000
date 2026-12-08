@@ -6,6 +6,7 @@ use crate::config::ConfigErrorClass;
 use crate::config::connection_config::ValidationCode;
 use crate::file_manager::FileManagerError;
 use crate::rest::snowflake::{self, RestError};
+use std::fmt;
 
 /// Classification of an [`ApiError`] for wrapper exception mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,10 +23,40 @@ pub enum ErrorKind {
     LoginError,
     LocalFileNotFound,
     RemoteFileNotFound,
+    AmbiguousRemoteFile,
     UnsupportedCompression,
     QueryFailed,
     Timeout,
     StageBinding,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HttpStatus(reqwest::StatusCode);
+
+impl HttpStatus {
+    pub fn code(&self) -> u16 {
+        self.0.as_u16()
+    }
+
+    pub fn reason(&self) -> Option<&'static str> {
+        self.0.canonical_reason()
+    }
+}
+
+impl From<reqwest::StatusCode> for HttpStatus {
+    fn from(status: reqwest::StatusCode) -> Self {
+        Self(status)
+    }
+}
+
+impl fmt::Display for HttpStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.code())?;
+        if let Some(reason) = self.reason() {
+            write!(f, " {reason}")?;
+        }
+        Ok(())
+    }
 }
 
 impl ApiError {
@@ -47,6 +78,10 @@ impl ApiError {
 
     pub fn request_id(&self) -> Option<String> {
         self.snowflake_context().request_id
+    }
+
+    pub fn http_status(&self) -> Option<HttpStatus> {
+        self.snowflake_context().http_status.map(HttpStatus::from)
     }
 
     pub fn parameter(&self) -> Option<String> {
@@ -102,6 +137,7 @@ fn kind_from_query_response(value: &QueryResponseProcessingError) -> ErrorKind {
             // error, not a driver fault — surface it as
             // `InvalidArgument` rather than `InternalError`.
             s if s.is_file_too_large() => ErrorKind::InvalidArgument,
+            FileManagerError::XpBackendTransfer { source, .. } => kind_from_backend_error(source),
             // Everything else here (Io, UploadBatch, cloud
             // transport errors, ...) is an environmental/transfer
             // failure, not an internal driver bug — `Io` maps to
@@ -111,6 +147,7 @@ fn kind_from_query_response(value: &QueryResponseProcessingError) -> ErrorKind {
             _ => ErrorKind::Io,
         },
         QueryResponseProcessingError::RemoteFileNotFound { .. } => ErrorKind::RemoteFileNotFound,
+        QueryResponseProcessingError::AmbiguousRemoteFile { .. } => ErrorKind::AmbiguousRemoteFile,
         QueryResponseProcessingError::BatchRead {
             source: super::query::ReadBatchesError::Backend { source, .. },
             ..
@@ -129,6 +166,7 @@ fn kind_from_backend_error(source: &crate::xp_backend::BackendError) -> ErrorKin
     match source.code {
         crate::xp_backend::error_codes::UNSUPPORTED => ErrorKind::NotImplemented,
         crate::xp_backend::error_codes::INVALID_ARGUMENT => ErrorKind::InvalidArgument,
+        crate::xp_backend::error_codes::SOURCE_READ => ErrorKind::Io,
         code if code > 0 => ErrorKind::QueryFailed,
         _ => ErrorKind::InternalError,
     }
@@ -141,10 +179,13 @@ fn kind_from_query_rest_error(err: &RestError) -> ErrorKind {
         RestError::OperationTimeout { .. } => ErrorKind::Timeout,
         RestError::Communication { .. } | RestError::HttpRetry { .. } => ErrorKind::Io,
         RestError::InvalidHeaderValue { .. } => ErrorKind::InvalidArgument,
+        RestError::DPoPBindingUnsupported { .. } => ErrorKind::InvalidArgument,
         RestError::Authentication { .. }
         | RestError::NativeOkta { .. }
         | RestError::ExternalBrowser { .. }
         | RestError::OAuthFlow { .. }
+        | RestError::DPoPBinding { .. }
+        | RestError::DPoPSessionNotBound { .. }
         | RestError::WorkloadIdentityAttestation { .. }
         | RestError::WifSdkHttpClient { .. }
         | RestError::LoginError { .. }
@@ -203,6 +244,7 @@ fn kind_of(error: &ApiError) -> ErrorKind {
         ApiError::InvalidArgument { .. } | ApiError::ConnectionClosed { .. } => {
             ErrorKind::InvalidArgument
         }
+        ApiError::NotImplemented { .. } => ErrorKind::NotImplemented,
 
         ApiError::HttpRequest { .. } | ApiError::FileTransfersDisabled { .. } => ErrorKind::Io,
         ApiError::StageBinding { .. } => ErrorKind::StageBinding,
@@ -497,5 +539,33 @@ mod tests {
         };
         assert_eq!(err.kind(), ErrorKind::AuthenticationError);
         assert!(err.reauthentication_required());
+    }
+
+    #[test]
+    fn error_status_from_snowflake_projects_code_and_standard_reason() {
+        let err = query(RestError::InvalidSnowflakeResponse {
+            source: snowflake::SnowflakeResponseError::ResponseStatus {
+                status: reqwest::StatusCode::INTERNAL_SERVER_ERROR,
+                message: "Server Error".to_owned(),
+                location: loc(),
+            },
+            location: loc(),
+        });
+        let status = err.http_status().expect("status is projected");
+        assert_eq!(status.code(), 500);
+        assert_eq!(status.reason(), Some("Internal Server Error"));
+        assert_eq!(status.to_string(), "500 Internal Server Error");
+    }
+
+    #[test]
+    fn http_status_without_a_standard_reason_displays_only_the_code() {
+        let status = HttpStatus::from(reqwest::StatusCode::from_u16(599).expect("valid code"));
+        assert_eq!(status.reason(), None);
+        assert_eq!(status.to_string(), "599");
+    }
+
+    #[test]
+    fn errors_without_an_http_response_have_no_http_status() {
+        assert_eq!(ApiError::invalid_argument("row mode").http_status(), None);
     }
 }

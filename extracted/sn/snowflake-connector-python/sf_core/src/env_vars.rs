@@ -45,7 +45,17 @@ pub const XDG_CACHE_HOME: &str = "XDG_CACHE_HOME";
 pub const HOME: &str = "HOME";
 
 /// Disable automatic platform / cloud-provider detection.
+/// Only the literal `true`, case-insensitive, turns detection off.
 pub const SNOWFLAKE_DISABLE_PLATFORM_DETECTION: &str = "SNOWFLAKE_DISABLE_PLATFORM_DETECTION";
+
+/// When `true` (case-insensitive) or `1`, every connection builds a new REST
+/// HTTP client instead of reusing the driver's most recent one. Read once when
+/// the driver is created.
+pub const SNOWFLAKE_DISABLE_HTTP_CLIENT_CACHE: &str = "SNOWFLAKE_DISABLE_HTTP_CLIENT_CACHE";
+
+/// Per-detector platform-detection timeout in milliseconds.
+/// Used when the connection setting is unset.
+pub const SNOWFLAKE_PLATFORM_DETECTION_TIMEOUT_MS: &str = "SNOWFLAKE_PLATFORM_DETECTION_TIMEOUT_MS";
 
 /// Test-only override for the browser opener used during external-browser auth.
 /// Set to `"noop"` to suppress actual browser launches in tests.
@@ -63,13 +73,17 @@ pub const SNOWFLAKE_TROUBLESHOOTING_REPORT_PATH: &str = "SNOWFLAKE_TROUBLESHOOTI
 // Azure Workload Identity Federation
 //
 // All of the variables below are set by the Azure runtime (App Service /
-// Functions host, or the AKS Azure Workload Identity mutating webhook), not by
-// the driver or the user.
+// Functions host, Azure ML, or the AKS Azure Workload Identity mutating webhook),
+// not by the driver or the user.
 // ---------------------------------------------------------------------------
 
 /// Client ID of the user-assigned Managed Identity to request a token for.
-/// Unset ⇒ the system-assigned identity is used.
+/// Unset or empty ⇒ fall back to [`AZURE_CLIENT_ID`], then Azure ML's default
+/// identity (MSI endpoints only) or the system-assigned identity.
 pub const MANAGED_IDENTITY_CLIENT_ID: &str = "MANAGED_IDENTITY_CLIENT_ID";
+
+/// Azure ML default Managed Identity client ID; fallback only for MSI endpoints.
+pub const DEFAULT_IDENTITY_CLIENT_ID: &str = "DEFAULT_IDENTITY_CLIENT_ID";
 
 /// Local Managed Identity token endpoint exposed by the Azure App Service /
 /// Functions host. Paired with [`IDENTITY_HEADER`].
@@ -79,11 +93,11 @@ pub const IDENTITY_ENDPOINT: &str = "IDENTITY_ENDPOINT";
 /// the `X-IDENTITY-HEADER` request header.
 pub const IDENTITY_HEADER: &str = "IDENTITY_HEADER";
 
-/// Legacy (pre-2019) equivalent of [`IDENTITY_ENDPOINT`], still set by older
-/// Azure Functions runtimes.
+/// Local token endpoint exposed by Azure ML and legacy Azure Functions.
+/// Paired with [`MSI_SECRET`], using the `2017-09-01` MSI protocol.
 pub const MSI_ENDPOINT: &str = "MSI_ENDPOINT";
 
-/// Legacy (pre-2019) equivalent of [`IDENTITY_HEADER`].
+/// Shared secret for [`MSI_ENDPOINT`], sent in the `secret` request header.
 pub const MSI_SECRET: &str = "MSI_SECRET";
 
 /// AKS Workload Identity: client ID of the Entra ID application registration
@@ -121,9 +135,14 @@ pub const SNOWFLAKE_TLS_CIPHERS: &str = "SNOWFLAKE_TLS_CIPHERS";
 /// Unset or empty keeps `http://169.254.169.254`.
 pub const AWS_EC2_METADATA_SERVICE_ENDPOINT: &str = "AWS_EC2_METADATA_SERVICE_ENDPOINT";
 
-/// Operator/CI override read only from the process environment, never from the
-/// DSN, connection parameters, or the server. When set to `true` or `1`, GCS
-/// object URLs use the virtual-host style (`{bucket}.storage.googleapis.com`)
-/// even when the stage payload omits `useVirtualUrl`.
-pub const SNOWFLAKE_GCS_FORCE_VIRTUAL_STYLE_DOMAINS: &str =
-    "SNOWFLAKE_GCS_FORCE_VIRTUAL_STYLE_DOMAINS";
+/// OTLP export timeout in milliseconds. Applies when the signal-specific
+/// timeout below is unset. The OpenTelemetry default is 10000.
+pub const OTEL_EXPORTER_OTLP_TIMEOUT: &str = "OTEL_EXPORTER_OTLP_TIMEOUT";
+
+/// Trace-export timeout in milliseconds. Overrides `OTEL_EXPORTER_OTLP_TIMEOUT`
+/// for the OTLP trace client.
+pub const OTEL_EXPORTER_OTLP_TRACES_TIMEOUT: &str = "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT";
+
+/// Metrics-export timeout in milliseconds. Overrides `OTEL_EXPORTER_OTLP_TIMEOUT`
+/// for the OTLP metrics client.
+pub const OTEL_EXPORTER_OTLP_METRICS_TIMEOUT: &str = "OTEL_EXPORTER_OTLP_METRICS_TIMEOUT";

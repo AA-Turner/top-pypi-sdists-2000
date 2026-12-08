@@ -1,9 +1,9 @@
 Metadata-Version: 2.4
 Name: circuitbreaker
-Version: 2.1.3
+Version: 2.2.0
 Summary: Python Circuit Breaker pattern implementation
 Home-page: https://github.com/fabfuel/circuitbreaker
-Download-URL: https://github.com/fabfuel/circuitbreaker/archive/2.1.3.tar.gz
+Download-URL: https://github.com/fabfuel/circuitbreaker/archive/2.2.0.tar.gz
 Author: Fabian Fuelling
 Author-email: pypi@fabfuel.de
 License: BSD-3-Clause
@@ -14,9 +14,13 @@ Classifier: Operating System :: POSIX
 Classifier: Operating System :: MacOS
 Classifier: Operating System :: Unix
 Classifier: Programming Language :: Python
-Classifier: Programming Language :: Python :: 3.8
-Classifier: Programming Language :: Python :: 3.9
 Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
+Requires-Python: >=3.10
 License-File: LICENSE.rst
 Dynamic: author
 Dynamic: author-email
@@ -27,6 +31,7 @@ Dynamic: home-page
 Dynamic: license
 Dynamic: license-file
 Dynamic: platform
+Dynamic: requires-python
 Dynamic: summary
 
 CircuitBreaker
@@ -201,5 +206,9 @@ Or via the decorator proxy::
 Monitoring
 ----------
 To keep track of the health of your application and the state of your circuit breakers, every circuit breaker registers itself at the ``CircuitBreakerMonitor``. You can receive all registered circuit breakers via ``CircuitBreakerMonitor.get_circuits()``.
+
+To retrieve a single circuit breaker, use ``CircuitBreakerMonitor.get(name)``. If several circuit breakers share a name, e.g. functions with the same name in different modules, ``get(name)`` returns the one registered last. You can retrieve each of them by its name prefixed with the module, e.g. ``CircuitBreakerMonitor.get('example_a.func')``. ``get_circuits()``, ``get_open()`` and ``get_closed()`` always include all of them.
+
+To remove all registered circuit breakers, e.g. between tests, call ``CircuitBreakerMonitor.clear()``.
 
 To get an aggregated health status, you can ask the Monitor via ``CircuitBreakerMonitor.all_closed()``. Or you can retrieve the currently open circuits via ``CircuitBreakerMonitor.get_open()`` and the closed circuits via ``CircuitBreakerMonitor.get_closed()``.

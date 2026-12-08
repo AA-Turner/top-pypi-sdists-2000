@@ -32,6 +32,9 @@ _logger.propagate = False  # This logger is very verbose so disable propogation.
 
 DEFAULT_CA_CERTS: Optional[str] = None
 DEFAULT_USER_AGENT = f"elastic-transport-python/{__version__}"
+# Applied when request_timeout is None, so that an unreachable
+# node still fails fast instead of waiting on the OS.
+DEFAULT_CONNECT_TIMEOUT = 10.0
 # TlsError is raised by the fingerprint pin and must not be wrapped again.
 RERAISE_EXCEPTIONS = (RecursionError, asyncio.CancelledError, TlsError)
 BUILTIN_EXCEPTIONS = (
@@ -108,6 +111,9 @@ class BaseNode:
         self.headers.setdefault("connection", "keep-alive")
         self.headers.setdefault("user-agent", DEFAULT_USER_AGENT)
         self._http_compress = bool(config.http_compress or False)
+        self._http_compress_level = (
+            9 if config.http_compress_level is None else config.http_compress_level
+        )
         if config.http_compress:
             self.headers["accept-encoding"] = "gzip"
 
@@ -194,6 +200,8 @@ class BaseNode:
         :param request_timeout: Amount of time to wait for the first
             response bytes to arrive before raising a
             :class:`elastic_transport.ConnectionTimeout` error.
+            ``None`` waits indefinitely for the response, while
+            connecting to the node is still limited to 10 seconds.
         :raises:
             :class:`elastic_transport.ConnectionError`,
             :class:`elastic_transport.ConnectionTimeout`,

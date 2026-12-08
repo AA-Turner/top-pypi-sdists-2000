@@ -1,7 +1,9 @@
-use super::scheduler::TransferScheduler;
 use crate::apis::database_driver_v1::PutGetResultsetFlavor;
 use crate::apis::operation_ctx::CleanupScope;
 use crate::compression_types::CompressionType;
+#[cfg(test)]
+use crate::governor::Governor;
+pub use crate::governor::TransferOp;
 use crate::sensitive::SensitiveString;
 use crate::tls::RootStoreProvider;
 use crate::tls::config::TlsConfig;
@@ -128,6 +130,9 @@ pub struct UploadData {
     /// Directory used to resolve a relative `src_location_pattern`. Absolute
     /// `src_location_pattern` is left unchanged.
     pub cwd: Option<PathBuf>,
+    /// Command-scoped transfer admission handle. Not stored on [`StageInfo`]
+    /// (credential snapshots would pin the RAII registration).
+    pub transfer: TransferOp,
 }
 
 // TODO: SNOW-3643409 - decouple large bindings and PUT/GET interfaces
@@ -145,6 +150,39 @@ pub struct SingleUploadData {
     pub multipart: MultipartParams,
     pub put_compress_level: u32,
     pub put_tempdir: Option<PathBuf>,
+    /// Command-scoped transfer admission handle. Cloned per file in a PUT.
+    pub transfer: TransferOp,
+}
+
+impl SingleUploadData {
+    /// The upload of one `SYSTEM$BIND` CSV payload. The result is never
+    /// surfaced to the application, so no wrapper flavor or
+    /// compression-detection preset applies. The payload is supplied in memory
+    /// as `"0"` and gzipped by the driver.
+    pub fn bind_stage_csv(
+        stage_info: StageInfo,
+        encryption_material: Option<EncryptionMaterial>,
+        overwrite: bool,
+        multipart: MultipartParams,
+        transfer: TransferOp,
+    ) -> Self {
+        Self {
+            source: ByteSource::Path("0".into()),
+            filename: "0".to_string(),
+            stage_info,
+            encryption_material,
+            auto_compress: true,
+            source_compression: SourceCompressionParam::None,
+            overwrite,
+            flavor: PutGetResultsetFlavor::default(),
+            legacy_odbc_compression_autodetect: false,
+            skip_upload_on_content_match: false,
+            multipart,
+            put_compress_level: 9,
+            put_tempdir: None,
+            transfer,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -187,6 +225,8 @@ pub struct DownloadData {
     /// Directory used to resolve a relative `local_location`. Absolute
     /// `local_location` is left unchanged.
     pub cwd: Option<PathBuf>,
+    /// Command-scoped transfer admission handle. Cloned once per file.
+    pub transfer: TransferOp,
 }
 
 #[derive(Debug)]
@@ -206,6 +246,8 @@ pub struct SingleDownloadData {
     /// Forwarded from `DownloadData.unsafe_file_write`; see that field for
     /// semantics.
     pub unsafe_file_write: bool,
+    /// Command-scoped transfer admission handle for this file.
+    pub transfer: TransferOp,
 }
 
 /// Bytes plus metadata returned by the cloud transfer layer for a single
@@ -247,12 +289,14 @@ pub struct UploadResult {
 #[derive(Debug, Clone)]
 pub struct DownloadResult {
     pub file: String,
+    pub local_file: String,
+    pub cloud_size: i64,
     pub size: i64,
     pub status: String,
     pub message: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceCompressionParam {
     Gzip,
     Bzip2,
@@ -266,12 +310,35 @@ pub enum SourceCompressionParam {
     AutoDetect,
 }
 
+impl SourceCompressionParam {
+    /// Parses a PUT `SOURCE_COMPRESSION` value, case-insensitively.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name.to_ascii_uppercase().as_str() {
+            "AUTO_DETECT" => Self::AutoDetect,
+            "GZIP" => Self::Gzip,
+            "BZIP2" => Self::Bzip2,
+            "BROTLI" => Self::Brotli,
+            "ZSTD" => Self::Zstd,
+            "DEFLATE" => Self::Deflate,
+            "RAW_DEFLATE" => Self::RawDeflate,
+            "PARQUET" => Self::Parquet,
+            "ORC" => Self::Orc,
+            "NONE" => Self::None,
+            _ => return None,
+        })
+    }
+}
+
 /// Cloud storage location type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocationType {
     S3,
     Gcs,
     Azure,
+    /// Stage I/O served by the registered [`crate::xp_backend::SnowflakeBackend`]
+    /// instead of a cloud provider. Built by [`StageInfo::for_xp_backend`];
+    /// GS responses have no location type that maps to it.
+    XpBackend,
 }
 
 impl fmt::Display for LocationType {
@@ -280,6 +347,7 @@ impl fmt::Display for LocationType {
             LocationType::S3 => f.write_str("S3"),
             LocationType::Gcs => f.write_str("GCS"),
             LocationType::Azure => f.write_str("Azure"),
+            LocationType::XpBackend => f.write_str("XpBackend"),
         }
     }
 }
@@ -308,24 +376,33 @@ pub struct StageInfo {
     pub use_s3_regional_url: bool,
     /// Azure storage account name (required for Azure Blob Storage).
     pub storage_account: Option<String>,
-    /// TLS configuration for storage HTTP clients (S3/GCS/Azure). Carried on
-    /// `StageInfo` so every `create_*_client` site can honour CRL, custom root
-    /// store, and the protocol-version window without threading them through
-    /// the transfer call chain. Always set by `StageTransport` — see that
-    /// type's doc comment for how the wire-decode converters enforce this.
-    pub tls_config: TlsConfig,
-    /// Driver-owned CRL manager for storage TLS clients. Always set by
-    /// `StageTransport` alongside `tls_config`.
-    pub crl_manager: crate::crl::ConnectionCrl,
-    /// Driver-owned system root certificates for storage TLS clients. Always
-    /// set by `StageTransport` alongside `tls_config`.
-    pub root_store_provider: RootStoreProvider,
-    /// Explicit proxy config for the storage HTTP clients (S3/GCS/Azure).
-    /// Always set by `StageTransport` alongside `tls_config`.
-    pub proxy_config: crate::tls::config::ProxyConfig,
+    /// TLS, proxy, CRL and root-store settings for the storage HTTP clients,
+    /// carried here so every `create_*_client` site can build a client without
+    /// threading them through the transfer call chain.
+    pub transport: StageTransport,
 }
 
 impl StageInfo {
+    /// A stage served by the XP backend. `stage_dir` is the stage reference
+    /// the host resolves (e.g. `@stage/dir`); `key_prefix` holds it with exactly
+    /// one trailing `/`. The cloud fields stay empty.
+    pub fn for_xp_backend(stage_dir: &str, transport: &StageTransport) -> Self {
+        Self {
+            location_type: LocationType::XpBackend,
+            bucket: String::new(),
+            key_prefix: format!("{}/", stage_dir.trim_end_matches('/')),
+            region: String::new(),
+            creds: CloudCredentials::None,
+            endpoint: None,
+            presigned_url: None,
+            use_virtual_url: false,
+            use_regional_url: false,
+            use_s3_regional_url: false,
+            storage_account: None,
+            transport: transport.clone(),
+        }
+    }
+
     /// Returns a copy of `self` with `creds` and `presigned_url` overlaid
     /// from `snapshot`. `presigned_url` is overlaid only when the snapshot
     /// carries one — this keeps S3/Azure callers from clobbering an inherited
@@ -341,34 +418,32 @@ impl StageInfo {
 }
 
 /// Bundles the storage-transport settings that a GS PUT/GET response knows
-/// nothing about: TLS configuration, proxy configuration, the CRL manager, and
-/// the driver's root-store provider. `StageInfo` needs all four, but the
-/// wire-decoded response (parsed in `rest::snowflake::query_response`) only
-/// ever carries bucket/creds/region — the transport settings live on the
-/// connection, one layer up.
+/// nothing about: TLS configuration, proxy configuration, the CRL manager, the
+/// driver's root-store provider, and the command's [`TransferOp`].
 ///
-/// Before this type existed, `query_response::Data::to_file_upload_data` /
-/// `to_bind_stage_upload_data` / `to_file_download_data` returned a
-/// `StageInfo` with the transport fields left at their defaults, and every
-/// caller had to remember to overwrite them afterward. Three call sites
-/// forgot at various points (fixed ad hoc). Requiring `&StageTransport` as a
-/// parameter on those converters closes the gap structurally: a caller can no
-/// longer obtain an `UploadData` / `DownloadData` / `SingleUploadData` without
-/// supplying every transport setting — the compiler enforces it instead of a
-/// code reviewer.
+/// `StageInfo` needs TLS/proxy/CRL/root-store configuration, but the
+/// wire-decoded response only carries bucket/credentials/region. The transport
+/// settings live on the connection, one layer up.
+///
+/// Requiring `&StageTransport` on the converters closes the gap structurally:
+/// a caller can no longer obtain an `UploadData` / `DownloadData` /
+/// `SingleUploadData` without supplying every transport setting and a
+/// registered transfer operation. The resulting [`StageInfo`] and transfer
+/// data share clones of that command-scoped operation.
 #[derive(Debug, Clone)]
 pub struct StageTransport {
     pub tls_config: TlsConfig,
     pub proxy_config: crate::tls::config::ProxyConfig,
     pub crl_manager: crate::crl::ConnectionCrl,
     pub root_store_provider: RootStoreProvider,
+    pub transfer: TransferOp,
 }
 
 impl StageTransport {
     /// Default transport bundle for `query_response` unit tests that don't
-    /// exercise TLS/proxy/CRL behavior and only need some value to satisfy
-    /// the required parameter. Not reachable outside the crate's own test
-    /// build — production code always threads real connection settings.
+    /// exercise TLS/proxy/CRL/governor behavior and only need some value to
+    /// satisfy the required parameter. Not reachable outside the crate's own
+    /// test build — production code always threads real connection settings.
     #[cfg(test)]
     pub(crate) fn for_test() -> Self {
         Self {
@@ -376,6 +451,7 @@ impl StageTransport {
             proxy_config: crate::tls::config::ProxyConfig::default(),
             crl_manager: crate::crl::CrlManager::new().connection_crl(),
             root_store_provider: RootStoreProvider::new(),
+            transfer: Governor::new().register_command(1),
         }
     }
 }
@@ -396,6 +472,9 @@ pub enum CloudCredentials {
     },
     /// Azure Blob Storage credentials (SAS token).
     Azure { sas_token: SensitiveString },
+    /// [`LocationType::XpBackend`] stages carry no credentials; the backend
+    /// authenticates the transfer.
+    None,
 }
 
 /// Encryption material for file transfer.
@@ -808,8 +887,7 @@ pub trait StageInfoRefresher: Send + Sync {
 }
 
 /// Per-transfer capabilities threaded down the PUT/GET spine: how to refresh
-/// expiring stage credentials, where to register cancellation cleanup, and which
-/// budget the transfer's cloud requests draw on.
+/// expiring stage credentials and where to register cancellation cleanup.
 ///
 /// Bundled for the reason [`StageTransport`] is (see its doc comment) — loose
 /// optional parameters on this chain get forgotten at a call site.
@@ -832,27 +910,26 @@ pub struct TransferCtx<'a> {
     /// this transfer — an internal caller, a test, or an RPC not marked
     /// `async_first` — so nothing is registered.
     pub cleanup: Option<&'a CleanupScope>,
-    /// The budget every cloud request of the transfer draws on, shared across the
-    /// batch's files. The multipart control requests (create/complete/abort)
-    /// and the cancellation abort path are the exceptions.
-    ///
-    /// `None` means the caller has no batch to share with — an internal
-    /// single-file caller or a test — and the callee builds a batch-of-one
-    /// scheduler sized from its own `MultipartParams`
-    /// (`file_manager::scheduler_for`).
-    pub(crate) scheduler: Option<&'a TransferScheduler>,
     /// The batch HTTP client when this transfer joined a `BatchTransport`.
     /// `None` means a single-file caller or test; the callee builds its own.
-    pub(crate) http: Option<&'a super::cloud_http::StorageHttp>,
+    pub(crate) http_client: Option<&'a super::cloud_http::StorageHttpClient>,
     /// Shared `S3Client` for the command when this transfer joined a
     /// `BatchTransport` on an S3 stage. `None` for single-file callers, tests,
     /// and non-S3 clouds.
     pub(crate) s3_client_cache: Option<&'a super::s3_transfer::BatchS3ClientCache>,
+    /// The connection's storage HTTP client cache. `None` (internal callers,
+    /// tests) builds a fresh client per command.
+    pub(crate) http_client_cache: Option<&'a super::cloud_http::StorageHttpClientCache>,
+    /// The registered XP backend. Set for [`LocationType::XpBackend`] stages and
+    /// `None` for every cloud transfer.
+    pub(crate) backend: Option<&'a dyn crate::xp_backend::SnowflakeBackend>,
+    /// Lists stage files for [`LocationType::XpBackend`] transfers. `None` for
+    /// an XP transfer that never lists, such as an upload with overwrite.
+    pub(crate) lister: Option<&'a dyn crate::xp_backend::StageLister>,
 }
 
 impl<'a> TransferCtx<'a> {
-    /// Credential refresh only — for a transfer that cannot be cancelled and has
-    /// no batch budget to join.
+    /// Credential refresh only — for a transfer that cannot be cancelled.
     pub fn with_refresher(refresher: &'a dyn StageInfoRefresher) -> Self {
         Self {
             refresher: Some(refresher),
@@ -861,8 +938,9 @@ impl<'a> TransferCtx<'a> {
     }
 
     /// Refresh + cleanup, from the optional handles the callers hold. Leaves
-    /// `scheduler`/`http` unset; chain [`Self::with_scheduler`] to join a
-    /// batch budget.
+    /// the batch HTTP and S3 clients unset; [`super::BatchTransport`] supplies
+    /// them. The connection HTTP-client cache is also unset; chain
+    /// [`Self::with_http_client_cache`] when one is available.
     pub fn new(
         refresher: Option<&'a dyn StageInfoRefresher>,
         cleanup: Option<&'a CleanupScope>,
@@ -870,20 +948,43 @@ impl<'a> TransferCtx<'a> {
         Self {
             refresher,
             cleanup,
-            scheduler: None,
-            http: None,
+            http_client: None,
             s3_client_cache: None,
+            http_client_cache: None,
+            backend: None,
+            lister: None,
         }
     }
 
-    /// Joins `scheduler`'s budget, so this transfer's cloud requests are counted
-    /// against the same ceiling as the rest of its batch.
-    ///
-    /// Crate-internal alongside the field it sets: [`TransferScheduler`] is not
-    /// on the public surface, so an external caller has nothing to pass here.
-    pub(crate) fn with_scheduler(self, scheduler: &'a TransferScheduler) -> Self {
+    /// Joins the registered XP backend and its stage lister for
+    /// [`LocationType::XpBackend`] transfers.
+    pub(crate) fn with_xp_backend(
+        self,
+        backend: &'a dyn crate::xp_backend::SnowflakeBackend,
+        lister: &'a dyn crate::xp_backend::StageLister,
+    ) -> Self {
         Self {
-            scheduler: Some(scheduler),
+            backend: Some(backend),
+            lister: Some(lister),
+            ..self
+        }
+    }
+
+    /// Joins the registered XP backend, without a stage lister, for an XP
+    /// transfer that never lists.
+    pub(crate) fn with_backend(self, backend: &'a dyn crate::xp_backend::SnowflakeBackend) -> Self {
+        Self {
+            backend: Some(backend),
+            ..self
+        }
+    }
+
+    pub(crate) fn with_http_client_cache(
+        self,
+        cache: &'a super::cloud_http::StorageHttpClientCache,
+    ) -> Self {
+        Self {
+            http_client_cache: Some(cache),
             ..self
         }
     }

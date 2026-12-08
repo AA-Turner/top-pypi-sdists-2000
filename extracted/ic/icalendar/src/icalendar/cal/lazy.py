@@ -255,7 +255,7 @@ class LazyCalendar(Calendar):
         """Whether the subcomponents will be parsed lazily.
 
         .. note:: If you believe that the calendar parses more than it should,
-            please `open an issue <https://github.com/collective/icalendar/issues/new?template=bug_report.md>`_.
+            please `open an issue <https://github.com/PyCalendar/icalendar/issues/new?template=bug_report.md>`_.
 
         Returns:
             ``True`` if subcomponents are deferred and not yet parsed.

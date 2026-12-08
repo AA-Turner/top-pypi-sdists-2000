@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 extern crate tracing;
 extern crate tracing_subscriber;
 
@@ -19,6 +21,7 @@ pub mod xp_backend;
 // Public for integration tests; only `types` and specific transfer functions are re-exported.
 pub mod file_manager;
 pub mod fs_adapter;
+pub mod governor;
 pub mod handle_manager;
 pub mod http;
 pub mod logging;

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 import gc
 import importlib
 import importlib.util
@@ -67,7 +68,6 @@ DATA_PATH = Path(__file__).parent.parent / "data" / "dynamic_models"
 
 
 def make_object_schema(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
-    """Create a simple object schema."""
     schema: dict[str, Any] = {"type": "object", "properties": properties}
     if required:
         schema["required"] = required
@@ -173,6 +173,41 @@ def test_asyncapi_dynamic_models() -> None:
     assert models["User"].model_validate({"name": "Alice"}).model_dump(mode="json") == {"name": "Alice"}
 
 
+@pytest.mark.parametrize("cache_size", [0, 128])
+@pytest.mark.parametrize("module_split_mode", [None, ModuleSplitMode.Single])
+@pytest.mark.parametrize("generate_module", [False, True], ids=["models", "module"])
+def test_generation_without_module_name_leaves_builtins_unchanged(
+    generate_module: bool, module_split_mode: ModuleSplitMode | None, cache_size: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test the generated classes do not get the ``builtins`` module, whose namespace Pydantic would change."""
+    schema = {
+        "$defs": {
+            "Node": {
+                "type": "object",
+                "properties": {"children": {"type": "array", "items": {"$ref": "#/$defs/Node"}}},
+            }
+        },
+        "$ref": "#/$defs/Node",
+    }
+    config = make_config(module_split_mode=module_split_mode)
+    builtins_namespace = vars(builtins)
+    monkeypatch.delitem(builtins_namespace, "__builtins__", raising=False)
+    before = dict(builtins_namespace)
+
+    def generate_classes() -> dict[str, type]:
+        if generate_module:
+            return dict(generate_dynamic_module(schema, config=config, cache_size=cache_size).models)
+        return generate_dynamic_models(schema, config=config, cache_size=cache_size)
+
+    models = generate_classes()
+    generate_classes()
+
+    assert builtins_namespace.keys() ^ before.keys() == set()
+    node = pydantic.TypeAdapter(models["Node"]).validate_python({"children": [{}]})
+    assert node.model_dump(mode="json") == {"children": [{"children": None}]}
+    assert models["Node"].__module__ != "builtins"
+
+
 def test_enum_model() -> None:
     """Test generating model with enum and validating enum values."""
     schema = make_object_schema({"status": {"type": "string", "enum": ["active", "inactive"]}})
@@ -271,8 +306,8 @@ def test_generated_root_model_aliases(
         "shared_root_identity_matches": (models["ZNumber"] is ImportedIntegerRoot) == use_aliases,
         "shared_root_module_unchanged": ImportedIntegerRoot.__module__ == original_module,
         "regular_module_matches": models["PlainObject"].__module__
-        == (f"{module_name}.plain_object" if module_split_mode and module_name else module_name or "builtins")
-        if module_split_mode is None or module_name
+        == (f"{module_name}.plain_object" if module_split_mode and module_name else module_name)
+        if module_name
         else models["PlainObject"].__module__.startswith("_dcg_dynamic_"),
         "imported_target_error": str(error.value),
         "registered_module_restored": sys.modules.get(module_name or "") is registered_module,
@@ -389,7 +424,6 @@ def test_root_model_alias_cli_output_is_unchanged(tmp_path: Path, use_aliases: b
 
 
 def test_circular_reference() -> None:
-    """Test generating models with circular references."""
     schema: dict[str, Any] = {
         "$defs": {
             "Node": {
@@ -601,7 +635,6 @@ def test_module_name_of_importable_module(
 
 
 def test_target_model_names_filters_single_model() -> None:
-    """Test filtering returned dynamic models to a single requested model."""
     schema = make_object_schema({"name": {"type": "string"}}, required=["name"])
 
     models = generate_dynamic_models(schema, config=make_config(class_name="User"), target_model_names=["User"])
@@ -629,7 +662,6 @@ def test_target_model_names_with_module_name() -> None:
 
 
 def test_target_model_names_filters_multiple_models() -> None:
-    """Test filtering returned dynamic models to multiple requested models."""
     schema: dict[str, Any] = {
         "openapi": "3.0.0",
         "info": {"title": "User API", "version": "1.0.0"},
@@ -731,7 +763,6 @@ def test_target_model_names_rejects_invalid_names() -> None:
 
 
 def test_cache_disabled() -> None:
-    """Test that caching can be disabled."""
     schema = make_object_schema({"name": {"type": "string"}})
     models1 = generate_dynamic_models(schema, cache_size=0)
     models2 = generate_dynamic_models(schema, cache_size=0)
@@ -746,7 +777,6 @@ def test_cache_eviction() -> None:
 
 
 def test_cache_shrinks_when_smaller_size_requested() -> None:
-    """Test that cache shrinks when a smaller cache_size is used."""
     schemas = [make_object_schema({f"field{i}": {"type": "string"}}) for i in range(5)]
     for schema in schemas:
         generate_dynamic_models(schema, cache_size=10)
@@ -768,14 +798,12 @@ def test_cache_hit_shrinks_when_smaller_size_requested() -> None:
 
 
 def test_clear_cache() -> None:
-    """Test clearing the cache."""
     generate_dynamic_models(make_object_schema({"name": {"type": "string"}}))
     assert clear_dynamic_models_cache() == 1
     assert clear_dynamic_models_cache() == 0
 
 
 def test_concurrent_same_schema() -> None:
-    """Test concurrent access with the same schema."""
     schema = make_object_schema({"name": {"type": "string"}})
     results: list[dict[str, type]] = []
 
@@ -793,7 +821,6 @@ def test_concurrent_same_schema() -> None:
 
 
 def test_concurrent_different_schemas() -> None:
-    """Test concurrent access with different schemas."""
     schemas = [make_object_schema({f"field{i}": {"type": "string"}}) for i in range(5)]
     results: list[dict[str, type]] = []
 
@@ -923,7 +950,6 @@ def test_allow_leading_underscore_class_name() -> None:
 
 
 def test_non_serializable_schema_skips_cache() -> None:
-    """Test that non-JSON-serializable schemas skip caching."""
     from datamodel_code_generator.dynamic import _make_cache_key
 
     schema: dict[str, Any] = {"type": "object", "properties": {"name": {"type": "string"}}, "custom": object()}
@@ -1323,7 +1349,6 @@ def test_multi_module_output_restores_existing_module_name() -> None:
 
 
 def test_execute_multi_module_no_models() -> None:
-    """Test _execute_multi_module with code that has no models."""
     from datamodel_code_generator.dynamic import _execute_multi_module
 
     modules = {

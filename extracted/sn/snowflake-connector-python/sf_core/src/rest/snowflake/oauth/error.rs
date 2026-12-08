@@ -5,12 +5,13 @@
 //! Marked `pub(crate)` because the wiring layer translates these into
 //! the driver-facing `RestError` / `AuthError` taxonomy. Crate-internal
 //! callers should match on variants to make eviction / refresh decisions
-//! (e.g. `RefreshTokenExchange` should drop the cached refresh token and
-//! replay the full flow).
+//! (e.g. `RefreshTokenExchange` carries the cause that decides whether the
+//! cached refresh token is dropped before the full flow is replayed).
 
+use crate::http::retry::HttpError;
 use crate::logging::url_for_log;
 use crate::token_cache::TokenCacheError;
-use snafu::{Location, Snafu};
+use snafu::{IntoError, Location, Snafu};
 
 #[derive(Debug, Snafu, error_trace::ErrorTrace)]
 #[snafu(visibility(pub(crate)))]
@@ -38,6 +39,24 @@ pub enum OAuthError {
         location: Location,
     },
 
+    /// A pasted redirect URL differs from the advertised redirect URI in
+    /// scheme, host, effective port or path. The pasted URL carries the
+    /// authorization code, so it is not part of the message.
+    #[snafu(display("Pasted URL does not match the OAuth redirect URI"))]
+    RedirectUriMismatch {
+        #[snafu(implicit)]
+        location: Location,
+    },
+
+    /// The redirect-input provider failed or was cancelled before it
+    /// produced a redirect URL.
+    #[snafu(display("Redirect input failed: {reason}"))]
+    RedirectInputFailed {
+        reason: String,
+        #[snafu(implicit)]
+        location: Location,
+    },
+
     /// IdP returned `error=...&error_description=...` either on the
     /// authorize redirect or in the token-endpoint response.
     #[snafu(display("Identity Provider responded with error: {error}: {description}"))]
@@ -61,13 +80,18 @@ pub enum OAuthError {
         #[snafu(implicit)]
         location: Location,
     },
+    #[snafu(display("Browser response renderer failed: {reason}"))]
+    BrowserResponseRenderer {
+        reason: String,
+        #[snafu(implicit)]
+        location: Location,
+    },
 
     /// End-to-end `authentication_timeout` budget expired during the
     /// OAuth flow — covers the loopback wait, the IdP token exchange
-    /// (or refresh), and any retry attempt (drift B.3; `features/auth/NOMIRROR/oauth.md`
-    /// §2). Distinct from [`Self::BrowserTimeout`] so callers can
-    /// distinguish "browser leg ran too long" from "the whole flow
-    /// budget was exhausted".
+    /// (or refresh), and any retry attempt. Distinct from
+    /// [`Self::BrowserTimeout`] so callers can distinguish "browser leg
+    /// ran too long" from "the whole flow budget was exhausted".
     #[snafu(display("OAuth authentication budget exceeded after {elapsed_secs}s"))]
     AuthenticationTimeout {
         elapsed_secs: u64,
@@ -113,10 +137,13 @@ pub enum OAuthError {
         location: Location,
     },
 
-    /// Refresh-token exchange failed. Caller should evict the refresh
-    /// token from cache and replay the full flow.
+    /// Refresh-token exchange failed. The caller replays the full flow and
+    /// uses `source` to decide whether the cached refresh token can still be
+    /// used.
     #[snafu(display("OAuth refresh-token exchange failed"))]
     RefreshTokenExchange {
+        #[snafu(source(from(OAuthError, Box::new)))]
+        source: Box<OAuthError>,
         #[snafu(implicit)]
         location: Location,
     },
@@ -130,41 +157,18 @@ pub enum OAuthError {
         location: Location,
     },
 
-    /// A security-relevant OAuth value -- the PKCE verifier, CSRF `state`, or
-    /// DPoP `jti` -- could not be drawn from AWS-LC's DRBG.
-    ///
-    /// Fails the login or proof rather than falling back to another source.
-    /// Under `fips`, that would draw security randomness outside AWS-LC
-    /// and undermine the build's module boundary. As with
-    /// `DPoPProofGeneration`, `Unspecified` carries no detail: AWS-LC does not
-    /// report why a primitive failed.
-    #[snafu(display("Failed to generate OAuth random value ({purpose})"))]
+    /// The PKCE verifier or CSRF `state` could not be drawn from AWS-LC's DRBG.
+    #[snafu(transparent)]
     RandomGeneration {
-        /// Names the value, never carries it -- these must not reach a log.
-        purpose: &'static str,
-        source: aws_lc_rs::error::Unspecified,
+        source: crate::crypto::random::RandomError,
         #[snafu(implicit)]
         location: Location,
     },
 
-    /// DPoP proof JWT could not be constructed because of an underlying
-    /// AWS-LC primitive (key generation, signing, coordinate export).
-    ///
-    /// `Unspecified` carries no detail by design -- AWS-LC does not report
-    /// why a primitive failed, so there is nothing to propagate beyond the
-    /// operation that failed.
-    #[snafu(display("Failed to generate DPoP proof JWT"))]
-    DPoPProofGeneration {
-        source: aws_lc_rs::error::Unspecified,
-        #[snafu(implicit)]
-        location: Location,
-    },
-
-    /// DPoP JWK could not be parsed (e.g. unsupported `kty`/`crv` or
-    /// a missing required field on a cached bundled JWK).
-    #[snafu(display("DPoP JWK could not be parsed: {reason}"))]
-    DPoPJwkParse {
-        reason: String,
+    /// DPoP key handling or proof construction failed.
+    #[snafu(transparent)]
+    DPoP {
+        source: crate::crypto::dpop::DPoPError,
         #[snafu(implicit)]
         location: Location,
     },
@@ -203,6 +207,46 @@ pub enum OAuthError {
         #[snafu(implicit)]
         location: Location,
     },
+    #[snafu(display(
+        "OAuth token request got {previous}, and its retry was rejected with invalid_grant; the first request may have used the authorization code"
+    ))]
+    AuthorizationCodeRetryRejected {
+        previous: String,
+        #[snafu(implicit)]
+        location: Location,
+    },
+    #[snafu(display("OAuth token endpoint responded with HTTP {status}"))]
+    TokenEndpointStatus {
+        status: u16,
+        #[snafu(implicit)]
+        location: Location,
+    },
+}
+
+/// Timeouts carry no flow clock, so their `elapsed_secs` is a placeholder that
+/// [`OAuthHttpClient`](super::http_client::OAuthHttpClient) replaces with the
+/// time since the flow started.
+impl From<HttpError> for OAuthError {
+    fn from(err: HttpError) -> Self {
+        match err {
+            HttpError::Transport { source, .. } => TransportSnafu.into_error(source),
+            HttpError::DeadlineExceeded { elapsed, .. } => AuthenticationTimeoutSnafu {
+                elapsed_secs: elapsed.as_secs(),
+            }
+            .build(),
+            HttpError::RetryAfterExceeded { .. } | HttpError::ResponseTimeout { .. } => {
+                AuthenticationTimeoutSnafu { elapsed_secs: 0u64 }.build()
+            }
+            HttpError::ResponseTooLarge { max_size, .. } => ResponseBodyTooLargeSnafu {
+                max_bytes: max_size as u64,
+            }
+            .build(),
+            HttpError::MaxAttempts { last_status, .. } => TokenEndpointStatusSnafu {
+                status: last_status.as_u16(),
+            }
+            .build(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -253,6 +297,7 @@ mod tests {
         let variants: Vec<OAuthError> = vec![
             OAuthError::StateMismatch { location: mock_loc },
             OAuthError::MissingAuthorizationCode { location: mock_loc },
+            OAuthError::RedirectUriMismatch { location: mock_loc },
             // `IdpError` is the one variant whose payload could be tempted to
             // hold a token. The cross-driver convention is that only the
             // server-supplied `error` slug + `error_description` are stored,
@@ -265,7 +310,13 @@ mod tests {
                 location: mock_loc,
             },
             OAuthError::BrowserTimeout { location: mock_loc },
-            OAuthError::RefreshTokenExchange { location: mock_loc },
+            OAuthError::RefreshTokenExchange {
+                source: Box::new(OAuthError::TokenEndpointStatus {
+                    status: 503,
+                    location: mock_loc,
+                }),
+                location: mock_loc,
+            },
             OAuthError::MissingAccessToken { location: mock_loc },
             OAuthError::DPoPNonceRequired { location: mock_loc },
         ];

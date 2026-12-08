@@ -2431,6 +2431,22 @@ class PdfPipelineOptions(PaginatedPipelineOptions):
             )
         ),
     ] = False
+    form_field_keying: Annotated[
+        Literal["geometric", "classifier"],
+        Field(
+            description=(
+                "How extract_form_fields chooses the key of each widget outside detected tables. "
+                "'classifier' (default): a gradient-boosted tree model, evaluated with numpy on the "
+                "CPU, scores geometric key candidates together with candidates from the page's words "
+                "(a part of a text line, stacked lines, a caption along the row, a column header) and "
+                "keeps the best per widget. Its model is downloaded from Hugging Face (docling-project/"
+                "docling-form-field-classifier), or read from artifacts_path. 'geometric': a small "
+                "integer program over the geometric candidates, with no model. Widgets in detected "
+                "tables are keyed from their own cell in both modes, and a page without word cells "
+                "uses 'geometric'."
+            )
+        ),
+    ] = "classifier"
     do_ocr: Annotated[
         bool,
         Field(
@@ -2652,6 +2668,19 @@ class PdfPipelineOptions(PaginatedPipelineOptions):
             )
         ),
     ] = 100
+    max_pages_in_flight: Annotated[
+        int | None,
+        Field(
+            ge=1,
+            description=(
+                "Maximum number of pages of one document that are inside the threaded pipeline at the same time. "
+                "Each page holds its rendered image until the last stage, so this bounds peak memory independently "
+                "of the document length. When not set, twice the largest of `ocr_batch_size`, `layout_batch_size` "
+                "and `table_batch_size` is used, at least 8, so each stage can fill a batch. A value below the largest batch "
+                "size makes stages run partial batches. Only used by `StandardPdfPipeline` (threaded mode)."
+            ),
+        ),
+    ] = None
     # Shutdown control
     stage_shutdown_timeout_seconds: Annotated[
         float,

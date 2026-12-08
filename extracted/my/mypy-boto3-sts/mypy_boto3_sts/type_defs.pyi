@@ -166,8 +166,8 @@ class AssumeRoleWithSAMLRequestTypeDef(TypedDict):
 
 class AssumeRoleWithWebIdentityRequestTypeDef(TypedDict):
     RoleArn: str
-    RoleSessionName: str
     WebIdentityToken: str
+    RoleSessionName: NotRequired[str]
     ProviderId: NotRequired[str]
     PolicyArns: NotRequired[Sequence[PolicyDescriptorTypeTypeDef]]
     Policy: NotRequired[str]

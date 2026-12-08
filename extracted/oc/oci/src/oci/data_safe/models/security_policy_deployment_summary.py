@@ -15,6 +15,10 @@ class SecurityPolicyDeploymentSummary(object):
     The resource represents the state of the deployment of a security policy on a target.
     """
 
+    #: A constant which can be used with the override_policy_conditions property of a SecurityPolicyDeploymentSummary.
+    #: This constant has a value of "UNIFIED_AUDIT_POLICY"
+    OVERRIDE_POLICY_CONDITIONS_UNIFIED_AUDIT_POLICY = "UNIFIED_AUDIT_POLICY"
+
     #: A constant which can be used with the lifecycle_state property of a SecurityPolicyDeploymentSummary.
     #: This constant has a value of "CREATING"
     LIFECYCLE_STATE_CREATING = "CREATING"
@@ -84,6 +88,12 @@ class SecurityPolicyDeploymentSummary(object):
             The value to assign to the security_policy_id property of this SecurityPolicyDeploymentSummary.
         :type security_policy_id: str
 
+        :param override_policy_conditions:
+            The value to assign to the override_policy_conditions property of this SecurityPolicyDeploymentSummary.
+            Allowed values for items in this list are: "UNIFIED_AUDIT_POLICY", 'UNKNOWN_ENUM_VALUE'.
+            Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+        :type override_policy_conditions: list[str]
+
         :param time_created:
             The value to assign to the time_created property of this SecurityPolicyDeploymentSummary.
         :type time_created: datetime
@@ -124,6 +134,7 @@ class SecurityPolicyDeploymentSummary(object):
             'target_type': 'str',
             'time_deployed': 'datetime',
             'security_policy_id': 'str',
+            'override_policy_conditions': 'list[str]',
             'time_created': 'datetime',
             'time_updated': 'datetime',
             'lifecycle_state': 'str',
@@ -141,6 +152,7 @@ class SecurityPolicyDeploymentSummary(object):
             'target_type': 'targetType',
             'time_deployed': 'timeDeployed',
             'security_policy_id': 'securityPolicyId',
+            'override_policy_conditions': 'overridePolicyConditions',
             'time_created': 'timeCreated',
             'time_updated': 'timeUpdated',
             'lifecycle_state': 'lifecycleState',
@@ -157,6 +169,7 @@ class SecurityPolicyDeploymentSummary(object):
         self._target_type = None
         self._time_deployed = None
         self._security_policy_id = None
+        self._override_policy_conditions = None
         self._time_created = None
         self._time_updated = None
         self._lifecycle_state = None
@@ -356,6 +369,36 @@ class SecurityPolicyDeploymentSummary(object):
         :type: str
         """
         self._security_policy_id = security_policy_id
+
+    @property
+    def override_policy_conditions(self):
+        """
+        Gets the override_policy_conditions of this SecurityPolicyDeploymentSummary.
+        Specifies the policy conditions that can be overridden on the target during deployment.
+
+        Allowed values for items in this list are: "UNIFIED_AUDIT_POLICY", 'UNKNOWN_ENUM_VALUE'.
+        Any unrecognized values returned by a service will be mapped to 'UNKNOWN_ENUM_VALUE'.
+
+
+        :return: The override_policy_conditions of this SecurityPolicyDeploymentSummary.
+        :rtype: list[str]
+        """
+        return self._override_policy_conditions
+
+    @override_policy_conditions.setter
+    def override_policy_conditions(self, override_policy_conditions):
+        """
+        Sets the override_policy_conditions of this SecurityPolicyDeploymentSummary.
+        Specifies the policy conditions that can be overridden on the target during deployment.
+
+
+        :param override_policy_conditions: The override_policy_conditions of this SecurityPolicyDeploymentSummary.
+        :type: list[str]
+        """
+        allowed_values = ["UNIFIED_AUDIT_POLICY"]
+        if override_policy_conditions:
+            override_policy_conditions[:] = ['UNKNOWN_ENUM_VALUE' if not value_allowed_none_or_none_sentinel(x, allowed_values) else x for x in override_policy_conditions]
+        self._override_policy_conditions = override_policy_conditions
 
     @property
     def time_created(self):

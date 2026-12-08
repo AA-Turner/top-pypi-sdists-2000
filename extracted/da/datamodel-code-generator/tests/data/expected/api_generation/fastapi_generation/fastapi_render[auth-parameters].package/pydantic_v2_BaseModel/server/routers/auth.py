@@ -4,12 +4,11 @@
 """Endpoints of the auth operations; regenerate them instead of editing."""
 
 from collections.abc import Sequence
-from typing import Annotated, Final
+from typing import Annotated, Final, Generic, TypedDict
 
 from fastapi import APIRouter, Cookie, Depends, Header, Query, Security, params
 from fastapi.responses import Response
 
-from .. import security
 from .._generated import contract
 from .._generated.contract import OperationDependencies
 from .._runtime.server.application import Wiring, build, checked
@@ -20,14 +19,23 @@ from .._runtime.server.security import (
     PrincipalT,
     authenticate,
 )
+from ..security import cookie as cookie_1
+from ..security import header as header_1
+from ..security import query as query_1
 from ..services import AuthService
+
+
+class Services(TypedDict, Generic[PrincipalT]):
+    """The service of each router group, as the route adders read it."""
+
+    auth: AuthService[PrincipalT]
 
 
 def _add_header(
     router: APIRouter,
-    wiring: Wiring,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
 ) -> None:
-    auth: AuthService[object] = wiring.services['auth']
+    auth: AuthService[PrincipalT] = wiring.services['auth']
     header_handler = checked(
         auth.header,
         'The auth.header method of GET /header',
@@ -38,8 +46,8 @@ def _add_header(
 
     async def header_principal(
         *,
-        header: Annotated[str | None, Security(security.header)],
-    ) -> object:
+        header: Annotated[str | None, Security(header_1)],
+    ) -> PrincipalT:
         return await authenticate(
             ((('header', ()),),),
             {'header': header},
@@ -49,7 +57,7 @@ def _add_header(
 
     def header(
         *,
-        principal: Annotated[object, Depends(header_principal)],
+        principal: Annotated[PrincipalT, Depends(header_principal)],
         x_key: Annotated[str, Header(alias='x-key', convert_underscores=False)],
     ) -> object:
         return dispatch(
@@ -76,9 +84,9 @@ def _add_header(
 
 def _add_query(
     router: APIRouter,
-    wiring: Wiring,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
 ) -> None:
-    auth: AuthService[object] = wiring.services['auth']
+    auth: AuthService[PrincipalT] = wiring.services['auth']
     query_handler = checked(
         auth.query,
         'The auth.query method of GET /query',
@@ -89,9 +97,9 @@ def _add_query(
 
     async def query_principal(
         *,
-        query: Annotated[str | None, Security(security.query)],
-        header: Annotated[str | None, Security(security.header)],
-    ) -> object:
+        query: Annotated[str | None, Security(query_1)],
+        header: Annotated[str | None, Security(header_1)],
+    ) -> PrincipalT:
         return await authenticate(
             ((('query', ()),), (('header', ()),)),
             {'query': query, 'header': header},
@@ -101,7 +109,7 @@ def _add_query(
 
     def query(
         *,
-        principal: Annotated[object, Depends(query_principal)],
+        principal: Annotated[PrincipalT, Depends(query_principal)],
         key: Annotated[str, Query(alias='key')] = 'DEMO_KEY',
     ) -> object:
         return dispatch(
@@ -128,9 +136,9 @@ def _add_query(
 
 def _add_cookie(
     router: APIRouter,
-    wiring: Wiring,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
 ) -> None:
-    auth: AuthService[object] = wiring.services['auth']
+    auth: AuthService[PrincipalT] = wiring.services['auth']
     cookie_handler = checked(
         auth.cookie,
         'The auth.cookie method of GET /cookie',
@@ -141,8 +149,8 @@ def _add_cookie(
 
     async def cookie_principal(
         *,
-        cookie: Annotated[str | None, Security(security.cookie)],
-    ) -> object:
+        cookie: Annotated[str | None, Security(cookie_1)],
+    ) -> PrincipalT:
         return await authenticate(
             ((('cookie', ()),),),
             {'cookie': cookie},
@@ -152,7 +160,7 @@ def _add_cookie(
 
     def cookie(
         *,
-        principal: Annotated[object, Depends(cookie_principal)],
+        principal: Annotated[PrincipalT, Depends(cookie_principal)],
         session: Annotated[str, Cookie(alias='session')],
     ) -> object:
         return dispatch(
@@ -196,7 +204,7 @@ def build_router(
     """Register the auth operations on a new router, literal paths first."""
     return build(
         (*LITERAL_ROUTES, *TEMPLATED_ROUTES),
-        services={'auth': auth},
+        services=Services(auth=auth),
         authorize=authorize,
         dependencies=dependencies,
         operation_dependencies=operation_dependencies,

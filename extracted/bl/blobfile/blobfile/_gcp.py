@@ -416,9 +416,12 @@ def execute_api_request(conf: Config, req: Request) -> "urllib3.BaseHTTPResponse
 
 
 class StreamingReadFile(BaseStreamingReadFile):
-    def __init__(self, conf: Config, path: str, size: int | None) -> None:
+    def __init__(
+        self, conf: Config, path: str, size: int | None, version: str | None = None
+    ) -> None:
+        self._version = version
         if size is None:
-            st = maybe_stat(conf, path)
+            st = maybe_stat(conf, path, version=version)
             if st is None:
                 raise FileNotFoundError(f"No such file or bucket: '{path}'")
             size = st.size
@@ -428,10 +431,13 @@ class StreamingReadFile(BaseStreamingReadFile):
         self, streaming: bool, start: int, end: int | None = None
     ) -> "urllib3.BaseHTTPResponse":
         bucket, name = split_path(self._path)
+        params = dict(alt="media")
+        if self._version is not None:
+            params["ifGenerationMatch"] = self._version
         req = Request(
             url=build_url("/storage/v1/b/{bucket}/o/{name}", bucket=bucket, name=name),
             method="GET",
-            params=dict(alt="media"),
+            params=params,
             headers={"Range": common.calc_range(start=start, end=end)},
             success_codes=(206, 416),
             # if we are streaming the data, make
@@ -519,13 +525,14 @@ class StreamingWriteFile(BaseStreamingWriteFile):
                 raise
 
 
-def maybe_stat(conf: Config, path: str) -> Stat | None:
+def maybe_stat(conf: Config, path: str, version: str | None = None) -> Stat | None:
     bucket, blob = split_path(path)
     if blob == "":
         return None
     req = Request(
         url=build_url("/storage/v1/b/{bucket}/o/{object}", bucket=bucket, object=blob),
         method="GET",
+        params=None if version is None else {"ifGenerationMatch": version},
         success_codes=(200, 404),
     )
     resp = execute_api_request(conf, req)

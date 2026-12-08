@@ -41,6 +41,9 @@ USE_GIS = os.getenv("DB_BACKEND") == "postgis"
 if USE_GIS:
     INSTALLED_APPS = ["django.contrib.gis"] + INSTALLED_APPS
 
+if os.getenv("DB_BACKEND") in ("postgresql", "postgis"):
+    INSTALLED_APPS = ["django.contrib.postgres"] + INSTALLED_APPS
+
 MEDIA_URL = "/media/"  # Avoids https://code.djangoproject.com/ticket/21451
 
 MIDDLEWARE = [
@@ -140,4 +143,6 @@ DEBUG_TOOLBAR_CONFIG = {
     "RESULTS_CACHE_SIZE": 3,
     # IS_RUNNING_TESTS must be False even though we're running tests because we're running the toolbar's own tests.
     "IS_RUNNING_TESTS": False,
+    # Turn up the sensitivity to make the profiling panel easier to test
+    "PROFILER_CAPTURE_THRESHOLD": 0.0001,
 }

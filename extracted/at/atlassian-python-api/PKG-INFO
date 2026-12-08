@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: atlassian-python-api
-Version: 5.0.6
+Version: 5.0.7
 Summary: Python Atlassian REST API Wrapper
 Home-page: https://github.com/atlassian-api/atlassian-python-api
 Download-URL: https://github.com/atlassian-api/atlassian-python-api
@@ -49,6 +49,8 @@ Requires-Dist: requests_oauthlib
 Requires-Dist: typing-extensions
 Provides-Extra: kerberos
 Requires-Dist: requests-kerberos; extra == "kerberos"
+Provides-Extra: oauth
+Requires-Dist: oauthlib[signedtoken]; extra == "oauth"
 Dynamic: author
 Dynamic: author-email
 Dynamic: classifier

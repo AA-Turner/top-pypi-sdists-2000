@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: langchain-aws
-Version: 1.10.0
+Version: 1.10.2
 Summary: An integration package connecting AWS and LangChain
 Project-URL: Source Code, https://github.com/langchain-ai/langchain-aws/tree/main/libs/aws
 Project-URL: Repository, https://github.com/langchain-ai/langchain-aws
@@ -8,7 +8,7 @@ License: MIT
 License-File: LICENSE
 Requires-Python: >=3.11
 Requires-Dist: boto3>=1.43.64
-Requires-Dist: langchain-core>=1.8.0
+Requires-Dist: langchain-core>=1.9.1
 Requires-Dist: numpy>=1.0.0
 Requires-Dist: pydantic>=2.10.6
 Provides-Extra: anthropic
@@ -22,6 +22,9 @@ Provides-Extra: openai
 Requires-Dist: aws-bedrock-token-generator>=1.1.0; extra == 'openai'
 Requires-Dist: langchain-openai>=1.0.0; extra == 'openai'
 Requires-Dist: openai>=1.106.0; extra == 'openai'
+Provides-Extra: payments
+Requires-Dist: bedrock-agentcore>=1.30.0; extra == 'payments'
+Requires-Dist: langchain>=1.0.0; extra == 'payments'
 Provides-Extra: tools
 Requires-Dist: beautifulsoup4>=4.13.4; extra == 'tools'
 Requires-Dist: bedrock-agentcore>=1.26.0; extra == 'tools'

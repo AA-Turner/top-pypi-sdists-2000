@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import warnings
 from typing import (
     Any,
@@ -37,7 +38,6 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableBinding
 from langchain_tests.unit_tests import ChatModelUnitTests
 from pydantic import BaseModel, Field, SecretStr
-from syrupy import SnapshotAssertion
 
 from langchain_aws import ChatBedrockConverse
 from langchain_aws.chat_models.bedrock_converse import (
@@ -118,10 +118,6 @@ class TestBedrockStandard(ChatModelUnitTests):
                 "aws_session_token": "token",
             },
         )
-
-    @pytest.mark.xfail(reason="Pending mapping + init validator in core")
-    def test_serdes(self, model: BaseChatModel, snapshot: SnapshotAssertion) -> None:
-        super().test_serdes(model, snapshot)
 
 
 def test_profile() -> None:
@@ -611,6 +607,15 @@ def test_openai_supports_tool_choice_values(
 ) -> None:
     chat_model = ChatBedrockConverse(model=model, region_name="us-east-1")
     assert chat_model.supports_tool_choice_values == expected_values
+
+
+@pytest.mark.parametrize("model", ["us.amazon.ergo-1.0", "global.amazon.ergo-1.0"])
+def test_amazon_ergo_supports_tool_choice_values(model: str) -> None:
+    chat_model = ChatBedrockConverse(model=model, region_name="us-east-1")
+    assert chat_model.supports_tool_choice_values == ("auto", "any", "tool")
+
+    bound = chat_model.bind_tools([GetWeather], tool_choice="any")
+    assert cast(RunnableBinding, bound).kwargs["tool_choice"] == {"any": {}}
 
 
 def test_deepseek_r1_no_tool_choice_support() -> None:
@@ -2182,6 +2187,8 @@ def test_get_base_model_strips_geo_prefix(model_id: str, base_model: str) -> Non
         ("us.meta.llama3-3-70b-instruct-v1:0", "tool_calling"),
         ("us.amazon.nova-lite-v1:0", False),
         ("us.amazon.nova-2-lite-v1:0", False),
+        ("us.amazon.ergo-1.0", False),
+        ("global.amazon.ergo-1.0", False),
         ("us.amazon.nonstreaming-model-v1:0", True),
         ("us.deepseek.r1-v1:0", "tool_calling"),
         ("deepseek.v3-v1:0", False),
@@ -6084,6 +6091,33 @@ def test_context_overflow_requires_validation_exception() -> None:
     assert exc_info.value is error
 
 
+def test_handle_bedrock_error_numeric_code_reraises_original() -> None:
+    from botocore.exceptions import ClientError
+
+    from langchain_aws.chat_models.bedrock_converse import _handle_bedrock_error
+
+    response: Any = {
+        "Error": {"Code": 400, "Message": "Request rejected"},
+        "ResponseMetadata": {"HTTPStatusCode": 400},
+    }
+    error = ClientError(response, "Converse")
+
+    with pytest.raises(ClientError) as exc_info:
+        _handle_bedrock_error(error)
+    assert exc_info.value is error
+
+    client = mock.MagicMock()
+    client.converse.side_effect = error
+    llm = ChatBedrockConverse(
+        model="us.anthropic.claude-sonnet-5",
+        region_name="us-east-1",
+        client=client,
+    )
+    with pytest.raises(ClientError) as exc_info:
+        llm.invoke("hello")
+    assert exc_info.value is error
+
+
 def test_context_overflow_preserves_modeled_exception_type() -> None:
     from langchain_core.exceptions import ContextOverflowError
 
@@ -9435,3 +9469,72 @@ def test__messages_to_bedrock_redacted_reasoning_dropped_when_rejected() -> None
     actual_messages, _ = _messages_to_bedrock(messages, model_id="deepseek.r1-v1:0")
 
     assert actual_messages[1] == {"role": "assistant", "content": [_ANSWER_BLOCK]}
+
+
+_LEAKED_TOOL_NAME = "docs](/files/guide.md), limit=1000)[TOOL_CALLS]read_file" * 2
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("search_documents=", "search_documents_"),
+        (_LEAKED_TOOL_NAME, re.sub(r"[^a-zA-Z0-9_-]", "_", _LEAKED_TOOL_NAME)[:64]),
+        ("", "_"),
+        ("search_documents", "search_documents"),
+        ("get-weather_v2", "get-weather_v2"),
+    ],
+)
+def test_messages_to_bedrock_makes_tool_use_names_valid(
+    name: str, expected: str
+) -> None:
+    tool_use = {"type": "tool_use", "id": "tooluse_1", "name": name, "input": {}}
+    tool_call = {"name": name, "args": {}, "id": "tooluse_1", "type": "tool_call"}
+    history = [
+        HumanMessage("Find the onboarding guide"),
+        AIMessage(content=[tool_use], tool_calls=[tool_call]),  # type: ignore[list-item]
+        ToolMessage(
+            "Error: not a valid tool", tool_call_id="tooluse_1", status="error"
+        ),
+    ]
+
+    bedrock_messages, _ = _messages_to_bedrock(history)
+
+    tool_uses = [
+        block["toolUse"]
+        for message in bedrock_messages
+        for block in message["content"]
+        if "toolUse" in block
+    ]
+    assert [t["name"] for t in tool_uses] == [expected]
+    assert re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", tool_uses[0]["name"])
+    assert history[1].content[0]["name"] == name  # type: ignore[index]
+
+
+def test_messages_to_bedrock_makes_invalid_tool_call_names_valid() -> None:
+    history = [
+        HumanMessage("Find the onboarding guide"),
+        AIMessage(
+            content=[
+                {
+                    "type": "invalid_tool_call",
+                    "name": "search_documents=",
+                    "args": "{not json",
+                    "id": "tooluse_1",
+                    "error": None,
+                }
+            ],
+        ),
+        ToolMessage(
+            "Error: invalid arguments", tool_call_id="tooluse_1", status="error"
+        ),
+    ]
+
+    bedrock_messages, _ = _messages_to_bedrock(history)
+
+    names = [
+        block["toolUse"]["name"]
+        for message in bedrock_messages
+        for block in message["content"]
+        if "toolUse" in block
+    ]
+    assert names == ["search_documents_"]

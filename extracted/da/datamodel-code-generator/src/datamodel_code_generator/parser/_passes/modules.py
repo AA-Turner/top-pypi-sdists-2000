@@ -13,7 +13,6 @@ the run through ``ModulesRun``.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import replace
 from functools import partial
 from itertools import chain
@@ -101,7 +100,6 @@ from datamodel_code_generator.parser._passes._import_binding import (
 from datamodel_code_generator.parser._passes._keys import (
     _DERIVED_FROM_KEY,
     site_constraints,
-    with_inlined_site,
     with_unique_items_set,
 )
 from datamodel_code_generator.parser._passes._name_allocation import scheme_resolver
@@ -126,6 +124,7 @@ from datamodel_code_generator.parser._passes._shared import (
     ModuleMembersHost,
     ModuleScopeView,
     OutputOptionsHost,
+    RebuildHost,
     RecursionFactsHost,
     ReplacedRootsHost,
     RootModelHost,
@@ -146,6 +145,7 @@ from datamodel_code_generator.parser._passes._shared import (
     _written_type_names,
     additional_properties_holder,
     aliases_first,
+    carried_model_identities,
     class_body_references,
     compared_models,
     enum_site_override_import,
@@ -158,6 +158,7 @@ from datamodel_code_generator.parser._passes._shared import (
     merged_models,
     module_member_keys,
     module_members,
+    rebuilt_as,
     removes_reuse_duplicate,
     require_update_action,
     run_unused_models,
@@ -185,6 +186,7 @@ from datamodel_code_generator.parser._tag_plan import (
     TagOptions,
     TagPlanHost,
     TagReading,
+    UnionSite,
     UnionTagDecision,
     UnionView,
     VariantTagField,
@@ -222,11 +224,10 @@ from datamodel_code_generator.types import DataType, Types, _copy_data_type
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-    from pathlib import Path
 
     from datamodel_code_generator._user_keys import ClassScope
     from datamodel_code_generator.config import ParserConfig
-    from datamodel_code_generator.enums import DataclassArguments, TargetPydanticVersion
+    from datamodel_code_generator.enums import TargetPydanticVersion
     from datamodel_code_generator.imports import Imports
     from datamodel_code_generator.model.output import OutputModelContext
     from datamodel_code_generator.parser._field_rows import FieldFacts, FieldRow
@@ -574,6 +575,10 @@ class CollapseHost(
         """Whether a member that inlined copies of a root type share is replaced in every copy under collapse."""
 
     @property
+    def keep_discriminators_on_collapsed_root_models(self) -> bool:
+        """Whether collapse keeps the discriminator of a root model it inlines at every nested site, not only items."""
+
+    @property
     def collapse_constrained_root_models_as_annotated(self) -> bool:
         """Whether collapse inlines a constrained string root as a member writing its constraints in ``Annotated``."""
 
@@ -620,10 +625,6 @@ class CollapseHost(
     @property
     def _self_named_root_models(self) -> list[DataModel]:
         """The root models naming themselves that the deduplication of root models dropped, whose users name them."""
-
-    @property
-    def data_type_manager(self) -> DataTypeManager:
-        """The data type manager of the parser."""
 
 
 class DiscriminatorHost(InlineVariantHost, CollapsedReuseHost, RootModelHost, Protocol):
@@ -708,27 +709,12 @@ class ModuleLoopHost(RecursionFactsHost, TagPlanHost, Protocol[ConfigT, ContextT
         """Process a single module and return its context."""
 
 
-class RuleAliasHost(ImportFromHost, DataModelTypeHost, Protocol):
+class RuleAliasHost(ImportFromHost, DataModelTypeHost, RebuildHost, Protocol):
     """The options, run state and hook of the parser that writing rule aliases as classes reads and calls."""
 
     @property
     def _prepared_modules(self) -> list[_PreparedModule[Any]]:
         """The output modules as ``_process_single_module`` left them, for their render preparation."""
-
-    @property
-    def custom_template_dir(self) -> Path | None:
-        """The directory of custom templates, if configured."""
-
-    @property
-    def dataclass_arguments(self) -> DataclassArguments | None:
-        """The arguments of the dataclass decorator, if configured."""
-
-    @property
-    def keyword_only(self) -> bool:
-        """Whether the models take keyword-only arguments."""
-
-    def _create_data_model(self, model_type: type[DataModel] | None = None, **kwargs: Any) -> DataModel:
-        """Create a model of ``model_type``, the model type of the output by default."""
 
 
 class PlainAliasHost(RuleAliasHost, Protocol):
@@ -1795,34 +1781,21 @@ def collapse_root_models_in_scope(  # noqa: PLR0912, PLR0914, PLR0915
                 elif isinstance(parent_data_type := data_type.parent, DataType):
                     shared_holders, kept_holders = shared_member_holders(parser, data_type, copied_data_type)
                     has_remaining_root_references = has_remaining_root_references or bool(kept_holders)
-                    if parent_data_type.is_list:
-                        if parser.field_constraints and not site_facts.member_carries_constraints:
-                            graph_builder.set_field_constraints(
-                                model_field,
-                                ConstraintsBase.merge_constraints(root_type_field.constraints, model_field.constraints),
-                            )
-                        item_types = copied_data_type.data_types
-                        if (
-                            (site := collapsed_item_site(root_type_model, root_type_field, item_types)) is not None
-                            and (
-                                site_reading := _site_reading(
-                                    site,
-                                    field_namer(parser.model_resolver, parser.field_name_model_type),
-                                    row="legacy-collapse-python-name-mode",
-                                )
-                            ).writes_argument
-                            and not has_any_variant(item_types)
-                            and site_validity(
-                                item_types,
-                                site_reading,
-                                site.mapping,
-                                field_type=type(root_type_field),
-                                reading=tag_reading(parser),
-                            )
-                            == "tagged"
-                        ):
-                            graph_builder.set_type_discriminator(copied_data_type, site_reading.names.field_name)
-                            with_inlined_site(copied_data_type, site)
+                    if (
+                        parent_data_type.is_list
+                        and parser.field_constraints
+                        and not site_facts.member_carries_constraints
+                    ):
+                        graph_builder.set_field_constraints(
+                            model_field,
+                            ConstraintsBase.merge_constraints(root_type_field.constraints, model_field.constraints),
+                        )
+                    if (
+                        discriminator := inlined_root_discriminator(
+                            parser, root_type_model, root_type_field, copied_data_type, parent_data_type
+                        )
+                    ) is not None:
+                        graph_builder.set_inlined_discriminator(copied_data_type, *discriminator)
                     replacement_context = generation_store._replace_data_type_and_detach_data_type_ref(
                         data_type,
                         copied_data_type,
@@ -1874,6 +1847,50 @@ def collapse_root_models_in_scope(  # noqa: PLR0912, PLR0914, PLR0915
                     unused_models.append(root_type_model)
 
     reimport_module_references(parser, module, models, redirected_holders, row="collapse-root-models")
+
+
+def inlined_root_discriminator(
+    parser: CollapseHost, root_model: DataModel, root_field: DataModelFieldBase, copied: DataType, parent: DataType
+) -> tuple[str, UnionSite] | None:
+    """Return the discriminator and union site of ``copied``, the root type of ``root_model`` inlined into ``parent``.
+
+    ``parent`` holds it as a list item, a map value, a member of a union or in another container. ``copied`` is the
+    copy collapse puts there, which no holder takes before the store replaces the site with it, so writing the
+    discriminator on it changes no other holder of the root type. It is the discriminator the root field declares, by
+    the Python name of the variants' tag field (row ``legacy-collapse-python-name-mode``), where Pydantic builds it
+    with that name; once every module wrote its tags, ``settle_discriminated_unions`` corrects a name Pydantic cannot
+    build. None where the site writes the plain union: without --keep-discriminators-on-collapsed-root-models every
+    site but a list item, as in 0.108.0.
+    """
+    sites: Literal["nested", "legacy-collapse-discriminator-in-list-items-only"] = (
+        "nested"
+        if parser.keep_discriminators_on_collapsed_root_models
+        else "legacy-collapse-discriminator-in-list-items-only"
+    )
+    if sites == "legacy-collapse-discriminator-in-list-items-only" and not parent.is_list:
+        return None
+    members = copied.data_types
+    if (
+        (site := collapsed_item_site(root_model, root_field, members)) is not None
+        and (
+            site_reading := _site_reading(
+                site,
+                field_namer(parser.model_resolver, parser.field_name_model_type),
+                row="legacy-collapse-python-name-mode",
+            )
+        ).writes_argument
+        and not has_any_variant(members)
+        and site_validity(
+            members,
+            site_reading,
+            site.mapping,
+            field_type=type(root_field),
+            reading=tag_reading(parser),
+        )
+        == "tagged"
+    ):
+        return site_reading.names.field_name, site
+    return None
 
 
 def shared_member_holders(
@@ -3322,25 +3339,6 @@ def settle_update_actions(parser: RecursionFactsHost, listed_paths: Iterable[str
     )
 
 
-def _rebuilt_as(parser: RuleAliasHost, model: DataModel, model_type: type[DataModel]) -> DataModel:
-    """Return a model of ``model_type`` built from ``model``: its reference, fields, options and template data."""
-    return parser._create_data_model(
-        model_type=model_type,
-        reference=model.reference,
-        fields=model.fields,
-        decorators=model.decorators,
-        custom_base_class=model.custom_base_class,
-        custom_template_dir=parser.custom_template_dir,
-        extra_template_data=defaultdict(dict, {model.path: model.extra_template_data}),
-        path=model.file_path,
-        description=model.description,
-        nullable=model.nullable,
-        keyword_only=parser.keyword_only,
-        treat_dot_as_module=parser.treat_dot_as_module,
-        dataclass_arguments=parser.dataclass_arguments,
-    )
-
-
 def _replace_aliases(
     parser: RuleAliasHost,
     run: ProcessingRun[Any, ModuleContextView, Any],
@@ -3358,8 +3356,7 @@ def _replace_aliases(
         parser._graph_builder.set_module_models(model_list, [replacements.get(id(m), m) for m in model_list])
     for model in aliases:
         parser._graph_builder.replace_model(model, replacements[id(model)])
-    if (identities := run.model_identities) is not None:
-        run.model_identities = {replacements.get(id(model), model): identity for model, identity in identities.items()}
+    run.model_identities = carried_model_identities(run.model_identities, replacements)
 
 
 def _recursive_class_of_alias(model: DataModel) -> DataModel | None:
@@ -3415,7 +3412,7 @@ def write_plain_aliases_for_recursive_models(
                     _recursive_alias_message(alias.class_name, target.class_name, users), UserWarning, stacklevel=2
                 )
         return
-    replacements = {id(alias): _rebuilt_as(parser, alias, PlainTypeAlias) for alias, _ in aliases}
+    replacements = {id(alias): rebuilt_as(parser, alias, PlainTypeAlias) for alias, _ in aliases}
     _replace_aliases(parser, run, [alias for alias, _ in aliases], replacements)
 
 
@@ -3449,7 +3446,7 @@ def write_rule_aliases_as_classes(parser: RuleAliasHost, run: ProcessingRun[Any,
     root_model_type = cast(
         "Callable[[], type[DataModel]]", parser.data_model_type.SCHEMA_RUNTIME_VALIDATION_ROOT_MODEL
     )()
-    replacements = {id(model): _rebuilt_as(parser, model, root_model_type) for model in aliases}
+    replacements = {id(model): rebuilt_as(parser, model, root_model_type) for model in aliases}
     _replace_aliases(parser, run, aliases, replacements)
     classes = {id(model) for model in replacements.values()}
     for ctx in run.contexts:

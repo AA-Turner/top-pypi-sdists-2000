@@ -1142,7 +1142,6 @@ def test_debug(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.allow_direct_assert
 def test_snooper_to_methods_without_pysnooper(mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test snooper_to_methods function without pysnooper installed."""
     # Simulate pysnooper not being installed by making import fail
     monkeypatch.setitem(sys.modules, "pysnooper", None)
     mock = mocker.Mock()
@@ -1176,7 +1175,6 @@ def test_protobuf_without_grpc_tools_names_the_command_that_installs_it(
 
 @pytest.mark.parametrize(argnames="no_color", argvalues=[False, True])
 def test_show_help(no_color: bool, capsys: pytest.CaptureFixture[str]) -> None:
-    """Test help output with and without color."""
     args = ["--no-color"] if no_color else []
     args += ["--help"]
 
@@ -1219,7 +1217,6 @@ def test_invalid_cli_option_suggestions(args: list[str], capsys: pytest.CaptureF
 
 
 def test_show_help_when_no_input(mocker: MockerFixture) -> None:
-    """Test help display when no input is provided."""
     print_help_mock = mocker.patch("datamodel_code_generator.__main__.arg_parser.print_help")
     isatty_mock = mocker.patch("sys.stdin.isatty", return_value=True)
     run_main_with_args([], expected_exit=Exit.ERROR)
@@ -1624,7 +1621,6 @@ def test_list_deprecations(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_list_deprecations_json(capsys: pytest.CaptureFixture[str]) -> None:
-    """List registered deprecations as JSON."""
     run_main_with_args(["--list-deprecations", "json"], capsys=capsys, derived_stdout=True, assert_no_stderr=True)
 
 
@@ -1907,9 +1903,11 @@ def test_boolean_optional_option_sets_are_pinned() -> None:
         "keep_enum_literal_aliases",
         "keep_reference_null_on_collapsed_root_models",
         "keep_shared_members_on_collapsed_root_models",
+        "keep_discriminators_on_collapsed_root_models",
         "collapse_constrained_root_models_as_annotated",
         "remove_unused_models_beside_type_overrides",
         "keep_self_referencing_array_items",
+        "keep_root_model_bases_of_fieldless_children",
         "collapse_reuse_models",
         "use_root_model_any_for_custom_type_path",
         "singularize_last_word_of_item_names",
@@ -2026,6 +2024,7 @@ def test_boolean_optional_option_sets_are_pinned() -> None:
         "read_refs_in_their_resources",
         "read_single_allof_refs_in_their_documents",
         "read_ref_siblings_in_closed_allof_members",
+        "read_one_member_combinators_as_their_member",
         "ignore_ref_siblings_by_schema_version",
         "read_yaml_1_1_numbers_as_text",
         "read_implied_options_from_merged_values",
@@ -2093,7 +2092,6 @@ def test_generated_file_line_endings_are_lf_with_single_trailing_newline(output_
 
 
 def test_space_and_special_characters_dict(output_file: Path) -> None:
-    """Test dict input with space and special characters."""
     run_main_and_assert(
         input_path=PYTHON_DATA_PATH / "space_and_special_characters_dict.py",
         output_path=output_file,
@@ -2499,7 +2497,6 @@ def test_mcp_tools_schema_value_references_api(output_file: Path, input_name: st
 
 @pytest.mark.parametrize(argnames="input_kind", argvalues=["mapping", "list", "string"])
 def test_mcp_tools_generate_direct_input(input_kind: str, output_file: Path) -> None:
-    """Generate MCP tool models from direct generate() input values."""
     input_file = "direct_tool.json"
     if input_kind == "list":
         input_file = "top_level_list.json"
@@ -3003,7 +3000,6 @@ def test_generate_with_invalid_file_format(tmp_path: Path) -> None:
 
 
 def test_schema_parse_error_includes_path(tmp_path: Path) -> None:
-    """Test that schema parse errors include the schema path context."""
     invalid_schema = tmp_path / "invalid_schema.json"
     invalid_schema.write_text("""{
         "type": "object",
@@ -3024,7 +3020,6 @@ def test_schema_parse_error_includes_path(tmp_path: Path) -> None:
 
 
 def test_schema_parse_error_includes_nested_path(tmp_path: Path) -> None:
-    """Test that schema parse errors include nested schema path context."""
     invalid_schema = tmp_path / "invalid_nested_schema.json"
     invalid_schema.write_text("""{
         "$defs": {
@@ -3054,7 +3049,6 @@ def test_schema_parse_error_includes_nested_path(tmp_path: Path) -> None:
 
 @pytest.mark.allow_direct_assert
 def test_schema_parse_error_original_error(tmp_path: Path) -> None:
-    """Test that SchemaParseError preserves the original error."""
     invalid_schema = tmp_path / "invalid_schema.json"
     invalid_schema.write_text("""{
         "type": "integer",
@@ -3074,7 +3068,6 @@ def test_schema_parse_error_original_error(tmp_path: Path) -> None:
 
 @pytest.mark.allow_direct_assert
 def test_schema_parse_error_without_path() -> None:
-    """Test SchemaParseError message formatting without path."""
     error = SchemaParseError("Test error message")
     assert error.message == "Test error message"
     assert error.path == []
@@ -3082,7 +3075,6 @@ def test_schema_parse_error_without_path() -> None:
 
 
 def test_generate_cli_command_with_no_use_specialized_enum(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Test --generate-cli-command with use-specialized-enum = false."""
     pyproject_toml = """
 [tool.datamodel-codegen]
 input = "schema.yaml"
@@ -3108,7 +3100,6 @@ use-exact-imports = false
 
 
 def test_generate_cli_command_with_true_boolean(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Test --generate-cli-command with boolean set to true."""
     pyproject_toml = """
 [tool.datamodel-codegen]
 input = "schema.yaml"
@@ -3121,7 +3112,6 @@ snake-case-field = true
 
 
 def test_generate_cli_command_with_list_option(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Test --generate-cli-command with list option."""
     pyproject_toml = """
 [tool.datamodel-codegen]
 input = "schema.yaml"
@@ -3156,7 +3146,6 @@ def test_generate_pyproject_config_json_mapping_option_preserves_value(capsys: p
     ],
 )
 def test_dataclass_arguments_valid(json_str: str, expected: dict) -> None:
-    """Test that valid JSON is parsed correctly."""
     assert arg_parser.parse_args(["--dataclass-arguments", json_str]).dataclass_arguments == expected
 
 
@@ -5567,7 +5556,6 @@ def test_all_exports_collision_strategy_requires_recursive(
 
 
 def test_all_exports_scope_recursive_with_full_prefix(output_dir: Path) -> None:
-    """Test --all-exports-scope=recursive with --all-exports-collision-strategy=full-prefix."""
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "modular.yaml",
         output_path=output_dir,
@@ -5782,7 +5770,6 @@ def test_all_exports_scope_children_with_local_models(output_dir: Path) -> None:
 
 
 def test_all_exports_scope_children_jsonschema_hyphenated_package(output_dir: Path) -> None:
-    """Test --all-exports-scope=children with hyphenated JSON Schema directories."""
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "all_exports_hyphenated_directory",
         output_path=output_dir,
@@ -5884,7 +5871,6 @@ def test_use_specialized_enum_pyproject_requires_python_311(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test use_specialized_enum in pyproject.toml requires target_python_version 3.11+."""
     pyproject_toml = tmp_path / "pyproject.toml"
     pyproject_toml.write_text(
         "[tool.datamodel-codegen]\nuse_specialized_enum = true\n",
@@ -6332,7 +6318,6 @@ def test_black_without_target_support_names_black_requirement(
 
 
 def test_ruff_batch_formatting_directory(output_dir: Path) -> None:
-    """Test ruff batch formatting for directory output (multiple files)."""
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "all_exports_multi_file",
         output_path=output_dir,
@@ -6474,7 +6459,6 @@ def test_no_use_type_checking_imports(output_dir: Path) -> None:
 
 
 def test_generate_multi_module_pydantic_ruff_defaults_to_runtime_imports() -> None:
-    """Test generate() keeps runtime imports for multi-module Pydantic Ruff output."""
     result = generate(
         OPEN_API_DATA_PATH / "modular.yaml",
         input_file_type=InputFileType.OpenAPI,
@@ -7011,7 +6995,6 @@ def test_generate_does_not_warn_for_non_existing_path_string_on_failure(tmp_path
 
 
 def test_generate_returns_string_with_pydantic_v2() -> None:
-    """Test that generate() returns str for Pydantic v2 models."""
     json_schema = '{"type": "object", "properties": {"value": {"type": "number"}}}'
     run_generate_and_assert(
         input_=json_schema,
@@ -7023,7 +7006,6 @@ def test_generate_returns_string_with_pydantic_v2() -> None:
 
 
 def test_generate_returns_string_with_dataclass() -> None:
-    """Test that generate() returns str for dataclass models."""
     json_schema = '{"type": "object", "properties": {"value": {"type": "string"}}}'
     run_generate_and_assert(
         input_=json_schema,
@@ -7081,7 +7063,6 @@ def test_main_use_single_line_docstring(output_file: Path) -> None:
 
 
 def test_generate_returns_none_when_output_path_provided(tmp_path: Path) -> None:
-    """Test that generate() returns None when output path is provided."""
     json_schema = '{"type": "object", "properties": {"name": {"type": "string"}}}'
     output = tmp_path / "model.py"
     result = generate(
@@ -7116,7 +7097,6 @@ def test_generate_file_content_matches_return_value(tmp_path: Path) -> None:
 
 
 def test_generate_returns_dict_for_multiple_modules(tmp_path: Path) -> None:
-    """Test that generate() returns GeneratedModules dict for multiple modules."""
     main_schema = tmp_path / "main.json"
     main_schema.write_text(
         """{
@@ -7324,7 +7304,6 @@ def test_generate_builtin_string_normalization_module_split(output_dir: Path) ->
 
 @pytest.mark.allow_direct_assert
 def test_generated_modules_type_alias_is_exported() -> None:
-    """Test that GeneratedModules is exported from the module."""
     assert GeneratedModules is not None
 
 
@@ -7763,7 +7742,6 @@ def test_generate_with_dict_openapi() -> None:
 
 
 def test_generate_with_dict_auto_raises_error() -> None:
-    """Test generate() with dict input + Auto raises error."""
     from tests.data.dict_input import auto_error_dict
 
     with pytest.raises(Error, match="input_file_type=Auto is not supported for dict input"):
@@ -7771,7 +7749,6 @@ def test_generate_with_dict_auto_raises_error() -> None:
 
 
 def test_generate_with_dict_graphql_raises_error() -> None:
-    """Test generate() with dict input + GraphQL raises error."""
     from tests.data.dict_input import graphql_error_dict
 
     with pytest.raises(Error, match="Dict input is not supported for GraphQL"):
@@ -7779,7 +7756,6 @@ def test_generate_with_dict_graphql_raises_error() -> None:
 
 
 def test_generate_with_dict_xmlschema_raises_error() -> None:
-    """Test generate() with dict input + XML Schema raises error."""
     from tests.data.dict_input import auto_error_dict
 
     with pytest.raises(Error, match="Dict input is not supported for xmlschema"):
@@ -7800,7 +7776,6 @@ def test_generate_with_dict_openapi_validation_warns() -> None:
             validation=True,
             disable_timestamp=True,
         )
-        # Check that both deprecated warning and dict input warning were raised
         assert_warnings_contain(w, "deprecated", "dict input")
 
 
@@ -7818,7 +7793,6 @@ def test_generate_with_dict_raw_data_types_raises_error(input_file_type: InputFi
 
 
 def test_generate_with_config_object(output_file: Path) -> None:
-    """Test generate() with GenerateConfig object."""
     from datamodel_code_generator.model.pydantic_v2 import UnionMode
     from datamodel_code_generator.types import StrictTypes
 
@@ -8159,7 +8133,6 @@ def test_generate_extra_template_data_comment_is_safe_for_type_statement() -> No
 
 
 def test_generate_config_with_union_mode() -> None:
-    """Test GenerateConfig with union_mode field."""
     config = GenerateConfig(
         output_model_type=DataModelType.PydanticV2BaseModel,
         union_mode=UnionMode.left_to_right,
@@ -8172,7 +8145,6 @@ def test_generate_config_with_union_mode() -> None:
 
 
 def test_generate_with_config_and_kwargs_raises_error(output_file: Path) -> None:
-    """Test generate() raises error when both config and kwargs are provided."""
     from datamodel_code_generator.model.pydantic_v2 import UnionMode
     from datamodel_code_generator.types import StrictTypes
 
@@ -8181,7 +8153,6 @@ def test_generate_with_config_and_kwargs_raises_error(output_file: Path) -> None
         input_filename="test.json",
         output_model_type=DataModelType.PydanticV2BaseModel,
     )
-    # Passing both config and kwargs should raise ValueError
     with pytest.raises(ValueError, match="Cannot specify both 'config' and keyword arguments"):
         generate(
             input_='{"type": "object", "properties": {"name": {"type": "string"}}}',
@@ -8208,7 +8179,6 @@ def test_generate_disposes_parser_when_parse_raises(parse_error: BaseException, 
 
 
 def test_parser_with_config_and_options_raises_error() -> None:
-    """Test Parser raises error when both config and options are provided."""
     from datamodel_code_generator.config import ParserConfig
     from datamodel_code_generator.model.base import DataModel, DataModelFieldBase
     from datamodel_code_generator.parser.jsonschema import JsonSchemaParser
@@ -8229,7 +8199,6 @@ def test_parser_with_config_and_options_raises_error() -> None:
 
 @pytest.mark.allow_direct_assert
 def test_jsonschema_parser_with_explicit_target_datetime_class() -> None:
-    """Test JsonSchemaParser with explicit target_datetime_class option."""
     from datamodel_code_generator.format import DatetimeClassType
     from datamodel_code_generator.parser.jsonschema import JsonSchemaParser
 
@@ -8239,7 +8208,6 @@ def test_jsonschema_parser_with_explicit_target_datetime_class() -> None:
 
 @pytest.mark.allow_direct_assert
 def test_openapi_parser_with_explicit_wrap_string_literal() -> None:
-    """Test OpenAPIParser with explicit wrap_string_literal option."""
     from datamodel_code_generator.parser.openapi import OpenAPIParser
 
     parser = OpenAPIParser(
@@ -8251,7 +8219,6 @@ def test_openapi_parser_with_explicit_wrap_string_literal() -> None:
 
 @pytest.mark.allow_direct_assert
 def test_graphql_parser_with_explicit_target_datetime_class() -> None:
-    """Test GraphQLParser with explicit target_datetime_class option."""
     from datamodel_code_generator.format import DatetimeClassType
     from datamodel_code_generator.parser.graphql import GraphQLParser
 
@@ -8453,7 +8420,6 @@ def test_option_warning_as_error_fails_the_run(
 
 
 def test_use_annotated_no_warning_with_flag(output_file: Path) -> None:
-    """Test that no warning is emitted when --use-annotated is explicitly set."""
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         run_main_and_assert(
@@ -8466,7 +8432,6 @@ def test_use_annotated_no_warning_with_flag(output_file: Path) -> None:
 
 
 def test_use_annotated_no_warning_with_no_flag(output_file: Path) -> None:
-    """Test that no warning is emitted when --no-use-annotated is explicitly set."""
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         run_main_and_assert(
@@ -8480,7 +8445,6 @@ def test_use_annotated_no_warning_with_no_flag(output_file: Path) -> None:
 
 @pytest.mark.allow_direct_assert
 def test_import_generate_config_from_top_level() -> None:
-    """Test that GenerateConfig can be imported from top-level module."""
     from datamodel_code_generator import GenerateConfig as TopLevelGenerateConfig
 
     assert TopLevelGenerateConfig is not None
@@ -8488,7 +8452,6 @@ def test_import_generate_config_from_top_level() -> None:
 
 
 def test_generate_with_imported_config_from_top_level() -> None:
-    """Test generate() with GenerateConfig imported from top-level."""
     config = datamodel_code_generator.GenerateConfig(class_name="TestModel", disable_timestamp=True)
     run_generate_and_assert(
         input_='{"type": "object"}',
@@ -8509,7 +8472,6 @@ def test_config_models_allow_internal_model_extra_options() -> None:
 
 @pytest.mark.allow_direct_assert
 def test_all_exports_includes_generate_config() -> None:
-    """Test that __all__ includes GenerateConfig."""
     assert "GenerateConfig" in datamodel_code_generator.__all__
 
 

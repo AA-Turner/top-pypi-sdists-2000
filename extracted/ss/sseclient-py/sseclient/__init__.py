@@ -102,10 +102,22 @@ class SSEClient:
                     # assume an empty value.
                     value = ""
 
+                # From the spec: an id field whose value contains U+0000 NULL
+                # is ignored.
+                if field == "id" and "\0" in value:
+                    self._logger.debug(
+                        "Ignored id field with U+0000 NULL while parsing "
+                        "Server Side Event"
+                    )
+                    continue
+
                 # The data field may come over multiple lines and their values
                 # are concatenated with each other.
                 if field == "data":
                     data_lines.append(value)
+                elif field == "retry":
+                    if value.isascii() and value.isdecimal():
+                        event.retry = value
                 else:
                     event.__dict__[field] = value
 
