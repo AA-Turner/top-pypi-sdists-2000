@@ -290,6 +290,16 @@ from datadog_api_client.v1.model.heatgrid_sort_by_label_property import Heatgrid
 from datadog_api_client.v1.model.heatgrid_sort_by_value import HeatgridSortByValue
 from datadog_api_client.v1.model.heatgrid_sort_by_value_property import HeatgridSortByValueProperty
 from datadog_api_client.v1.model.heatgrid_sort_order import HeatgridSortOrder
+from datadog_api_client.v1.model.heatgrid_text_format_match import HeatgridTextFormatMatch
+from datadog_api_client.v1.model.heatgrid_text_format_match_type import HeatgridTextFormatMatchType
+from datadog_api_client.v1.model.heatgrid_text_format_replace import HeatgridTextFormatReplace
+from datadog_api_client.v1.model.heatgrid_text_format_replace_all import HeatgridTextFormatReplaceAll
+from datadog_api_client.v1.model.heatgrid_text_format_replace_all_type import HeatgridTextFormatReplaceAllType
+from datadog_api_client.v1.model.heatgrid_text_format_replace_substring import HeatgridTextFormatReplaceSubstring
+from datadog_api_client.v1.model.heatgrid_text_format_replace_substring_type import (
+    HeatgridTextFormatReplaceSubstringType,
+)
+from datadog_api_client.v1.model.heatgrid_text_format_rule import HeatgridTextFormatRule
 from datadog_api_client.v1.model.heatgrid_widget_definition import HeatgridWidgetDefinition
 from datadog_api_client.v1.model.heatgrid_widget_definition_type import HeatgridWidgetDefinitionType
 from datadog_api_client.v1.model.heatgrid_widget_formula import HeatgridWidgetFormula
@@ -355,6 +365,17 @@ from datadog_api_client.v1.model.idp_response import IdpResponse
 from datadog_api_client.v1.model.image_widget_definition import ImageWidgetDefinition
 from datadog_api_client.v1.model.image_widget_definition_type import ImageWidgetDefinitionType
 from datadog_api_client.v1.model.intake_payload_accepted import IntakePayloadAccepted
+from datadog_api_client.v1.model.journey_map_conversion_type import JourneyMapConversionType
+from datadog_api_client.v1.model.journey_map_counting_method import JourneyMapCountingMethod
+from datadog_api_client.v1.model.journey_map_expanded_prefix import JourneyMapExpandedPrefix
+from datadog_api_client.v1.model.journey_map_group_by import JourneyMapGroupBy
+from datadog_api_client.v1.model.journey_map_group_by_audience import JourneyMapGroupByAudience
+from datadog_api_client.v1.model.journey_map_query import JourneyMapQuery
+from datadog_api_client.v1.model.journey_map_request_type import JourneyMapRequestType
+from datadog_api_client.v1.model.journey_map_target import JourneyMapTarget
+from datadog_api_client.v1.model.journey_map_widget_definition import JourneyMapWidgetDefinition
+from datadog_api_client.v1.model.journey_map_widget_definition_type import JourneyMapWidgetDefinitionType
+from datadog_api_client.v1.model.journey_map_widget_request import JourneyMapWidgetRequest
 from datadog_api_client.v1.model.list_stream_column import ListStreamColumn
 from datadog_api_client.v1.model.list_stream_column_width import ListStreamColumnWidth
 from datadog_api_client.v1.model.list_stream_compute_aggregation import ListStreamComputeAggregation
@@ -537,11 +558,17 @@ from datadog_api_client.v1.model.monitor_formula_and_function_cost_data_source i
 from datadog_api_client.v1.model.monitor_formula_and_function_cost_query_definition import (
     MonitorFormulaAndFunctionCostQueryDefinition,
 )
+from datadog_api_client.v1.model.monitor_formula_and_function_data_jobs_monitor_options import (
+    MonitorFormulaAndFunctionDataJobsMonitorOptions,
+)
 from datadog_api_client.v1.model.monitor_formula_and_function_data_jobs_query_definition import (
     MonitorFormulaAndFunctionDataJobsQueryDefinition,
 )
 from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_data_source import (
     MonitorFormulaAndFunctionDataQualityDataSource,
+)
+from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_detection_type import (
+    MonitorFormulaAndFunctionDataQualityDetectionType,
 )
 from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_diff_function import (
     MonitorFormulaAndFunctionDataQualityDiffFunction,
@@ -564,8 +591,14 @@ from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_model
 from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_monitor_options import (
     MonitorFormulaAndFunctionDataQualityMonitorOptions,
 )
+from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_platform_settings import (
+    MonitorFormulaAndFunctionDataQualityPlatformSettings,
+)
 from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_query_definition import (
     MonitorFormulaAndFunctionDataQualityQueryDefinition,
+)
+from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_snowflake_settings import (
+    MonitorFormulaAndFunctionDataQualitySnowflakeSettings,
 )
 from datadog_api_client.v1.model.monitor_formula_and_function_data_quality_source_to_target_config import (
     MonitorFormulaAndFunctionDataQualitySourceToTargetConfig,
@@ -590,6 +623,12 @@ from datadog_api_client.v1.model.monitor_formula_and_function_event_query_group_
 )
 from datadog_api_client.v1.model.monitor_formula_and_function_events_data_source import (
     MonitorFormulaAndFunctionEventsDataSource,
+)
+from datadog_api_client.v1.model.monitor_formula_and_function_metric_query_data_source import (
+    MonitorFormulaAndFunctionMetricQueryDataSource,
+)
+from datadog_api_client.v1.model.monitor_formula_and_function_metric_query_definition import (
+    MonitorFormulaAndFunctionMetricQueryDefinition,
 )
 from datadog_api_client.v1.model.monitor_formula_and_function_metrics_aggregator import (
     MonitorFormulaAndFunctionMetricsAggregator,
@@ -1297,7 +1336,25 @@ from datadog_api_client.v1.model.toplist_widget_scaling import ToplistWidgetScal
 from datadog_api_client.v1.model.toplist_widget_stacked import ToplistWidgetStacked
 from datadog_api_client.v1.model.toplist_widget_stacked_type import ToplistWidgetStackedType
 from datadog_api_client.v1.model.toplist_widget_style import ToplistWidgetStyle
+from datadog_api_client.v1.model.topology_map_inline_column_kind_scalar import TopologyMapInlineColumnKindScalar
+from datadog_api_client.v1.model.topology_map_inline_column_kind_string import TopologyMapInlineColumnKindString
+from datadog_api_client.v1.model.topology_map_inline_data import TopologyMapInlineData
+from datadog_api_client.v1.model.topology_map_inline_edge_column import TopologyMapInlineEdgeColumn
+from datadog_api_client.v1.model.topology_map_inline_edge_column_id import TopologyMapInlineEdgeColumnId
+from datadog_api_client.v1.model.topology_map_inline_edges_data import TopologyMapInlineEdgesData
+from datadog_api_client.v1.model.topology_map_inline_node_column import TopologyMapInlineNodeColumn
+from datadog_api_client.v1.model.topology_map_inline_node_id_column import TopologyMapInlineNodeIdColumn
+from datadog_api_client.v1.model.topology_map_inline_node_id_column_id import TopologyMapInlineNodeIdColumnId
+from datadog_api_client.v1.model.topology_map_inline_node_string_column import TopologyMapInlineNodeStringColumn
+from datadog_api_client.v1.model.topology_map_inline_node_string_column_id import TopologyMapInlineNodeStringColumnId
+from datadog_api_client.v1.model.topology_map_inline_node_value_column import TopologyMapInlineNodeValueColumn
+from datadog_api_client.v1.model.topology_map_inline_node_value_column_meta import TopologyMapInlineNodeValueColumnMeta
+from datadog_api_client.v1.model.topology_map_inline_nodes_data import TopologyMapInlineNodesData
+from datadog_api_client.v1.model.topology_map_layout import TopologyMapLayout
+from datadog_api_client.v1.model.topology_map_layout_direction import TopologyMapLayoutDirection
+from datadog_api_client.v1.model.topology_map_layout_type import TopologyMapLayoutType
 from datadog_api_client.v1.model.topology_map_widget_definition import TopologyMapWidgetDefinition
+from datadog_api_client.v1.model.topology_map_widget_definition_custom import TopologyMapWidgetDefinitionCustom
 from datadog_api_client.v1.model.topology_map_widget_definition_data_streams import (
     TopologyMapWidgetDefinitionDataStreams,
 )
@@ -1307,6 +1364,13 @@ from datadog_api_client.v1.model.topology_query_data_streams import TopologyQuer
 from datadog_api_client.v1.model.topology_query_data_streams_data_source import TopologyQueryDataStreamsDataSource
 from datadog_api_client.v1.model.topology_query_service_map import TopologyQueryServiceMap
 from datadog_api_client.v1.model.topology_query_service_map_data_source import TopologyQueryServiceMapDataSource
+from datadog_api_client.v1.model.topology_request_custom import TopologyRequestCustom
+from datadog_api_client.v1.model.topology_request_custom_projection import TopologyRequestCustomProjection
+from datadog_api_client.v1.model.topology_request_custom_projection_dimension import (
+    TopologyRequestCustomProjectionDimension,
+)
+from datadog_api_client.v1.model.topology_request_custom_projection_type import TopologyRequestCustomProjectionType
+from datadog_api_client.v1.model.topology_request_custom_response_format import TopologyRequestCustomResponseFormat
 from datadog_api_client.v1.model.topology_request_data_streams import TopologyRequestDataStreams
 from datadog_api_client.v1.model.topology_request_service_map import TopologyRequestServiceMap
 from datadog_api_client.v1.model.topology_request_type import TopologyRequestType
@@ -1743,6 +1807,14 @@ __all__ = [
     "HeatgridSortByValue",
     "HeatgridSortByValueProperty",
     "HeatgridSortOrder",
+    "HeatgridTextFormatMatch",
+    "HeatgridTextFormatMatchType",
+    "HeatgridTextFormatReplace",
+    "HeatgridTextFormatReplaceAll",
+    "HeatgridTextFormatReplaceAllType",
+    "HeatgridTextFormatReplaceSubstring",
+    "HeatgridTextFormatReplaceSubstringType",
+    "HeatgridTextFormatRule",
     "HeatgridWidgetDefinition",
     "HeatgridWidgetDefinitionType",
     "HeatgridWidgetFormula",
@@ -1800,6 +1872,17 @@ __all__ = [
     "ImageWidgetDefinition",
     "ImageWidgetDefinitionType",
     "IntakePayloadAccepted",
+    "JourneyMapConversionType",
+    "JourneyMapCountingMethod",
+    "JourneyMapExpandedPrefix",
+    "JourneyMapGroupBy",
+    "JourneyMapGroupByAudience",
+    "JourneyMapQuery",
+    "JourneyMapRequestType",
+    "JourneyMapTarget",
+    "JourneyMapWidgetDefinition",
+    "JourneyMapWidgetDefinitionType",
+    "JourneyMapWidgetRequest",
     "ListStreamColumn",
     "ListStreamColumnWidth",
     "ListStreamComputeAggregation",
@@ -1946,8 +2029,10 @@ __all__ = [
     "MonitorFormulaAndFunctionCostAggregator",
     "MonitorFormulaAndFunctionCostDataSource",
     "MonitorFormulaAndFunctionCostQueryDefinition",
+    "MonitorFormulaAndFunctionDataJobsMonitorOptions",
     "MonitorFormulaAndFunctionDataJobsQueryDefinition",
     "MonitorFormulaAndFunctionDataQualityDataSource",
+    "MonitorFormulaAndFunctionDataQualityDetectionType",
     "MonitorFormulaAndFunctionDataQualityDiffFunction",
     "MonitorFormulaAndFunctionDataQualityDiffType",
     "MonitorFormulaAndFunctionDataQualityEntityMetricConfig",
@@ -1955,7 +2040,9 @@ __all__ = [
     "MonitorFormulaAndFunctionDataQualityModelConfiguration",
     "MonitorFormulaAndFunctionDataQualityModelTypeOverride",
     "MonitorFormulaAndFunctionDataQualityMonitorOptions",
+    "MonitorFormulaAndFunctionDataQualityPlatformSettings",
     "MonitorFormulaAndFunctionDataQualityQueryDefinition",
+    "MonitorFormulaAndFunctionDataQualitySnowflakeSettings",
     "MonitorFormulaAndFunctionDataQualitySourceToTargetConfig",
     "MonitorFormulaAndFunctionEventAggregation",
     "MonitorFormulaAndFunctionEventQueryDefinition",
@@ -1964,6 +2051,8 @@ __all__ = [
     "MonitorFormulaAndFunctionEventQueryGroupBy",
     "MonitorFormulaAndFunctionEventQueryGroupBySort",
     "MonitorFormulaAndFunctionEventsDataSource",
+    "MonitorFormulaAndFunctionMetricQueryDataSource",
+    "MonitorFormulaAndFunctionMetricQueryDefinition",
     "MonitorFormulaAndFunctionMetricsAggregator",
     "MonitorFormulaAndFunctionMetricsDataSource",
     "MonitorFormulaAndFunctionMetricsQueryDefinition",
@@ -2534,7 +2623,25 @@ __all__ = [
     "ToplistWidgetStacked",
     "ToplistWidgetStackedType",
     "ToplistWidgetStyle",
+    "TopologyMapInlineColumnKindScalar",
+    "TopologyMapInlineColumnKindString",
+    "TopologyMapInlineData",
+    "TopologyMapInlineEdgeColumn",
+    "TopologyMapInlineEdgeColumnId",
+    "TopologyMapInlineEdgesData",
+    "TopologyMapInlineNodeColumn",
+    "TopologyMapInlineNodeIdColumn",
+    "TopologyMapInlineNodeIdColumnId",
+    "TopologyMapInlineNodeStringColumn",
+    "TopologyMapInlineNodeStringColumnId",
+    "TopologyMapInlineNodeValueColumn",
+    "TopologyMapInlineNodeValueColumnMeta",
+    "TopologyMapInlineNodesData",
+    "TopologyMapLayout",
+    "TopologyMapLayoutDirection",
+    "TopologyMapLayoutType",
     "TopologyMapWidgetDefinition",
+    "TopologyMapWidgetDefinitionCustom",
     "TopologyMapWidgetDefinitionDataStreams",
     "TopologyMapWidgetDefinitionServiceMap",
     "TopologyMapWidgetDefinitionType",
@@ -2542,6 +2649,11 @@ __all__ = [
     "TopologyQueryDataStreamsDataSource",
     "TopologyQueryServiceMap",
     "TopologyQueryServiceMapDataSource",
+    "TopologyRequestCustom",
+    "TopologyRequestCustomProjection",
+    "TopologyRequestCustomProjectionDimension",
+    "TopologyRequestCustomProjectionType",
+    "TopologyRequestCustomResponseFormat",
     "TopologyRequestDataStreams",
     "TopologyRequestServiceMap",
     "TopologyRequestType",

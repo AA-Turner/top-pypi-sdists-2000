@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any, Literal
 
@@ -12,6 +14,40 @@ from ..tracing import SpanError
 from ._error_tracing import attach_error_to_current_span
 
 T = TypeVar("T")
+
+_JSON_ESCAPE_RANGES = (
+    (0x7F, 0x9F),
+    (0x061C, 0x061C),
+    (0x200E, 0x200F),
+    (0x2028, 0x202E),
+    (0x2066, 0x2069),
+    (0xD800, 0xDFFF),
+)
+_JSON_ESCAPE_CHARACTER = (
+    "[" + "".join(f"{chr(first)}-{chr(last)}" for first, last in _JSON_ESCAPE_RANGES) + "]"
+)
+_JSON_ESCAPES = {
+    code: f"\\u{code:04x}" for first, last in _JSON_ESCAPE_RANGES for code in range(first, last + 1)
+}
+# Keep a mandatory first character so searches can skip ordinary text efficiently.
+_JSON_ESCAPED_CHARACTERS = re.compile(_JSON_ESCAPE_CHARACTER + _JSON_ESCAPE_CHARACTER + "*")
+# Sparse text is faster with grouped encoding. Cap its temporary strings on dense input.
+_MAX_JSON_ESCAPE_RUNS = 512
+
+
+def json_dumps(value: Any, *, indent: int | None = None) -> str:
+    """Render readable JSON while preserving selected character escapes."""
+    rendered = json.dumps(value, ensure_ascii=False, indent=indent)
+    if rendered.isascii() and "\x7f" not in rendered:
+        return rendered
+    rendered, runs = _JSON_ESCAPED_CHARACTERS.subn(
+        lambda match: json.dumps(match.group())[1:-1], rendered, count=_MAX_JSON_ESCAPE_RUNS
+    )
+    if runs < _MAX_JSON_ESCAPE_RUNS or _JSON_ESCAPED_CHARACTERS.search(rendered) is None:
+        return rendered
+
+    # Escape the rest in one pass. Existing ASCII escape sequences stay untouched.
+    return rendered.translate(_JSON_ESCAPES)
 
 
 def validate_json(

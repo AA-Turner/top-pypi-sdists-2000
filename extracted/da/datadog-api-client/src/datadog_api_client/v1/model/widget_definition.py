@@ -135,7 +135,7 @@ class WidgetDefinition(ModelComposed):
         :param widgets: List of widget groups.
         :type widgets: [Widget]
 
-        :param label_column: Configuration of the group label column.
+        :param label_column: Configuration of the group label column. Its width is sized automatically when omitted.
         :type label_column: HeatgridLabelColumn, optional
 
         :param legend: Legend configuration for the heatgrid widget.
@@ -287,6 +287,9 @@ class WidgetDefinition(ModelComposed):
         :param color_by_groups: List of groups used for colors.
         :type color_by_groups: [str], optional
 
+        :param palette: Color palette to apply to the widget. Supported values include `datadog16`, `datadog32`, `semantic`, `classic`, and `dog_classic`. A guide to the available color palettes can be found at https://docs.datadoghq.com/dashboards/guide/widget_colors
+        :type palette: str, optional
+
         :param show_other_links: Whether to show links for "other" category.
         :type show_other_links: bool, optional
 
@@ -395,6 +398,7 @@ class WidgetDefinition(ModelComposed):
         from datadog_api_client.v1.model.host_map_widget_definition import HostMapWidgetDefinition
         from datadog_api_client.v1.model.i_frame_widget_definition import IFrameWidgetDefinition
         from datadog_api_client.v1.model.image_widget_definition import ImageWidgetDefinition
+        from datadog_api_client.v1.model.journey_map_widget_definition import JourneyMapWidgetDefinition
         from datadog_api_client.v1.model.list_stream_widget_definition import ListStreamWidgetDefinition
         from datadog_api_client.v1.model.log_stream_widget_definition import LogStreamWidgetDefinition
         from datadog_api_client.v1.model.monitor_summary_widget_definition import MonitorSummaryWidgetDefinition
@@ -441,6 +445,7 @@ class WidgetDefinition(ModelComposed):
                 HostMapWidgetDefinition,
                 IFrameWidgetDefinition,
                 ImageWidgetDefinition,
+                JourneyMapWidgetDefinition,
                 ListStreamWidgetDefinition,
                 LogStreamWidgetDefinition,
                 MonitorSummaryWidgetDefinition,

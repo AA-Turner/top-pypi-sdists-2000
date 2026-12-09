@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import traceback
 import zipfile
@@ -414,6 +415,31 @@ def test_app_data_without_home_uses_temporary(
         assert (isinstance(data, TempAppData), (tmp_path / "~/.cache/virtualenv").exists()) == (True, False)
     finally:
         data.close()
+
+
+def test_temporary_app_data_lives_while_an_index_copy_is_used(collect_garbage: Callable[[], None]) -> None:
+    data = TempAppData()
+    folder: Final[Path] = data.lock.path
+    scoped = data.for_wheel_index({"PIP_INDEX_URL": "https://example.invalid/simple"})
+    del data
+    collect_garbage()
+    kept: Final[bool] = folder.is_dir()
+    del scoped
+    collect_garbage()
+
+    assert (kept, folder.exists()) == (True, False)
+
+
+def test_temporary_app_data_stays_when_another_process_closes_it(
+    tmp_path: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    data = TempAppData()
+    mocker.patch("virtualenv.app_data.via_tempdir.os.getpid", autospec=True, return_value=os.getpid() + 1)
+
+    data.close()
+
+    assert data.lock.path.is_dir()
 
 
 @pytest.mark.parametrize(
@@ -1269,6 +1295,71 @@ def test_nested_file_lock_releases_thread_lock(tmp_path: Path, mocker: MockerFix
             with pytest.raises(Timeout):
                 executor.submit(acquire_from_another_thread).result(timeout=5)
         executor.submit(acquire_from_another_thread).result(timeout=5)
+
+
+def test_reentrant_file_lock_keeps_waiting_thread_lock_in_store(tmp_path: Path) -> None:
+    acquired = threading.Event()
+    waiting = threading.Event()
+    released = threading.Event()
+    waiter_tid: list[int] = []
+    seen: list[FileLock] = []
+
+    class _PausingLock(ReentrantFileLock):
+        def _create_lock(self, name: str = "") -> FileLock:
+            counted: Final[FileLock] = super()._create_lock(name)
+            seen.append(counted)
+            if waiter_tid and threading.get_ident() == waiter_tid[0] and not waiting.is_set():
+                waiting.set()
+                assert released.wait(timeout=5)
+            return counted
+
+    lock = _PausingLock(tmp_path)
+
+    def run_waiter() -> None:
+        waiter_tid.append(threading.get_ident())
+        assert acquired.wait(timeout=5)
+        with lock.lock_for_key("target"), lock.lock_for_key("target", no_block=True):
+            pass
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(run_waiter)
+        with lock.lock_for_key("target"):
+            acquired.set()
+            assert waiting.wait(timeout=5)
+        released.set()
+        future.result(timeout=5)
+
+    with lock.lock_for_key("target"):
+        pass
+    assert seen[0] is seen[1]
+    assert seen[2] is seen[1]
+    assert seen[3] is not seen[1]
+
+
+def test_reentrant_file_lock_no_block_timeout_does_not_block_store(tmp_path: Path) -> None:
+    lock = ReentrantFileLock(tmp_path)
+
+    def try_non_blocking() -> None:
+        with pytest.raises(Timeout), lock.lock_for_key("target", no_block=True):
+            pass
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor, lock.lock_for_key("target"):
+        executor.submit(try_non_blocking).result(timeout=2)
+        with lock.lock_for_key("other"), lock.lock_for_key("target", no_block=True):
+            pass
+
+
+def test_reentrant_file_lock_drops_the_store_entry_when_entering_fails(tmp_path: Path, mocker: MockerFixture) -> None:
+    lock = ReentrantFileLock(tmp_path)
+    create_lock = mocker.spy(lock, "_create_lock")
+    failing = mocker.patch.object(lock, "_lock_file", autospec=True, side_effect=Timeout(str(tmp_path / ".lock")))
+    with pytest.raises(Timeout), lock:
+        pass
+    failed = create_lock.spy_return
+    mocker.stop(failing)
+
+    with lock:
+        assert create_lock.spy_return is not failed
 
 
 def test_default_app_data_dir_override_env_var(tmp_path: Path) -> None:

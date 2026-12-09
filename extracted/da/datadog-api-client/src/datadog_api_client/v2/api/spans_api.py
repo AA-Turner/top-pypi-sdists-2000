@@ -129,7 +129,12 @@ class SpansApi:
         """Aggregate spans.
 
         The API endpoint to aggregate spans into buckets and compute metrics and timeseries.
-        This endpoint is rate limited to ``300`` requests per hour.
+        This endpoint is rate limited to ``50`` requests per minute per organization.
+
+        A request can generate at most 10,000 groups across all ``group_by`` entries, or 400,000 groups
+        including time buckets when a ``timeseries`` compute is used. Set ``limit`` on each ``group_by`` entry
+        to stay within these bounds. Requests over long time ranges or with many groups are more resource-intensive
+        and can fail. To reduce load, narrow the time range or lower the ``limit`` on each ``group_by`` entry.
 
         :type body: SpansAggregateRequest
         :rtype: SpansAggregateResponse
@@ -149,7 +154,7 @@ class SpansApi:
         `Results are paginated </logs/guide/collect-multiple-logs-with-pagination?tab=v2api>`_.
 
         Use this endpoint to build complex spans filtering and search.
-        This endpoint is rate limited to ``300`` requests per hour.
+        This endpoint is rate limited to ``50`` requests per minute per organization.
 
         :type body: SpansListRequest
         :rtype: SpansListResponse
@@ -204,9 +209,17 @@ class SpansApi:
         `Results are paginated </logs/guide/collect-multiple-logs-with-pagination?tab=v2api>`_.
 
         Use this endpoint to see your latest spans.
-        This endpoint is rate limited to ``300`` requests per hour.
+        This endpoint is rate limited to ``50`` requests per minute per organization.
 
-        :param filter_query: Search query following spans syntax.
+        :param filter_query: The search query, following the
+            `span search syntax <https://docs.datadoghq.com/tracing/trace_explorer/query_syntax/>`_.
+            Reserved fields ( ``service`` , ``env`` , ``version`` , ``resource_name`` , ``operation_name`` , ``status`` , ``span_id`` ,
+            ``trace_id`` , ``type`` ) take no ``@`` prefix, and neither do tags such as ``host`` or primary tags such as
+            ``datacenter``. Span attributes need one, for example ``@span.kind:server`` or ``@http.status_code:500``.
+            Wrap values that contain special characters such as ``:`` , ``{`` , ``}`` , ``(`` , ``)`` , or spaces in double quotes,
+            for example ``@http.route:"/api/v1/users/{id}"`` or ``resource_name:"GET /api/v1/users"``.
+            Wildcards do not work inside quotes, so to combine a wildcard with special characters, escape each one
+            with ``\\`` instead, for example ``resource_name:Clients\:\:*``.
         :type filter_query: str, optional
         :param filter_from: Minimum timestamp for requested spans. Supports date-time ISO8601, date math, and regular timestamps (milliseconds).
         :type filter_from: str, optional
@@ -255,7 +268,15 @@ class SpansApi:
 
         Provide a paginated version of :meth:`list_spans_get`, returning all items.
 
-        :param filter_query: Search query following spans syntax.
+        :param filter_query: The search query, following the
+            `span search syntax <https://docs.datadoghq.com/tracing/trace_explorer/query_syntax/>`_.
+            Reserved fields ( ``service`` , ``env`` , ``version`` , ``resource_name`` , ``operation_name`` , ``status`` , ``span_id`` ,
+            ``trace_id`` , ``type`` ) take no ``@`` prefix, and neither do tags such as ``host`` or primary tags such as
+            ``datacenter``. Span attributes need one, for example ``@span.kind:server`` or ``@http.status_code:500``.
+            Wrap values that contain special characters such as ``:`` , ``{`` , ``}`` , ``(`` , ``)`` , or spaces in double quotes,
+            for example ``@http.route:"/api/v1/users/{id}"`` or ``resource_name:"GET /api/v1/users"``.
+            Wildcards do not work inside quotes, so to combine a wildcard with special characters, escape each one
+            with ``\\`` instead, for example ``resource_name:Clients\:\:*``.
         :type filter_query: str, optional
         :param filter_from: Minimum timestamp for requested spans. Supports date-time ISO8601, date math, and regular timestamps (milliseconds).
         :type filter_from: str, optional

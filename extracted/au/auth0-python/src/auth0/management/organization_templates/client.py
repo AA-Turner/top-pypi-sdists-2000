@@ -16,7 +16,7 @@ from ..types.organization_deletion_behavior_enum import OrganizationDeletionBeha
 from ..types.organization_template import OrganizationTemplate
 from ..types.organization_template_allowed_strategy_enum import OrganizationTemplateAllowedStrategyEnum
 from ..types.organization_template_assigned_organization import OrganizationTemplateAssignedOrganization
-from ..types.organization_template_role_visibility_policy import OrganizationTemplateRoleVisibilityPolicy
+from ..types.organization_template_third_party_client_access import OrganizationTemplateThirdPartyClientAccess
 from ..types.organization_template_use_for_organization_discovery import OrganizationTemplateUseForOrganizationDiscovery
 from .raw_client import AsyncRawOrganizationTemplatesClient, RawOrganizationTemplatesClient
 
@@ -99,7 +99,7 @@ class OrganizationTemplatesClient:
         invitation_landing_client_id: typing.Optional[str] = OMIT,
         admin_roles_assignment: typing.Optional[typing.Sequence[str]] = OMIT,
         use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = OMIT,
-        role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = OMIT,
+        third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> OrganizationTemplate:
         """
@@ -140,7 +140,7 @@ class OrganizationTemplatesClient:
 
         use_for_organization_discovery : typing.Optional[OrganizationTemplateUseForOrganizationDiscovery]
 
-        role_visibility_policy : typing.Optional[OrganizationTemplateRoleVisibilityPolicy]
+        third_party_client_access : typing.Optional[OrganizationTemplateThirdPartyClientAccess]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -177,7 +177,7 @@ class OrganizationTemplatesClient:
             invitation_landing_client_id=invitation_landing_client_id,
             admin_roles_assignment=admin_roles_assignment,
             use_for_organization_discovery=use_for_organization_discovery,
-            role_visibility_policy=role_visibility_policy,
+            third_party_client_access=third_party_client_access,
             request_options=request_options,
         )
         return _response.data
@@ -229,7 +229,7 @@ class OrganizationTemplatesClient:
         invitation_landing_client_id: typing.Optional[str] = OMIT,
         admin_roles_assignment: typing.Optional[typing.Sequence[str]] = OMIT,
         use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = OMIT,
-        role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = OMIT,
+        third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> OrganizationTemplate:
         """
@@ -273,7 +273,7 @@ class OrganizationTemplatesClient:
 
         use_for_organization_discovery : typing.Optional[OrganizationTemplateUseForOrganizationDiscovery]
 
-        role_visibility_policy : typing.Optional[OrganizationTemplateRoleVisibilityPolicy]
+        third_party_client_access : typing.Optional[OrganizationTemplateThirdPartyClientAccess]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -308,7 +308,7 @@ class OrganizationTemplatesClient:
             invitation_landing_client_id=invitation_landing_client_id,
             admin_roles_assignment=admin_roles_assignment,
             use_for_organization_discovery=use_for_organization_discovery,
-            role_visibility_policy=role_visibility_policy,
+            third_party_client_access=third_party_client_access,
             request_options=request_options,
         )
         return _response.data
@@ -448,7 +448,7 @@ class AsyncOrganizationTemplatesClient:
         invitation_landing_client_id: typing.Optional[str] = OMIT,
         admin_roles_assignment: typing.Optional[typing.Sequence[str]] = OMIT,
         use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = OMIT,
-        role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = OMIT,
+        third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> OrganizationTemplate:
         """
@@ -489,7 +489,7 @@ class AsyncOrganizationTemplatesClient:
 
         use_for_organization_discovery : typing.Optional[OrganizationTemplateUseForOrganizationDiscovery]
 
-        role_visibility_policy : typing.Optional[OrganizationTemplateRoleVisibilityPolicy]
+        third_party_client_access : typing.Optional[OrganizationTemplateThirdPartyClientAccess]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -534,7 +534,7 @@ class AsyncOrganizationTemplatesClient:
             invitation_landing_client_id=invitation_landing_client_id,
             admin_roles_assignment=admin_roles_assignment,
             use_for_organization_discovery=use_for_organization_discovery,
-            role_visibility_policy=role_visibility_policy,
+            third_party_client_access=third_party_client_access,
             request_options=request_options,
         )
         return _response.data
@@ -594,7 +594,7 @@ class AsyncOrganizationTemplatesClient:
         invitation_landing_client_id: typing.Optional[str] = OMIT,
         admin_roles_assignment: typing.Optional[typing.Sequence[str]] = OMIT,
         use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = OMIT,
-        role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = OMIT,
+        third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> OrganizationTemplate:
         """
@@ -638,7 +638,7 @@ class AsyncOrganizationTemplatesClient:
 
         use_for_organization_discovery : typing.Optional[OrganizationTemplateUseForOrganizationDiscovery]
 
-        role_visibility_policy : typing.Optional[OrganizationTemplateRoleVisibilityPolicy]
+        third_party_client_access : typing.Optional[OrganizationTemplateThirdPartyClientAccess]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -681,7 +681,7 @@ class AsyncOrganizationTemplatesClient:
             invitation_landing_client_id=invitation_landing_client_id,
             admin_roles_assignment=admin_roles_assignment,
             use_for_organization_discovery=use_for_organization_discovery,
-            role_visibility_policy=role_visibility_policy,
+            third_party_client_access=third_party_client_access,
             request_options=request_options,
         )
         return _response.data

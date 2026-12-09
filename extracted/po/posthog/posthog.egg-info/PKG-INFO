@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: posthog
-Version: 8.15.1
+Version: 8.15.5
 Summary: Integrate PostHog into any python application.
 Author: Posthog
 Author-email: PostHog <engineering@posthog.com>
@@ -22,7 +22,8 @@ Classifier: Programming Language :: Python :: 3.15
 Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE
-Requires-Dist: requests<3.0,>=2.7
+Requires-Dist: requests<3.0,>=2.32.4
+Requires-Dist: urllib3>=1.26
 Requires-Dist: distro>=1.5.0
 Requires-Dist: typing-extensions>=4.2.0
 Provides-Extra: langchain
@@ -86,7 +87,7 @@ Requires-Dist: google-genai; extra == "test"
 Requires-Dist: pydantic>=2.12.0; extra == "test"
 Requires-Dist: parameterized>=0.8.1; extra == "test"
 Requires-Dist: claude-agent-sdk; extra == "test"
-Requires-Dist: mcp<2,>=1.28.1; extra == "test"
+Requires-Dist: mcp<2,>=1.30; extra == "test"
 Requires-Dist: fastmcp>=2.0; extra == "test"
 Requires-Dist: opentelemetry-sdk>=1.20.0; extra == "test"
 Requires-Dist: opentelemetry-exporter-otlp-proto-http>=1.20.0; extra == "test"

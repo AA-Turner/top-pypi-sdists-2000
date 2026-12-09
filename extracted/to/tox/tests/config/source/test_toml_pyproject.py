@@ -422,6 +422,31 @@ def test_config_in_toml_bad_type_env(tox_project: ToxProjectCreator) -> None:
     outcome.assert_out_err("ROOT: HandledError| tool.tox.env.a must be a table, is 'int'\n", "")
 
 
+@pytest.mark.parametrize(
+    ("filename", "table", "key"),
+    [
+        pytest.param("tox.toml", "", "env", id="tox-toml"),
+        pytest.param("pyproject.toml", "[tool.tox]\n", "tool.tox.env", id="pyproject-toml"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("value", "type_name"),
+    [
+        pytest.param("5", "int", id="int"),
+        pytest.param('"abc"', "str", id="str"),
+        pytest.param("true", "bool", id="bool"),
+    ],
+)
+def test_config_in_toml_env_not_table(
+    tox_project: ToxProjectCreator, filename: str, table: str, key: str, value: str, type_name: str
+) -> None:
+
+    outcome = tox_project({filename: f"{table}env = {value}\n"}).run("l", "-c", filename)
+
+    outcome.assert_failed()
+    outcome.assert_out_err(f"ROOT: HandledError| {key} must be a table or a list of names, is {type_name!r}\n", "")
+
+
 def test_config_in_toml_core_not_table(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "pyproject.toml": """
@@ -1484,6 +1509,103 @@ def test_override_propagates_through_replace_ref_of(
     outcome = extras_replace_ref_project.run("c", "-e", "test", "-k", "extras")
     outcome.assert_success()
     outcome.assert_out_err(expected, "")
+
+
+_EXTEND_BASE_COMMANDS: Final[str] = """[
+  { replace = "ref", of = ["tool", "tox", "env_run_base", "commands"], extend = true },
+  ["python", "-c", "3"],
+]"""
+
+
+@pytest.mark.parametrize(
+    ("base", "commands", "overrides", "expected"),
+    [
+        pytest.param(
+            '[["python", "-c", "1"]]',
+            _EXTEND_BASE_COMMANDS,
+            ["tool.tox.env_run_base.commands=python -c 2"],
+            "python -c 2\n  python -c 3",
+            id="base-replace",
+        ),
+        pytest.param(
+            '[["python", "-c", "1"]]',
+            _EXTEND_BASE_COMMANDS,
+            ["tool.tox.env_run_base.commands+=- python -c 2"],
+            "python -c 1\n  - python -c 2\n  python -c 3",
+            id="base-append",
+        ),
+        pytest.param(
+            "[]",
+            _EXTEND_BASE_COMMANDS,
+            ["tool.tox.env_run_base.commands+=python -c 2"],
+            "python -c 2\n  python -c 3",
+            id="empty-base-append",
+        ),
+        pytest.param(
+            '[["python", "-c", "1"]]',
+            _EXTEND_BASE_COMMANDS,
+            ["tool.tox.env_run_base.commands=python -c 2 {posargs:a b}"],
+            "python -c 2 a b\n  python -c 3",
+            id="posargs-split",
+        ),
+        pytest.param(
+            '[["python", "-c", "1"]]',
+            '{ replace = "ref", of = ["tool", "tox", "env_run_base", "commands"] }',
+            ["tool.tox.env_run_base.commands+=python -c 2"],
+            "python -c 1\n  python -c 2",
+            id="whole-value-append",
+        ),
+        pytest.param(
+            '[["python", "-c", "1"]]',
+            _EXTEND_BASE_COMMANDS,
+            [
+                "tool.tox.env_run_base.commands=python -c 2",
+                "tool.tox.env_run_base.commands+=python -c 4",
+            ],
+            "python -c 2\n  python -c 4\n  python -c 3",
+            id="replace-then-append",
+        ),
+        pytest.param(
+            '[["python", "-c", "1"]]',
+            _EXTEND_BASE_COMMANDS,
+            [
+                "tool.tox.env_run_base.commands+=python -c 4",
+                "tool.tox.env_run_base.commands=python -c 2",
+            ],
+            "python -c 2\n  python -c 3",
+            id="append-then-replace",
+        ),
+        pytest.param(
+            '[["python", "-c", "1"]]',
+            _EXTEND_BASE_COMMANDS,
+            [
+                "tool.tox.env_run_base.commands=python -c 2",
+                "tool.tox.env_run_base.commands=python -c 5",
+                "tool.tox.env_run_base.commands+=python -c 4",
+            ],
+            "python -c 5\n  python -c 4\n  python -c 3",
+            id="last-replace-wins",
+        ),
+    ],
+)
+def test_override_of_commands_propagates_through_replace_ref_of(
+    tox_project: ToxProjectCreator, base: str, commands: str, overrides: list[str], expected: str
+) -> None:
+    project = tox_project({
+        "pyproject.toml": f"""
+[tool.tox.env_run_base]
+package = "skip"
+commands = {base}
+
+[tool.tox.env.test]
+commands = {commands}
+""",
+    })
+
+    flags = [flag for override in overrides for flag in ("-x", override)]
+    outcome = project.run("c", "-e", "test", "-k", "commands", *flags)
+    outcome.assert_success()
+    outcome.assert_out_err(f"[testenv:test]\ncommands =\n  {expected}\n", "")
 
 
 @pytest.mark.parametrize(

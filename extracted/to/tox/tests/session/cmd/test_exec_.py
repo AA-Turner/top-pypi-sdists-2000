@@ -14,7 +14,15 @@ if TYPE_CHECKING:
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
 
 
-@pytest.mark.parametrize("trail", [pytest.param([], id="no_posargs"), pytest.param(["--"], id="empty_posargs")])
+@pytest.mark.parametrize(
+    "trail",
+    [
+        pytest.param([], id="no_posargs"),
+        pytest.param(["--"], id="empty_posargs"),
+        pytest.param(["--", "-"], id="bare_dash_posargs"),
+        pytest.param(["--", "!"], id="bare_bang_posargs"),
+    ],
+)
 def test_exec_fail_no_posargs(tox_project: ToxProjectCreator, trail: list[str]) -> None:
     outcome = tox_project({"tox.ini": ""}).run("e", "-e", "py39", *trail)
     outcome.assert_failed()
@@ -36,6 +44,22 @@ def test_exec(tox_project: ToxProjectCreator, exit_code: int) -> None:
     outcome = prj.run("e", "-e", "py", "--", "python", "-c", py_cmd)
     assert outcome.code == exit_code
     assert sys.version in outcome.out
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        pytest.param("commands_retry = 2", id="commands_retry"),
+        pytest.param("ignore_outcome = true", id="ignore_outcome"),
+    ],
+)
+def test_exec_runs_command_once_and_reports_its_exit_code(tox_project: ToxProjectCreator, setting: str) -> None:
+    prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\n{setting}"})
+
+    # the marker is joined at run time, so the echoed command line does not count as a run
+    outcome = prj.run("e", "-e", "py", "--", "python", "-c", "print('exec' + ' ran'); raise SystemExit(3)")
+
+    assert (outcome.code, outcome.out.count("exec ran")) == (3, 1)
 
 
 def test_exec_keeps_program_name(tox_project: ToxProjectCreator) -> None:

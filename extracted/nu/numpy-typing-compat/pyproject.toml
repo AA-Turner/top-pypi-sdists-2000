@@ -1,32 +1,38 @@
 [build-system]
-requires = ["uv_build>=0.11,<0.12"]
+requires = ["uv_build>=0.13"]
 build-backend = "uv_build"
 
 [project]
 name = "numpy-typing-compat"
-version = "20260602.2.5"
+version = "20261209.2.6"
 description = "Static typing compatibility layer for older versions of NumPy"
-authors = [{name = "Joren Hammudoglu", email = "jhammudoglu@gmail.com"}]
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 readme = "README.md"
-keywords = ["numpy", "optype", "typing", "compatibility"]
+keywords = [
+    "numpy",
+    "optype",
+    "typing",
+    "compatibility",
+]
 classifiers = [
-  "Development Status :: 4 - Beta",
-  "Intended Audience :: Developers",
-  "Operating System :: OS Independent",
-  "Programming Language :: Python",
-  "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
-  "Programming Language :: Python :: 3.14",
-  "Programming Language :: Python :: 3.15",
-  "Typing :: Typed",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Typing :: Typed",
 ]
 requires-python = ">=3.12"
-dependencies = [
-  "numpy >=2.5rc1, <2.6",
-]
+dependencies = ["numpy >=2.6rc1, <2.7"]
+
+[[project.authors]]
+name = "Joren Hammudoglu"
+email = "jhammudoglu@gmail.com"
 
 [project.urls]
 Repository = "https://github.com/jorenham/numpy-typing-compat"

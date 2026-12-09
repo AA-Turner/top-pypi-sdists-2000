@@ -17,6 +17,7 @@ from sherpa_onnx.lib._sherpa_onnx import (
     ForcedAlignmentResult,
     GenerationConfig,
     HomophoneReplacerConfig,
+    KaldiModelConfig,
     OfflineCanaryModelConfig,
     OfflineCohereTranscribeModelConfig,
     OfflineCtcFstDecoderConfig,
@@ -102,4 +103,4 @@ from .keyword_spotter import KeywordSpotter
 from .offline_recognizer import OfflineRecognizer
 from .online_recognizer import OnlineRecognizer
 from .utils import text2token
-__version__ = '2.0.3'
+__version__ = '2.0.4'

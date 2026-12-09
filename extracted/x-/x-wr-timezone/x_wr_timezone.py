@@ -19,13 +19,41 @@ from icalendar.prop import vDDDTypes, vDDDLists
 import datetime
 import icalendar
 from typing import Optional
-import click
 
 X_WR_TIMEZONE = "X-WR-TIMEZONE"
+CLICK_EXTRA_MESSAGE = (
+    "The x-wr-timezone command line interface requires click. "
+    "Install it with `pip install x-wr-timezone[cli]`."
+)
+
+try:
+    import click
+except ImportError:
+    click = None
+
+
+def _as_single_timezone(timezone):
+    """Return one time zone value from calendar metadata, or None if ambiguous."""
+    if not isinstance(timezone, list):
+        return timezone
+    values = set(map(str, timezone))
+    if len(values) == 1:
+        return timezone[0]
+    return None
+
+
+def _is_utc_fallback(dt):
+    """Fallback UTC check for icalendar < 7.0.0."""
+    if dt.tzname() is None:
+        return False
+    return dt.tzname().upper() == "UTC"
+
+
+is_utc = getattr(icalendar, "is_utc", _is_utc_fallback)
 
 
 def list_is(l1, l2):
-    """Return wether all contents of two lists are identical."""
+    """Return whether all contents of two lists are identical."""
     return len(l1) == len(l2) and all(e1 is e2 for e1, e2 in zip(l1, l2))
 
 
@@ -36,11 +64,14 @@ class CalendarWalker:
     """
 
     VALUE_ATTRIBUTES = ['DTSTART', 'DTEND', 'RDATE', 'RECURRENCE-ID', 'EXDATE']
+    # These are the only properties whose datetime values get converted.
+    # DTSTAMP, CREATED, LAST-MODIFIED, TRIGGER (absolute), and ACKNOWLEDGED
+    # are intentionally omitted, they MUST remain in UTC per RFC 5545 / RFC 9074.
 
     def copy_if_changed(self, component, attributes, subcomponents):
         """Check if an icalendar Component has changed and copy it if it has.
 
-        atributes and subcomponents are put into the copy."""
+        attributes and subcomponents are put into the copy."""
         for key, value in attributes.items():
             if component[key] is not value:
                 return self.copy_component(component, attributes, subcomponents)
@@ -113,11 +144,10 @@ class CalendarWalker:
         """Walk along a datetime.datetime object."""
         return dt
 
-    def is_UTC(self, dt):
+    @staticmethod
+    def is_UTC(dt):
         """Return whether the time zone is a UTC time zone."""
-        if dt.tzname() is None:
-            return False
-        return dt.tzname().upper() == "UTC"
+        return is_utc(dt)
 
     def is_Floating(self, dt):
         return dt.tzname() is None
@@ -126,7 +156,7 @@ class CalendarWalker:
 def is_pytz(tzinfo):
     """Whether the time zone requires localize() and normalize().
 
-    pytz requires these funtions to be used in order to correctly use the
+    pytz requires these functions to be used in order to correctly use the
     time zones after operations.
     """
     return hasattr(tzinfo , "localize")
@@ -161,7 +191,7 @@ class UTCChangingWalker(CalendarWalker):
 
 def to_standard(
         calendar : icalendar.Calendar,
-        timezone:Optional[datetime.tzinfo]=None,
+        timezone:Optional[datetime.tzinfo|str]=None,
         add_timezone_component:bool=False
     ) -> icalendar.Calendar:
     """Make a calendar that might use X-WR-TIMEZONE compatible with RFC 5545.
@@ -179,10 +209,18 @@ def to_standard(
         
         add_timezone_component: whether to add a VTIMEZONE component to the result.
     """
-    if timezone is None:
+    timezone_from_calendar = timezone is None
+    if timezone_from_calendar:
         timezone = calendar.get(X_WR_TIMEZONE, None)
+        timezone = _as_single_timezone(timezone)
     if timezone is not None and not isinstance(timezone, datetime.tzinfo):
-        timezone = zoneinfo.ZoneInfo(str(timezone))
+        try:
+            timezone = zoneinfo.ZoneInfo(str(timezone))
+        except zoneinfo.ZoneInfoNotFoundError:
+            if timezone_from_calendar:
+                timezone = None
+            else:
+                raise
     result : icalendar.Calendar = calendar
     del calendar
     if timezone is not None:
@@ -195,45 +233,62 @@ def to_standard(
             result.subcomponents.insert(0, get_timezone_component(timezone))
     return result
 
-@click.command()
-@click.argument('in_file', type=click.File('rb'), default="-")
-@click.argument('out_file', type=click.File('wb'), default="-")
-@click.version_option()
-@click.help_option()
-@click.option('--add-timezone/--no-timezone', default=True, help="Add a VTIMEZONE component to the result.")
-def main(in_file:BytesIO, out_file:BytesIO, add_timezone: bool):
-    """x-wr-timezone converts ICSfiles with X-WR-TIMEZONE to use RFC 5545 instead.
-
-    Convert input:
-
-        cat in.ics | x-wr-timezone > out.ics
-        wget -O- https://example.org/in.ics | x-wr-timezone > out.ics
-        curl https://example.org/in.ics | x-wr-timezone > out.ics
-
-    Convert files:
-
-        x-wr-timezone in.ics out.ics
-
-    By default, x-wr-timezone will add a VTIMEZONE component to the result.
-    Use --no-vtimezone to remove it. (Added in v2.0.0)
-
-    Get help:
-
-        x-wr-timezone --help
-
-    For bug reports, code and questions, visit the projet page:
-
-        https://github.com/niccokunzmann/x-wr-timezone
-
-    License: LPGLv3+
-    """
+def _convert(in_file:BytesIO, out_file:BytesIO, add_timezone: bool):
     calendar = icalendar.Calendar.from_ical(in_file.read())
     new_cal = to_standard(calendar, add_timezone_component=add_timezone)
     out_file.write(new_cal.to_ical())
     return 0
 
 
+CLI_DOC = """x-wr-timezone converts ICS files with X-WR-TIMEZONE to use RFC 5545 instead.
+
+Convert input:
+
+    cat in.ics | x-wr-timezone > out.ics
+    wget -O- https://example.org/in.ics | x-wr-timezone > out.ics
+    curl https://example.org/in.ics | x-wr-timezone > out.ics
+
+Convert files:
+
+    x-wr-timezone in.ics out.ics
+
+By default, x-wr-timezone will add a VTIMEZONE component to the result.
+Use --no-vtimezone to remove it. (Added in v2.0.0)
+
+Get help:
+
+    x-wr-timezone --help
+
+For bug reports, code and questions, visit the project page:
+
+    https://github.com/pycalendar/x-wr-timezone
+
+License: LPGLv3+
+"""
+
+
+if click is None:
+    def main(*args, **kwargs):
+        raise SystemExit(CLICK_EXTRA_MESSAGE)
+else:
+    @click.command(help=CLI_DOC)
+    @click.argument('in_file', type=click.File('rb'), default="-")
+    @click.argument('out_file', type=click.File('wb'), default="-")
+    @click.version_option()
+    @click.help_option()
+    @click.option('--add-timezone/--no-timezone', default=True, help="Add a VTIMEZONE component to the result.")
+    def main(in_file:BytesIO, out_file:BytesIO, add_timezone: bool):
+        return _convert(in_file, out_file, add_timezone)
+
+main.__doc__ = CLI_DOC
+
+
 __all__ = [
-    "main", "to_standard", "UTCChangingWalker", "list_is",
-    "X_WR_TIMEZONE", "CalendarWalker", "get_timezone_component",
+    "X_WR_TIMEZONE",
+    "CalendarWalker",
+    "UTCChangingWalker",
+    "get_timezone_component",
+    "list_is",
+    "main",
+    "to_standard",
 ]

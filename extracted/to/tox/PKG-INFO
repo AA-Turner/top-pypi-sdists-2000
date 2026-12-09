@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: tox
-Version: 4.67.21
+Version: 4.68.1
 Import-Name: tox
 Summary: tox is a generic virtualenv management and test command line tool
 Project-URL: Changelog, https://tox.wiki/en/latest/changelog.html
@@ -35,7 +35,7 @@ Requires-Dist: filelock>=3.25
 Requires-Dist: packaging>=26
 Requires-Dist: platformdirs>=4.9.4
 Requires-Dist: pluggy>=1.6
-Requires-Dist: pyproject-api>=1.10
+Requires-Dist: pyproject-api>=1.12
 Requires-Dist: python-discovery>=1.9
 Requires-Dist: tomli-w>=1.2
 Requires-Dist: typing-extensions>=4.15; python_version < '3.13'

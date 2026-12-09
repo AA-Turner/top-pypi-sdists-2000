@@ -15,7 +15,8 @@ from datadog_api_client.v2.model.aggregated_waterfall_request import AggregatedW
 
 class RUMInsightsApi:
     """
-    Get insights into the performance of your Real User Monitoring (RUM) applications over HTTP. See the `RUM & Session Replay page <https://docs.datadoghq.com/real_user_monitoring/>`_ for more information
+    Get insights into the performance of your Real User Monitoring (RUM) applications over HTTP. See the `RUM &
+    Session Replay page <https://docs.datadoghq.com/real_user_monitoring/>`_ for more information.
     """
 
     def __init__(self, api_client=None):
@@ -69,7 +70,8 @@ class RUMInsightsApi:
     ) -> AggregatedLongTasksResponse:
         """Query aggregated long tasks.
 
-        Get aggregated long task data for a RUM view, grouped by invoker type and sampled across multiple view instances.
+        Get aggregated long task data for a RUM view, grouped by invoker type and sampled across
+        multiple view instances.
 
         :type body: AggregatedLongTasksRequest
         :rtype: AggregatedLongTasksResponse
@@ -85,7 +87,8 @@ class RUMInsightsApi:
     ) -> AggregatedWaterfallResponse:
         """Query aggregated waterfall.
 
-        Get aggregated network resource waterfall data for a RUM view, sampled across multiple view instances.
+        Get aggregated network resource waterfall data for a RUM view, sampled across multiple view
+        instances.
 
         :type body: AggregatedWaterfallRequest
         :rtype: AggregatedWaterfallResponse

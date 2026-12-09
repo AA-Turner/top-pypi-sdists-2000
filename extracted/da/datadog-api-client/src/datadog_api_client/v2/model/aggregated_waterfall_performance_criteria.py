@@ -20,6 +20,15 @@ if TYPE_CHECKING:
 
 
 class AggregatedWaterfallPerformanceCriteria(ModelNormal):
+    validations = {
+        "max": {
+            "inclusive_maximum": 3600,
+        },
+        "min": {
+            "inclusive_maximum": 3600,
+        },
+    }
+
     @cached_property
     def openapi_types(_):
         from datadog_api_client.v2.model.aggregated_waterfall_performance_criteria_metric import (
@@ -46,7 +55,9 @@ class AggregatedWaterfallPerformanceCriteria(ModelNormal):
         **kwargs,
     ):
         """
-        Performance criteria to filter view instances by a metric threshold.
+        Performance criteria to filter view instances by a metric threshold. When criteria are
+        applied, specify at least one of ``min`` or ``max``. When both are provided, ``min`` must be less
+        than ``max``.
 
         :param max: Maximum threshold in seconds (inclusive).
         :type max: float, optional

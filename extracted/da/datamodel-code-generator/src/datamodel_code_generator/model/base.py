@@ -62,7 +62,7 @@ from datamodel_code_generator._internal_utils import get_most_of_parent as get_m
 from datamodel_code_generator._internal_utils import (
     to_hashable,
 )
-from datamodel_code_generator._message_text import for_count
+from datamodel_code_generator._message_text import for_count, require_extra
 from datamodel_code_generator._model_keys import FieldKey, ModelKey, model_key_of, names_by_path
 from datamodel_code_generator._module_paths import flat_name, written_name
 from datamodel_code_generator._parse_memo import (
@@ -625,6 +625,12 @@ TYPENAME_PROPERTY_KEY: Final = "typename_property"
 """The internal template data key marking a GraphQL object type, whose class also writes a ``__typename`` property."""
 
 
+def _constraint_owner(field: DataModelFieldBase) -> str:
+    """Return the model and field that a constraint warning names; the field of a root model is its model."""
+    owner = getattr(field.parent, "class_name", "")
+    return f"{owner}.{field.name}" if field.name and not getattr(field.parent, "IS_ROOT_MODEL", False) else owner
+
+
 class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
     """Base class for model field representation and rendering; ``validation_aliases`` are Pydantic v2 AliasChoices."""
 
@@ -742,15 +748,9 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
     def _generated_without_constraints(self, reason: str, count: int) -> str:
         """Return the dropped constraints warning for ``reason``, naming the model and field that leave them out."""
         return (
-            f"{reason}; {self._constraint_owner} is generated without "
+            f"{reason}; {_constraint_owner(self)} is generated without "
             f"{for_count(count, 'this constraint', 'these constraints')}."
         )
-
-    @property
-    def _constraint_owner(self) -> str:
-        """Return the model and field that a constraint warning names; the field of a root model is its model."""
-        owner = getattr(self.parent, "class_name", "")
-        return f"{owner}.{self.name}" if self.name and not getattr(self.parent, "IS_ROOT_MODEL", False) else owner
 
     @property
     def written_constraints(self) -> Mapping[str, Any]:
@@ -1928,6 +1928,11 @@ def _set_nested_model_default_factory_order(models: Sequence[DataModel], metadat
             model.__dict__[_NESTED_MODEL_DEFAULT_FACTORY_RECURSIVE_KEYS_KEY] = recursive_keys
 
 
+def _require_jinja2() -> None:
+    """Raise the error naming the jinja2 extra when Jinja2, which renders custom templates, is not installed."""
+    require_extra("jinja2", "render custom templates")
+
+
 def _build_environment(loader: Any, *, auto_reload: bool = True) -> Environment:
     """Build a Jinja environment with built-in filters."""
     from jinja2 import Environment, select_autoescape  # noqa: PLC0415
@@ -1947,6 +1952,7 @@ def _build_environment(loader: Any, *, auto_reload: bool = True) -> Environment:
 @lru_cache(maxsize=16)
 def _get_environment(template_subdir: Path, custom_template_dir: Path | None) -> Environment:
     """Get or create a cached Jinja2 Environment for the given directories."""
+    _require_jinja2()
     from jinja2 import ChoiceLoader, FileSystemLoader  # noqa: PLC0415
 
     loaders: list[FileSystemLoader] = []
@@ -2218,6 +2224,7 @@ def _get_environment_with_absolute_path(
     absolute_template_dir: Path, builtin_subdir: Path, custom_template_dir: Path | None = None
 ) -> Environment:
     """Get or create a cached Jinja2 Environment for absolute path templates."""
+    _require_jinja2()
     from jinja2 import ChoiceLoader, FileSystemLoader  # noqa: PLC0415
 
     loaders: list[FileSystemLoader] = [

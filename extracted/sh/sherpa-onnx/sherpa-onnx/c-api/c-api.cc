@@ -108,13 +108,16 @@ static sherpa_onnx::OnlineRecognizerConfig GetOnlineRecognizerConfig(
 
   recognizer_config.model_config.transducer.encoder =
       SHERPA_ONNX_OR(config->model_config.transducer.encoder, "");
+
   recognizer_config.model_config.transducer.decoder =
       SHERPA_ONNX_OR(config->model_config.transducer.decoder, "");
+
   recognizer_config.model_config.transducer.joiner =
       SHERPA_ONNX_OR(config->model_config.transducer.joiner, "");
 
   recognizer_config.model_config.paraformer.encoder =
       SHERPA_ONNX_OR(config->model_config.paraformer.encoder, "");
+
   recognizer_config.model_config.paraformer.decoder =
       SHERPA_ONNX_OR(config->model_config.paraformer.decoder, "");
 
@@ -123,6 +126,32 @@ static sherpa_onnx::OnlineRecognizerConfig GetOnlineRecognizerConfig(
 
   recognizer_config.model_config.tokens =
       SHERPA_ONNX_OR(config->model_config.tokens, "");
+
+  recognizer_config.model_config.num_threads =
+      GetNumThreads(config->model_config.num_threads);
+
+  recognizer_config.model_config.provider_config.provider =
+      SHERPA_ONNX_OR(config->model_config.provider, "cpu");
+
+  if (recognizer_config.model_config.provider_config.provider.empty()) {
+    recognizer_config.model_config.provider_config.provider = "cpu";
+  }
+
+  recognizer_config.model_config.debug = config->model_config.debug;
+
+  recognizer_config.model_config.model_type =
+      SHERPA_ONNX_OR(config->model_config.model_type, "");
+
+  recognizer_config.model_config.modeling_unit =
+      SHERPA_ONNX_OR(config->model_config.modeling_unit, "cjkchar");
+
+  if (recognizer_config.model_config.modeling_unit.empty()) {
+    recognizer_config.model_config.modeling_unit = "cjkchar";
+  }
+
+  recognizer_config.model_config.bpe_vocab =
+      SHERPA_ONNX_OR(config->model_config.bpe_vocab, "");
+
   if (config->model_config.tokens_buf &&
       config->model_config.tokens_buf_size > 0) {
     recognizer_config.model_config.tokens_buf = std::string(
@@ -135,27 +164,8 @@ static sherpa_onnx::OnlineRecognizerConfig GetOnlineRecognizerConfig(
   recognizer_config.model_config.t_one_ctc.model =
       SHERPA_ONNX_OR(config->model_config.t_one_ctc.model, "");
 
-  recognizer_config.model_config.num_threads =
-      GetNumThreads(config->model_config.num_threads);
-  recognizer_config.model_config.provider_config.provider =
-      SHERPA_ONNX_OR(config->model_config.provider, "cpu");
-
-  if (recognizer_config.model_config.provider_config.provider.empty()) {
-    recognizer_config.model_config.provider_config.provider = "cpu";
-  }
-
-  recognizer_config.model_config.model_type =
-      SHERPA_ONNX_OR(config->model_config.model_type, "");
-  recognizer_config.model_config.debug = config->model_config.debug;
-  recognizer_config.model_config.modeling_unit =
-      SHERPA_ONNX_OR(config->model_config.modeling_unit, "cjkchar");
-
-  if (recognizer_config.model_config.modeling_unit.empty()) {
-    recognizer_config.model_config.modeling_unit = "cjkchar";
-  }
-
-  recognizer_config.model_config.bpe_vocab =
-      SHERPA_ONNX_OR(config->model_config.bpe_vocab, "");
+  recognizer_config.model_config.kaldi.model_dir =
+      SHERPA_ONNX_OR(config->model_config.kaldi.model_dir, "");
 
   recognizer_config.decoding_method =
       SHERPA_ONNX_OR(config->decoding_method, "greedy_search");
@@ -502,9 +512,12 @@ static sherpa_onnx::OfflineRecognizerConfig GetOfflineRecognizerConfig(
 
   recognizer_config.model_config.tokens =
       SHERPA_ONNX_OR(config->model_config.tokens, "");
+
   recognizer_config.model_config.num_threads =
       GetNumThreads(config->model_config.num_threads);
+
   recognizer_config.model_config.debug = config->model_config.debug;
+
   recognizer_config.model_config.provider =
       SHERPA_ONNX_OR(config->model_config.provider, "cpu");
   if (recognizer_config.model_config.provider.empty()) {
@@ -513,6 +526,7 @@ static sherpa_onnx::OfflineRecognizerConfig GetOfflineRecognizerConfig(
 
   recognizer_config.model_config.model_type =
       SHERPA_ONNX_OR(config->model_config.model_type, "");
+
   recognizer_config.model_config.modeling_unit =
       SHERPA_ONNX_OR(config->model_config.modeling_unit, "cjkchar");
 
@@ -577,6 +591,88 @@ static sherpa_onnx::OfflineRecognizerConfig GetOfflineRecognizerConfig(
   recognizer_config.model_config.canary.use_pnc =
       config->model_config.canary.use_pnc;
 
+  recognizer_config.model_config.wenet_ctc.model =
+      SHERPA_ONNX_OR(config->model_config.wenet_ctc.model, "");
+
+  recognizer_config.model_config.omnilingual.model =
+      SHERPA_ONNX_OR(config->model_config.omnilingual.model, "");
+
+  recognizer_config.model_config.medasr.model =
+      SHERPA_ONNX_OR(config->model_config.medasr.model, "");
+
+  recognizer_config.model_config.funasr_nano.encoder_adaptor =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.encoder_adaptor, "");
+
+  recognizer_config.model_config.funasr_nano.llm =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.llm, "");
+
+  recognizer_config.model_config.funasr_nano.embedding =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.embedding, "");
+
+  recognizer_config.model_config.funasr_nano.tokenizer =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.tokenizer, "");
+
+  recognizer_config.model_config.funasr_nano.system_prompt =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.system_prompt,
+                     "You are a helpful assistant.");
+
+  recognizer_config.model_config.funasr_nano.user_prompt = SHERPA_ONNX_OR(
+      config->model_config.funasr_nano.user_prompt, "语音转写：");
+
+  recognizer_config.model_config.funasr_nano.max_new_tokens =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.max_new_tokens, 512);
+
+  recognizer_config.model_config.funasr_nano.temperature =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.temperature, 1e-6f);
+
+  recognizer_config.model_config.funasr_nano.top_p =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.top_p, 0.8f);
+
+  recognizer_config.model_config.funasr_nano.seed =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.seed, 42);
+
+  recognizer_config.model_config.funasr_nano.language =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.language, "");
+
+  recognizer_config.model_config.funasr_nano.itn =
+      config->model_config.funasr_nano.itn;
+
+  recognizer_config.model_config.funasr_nano.hotwords =
+      SHERPA_ONNX_OR(config->model_config.funasr_nano.hotwords, "");
+
+  recognizer_config.model_config.fire_red_asr_ctc.model =
+      SHERPA_ONNX_OR(config->model_config.fire_red_asr_ctc.model, "");
+
+  recognizer_config.model_config.qwen3_asr.conv_frontend =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.conv_frontend, "");
+
+  recognizer_config.model_config.qwen3_asr.encoder =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.encoder, "");
+
+  recognizer_config.model_config.qwen3_asr.decoder =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.decoder, "");
+
+  recognizer_config.model_config.qwen3_asr.tokenizer =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.tokenizer, "");
+
+  recognizer_config.model_config.qwen3_asr.max_total_len =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.max_total_len, 512);
+
+  recognizer_config.model_config.qwen3_asr.max_new_tokens =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.max_new_tokens, 128);
+
+  recognizer_config.model_config.qwen3_asr.temperature =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.temperature, 1e-6f);
+
+  recognizer_config.model_config.qwen3_asr.top_p =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.top_p, 0.8f);
+
+  recognizer_config.model_config.qwen3_asr.seed =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.seed, 42);
+
+  recognizer_config.model_config.qwen3_asr.hotwords =
+      SHERPA_ONNX_OR(config->model_config.qwen3_asr.hotwords, "");
+
   recognizer_config.model_config.cohere_transcribe.encoder =
       SHERPA_ONNX_OR(config->model_config.cohere_transcribe.encoder, "");
 
@@ -592,66 +688,11 @@ static sherpa_onnx::OfflineRecognizerConfig GetOfflineRecognizerConfig(
   recognizer_config.model_config.cohere_transcribe.use_itn =
       config->model_config.cohere_transcribe.use_itn;
 
-  recognizer_config.model_config.wenet_ctc.model =
-      SHERPA_ONNX_OR(config->model_config.wenet_ctc.model, "");
+  recognizer_config.model_config.w2v_bert_ctc.model =
+      SHERPA_ONNX_OR(config->model_config.w2v_bert_ctc.model, "");
 
-  recognizer_config.model_config.omnilingual.model =
-      SHERPA_ONNX_OR(config->model_config.omnilingual.model, "");
-
-  recognizer_config.model_config.medasr.model =
-      SHERPA_ONNX_OR(config->model_config.medasr.model, "");
-
-  recognizer_config.model_config.funasr_nano.encoder_adaptor =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.encoder_adaptor, "");
-  recognizer_config.model_config.funasr_nano.llm =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.llm, "");
-  recognizer_config.model_config.funasr_nano.embedding =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.embedding, "");
-  recognizer_config.model_config.funasr_nano.tokenizer =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.tokenizer, "");
-  recognizer_config.model_config.funasr_nano.system_prompt =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.system_prompt,
-                     "You are a helpful assistant.");
-  recognizer_config.model_config.funasr_nano.user_prompt = SHERPA_ONNX_OR(
-      config->model_config.funasr_nano.user_prompt, "语音转写：");
-  recognizer_config.model_config.funasr_nano.language =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.language, "");
-  recognizer_config.model_config.funasr_nano.itn =
-      config->model_config.funasr_nano.itn;
-  recognizer_config.model_config.funasr_nano.hotwords =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.hotwords, "");
-  recognizer_config.model_config.funasr_nano.max_new_tokens =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.max_new_tokens, 512);
-  recognizer_config.model_config.funasr_nano.temperature =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.temperature, 1e-6f);
-  recognizer_config.model_config.funasr_nano.top_p =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.top_p, 0.8f);
-  recognizer_config.model_config.funasr_nano.seed =
-      SHERPA_ONNX_OR(config->model_config.funasr_nano.seed, 42);
-
-  recognizer_config.model_config.fire_red_asr_ctc.model =
-      SHERPA_ONNX_OR(config->model_config.fire_red_asr_ctc.model, "");
-
-  recognizer_config.model_config.qwen3_asr.conv_frontend =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.conv_frontend, "");
-  recognizer_config.model_config.qwen3_asr.encoder =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.encoder, "");
-  recognizer_config.model_config.qwen3_asr.decoder =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.decoder, "");
-  recognizer_config.model_config.qwen3_asr.tokenizer =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.tokenizer, "");
-  recognizer_config.model_config.qwen3_asr.hotwords =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.hotwords, "");
-  recognizer_config.model_config.qwen3_asr.max_total_len =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.max_total_len, 512);
-  recognizer_config.model_config.qwen3_asr.max_new_tokens =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.max_new_tokens, 128);
-  recognizer_config.model_config.qwen3_asr.temperature =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.temperature, 1e-6f);
-  recognizer_config.model_config.qwen3_asr.top_p =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.top_p, 0.8f);
-  recognizer_config.model_config.qwen3_asr.seed =
-      SHERPA_ONNX_OR(config->model_config.qwen3_asr.seed, 42);
+  recognizer_config.model_config.kaldi.model_dir =
+      SHERPA_ONNX_OR(config->model_config.kaldi.model_dir, "");
 
   recognizer_config.lm_config.model =
       SHERPA_ONNX_OR(config->lm_config.model, "");
@@ -1086,9 +1127,10 @@ const SherpaOnnxOnlineStream *SherpaOnnxCreateKeywordStream(
 const SherpaOnnxOnlineStream *SherpaOnnxCreateKeywordStreamWithKeywords(
     const SherpaOnnxKeywordSpotter *spotter, const char *keywords) {
   if (!spotter) return nullptr;
-  SherpaOnnxOnlineStream *stream =
-      new SherpaOnnxOnlineStream(spotter->impl->CreateStream(keywords));
-  return stream;
+  if (!keywords) return nullptr;
+  auto stream = spotter->impl->CreateStream(keywords);
+  if (!stream) return nullptr;
+  return new SherpaOnnxOnlineStream(std::move(stream));
 }
 
 int32_t SherpaOnnxIsKeywordStreamReady(const SherpaOnnxKeywordSpotter *spotter,
@@ -3135,15 +3177,19 @@ int32_t SherpaOnnxOfflineSourceSeparationGetNumberOfStems(
   return ss ? ss->impl->GetNumberOfStems() : 0;
 }
 
-const SherpaOnnxSourceSeparationOutput *
-SherpaOnnxOfflineSourceSeparationProcess(
+static const SherpaOnnxSourceSeparationOutput *ProcessOfflineSourceSeparation(
     const SherpaOnnxOfflineSourceSeparation *ss, const float *const *samples,
-    int32_t num_channels, int32_t num_samples, int32_t sample_rate) {
+    int32_t num_channels, int32_t num_samples, int32_t sample_rate,
+    sherpa_onnx::OfflineSourceSeparationProgressCallback callback, void *arg) {
   if (ss == nullptr) {
     return nullptr;
   }
 
   if (samples == nullptr) {
+    return nullptr;
+  }
+
+  if (num_samples <= 0) {
     return nullptr;
   }
 
@@ -3154,7 +3200,7 @@ SherpaOnnxOfflineSourceSeparationProcess(
     input.samples.data[i].assign(samples[i], samples[i] + num_samples);
   }
 
-  auto output = ss->impl->Process(input);
+  auto output = ss->impl->Process(input, std::move(callback), arg);
 
   auto *ans = new SherpaOnnxSourceSeparationOutput;
   ans->sample_rate = output.sample_rate;
@@ -3177,6 +3223,42 @@ SherpaOnnxOfflineSourceSeparationProcess(
   ans->stems = stems;
 
   return ans;
+}
+
+const SherpaOnnxSourceSeparationOutput *
+SherpaOnnxOfflineSourceSeparationProcess(
+    const SherpaOnnxOfflineSourceSeparation *ss, const float *const *samples,
+    int32_t num_channels, int32_t num_samples, int32_t sample_rate) {
+  return ProcessOfflineSourceSeparation(ss, samples, num_channels, num_samples,
+                                        sample_rate, nullptr, nullptr);
+}
+
+const SherpaOnnxSourceSeparationOutput *
+SherpaOnnxOfflineSourceSeparationProcessWithCallback(
+    const SherpaOnnxOfflineSourceSeparation *ss, const float *const *samples,
+    int32_t num_channels, int32_t num_samples, int32_t sample_rate,
+    SherpaOnnxOfflineSourceSeparationProgressCallback callback, void *arg) {
+  return ProcessOfflineSourceSeparation(ss, samples, num_channels, num_samples,
+                                        sample_rate, callback, arg);
+}
+
+const SherpaOnnxSourceSeparationOutput *
+SherpaOnnxOfflineSourceSeparationProcessWithCallbackNoArg(
+    const SherpaOnnxOfflineSourceSeparation *ss, const float *const *samples,
+    int32_t num_channels, int32_t num_samples, int32_t sample_rate,
+    SherpaOnnxOfflineSourceSeparationProgressCallbackNoArg callback) {
+  if (callback == nullptr) {
+    return ProcessOfflineSourceSeparation(
+        ss, samples, num_channels, num_samples, sample_rate, nullptr, nullptr);
+  }
+
+  auto wrapper = [callback](int32_t num_processed_chunks,
+                            int32_t num_total_chunks, void *) {
+    return callback(num_processed_chunks, num_total_chunks);
+  };
+
+  return ProcessOfflineSourceSeparation(ss, samples, num_channels, num_samples,
+                                        sample_rate, wrapper, nullptr);
 }
 
 void SherpaOnnxDestroySourceSeparationOutput(
@@ -3533,6 +3615,49 @@ SherpaOnnxOfflineSpeakerDiarizationProcessWithCallbackNoArg(
 
   return ans;
 }
+
+const SherpaOnnxOfflineStream *
+SherpaOnnxOfflineSpeakerDiarizationCreateOfflineStream(
+    const SherpaOnnxOfflineSpeakerDiarization *sd) {
+  if (!sd) return nullptr;
+  return new SherpaOnnxOfflineStream(sd->impl->CreateStream());
+}
+
+const SherpaOnnxOfflineSpeakerDiarizationResult *
+SherpaOnnxOfflineSpeakerDiarizationProcessStream(
+    const SherpaOnnxOfflineSpeakerDiarization *sd,
+    const SherpaOnnxOfflineStream *stream) {
+  return SherpaOnnxOfflineSpeakerDiarizationProcessStreamWithCallback(
+      sd, stream, nullptr, nullptr);
+}
+
+const SherpaOnnxOfflineSpeakerDiarizationResult *
+SherpaOnnxOfflineSpeakerDiarizationProcessStreamWithCallback(
+    const SherpaOnnxOfflineSpeakerDiarization *sd,
+    const SherpaOnnxOfflineStream *stream,
+    SherpaOnnxOfflineSpeakerDiarizationProgressCallback callback, void *arg) {
+  if (!sd || !stream) return nullptr;
+  return new SherpaOnnxOfflineSpeakerDiarizationResult{
+      sd->impl->Process(stream->impl.get(), callback, arg)};
+}
+
+const SherpaOnnxOfflineSpeakerDiarizationResult *
+SherpaOnnxOfflineSpeakerDiarizationProcessStreamWithCallbackNoArg(
+    const SherpaOnnxOfflineSpeakerDiarization *sd,
+    const SherpaOnnxOfflineStream *stream,
+    SherpaOnnxOfflineSpeakerDiarizationProgressCallbackNoArg callback) {
+  if (!callback) {
+    return SherpaOnnxOfflineSpeakerDiarizationProcessStream(sd, stream);
+  }
+  if (!sd || !stream) return nullptr;
+
+  auto wrapper = [callback](int32_t num_processed_chunks,
+                            int32_t num_total_chunks, void *) {
+    return callback(num_processed_chunks, num_total_chunks);
+  };
+  return new SherpaOnnxOfflineSpeakerDiarizationResult{
+      sd->impl->Process(stream->impl.get(), wrapper)};
+}
 #else
 
 const SherpaOnnxOfflineSpeakerDiarization *
@@ -3614,6 +3739,43 @@ const SherpaOnnxOfflineSpeakerDiarizationResult *
 SherpaOnnxOfflineSpeakerDiarizationProcessWithCallbackNoArg(
     const SherpaOnnxOfflineSpeakerDiarization *sd, const float *samples,
     int32_t n,
+    SherpaOnnxOfflineSpeakerDiarizationProgressCallbackNoArg callback) {
+  SHERPA_ONNX_LOGE(
+      "Speaker diarization is not enabled. Please rebuild sherpa-onnx");
+  return nullptr;
+}
+
+const SherpaOnnxOfflineStream *
+SherpaOnnxOfflineSpeakerDiarizationCreateOfflineStream(
+    const SherpaOnnxOfflineSpeakerDiarization *sd) {
+  SHERPA_ONNX_LOGE(
+      "Speaker diarization is not enabled. Please rebuild sherpa-onnx");
+  return nullptr;
+}
+
+const SherpaOnnxOfflineSpeakerDiarizationResult *
+SherpaOnnxOfflineSpeakerDiarizationProcessStream(
+    const SherpaOnnxOfflineSpeakerDiarization *sd,
+    const SherpaOnnxOfflineStream *stream) {
+  SHERPA_ONNX_LOGE(
+      "Speaker diarization is not enabled. Please rebuild sherpa-onnx");
+  return nullptr;
+}
+
+const SherpaOnnxOfflineSpeakerDiarizationResult *
+SherpaOnnxOfflineSpeakerDiarizationProcessStreamWithCallback(
+    const SherpaOnnxOfflineSpeakerDiarization *sd,
+    const SherpaOnnxOfflineStream *stream,
+    SherpaOnnxOfflineSpeakerDiarizationProgressCallback callback, void *arg) {
+  SHERPA_ONNX_LOGE(
+      "Speaker diarization is not enabled. Please rebuild sherpa-onnx");
+  return nullptr;
+}
+
+const SherpaOnnxOfflineSpeakerDiarizationResult *
+SherpaOnnxOfflineSpeakerDiarizationProcessStreamWithCallbackNoArg(
+    const SherpaOnnxOfflineSpeakerDiarization *sd,
+    const SherpaOnnxOfflineStream *stream,
     SherpaOnnxOfflineSpeakerDiarizationProgressCallbackNoArg callback) {
   SHERPA_ONNX_LOGE(
       "Speaker diarization is not enabled. Please rebuild sherpa-onnx");

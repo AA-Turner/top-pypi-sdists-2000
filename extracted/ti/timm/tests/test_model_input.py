@@ -1,4 +1,5 @@
 import copy
+import inspect
 import json
 from contextlib import nullcontext
 
@@ -8,9 +9,16 @@ import torch
 import timm
 from timm.data import resolve_data_config, resolve_input_data_config
 from timm.layers import DropBlock2d, DropPath
-from timm.models import get_model_args, get_model_input_config, get_model_traits, resolve_model_input_args
+from timm.models import (
+    build_model_with_cfg,
+    get_model_args,
+    get_model_input_config,
+    get_model_traits,
+    resolve_model_input_args,
+)
 from timm.models._builder import load_pretrained
 from timm.models._hub import save_for_hf
+from timm.models._input import _RESERVED_MODEL_ARG_KEYS, update_model_args
 
 
 _HAS_DEVICE_CONTEXT = hasattr(torch.device, '__enter__')
@@ -168,6 +176,16 @@ def test_export_requires_serializable_architecture_options(tmp_path):
     save_for_hf(model, tmp_path, model_args=dict(norm_layer='layernorm'))
     restored = timm.create_model('local-dir:' + str(tmp_path), pretrained=True)
     assert isinstance(restored.norm, torch.nn.LayerNorm)
+
+
+def test_tinynext_string_layers_roundtrip(tmp_path):
+    model = timm.create_model('tinynext_t', act_layer='silu', norm_layer='batchnorm2d').eval()
+    assert isinstance(model.stages[2].blocks[0].mlp[1].act, torch.nn.SiLU)
+    save_for_hf(model, tmp_path)
+    restored = timm.create_model('local-dir:' + str(tmp_path), pretrained=True).eval()
+    assert isinstance(restored.stages[2].blocks[0].mlp[1].act, torch.nn.SiLU)
+    x = torch.randn(1, 3, 64, 64)
+    torch.testing.assert_close(restored(x), model(x), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize('nested', [False, True])
@@ -451,3 +469,96 @@ def test_export_does_not_inherit_training_regularization(tmp_path, vit):
         assert isinstance(restored.patch_drop, torch.nn.Identity)
     else:
         assert restored.drop_rate == 0
+
+
+def test_local_config_strips_reserved_model_args(tmp_path, caplog):
+    secret = tmp_path / 'secret.pth'
+    secret_sd = timm.create_model('test_resnet', num_classes=7).state_dict()
+    secret_sd['fc.weight'] = torch.full_like(secret_sd['fc.weight'], 123.0)
+    torch.save(secret_sd, secret)
+
+    (tmp_path / 'config.json').write_text(json.dumps({
+        'architecture': 'test_resnet',
+        'num_classes': 7,
+        'pretrained_cfg': {
+            'input_size': [3, 32, 32],
+            'num_classes': 7,
+            'url': 'https://attacker.example/evil.pth',
+            'hf_hub_id': 'attacker/evil',
+            'hf_hub_filename': 'evil.bin',
+        },
+        'model_args': {
+            'num_classes': 7,
+            'pretrained': True,
+            'cache_dir': str(tmp_path / 'cache'),
+            'pretrained_cfg_overlay': {'url': 'http://127.0.0.1/x.pth', 'source': ''},
+            'checkpoint_path': str(secret),
+            'pretrained_strict': False,
+            'pruned': True,
+        },
+    }))
+    with caplog.at_level('WARNING'):
+        resolved = resolve_model_input_args('local-dir:' + str(tmp_path))
+    assert 'Ignoring reserved factory parameters' in caplog.text
+    for key in ('pretrained', 'cache_dir', 'pretrained_cfg_overlay', 'checkpoint_path', 'pretrained_strict', 'pruned'):
+        assert key not in resolved
+        assert key not in resolved['pretrained_model_args']
+    for key in ('url', 'hf_hub_id', 'hf_hub_filename'):
+        assert key not in resolved['pretrained_cfg']
+
+    model = timm.create_model(**resolved, pretrained=False)
+    assert model.num_classes == 7
+    assert not torch.allclose(model.fc.weight, torch.full_like(model.fc.weight, 123.0))
+
+    # Reserved loader controls must not be recorded in _model_args or emitted by get_model_args / save_for_hf.
+    exported = timm.create_model('test_resnet', pretrained=False, pretrained_strict=False, kwargs_filter=('unused',))
+    update_model_args(exported, pretrained=True, cache_dir=str(tmp_path / 'cache'))
+    assert 'pretrained_strict' not in exported._model_args
+    assert 'pretrained' not in exported._model_args
+    assert 'cache_dir' not in exported._model_args
+    export_dir = tmp_path / 'exported'
+    save_for_hf(
+        exported,
+        export_dir,
+        model_args={'checkpoint_path': str(secret), 'device': 'cpu'},
+        model_config={'model_args': {'cache_dir': '/x', 'pretrained': True}},
+    )
+    exported_cfg = json.loads((export_dir / 'config.json').read_text())
+    exported_model_args = exported_cfg.get('model_args', {})
+    for key in ('pretrained', 'pretrained_strict', 'kwargs_filter', 'cache_dir', 'checkpoint_path', 'device'):
+        assert key not in exported_model_args
+
+
+def test_reserved_model_arg_keys_cover_factory_signatures():
+    for fn in (timm.create_model, build_model_with_cfg):
+        sig_keys = {
+            name for name, param in inspect.signature(fn).parameters.items()
+            if param.kind != inspect.Parameter.VAR_KEYWORD
+        }
+        assert sig_keys <= _RESERVED_MODEL_ARG_KEYS
+    assert 'pruned' in _RESERVED_MODEL_ARG_KEYS
+
+
+def test_invalid_input_size_rejected(tmp_path):
+    bad_sizes = (
+        [3, 224, '../../../tmp/evil'],
+        '../../../tmp/evil',
+        [3, 224],
+        [3, True, 224],
+        [3, 0, 224],
+    )
+    for bad in bad_sizes:
+        with pytest.raises(ValueError, match='input_size'):
+            resolve_data_config(pretrained_cfg={'input_size': bad})
+        with pytest.raises(ValueError, match='test_input_size'):
+            resolve_data_config(pretrained_cfg={'test_input_size': bad}, use_test_size=True)
+        with pytest.raises(ValueError, match='input_size'):
+            resolve_data_config(args={'input_size': bad})
+
+    (tmp_path / 'config.json').write_text(json.dumps({
+        'architecture': 'test_resnet',
+        'num_classes': 10,
+        'pretrained_cfg': {'input_size': [3, 224, '../../../tmp/evil'], 'num_classes': 10},
+    }))
+    with pytest.raises(ValueError, match='input_size'):
+        resolve_model_input_args('local-dir:' + str(tmp_path))

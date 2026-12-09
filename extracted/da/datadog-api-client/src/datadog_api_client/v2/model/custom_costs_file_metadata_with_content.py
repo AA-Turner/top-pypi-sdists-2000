@@ -16,6 +16,9 @@ from datadog_api_client.model_utils import (
 if TYPE_CHECKING:
     from datadog_api_client.v2.model.custom_costs_file_usage_charge_period import CustomCostsFileUsageChargePeriod
     from datadog_api_client.v2.model.custom_costs_file_line_item import CustomCostsFileLineItem
+    from datadog_api_client.v2.model.custom_costs_file_preview_unavailable_reason import (
+        CustomCostsFilePreviewUnavailableReason,
+    )
     from datadog_api_client.v2.model.custom_costs_user import CustomCostsUser
 
 
@@ -24,14 +27,19 @@ class CustomCostsFileMetadataWithContent(ModelNormal):
     def openapi_types(_):
         from datadog_api_client.v2.model.custom_costs_file_usage_charge_period import CustomCostsFileUsageChargePeriod
         from datadog_api_client.v2.model.custom_costs_file_line_item import CustomCostsFileLineItem
+        from datadog_api_client.v2.model.custom_costs_file_preview_unavailable_reason import (
+            CustomCostsFilePreviewUnavailableReason,
+        )
         from datadog_api_client.v2.model.custom_costs_user import CustomCostsUser
 
         return {
+            "ai_provider": (bool,),
             "billed_cost": (float,),
             "billing_currency": (str,),
             "charge_period": (CustomCostsFileUsageChargePeriod,),
             "content": ([CustomCostsFileLineItem],),
             "name": (str,),
+            "preview_unavailable_reason": (CustomCostsFilePreviewUnavailableReason,),
             "provider_names": ([str],),
             "status": (str,),
             "uploaded_at": (float,),
@@ -39,11 +47,13 @@ class CustomCostsFileMetadataWithContent(ModelNormal):
         }
 
     attribute_map = {
+        "ai_provider": "ai_provider",
         "billed_cost": "billed_cost",
         "billing_currency": "billing_currency",
         "charge_period": "charge_period",
         "content": "content",
         "name": "name",
+        "preview_unavailable_reason": "preview_unavailable_reason",
         "provider_names": "provider_names",
         "status": "status",
         "uploaded_at": "uploaded_at",
@@ -52,11 +62,13 @@ class CustomCostsFileMetadataWithContent(ModelNormal):
 
     def __init__(
         self_,
+        ai_provider: Union[bool, UnsetType] = unset,
         billed_cost: Union[float, UnsetType] = unset,
         billing_currency: Union[str, UnsetType] = unset,
         charge_period: Union[CustomCostsFileUsageChargePeriod, UnsetType] = unset,
         content: Union[List[CustomCostsFileLineItem], UnsetType] = unset,
         name: Union[str, UnsetType] = unset,
+        preview_unavailable_reason: Union[CustomCostsFilePreviewUnavailableReason, UnsetType] = unset,
         provider_names: Union[List[str], UnsetType] = unset,
         status: Union[str, UnsetType] = unset,
         uploaded_at: Union[float, UnsetType] = unset,
@@ -65,6 +77,9 @@ class CustomCostsFileMetadataWithContent(ModelNormal):
     ):
         """
         Schema of a cost file's metadata.
+
+        :param ai_provider: Whether the Custom Costs file contains the costs of an AI provider.
+        :type ai_provider: bool, optional
 
         :param billed_cost: Total cost in the cost file.
         :type billed_cost: float, optional
@@ -81,6 +96,9 @@ class CustomCostsFileMetadataWithContent(ModelNormal):
         :param name: Name of the Custom Costs file.
         :type name: str, optional
 
+        :param preview_unavailable_reason: Reason the content of the Custom Costs file is not returned. Only set when ``content`` is omitted.
+        :type preview_unavailable_reason: CustomCostsFilePreviewUnavailableReason, optional
+
         :param provider_names: Providers contained in the Custom Costs file.
         :type provider_names: [str], optional
 
@@ -93,6 +111,8 @@ class CustomCostsFileMetadataWithContent(ModelNormal):
         :param uploaded_by: Metadata of the user that has uploaded the Custom Costs file.
         :type uploaded_by: CustomCostsUser, optional
         """
+        if ai_provider is not unset:
+            kwargs["ai_provider"] = ai_provider
         if billed_cost is not unset:
             kwargs["billed_cost"] = billed_cost
         if billing_currency is not unset:
@@ -103,6 +123,8 @@ class CustomCostsFileMetadataWithContent(ModelNormal):
             kwargs["content"] = content
         if name is not unset:
             kwargs["name"] = name
+        if preview_unavailable_reason is not unset:
+            kwargs["preview_unavailable_reason"] = preview_unavailable_reason
         if provider_names is not unset:
             kwargs["provider_names"] = provider_names
         if status is not unset:

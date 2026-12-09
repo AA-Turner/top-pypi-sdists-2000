@@ -24,6 +24,7 @@ from .efficientnet import *
 from .efficientvim import *
 from .efficientvit_mit import *
 from .efficientvit_msra import *
+from .emo import *
 from .eva import *
 from .fasternet import *
 from .fastvit import *
@@ -81,6 +82,7 @@ from .swin_transformer import *
 from .swin_transformer_v2 import *
 from .swin_transformer_v2_cr import *
 from .tiny_vit import *
+from .tinynext import *
 from .tnt import *
 from .tresnet import *
 from .twins import *

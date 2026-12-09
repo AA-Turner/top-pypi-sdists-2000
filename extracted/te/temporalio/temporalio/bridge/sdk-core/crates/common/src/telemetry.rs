@@ -138,6 +138,9 @@ pub struct OtelCollectorOptions {
     /// Optionally specify how frequently metrics should be exported. Defaults to 1 second.
     #[builder(default = Duration::from_secs(1))]
     pub metric_periodicity: Duration,
+    /// Optional timeout for each OTLP export request. If unset, the exporter uses its standard
+    /// environment-variable and default timeout configuration.
+    pub export_timeout: Option<Duration>,
     /// Specifies the aggregation temporality for metric export. Defaults to cumulative.
     #[builder(default = MetricTemporality::Cumulative)]
     pub metric_temporality: MetricTemporality,
@@ -596,23 +599,6 @@ pub fn telemetry_init_fallback() -> Result<(), anyhow::Error> {
             .build(),
     )?;
     Ok(())
-}
-
-/// Ensure a process-wide default rustls `CryptoProvider` is installed.
-///
-/// Under the `tls-ring` build (and not `tls-aws-lc`), the reqwest clients used for ephemeral
-/// server downloads and the OTLP HTTP metric exporter carry no compiled-in crypto provider, so
-/// they resolve one from the process default at connection time. Installing ring here lets those
-/// clients negotiate TLS without pulling aws-lc-rs into the build. Idempotent, and tolerates a
-/// provider having already been installed by another component.
-pub fn ensure_default_crypto_provider() {
-    #[cfg(all(feature = "tls-ring", not(feature = "tls-aws-lc")))]
-    {
-        static INIT: std::sync::Once = std::sync::Once::new();
-        INIT.call_once(|| {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-        });
-    }
 }
 
 #[cfg(test)]

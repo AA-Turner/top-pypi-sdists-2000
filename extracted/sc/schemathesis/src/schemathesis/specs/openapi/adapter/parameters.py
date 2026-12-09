@@ -36,7 +36,7 @@ from schemathesis.core.jsonschema import (
 from schemathesis.core.jsonschema.bundler import BUNDLE_STORAGE_KEY, BundleCache
 from schemathesis.core.jsonschema.resolver import Resolver
 from schemathesis.core.jsonschema.types import JsonSchema, JsonSchemaObject, JsonValue, as_object_schema, get_type
-from schemathesis.core.media_types import FORM_MEDIA_TYPES, is_json_sequence, is_positional_multipart, is_sse
+from schemathesis.core.media_types import is_form, is_json_sequence, is_positional_multipart, is_sse
 from schemathesis.core.parameters import HEADER_LOCATIONS, ParameterLocation, SkippedParameter
 from schemathesis.core.transforms import deepclone, format_body_path, jsonify_python_specific_types
 from schemathesis.core.validation import check_header_name
@@ -1594,13 +1594,36 @@ def _without_null_fields(schema: JsonSchema) -> JsonSchema:
     if not isinstance(schema, dict):
         return schema
     bundled = schema.get(BUNDLE_STORAGE_KEY)
+    if not isinstance(bundled, dict):
+        return _without_null_properties(schema, None, set())
+    bundled = dict(bundled)
+    return {**_without_null_properties(schema, bundled, set()), BUNDLE_STORAGE_KEY: bundled}
+
+
+def _without_null_properties(
+    schema: JsonSchemaObject, bundled: dict[str, JsonSchema] | None, visited: set[str]
+) -> JsonSchemaObject:
+    """`schema` and its `allOf` branches without `null` in their properties; referenced branches change in `bundled`."""
     name = bundled_name(schema.get("$ref"))
-    if name is not None and isinstance(bundled, dict) and isinstance(bundled.get(name), dict):
-        return {**schema, BUNDLE_STORAGE_KEY: {**bundled, name: _without_null_fields(bundled[name])}}
-    properties = schema.get("properties")
-    if not isinstance(properties, dict):
+    if name is not None and bundled is not None:
+        target = bundled.get(name)
+        if isinstance(target, dict) and name not in visited:
+            visited.add(name)
+            bundled[name] = _without_null_properties(target, bundled, visited)
         return schema
-    return {**schema, "properties": {field: _without_null(subschema) for field, subschema in properties.items()}}
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        schema = {**schema, "properties": {field: _without_null(subschema) for field, subschema in properties.items()}}
+    branches = schema.get("allOf")
+    if isinstance(branches, list):
+        schema = {
+            **schema,
+            "allOf": [
+                _without_null_properties(branch, bundled, visited) if isinstance(branch, dict) else branch
+                for branch in branches
+            ],
+        }
+    return schema
 
 
 def _without_null(schema: JsonSchema) -> JsonSchema:
@@ -1725,7 +1748,7 @@ class OpenApiBody(OpenApiComponent):
     def _build_schema(self, *, optimize: bool) -> JsonSchema:
         def build() -> JsonSchema:
             schema = super(OpenApiBody, self)._build_schema(optimize=optimize)
-            return _without_null_fields(schema) if self.media_type in FORM_MEDIA_TYPES else schema
+            return _without_null_fields(schema) if media_types.is_form(self.media_type) else schema
 
         return self._shared(("generation", optimize), build)
 
@@ -1760,7 +1783,7 @@ class OpenApiBody(OpenApiComponent):
         return self.schema_cache.get_or_build(key, build)
 
     def _get_default_type(self) -> str | None:
-        return "object" if self.media_type in FORM_MEDIA_TYPES else None
+        return "object" if media_types.is_form(self.media_type) else None
 
     @property
     def resolved_schema(self) -> dict[str, Any] | None:
@@ -1797,10 +1820,24 @@ class OpenApiBody(OpenApiComponent):
         """Array form properties mapped to the fewest items sent for them: `minItems`, but at least one."""
         counts: dict[str, int] = {}
         for name, property_schema in self.form_properties.items():
-            # An untyped property admits arrays too, but nothing marks its values as items.
-            if isinstance(property_schema, dict) and "type" in property_schema and "array" in get_type(property_schema):
-                min_items = property_schema.get("minItems")
-                counts[name] = min_items if isinstance(min_items, int) and min_items > 1 else 1
+            if not isinstance(property_schema, dict):
+                continue
+            candidates = [property_schema]
+            # Optional arrays declare the array alone in an `anyOf` or `oneOf` branch next to `null`.
+            for keyword in ("anyOf", "oneOf"):
+                branches = property_schema.get(keyword)
+                if isinstance(branches, list):
+                    alternatives = [
+                        branch for branch in branches if isinstance(branch, dict) and branch.get("type") != "null"
+                    ]
+                    if len(alternatives) == 1:
+                        candidates.append(alternatives[0])
+            for candidate in candidates:
+                # An untyped property admits arrays too, but nothing marks its values as items.
+                if "type" in candidate and "array" in get_type(candidate):
+                    min_items = candidate.get("minItems")
+                    counts[name] = min_items if isinstance(min_items, int) and min_items > 1 else 1
+                    break
         return counts
 
     @property
@@ -2341,7 +2378,7 @@ def iter_parameters_v2(
     if form_parameters:
         form_data = form_data_to_json_schema(form_parameters)
         # Without a form media type in `consumes`, use multipart for file parameters, else urlencoded
-        form_media_types = [m for m in form_data_media_types if m in FORM_MEDIA_TYPES]
+        form_media_types = [m for m in form_data_media_types if is_form(m)]
         if not form_media_types:
             has_file = any(parameter.get("type") == "file" for parameter in form_parameters)
             form_media_types = ["multipart/form-data" if has_file else "application/x-www-form-urlencoded"]

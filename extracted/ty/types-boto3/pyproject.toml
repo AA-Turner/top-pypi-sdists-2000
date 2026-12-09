@@ -4,10 +4,10 @@
 
 [project]
 name = "types-boto3"
-version = "1.44.20"
+version = "1.44.21"
 license = "MIT"
 authors = [{ name = "Vlad Emelianov", email = "vlad.emelianov.nz@gmail.com" }]
-description = "Type annotations for boto3 1.44.20 generated with mypy-boto3-builder 8.12.0"
+description = "Type annotations for boto3 1.44.21 generated with mypy-boto3-builder 8.12.0"
 readme = "README.md"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -69,7 +69,7 @@ full = [
     "types-boto3-full>=1.44.0, <1.45.0",
 ]
 boto3 = [
-    "boto3==1.44.20",
+    "boto3==1.44.21",
 ]
 all = [
     "types-boto3-abuse-signal>=1.44.0, <1.45.0",
@@ -490,6 +490,7 @@ all = [
     "types-boto3-sso>=1.44.0, <1.45.0",
     "types-boto3-sso-admin>=1.44.0, <1.45.0",
     "types-boto3-sso-oidc>=1.44.0, <1.45.0",
+    "types-boto3-startups>=1.44.0, <1.45.0",
     "types-boto3-stepfunctions>=1.44.0, <1.45.0",
     "types-boto3-storagegateway>=1.44.0, <1.45.0",
     "types-boto3-sts>=1.44.0, <1.45.0",
@@ -1790,6 +1791,9 @@ sso-admin = [
 ]
 sso-oidc = [
     "types-boto3-sso-oidc>=1.44.0, <1.45.0",
+]
+startups = [
+    "types-boto3-startups>=1.44.0, <1.45.0",
 ]
 stepfunctions = [
     "types-boto3-stepfunctions>=1.44.0, <1.45.0",

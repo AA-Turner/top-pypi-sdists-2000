@@ -21,7 +21,9 @@ class IssuesSearchResultIncluded(ModelComposed):
         :param id: Issue identifier.
         :type id: str
 
-        :param relationships: Relationship between the issue and an assignee, case and/or teams.
+        :param relationships: Resources linked to the issue, such as its assignee, case, teams, pull requests, watches, samples, and
+            Bits AI investigation. The response omits a relationship the issue doesn't have, except `samples`, which is
+            empty when the issue has no curated samples.
         :type relationships: IssueRelationships, optional
 
         :param type: Type of the object.
@@ -42,6 +44,8 @@ class IssuesSearchResultIncluded(ModelComposed):
         from datadog_api_client.v2.model.issue_case import IssueCase
         from datadog_api_client.v2.model.issue_user import IssueUser
         from datadog_api_client.v2.model.issue_team import IssueTeam
+        from datadog_api_client.v2.model.issue_pull_request import IssuePullRequest
+        from datadog_api_client.v2.model.issue_watch import IssueWatch
 
         return {
             "oneOf": [
@@ -49,5 +53,7 @@ class IssuesSearchResultIncluded(ModelComposed):
                 IssueCase,
                 IssueUser,
                 IssueTeam,
+                IssuePullRequest,
+                IssueWatch,
             ],
         }

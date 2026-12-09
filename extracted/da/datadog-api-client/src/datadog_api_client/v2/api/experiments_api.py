@@ -16,6 +16,17 @@ from datadog_api_client.model_utils import (
 from datadog_api_client.v2.model.experiments_experiment_v2_list_dto_array import ExperimentsExperimentV2ListDTOArray
 from datadog_api_client.v2.model.experiments_experiment_v2_dto import ExperimentsExperimentV2DTO
 from datadog_api_client.v2.model.experiments_create_experiment_v2_request import ExperimentsCreateExperimentV2Request
+from datadog_api_client.v2.model.experiments_bandit_v2_list_dto_array import ExperimentsBanditV2ListDTOArray
+from datadog_api_client.v2.model.experiments_bandit_v2_dto import ExperimentsBanditV2DTO
+from datadog_api_client.v2.model.experiments_create_bandit_v2_request import ExperimentsCreateBanditV2Request
+from datadog_api_client.v2.model.experiments_patch_bandit_v2_request import ExperimentsPatchBanditV2Request
+from datadog_api_client.v2.model.experiments_bandit_policy_history_v2_dto_array import (
+    ExperimentsBanditPolicyHistoryV2DTOArray,
+)
+from datadog_api_client.v2.model.experiments_bandit_refresh_v2_dto import ExperimentsBanditRefreshV2DTO
+from datadog_api_client.v2.model.experiments_bandit_results_v2_dto import ExperimentsBanditResultsV2DTO
+from datadog_api_client.v2.model.experiments_stop_bandit_v2_request import ExperimentsStopBanditV2Request
+from datadog_api_client.v2.model.experiments_bandit_traffic_summary_v2_dto import ExperimentsBanditTrafficSummaryV2DTO
 from datadog_api_client.v2.model.experiments_exposure_sql_model_v2_dto_array import (
     ExperimentsExposureSQLModelV2DTOArray,
 )
@@ -53,6 +64,15 @@ from datadog_api_client.v2.model.experiments_public_protocol_response_data_attri
     ExperimentsPublicProtocolResponseDataAttributesStatus,
 )
 from datadog_api_client.v2.model.experiments_public_protocol_response import ExperimentsPublicProtocolResponse
+from datadog_api_client.v2.model.experiments_create_experiment_protocol_request import (
+    ExperimentsCreateExperimentProtocolRequest,
+)
+from datadog_api_client.v2.model.experiments_patch_experiment_protocol_request import (
+    ExperimentsPatchExperimentProtocolRequest,
+)
+from datadog_api_client.v2.model.experiments_replace_experiment_protocol_request import (
+    ExperimentsReplaceExperimentProtocolRequest,
+)
 from datadog_api_client.v2.model.experiments_refresh_experiment_results_v2_dto_array import (
     ExperimentsRefreshExperimentResultsV2DTOArray,
 )
@@ -72,6 +92,9 @@ from datadog_api_client.v2.model.experiments_conclude_experiment_v2_request impo
     ExperimentsConcludeExperimentV2Request,
 )
 from datadog_api_client.v2.model.experiments_experiment_diagnostics_v2_dto import ExperimentsExperimentDiagnosticsV2DTO
+from datadog_api_client.v2.model.experiments_experiment_holdout_v2_dto_array import (
+    ExperimentsExperimentHoldoutV2DTOArray,
+)
 from datadog_api_client.v2.model.experiments_experiment_metric_group_v2_dto_array import (
     ExperimentsExperimentMetricGroupV2DTOArray,
 )
@@ -101,6 +124,34 @@ class ExperimentsApi:
         if api_client is None:
             api_client = ApiClient(Configuration())
         self.api_client = api_client
+
+        self._archive_experiment_protocol_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsPublicProtocolResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/protocols/{protocol_id}/archive",
+                "operation_id": "archive_experiment_protocol",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "protocol_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "protocol_id",
+                    "location": "path",
+                },
+                "expected_updated_at": {
+                    "openapi_types": (str,),
+                    "attribute": "expected_updated_at",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
 
         self._archive_exposure_sql_model_endpoint = _Endpoint(
             settings={
@@ -177,6 +228,26 @@ class ExperimentsApi:
             api_client=api_client,
         )
 
+        self._create_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsBanditV2DTO,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits",
+                "operation_id": "create_bandit",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (ExperimentsCreateBanditV2Request,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._create_experiment_endpoint = _Endpoint(
             settings={
                 "response_type": (ExperimentsExperimentV2DTO,),
@@ -249,6 +320,26 @@ class ExperimentsApi:
             headers_map={
                 "accept": ["application/json"],
             },
+            api_client=api_client,
+        )
+
+        self._create_experiment_protocol_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsPublicProtocolResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/protocols",
+                "operation_id": "create_experiment_protocol",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (ExperimentsCreateExperimentProtocolRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
             api_client=api_client,
         )
 
@@ -352,6 +443,29 @@ class ExperimentsApi:
             api_client=api_client,
         )
 
+        self._delete_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}",
+                "operation_id": "delete_bandit",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
         self._delete_experiment_endpoint = _Endpoint(
             settings={
                 "response_type": None,
@@ -396,6 +510,34 @@ class ExperimentsApi:
                     "openapi_types": (UUID,),
                     "attribute": "metric_group_id",
                     "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._delete_experiment_protocol_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/protocols/{protocol_id}",
+                "operation_id": "delete_experiment_protocol",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "protocol_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "protocol_id",
+                    "location": "path",
+                },
+                "expected_updated_at": {
+                    "openapi_types": (str,),
+                    "attribute": "expected_updated_at",
+                    "location": "query",
                 },
             },
             headers_map={
@@ -469,6 +611,95 @@ class ExperimentsApi:
             },
             headers_map={
                 "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsBanditV2DTO,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}",
+                "operation_id": "get_bandit",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_bandit_results_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsBanditResultsV2DTO,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}/results",
+                "operation_id": "get_bandit_results",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+                "filter_from": {
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[from]",
+                    "location": "query",
+                },
+                "filter_to": {
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[to]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_bandit_traffic_summary_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsBanditTrafficSummaryV2DTO,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}/traffic-summary",
+                "operation_id": "get_bandit_traffic_summary",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+                "filter_from": {
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[from]",
+                    "location": "query",
+                },
+                "filter_to": {
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[to]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
             },
             api_client=api_client,
         )
@@ -740,6 +971,132 @@ class ExperimentsApi:
                     "required": True,
                     "openapi_types": (UUID,),
                     "attribute": "subject_type_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_bandit_policies_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsBanditPolicyHistoryV2DTOArray,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}/policies",
+                "operation_id": "list_bandit_policies",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+                "filter_from": {
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[from]",
+                    "location": "query",
+                },
+                "filter_to": {
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[to]",
+                    "location": "query",
+                },
+                "page_offset": {
+                    "openapi_types": (int,),
+                    "attribute": "page[offset]",
+                    "location": "query",
+                },
+                "page_limit": {
+                    "openapi_types": (int,),
+                    "attribute": "page[limit]",
+                    "location": "query",
+                },
+                "sort": {
+                    "openapi_types": (str,),
+                    "attribute": "sort",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_bandits_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsBanditV2ListDTOArray,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits",
+                "operation_id": "list_bandits",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "page_offset": {
+                    "openapi_types": (int,),
+                    "attribute": "page[offset]",
+                    "location": "query",
+                },
+                "page_limit": {
+                    "openapi_types": (int,),
+                    "attribute": "page[limit]",
+                    "location": "query",
+                },
+                "filter_query": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[query]",
+                    "location": "query",
+                },
+                "sort": {
+                    "openapi_types": (str,),
+                    "attribute": "sort",
+                    "location": "query",
+                },
+                "filter_status": {
+                    "openapi_types": ([str],),
+                    "attribute": "filter[status]",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "filter_subject_type_id": {
+                    "openapi_types": ([UUID],),
+                    "attribute": "filter[subject_type_id]",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "filter_tags": {
+                    "openapi_types": ([str],),
+                    "attribute": "filter[tags]",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_experiment_holdouts_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsExperimentHoldoutV2DTOArray,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/{experiment_id}/holdouts",
+                "operation_id": "list_experiment_holdouts",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "experiment_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "experiment_id",
                     "location": "path",
                 },
             },
@@ -1114,6 +1471,32 @@ class ExperimentsApi:
             api_client=api_client,
         )
 
+        self._patch_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsBanditV2DTO,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}",
+                "operation_id": "patch_bandit",
+                "http_method": "PATCH",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (ExperimentsPatchBanditV2Request,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._patch_experiment_endpoint = _Endpoint(
             settings={
                 "response_type": (ExperimentsPatchExperimentV2Response,),
@@ -1133,6 +1516,32 @@ class ExperimentsApi:
                 "body": {
                     "required": True,
                     "openapi_types": (ExperimentsPatchExperimentV2Request,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._patch_experiment_protocol_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsPublicProtocolResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/protocols/{protocol_id}",
+                "operation_id": "patch_experiment_protocol",
+                "http_method": "PATCH",
+                "version": "v2",
+            },
+            params_map={
+                "protocol_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "protocol_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (ExperimentsPatchExperimentProtocolRequest,),
                     "location": "body",
                 },
             },
@@ -1163,6 +1572,80 @@ class ExperimentsApi:
                 },
             },
             headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._pause_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}/pause",
+                "operation_id": "pause_bandit",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._publish_experiment_protocol_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsPublicProtocolResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/protocols/{protocol_id}/publish",
+                "operation_id": "publish_experiment_protocol",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "protocol_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "protocol_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._refresh_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsBanditRefreshV2DTO,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}/refresh",
+                "operation_id": "refresh_bandit",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+                "full_refresh": {
+                    "openapi_types": (bool,),
+                    "attribute": "full_refresh",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
             api_client=api_client,
         )
 
@@ -1216,6 +1699,60 @@ class ExperimentsApi:
             api_client=api_client,
         )
 
+        self._replace_experiment_protocol_endpoint = _Endpoint(
+            settings={
+                "response_type": (ExperimentsPublicProtocolResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/protocols/{protocol_id}",
+                "operation_id": "replace_experiment_protocol",
+                "http_method": "PUT",
+                "version": "v2",
+            },
+            params_map={
+                "protocol_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "protocol_id",
+                    "location": "path",
+                },
+                "expected_updated_at": {
+                    "openapi_types": (str,),
+                    "attribute": "expected_updated_at",
+                    "location": "query",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (ExperimentsReplaceExperimentProtocolRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._resume_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}/resume",
+                "operation_id": "resume_bandit",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
         self._set_default_subject_type_endpoint = _Endpoint(
             settings={
                 "response_type": None,
@@ -1230,6 +1767,29 @@ class ExperimentsApi:
                     "required": True,
                     "openapi_types": (UUID,),
                     "attribute": "subject_type_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._start_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}/start",
+                "operation_id": "start_bandit",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
                     "location": "path",
                 },
             },
@@ -1257,6 +1817,32 @@ class ExperimentsApi:
                 },
                 "body": {
                     "openapi_types": (ExperimentsStartExperimentV2Request,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["*/*"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._stop_bandit_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/experiments/bandits/{bandit_id}/stop",
+                "operation_id": "stop_bandit",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "bandit_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "bandit_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (ExperimentsStopBanditV2Request,),
                     "location": "body",
                 },
             },
@@ -1455,6 +2041,30 @@ class ExperimentsApi:
             api_client=api_client,
         )
 
+    def archive_experiment_protocol(
+        self,
+        protocol_id: UUID,
+        *,
+        expected_updated_at: Union[str, UnsetType] = unset,
+    ) -> ExperimentsPublicProtocolResponse:
+        """Archive experiment protocol.
+
+        Archive a draft or published protocol. Archived protocols cannot be edited or used to create new experiments. Existing experiments keep their settings. Archiving an already archived protocol returns 409.
+
+        :param protocol_id: The UUID of the protocol.
+        :type protocol_id: UUID
+        :param expected_updated_at: The updated_at value from the last read. Include the full timestamp, with fractional seconds. Returns 409 if another write changed the protocol. Omit to skip this check.
+        :type expected_updated_at: str, optional
+        :rtype: ExperimentsPublicProtocolResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["protocol_id"] = protocol_id
+
+        if expected_updated_at is not unset:
+            kwargs["expected_updated_at"] = expected_updated_at
+
+        return self._archive_experiment_protocol_endpoint.call_with_http_info(**kwargs)
+
     def archive_exposure_sql_model(
         self,
         exposure_sql_model_id: UUID,
@@ -1520,6 +2130,22 @@ class ExperimentsApi:
 
         return self._conclude_experiment_endpoint.call_with_http_info(**kwargs)
 
+    def create_bandit(
+        self,
+        body: ExperimentsCreateBanditV2Request,
+    ) -> ExperimentsBanditV2DTO:
+        """Create bandit.
+
+        Create a draft bandit. ``name`` is required; you can set everything else now, or later with PATCH ``/api/v2/experiments/bandits/{bandit_id}``. A draft on a flag holds a targeting rule that doesn't serve traffic until the bandit starts. ``variants`` lists the flag variants the bandit uses by ``feature_flag_variant_id`` : ``is_active`` makes a variant an arm (the default), and ``is_fallback`` marks the variant served after a scheduled end. The server fills in each variant's ``key`` and ``name`` from the flag. A scheduled end needs a fallback. Setting ``datadog_flag_configuration`` or ``variants`` needs feature flag and environment read permissions and edit access to the flag. Whether the draft is ready to run is checked when it starts. Validation can return several field errors at once. This endpoint is not idempotent. Bandits must be enabled for the organization.
+
+        :type body: ExperimentsCreateBanditV2Request
+        :rtype: ExperimentsBanditV2DTO
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._create_bandit_endpoint.call_with_http_info(**kwargs)
+
     def create_experiment(
         self,
         body: ExperimentsCreateExperimentV2Request,
@@ -1578,6 +2204,22 @@ class ExperimentsApi:
         kwargs["metric_collection_id"] = metric_collection_id
 
         return self._create_experiment_metric_group_from_collection_endpoint.call_with_http_info(**kwargs)
+
+    def create_experiment_protocol(
+        self,
+        body: ExperimentsCreateExperimentProtocolRequest,
+    ) -> ExperimentsPublicProtocolResponse:
+        """Create experiment protocol.
+
+        Create a draft protocol with a name and optional description and migration metadata. The organization's default subject type is selected. Use PATCH to configure the draft, then publish it before creating experiments from it.
+
+        :type body: ExperimentsCreateExperimentProtocolRequest
+        :rtype: ExperimentsPublicProtocolResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._create_experiment_protocol_endpoint.call_with_http_info(**kwargs)
 
     def create_exposure_sql_model(
         self,
@@ -1659,6 +2301,23 @@ class ExperimentsApi:
 
         return self._create_subject_type_endpoint.call_with_http_info(**kwargs)
 
+    def delete_bandit(
+        self,
+        bandit_id: UUID,
+    ) -> None:
+        """Delete bandit.
+
+        Delete a bandit in any status, with its targeting rule, in one transaction. As with deleting an experiment, a running bandit's rule stops serving and traffic falls through to the flag's other rules; the flag can then be used by another bandit or experiment. After deletion the API no longer returns the bandit. Deleting a bandit cannot be undone. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        return self._delete_bandit_endpoint.call_with_http_info(**kwargs)
+
     def delete_experiment(
         self,
         experiment_id: UUID,
@@ -1697,6 +2356,30 @@ class ExperimentsApi:
         kwargs["metric_group_id"] = metric_group_id
 
         return self._delete_experiment_metric_group_endpoint.call_with_http_info(**kwargs)
+
+    def delete_experiment_protocol(
+        self,
+        protocol_id: UUID,
+        *,
+        expected_updated_at: Union[str, UnsetType] = unset,
+    ) -> None:
+        """Delete experiment protocol.
+
+        Delete a protocol with no linked experiments. Draft, published, and archived protocols can be deleted. Returns 204 with no response body.
+
+        :param protocol_id: The UUID of the protocol.
+        :type protocol_id: UUID
+        :param expected_updated_at: The updated_at value from the last read. Include the full timestamp, with fractional seconds. Returns 409 if another write changed the protocol. Omit to skip this check.
+        :type expected_updated_at: str, optional
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["protocol_id"] = protocol_id
+
+        if expected_updated_at is not unset:
+            kwargs["expected_updated_at"] = expected_updated_at
+
+        return self._delete_experiment_protocol_endpoint.call_with_http_info(**kwargs)
 
     def delete_metric(
         self,
@@ -1748,6 +2431,83 @@ class ExperimentsApi:
         kwargs["subject_type_id"] = subject_type_id
 
         return self._delete_subject_type_endpoint.call_with_http_info(**kwargs)
+
+    def get_bandit(
+        self,
+        bandit_id: UUID,
+    ) -> ExperimentsBanditV2DTO:
+        """Get bandit.
+
+        Get a bandit: its setup, the policy it serves, its latest refresh, and the arm most likely to be best. When the caller lacks feature flag or environment read permissions, the response omits ``datadog_flag_configuration`` and ``meta.warnings`` includes ``datadog_flag_configuration_omitted``. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :rtype: ExperimentsBanditV2DTO
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        return self._get_bandit_endpoint.call_with_http_info(**kwargs)
+
+    def get_bandit_results(
+        self,
+        bandit_id: UUID,
+        *,
+        filter_from: Union[datetime, UnsetType] = unset,
+        filter_to: Union[datetime, UnsetType] = unset,
+    ) -> ExperimentsBanditResultsV2DTO:
+        """Get bandit results.
+
+        Get what a bandit's refreshes have learned: each arm's estimate and probability of being best from the latest saved refresh, and each arm's point estimate over time. ``filter[from]`` and ``filter[to]`` narrow only ``point_estimates`` , not the latest estimates. For observation counts, use Get bandit traffic summary. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :param filter_from: Return only point estimates from refreshes saved at or after this RFC3339 timestamp. Inclusive.
+        :type filter_from: datetime, optional
+        :param filter_to: Return only point estimates from refreshes saved before this RFC3339 timestamp. Exclusive.
+        :type filter_to: datetime, optional
+        :rtype: ExperimentsBanditResultsV2DTO
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        if filter_from is not unset:
+            kwargs["filter_from"] = filter_from
+
+        if filter_to is not unset:
+            kwargs["filter_to"] = filter_to
+
+        return self._get_bandit_results_endpoint.call_with_http_info(**kwargs)
+
+    def get_bandit_traffic_summary(
+        self,
+        bandit_id: UUID,
+        *,
+        filter_from: Union[datetime, UnsetType] = unset,
+        filter_to: Union[datetime, UnsetType] = unset,
+    ) -> ExperimentsBanditTrafficSummaryV2DTO:
+        """Get bandit traffic summary.
+
+        Get what a bandit has observed, as of its latest saved refresh: observation counts, subjects, and each arm's valid observations and subjects in total and per UTC day. An observation is a subject's reward on the arm it was exposed to, counted on the UTC day of its anchor time. ``filter[from]`` and ``filter[to]`` narrow only ``daily`` , not the totals. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :param filter_from: Return only the UTC days that overlap the range starting at this RFC3339 timestamp. Inclusive.
+        :type filter_from: datetime, optional
+        :param filter_to: Return only the UTC days that overlap the range ending at this RFC3339 timestamp. Exclusive.
+        :type filter_to: datetime, optional
+        :rtype: ExperimentsBanditTrafficSummaryV2DTO
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        if filter_from is not unset:
+            kwargs["filter_from"] = filter_from
+
+        if filter_to is not unset:
+            kwargs["filter_to"] = filter_to
+
+        return self._get_bandit_traffic_summary_endpoint.call_with_http_info(**kwargs)
 
     def get_experiment(
         self,
@@ -1823,7 +2583,7 @@ class ExperimentsApi:
     ) -> ExperimentsVariantResultsV2DTOArray:
         """Get experiment results.
 
-        Get an experiment's computed results: per-variant statistical analysis for the latest successful run. A historical run cannot be selected. Unavailable analysis statistics, including ``p_value`` and ``confidence_interval`` , are omitted. The ``numerator`` , ``denominator`` , and ``variant_metric_value`` fields can be null when their values are unavailable. Do not treat an omitted or null value as zero.
+        Get an experiment's computed results: per-variant statistical analysis for the latest successful run. A historical run cannot be selected. Unavailable analysis statistics, including ``p_value`` and ``confidence_interval`` , are omitted. The ``numerator`` , ``denominator`` , and ``variant_metric_value`` fields can be null when their values are unavailable. Do not treat an omitted or null value as zero. The response includes the selected run ID and, when recorded, EVSI forecast context and unavailable reasons for Bayesian analyses.
 
         :param experiment_id: The UUID of the experiment.
         :type experiment_id: UUID
@@ -1966,6 +2726,131 @@ class ExperimentsApi:
         kwargs["subject_type_id"] = subject_type_id
 
         return self._get_subject_type_endpoint.call_with_http_info(**kwargs)
+
+    def list_bandit_policies(
+        self,
+        bandit_id: UUID,
+        *,
+        filter_from: Union[datetime, UnsetType] = unset,
+        filter_to: Union[datetime, UnsetType] = unset,
+        page_offset: Union[int, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        sort: Union[str, UnsetType] = unset,
+    ) -> ExperimentsBanditPolicyHistoryV2DTOArray:
+        """List bandit policies.
+
+        List the policies a bandit has served, newest first by default, including the policy it serves after it ends. Each policy is the traffic split SDKs served from when it was applied until the next one. Exposures log the policy's ID as ``bandit.policy_id`` , so the history tells you the split behind each exposure. Exposures logged after the bandit ends have no policy ID. ``filter[from]`` and ``filter[to]`` keep the policies in effect during the range, including the one already in effect at ``filter[from]``. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :param filter_from: Return only the policies in effect at or after this RFC 3339 time (inclusive), including the one already in effect at it.
+        :type filter_from: datetime, optional
+        :param filter_to: Return only the policies applied before this RFC 3339 time (exclusive).
+        :type filter_to: datetime, optional
+        :param page_offset: Number of results to skip for pagination. Defaults to 0 when omitted.
+        :type page_offset: int, optional
+        :param page_limit: Maximum number of results to return. Defaults to 25 when omitted, and is capped at 50 (larger values are clamped to 50). The response includes meta.page (with total) and pagination links.
+        :type page_limit: int, optional
+        :param sort: ``applied_at`` for oldest first, or ``-applied_at`` for newest first. Defaults to ``-applied_at``.
+        :type sort: str, optional
+        :rtype: ExperimentsBanditPolicyHistoryV2DTOArray
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        if filter_from is not unset:
+            kwargs["filter_from"] = filter_from
+
+        if filter_to is not unset:
+            kwargs["filter_to"] = filter_to
+
+        if page_offset is not unset:
+            kwargs["page_offset"] = page_offset
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if sort is not unset:
+            kwargs["sort"] = sort
+
+        return self._list_bandit_policies_endpoint.call_with_http_info(**kwargs)
+
+    def list_bandits(
+        self,
+        *,
+        page_offset: Union[int, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+        sort: Union[str, UnsetType] = unset,
+        filter_status: Union[List[str], UnsetType] = unset,
+        filter_subject_type_id: Union[List[UUID], UnsetType] = unset,
+        filter_tags: Union[List[str], UnsetType] = unset,
+    ) -> ExperimentsBanditV2ListDTOArray:
+        """List bandits.
+
+        List the organization's bandits, newest first by default. Each item is a summary. For a bandit's setup, active policy, and latest refresh, use Get bandit. Bandits must be enabled for the organization.
+
+        :param page_offset: Number of results to skip for pagination. Defaults to 0 when omitted.
+        :type page_offset: int, optional
+        :param page_limit: Maximum number of results to return. Defaults to 25 when omitted, and is capped at 50 (larger values are clamped to 50). The response includes meta.page (with total) and pagination links.
+        :type page_limit: int, optional
+        :param filter_query: Find bandits whose names contain the search text, regardless of case.
+        :type filter_query: str, optional
+        :param sort: Sort fields: ``name`` , ``created_at`` , or ``updated_at``. Use a comma-separated list in priority order; for example, ``name,-created_at``. Prefix each field with ``-`` for descending. Defaults to ``created_at`` descending.
+        :type sort: str, optional
+        :param filter_status: Filter by bandit status. Accepted values are ``DRAFT`` , ``SCHEDULED`` , ``RUNNING`` , ``PAUSED`` , ``STOPPED`` , and ``COMPLETED``.
+            Repeat this parameter to select several statuses; for example,
+            ``filter[status]=RUNNING&filter[status]=PAUSED``.
+        :type filter_status: [str], optional
+        :param filter_subject_type_id: Filter by subject type UUID. Repeat this parameter to supply several IDs. A bandit matches if it uses any
+            listed subject type.
+        :type filter_subject_type_id: [UUID], optional
+        :param filter_tags: Filter by tag name. Repeat this parameter to supply several tags. A bandit matches if it has at least one
+            listed tag. Use ``team:<handle>`` to filter by team. When both tags and teams are given, a bandit must match
+            one of each.
+        :type filter_tags: [str], optional
+        :rtype: ExperimentsBanditV2ListDTOArray
+        """
+        kwargs: Dict[str, Any] = {}
+        if page_offset is not unset:
+            kwargs["page_offset"] = page_offset
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if sort is not unset:
+            kwargs["sort"] = sort
+
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if filter_subject_type_id is not unset:
+            kwargs["filter_subject_type_id"] = filter_subject_type_id
+
+        if filter_tags is not unset:
+            kwargs["filter_tags"] = filter_tags
+
+        return self._list_bandits_endpoint.call_with_http_info(**kwargs)
+
+    def list_experiment_holdouts(
+        self,
+        experiment_id: UUID,
+    ) -> ExperimentsExperimentHoldoutV2DTOArray:
+        """List experiment holdouts.
+
+        List the holdouts an experiment is attached to, in evaluation order: MANAGED holdouts first, starting with the GLOBAL holdout, followed by EXTERNAL holdouts. For a draft experiment, the response includes the GLOBAL holdout that the experiment would join if it started. The response excludes archived and deleted holdouts, and MANAGED holdouts past their analysis window. EXTERNAL holdouts are listed until they are archived. MANAGED holdouts are listed only for experiments that use a Datadog feature flag, because Datadog serves holdouts only through its flags. The order matches the experiment's ``holdout_ids`` attribute.
+
+        :param experiment_id: The UUID of the experiment.
+        :type experiment_id: UUID
+        :rtype: ExperimentsExperimentHoldoutV2DTOArray
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["experiment_id"] = experiment_id
+
+        return self._list_experiment_holdouts_endpoint.call_with_http_info(**kwargs)
 
     def list_experiment_metric_groups(
         self,
@@ -2141,7 +3026,7 @@ class ExperimentsApi:
         :param include: Optional fields to include. Repeat this parameter to request several fields. ``counts`` adds
             experiment_count, which costs an extra aggregate query.
         :type include: [str], optional
-        :param include_archived: When true, archived models are included in the result. Defaults to false, so archived models are hidden.
+        :param include_archived: When ``true`` , archived models are included in the result. Defaults to ``false`` , so archived models are hidden.
         :type include_archived: bool, optional
         :param page_limit: Maximum number of results to return. Defaults to 25 when omitted, and is capped at 50 (larger values are clamped to 50). The response includes meta.page (with total) and pagination links.
         :type page_limit: int, optional
@@ -2149,8 +3034,8 @@ class ExperimentsApi:
         :type page_offset: int, optional
         :param search: Find exposure SQL models whose names contain the search text, regardless of case.
         :type search: str, optional
-        :param sort: Sort field: name, created_at, or updated_at. Prefix with ``-`` for descending (for example, ``-created_at`` ).
-            Defaults to created_at descending.
+        :param sort: Sort field: ``name`` , ``created_at`` , or ``updated_at``. Prefix with ``-`` for descending (for example, ``-created_at`` ).
+            Defaults to ``created_at`` descending.
         :type sort: str, optional
         :rtype: ExperimentsExposureSQLModelV2DTOArray
         """
@@ -2348,6 +3233,27 @@ class ExperimentsApi:
 
         return self._list_subject_types_endpoint.call_with_http_info(**kwargs)
 
+    def patch_bandit(
+        self,
+        bandit_id: UUID,
+        body: ExperimentsPatchBanditV2Request,
+    ) -> ExperimentsBanditV2DTO:
+        """Update bandit.
+
+        Update a bandit. Omitted attributes, including omitted fields of ``datadog_flag_configuration`` and ``bayesian_prior`` , are unchanged. ``variants`` , ``tags`` , and ``teams`` replace the stored lists. Setting a nullable attribute to ``null`` clears it; ``datadog_flag_configuration: null`` takes a draft off its flag. What can change depends on the status. A draft can change anything. A running or paused bandit can change its name, description, refresh schedule, scheduled end, prior, fallback (send the current arms in ``variants`` with a different ``is_fallback`` ), tags, and teams. A stopped or completed bandit can change only its tags and teams. Values that don't change can be sent again in any status. Setting ``datadog_flag_configuration`` or ``variants`` needs feature flag and environment read permissions and edit access to the flag. Validation can return several field errors at once: HTTP 400 if any is about invalid input, or 409 if all are status conflicts. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :type body: ExperimentsPatchBanditV2Request
+        :rtype: ExperimentsBanditV2DTO
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        kwargs["body"] = body
+
+        return self._patch_bandit_endpoint.call_with_http_info(**kwargs)
+
     def patch_experiment(
         self,
         experiment_id: UUID,
@@ -2425,6 +3331,29 @@ class ExperimentsApi:
 
         return self._patch_experiment_endpoint.call_with_http_info(**kwargs)
 
+    def patch_experiment_protocol(
+        self,
+        protocol_id: UUID,
+        body: ExperimentsPatchExperimentProtocolRequest,
+    ) -> ExperimentsPublicProtocolResponse:
+        """Update experiment protocol.
+
+        Update the supplied fields of a draft protocol. Published protocols accept only name, description, and migration_metadata changes through PATCH. Use PUT to replace their settings. Archived protocols cannot be edited.
+
+        Omitted fields keep their current values, including fields inside analysis_plan, exposure_schedule, and enforcement. Arrays replace the stored arrays. Supported null values clear fields; see the request schema. Use primary_metric_id to select the primary metric and default_duration_days to set the experiment analysis duration. Nested metric is_primary and analysis_plan.target_duration_days fields are rejected.
+
+        :param protocol_id: The UUID of the protocol.
+        :type protocol_id: UUID
+        :type body: ExperimentsPatchExperimentProtocolRequest
+        :rtype: ExperimentsPublicProtocolResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["protocol_id"] = protocol_id
+
+        kwargs["body"] = body
+
+        return self._patch_experiment_protocol_endpoint.call_with_http_info(**kwargs)
+
     def patch_subject_type(
         self,
         subject_type_id: UUID,
@@ -2445,6 +3374,66 @@ class ExperimentsApi:
         kwargs["body"] = body
 
         return self._patch_subject_type_endpoint.call_with_http_info(**kwargs)
+
+    def pause_bandit(
+        self,
+        bandit_id: UUID,
+    ) -> None:
+        """Pause bandit.
+
+        Pause a running bandit. Its targeting rule keeps serving the current traffic split, and refreshes stop changing the split until the bandit is resumed. Pausing a bandit that isn't running returns 409. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        return self._pause_bandit_endpoint.call_with_http_info(**kwargs)
+
+    def publish_experiment_protocol(
+        self,
+        protocol_id: UUID,
+    ) -> ExperimentsPublicProtocolResponse:
+        """Publish experiment protocol.
+
+        Publish a valid draft protocol. The protocol must have a name and subject type. Supplied references and settings must be valid. An exposure schedule or targeting rules require an environment. Enabled limits require their values. Configurable template fields must have a value before they can be locked.
+
+        Independent configuration errors are returned together in the JSON:API errors array with source.pointer values that identify the fields. Earlier request and reference checks can stop on the first error. A failed request leaves the protocol unchanged.
+
+        :param protocol_id: The UUID of the protocol.
+        :type protocol_id: UUID
+        :rtype: ExperimentsPublicProtocolResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["protocol_id"] = protocol_id
+
+        return self._publish_experiment_protocol_endpoint.call_with_http_info(**kwargs)
+
+    def refresh_bandit(
+        self,
+        bandit_id: UUID,
+        *,
+        full_refresh: Union[bool, UnsetType] = unset,
+    ) -> ExperimentsBanditRefreshV2DTO:
+        """Refresh bandit.
+
+        Start a refresh of a running bandit now, instead of waiting for its schedule. The refresh reads the bandit's latest data and saves new results. Outside warmup it also serves the traffic split it proposes, so it can change traffic. HTTP 202 confirms the refresh started, not that it finished. The response returns the refresh ID, which the bandit then reports as ``latest_refresh``. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :param full_refresh: Recompute the bandit's whole history instead of updating its latest refresh; for example, after its exposure or metric data was backfilled. Defaults to ``false``.
+        :type full_refresh: bool, optional
+        :rtype: ExperimentsBanditRefreshV2DTO
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        if full_refresh is not unset:
+            kwargs["full_refresh"] = full_refresh
+
+        return self._refresh_bandit_endpoint.call_with_http_info(**kwargs)
 
     def refresh_experiment_results(
         self,
@@ -2489,6 +3478,55 @@ class ExperimentsApi:
 
         return self._refresh_experiment_results_for_org_endpoint.call_with_http_info(**kwargs)
 
+    def replace_experiment_protocol(
+        self,
+        protocol_id: UUID,
+        body: ExperimentsReplaceExperimentProtocolRequest,
+        *,
+        expected_updated_at: Union[str, UnsetType] = unset,
+    ) -> ExperimentsPublicProtocolResponse:
+        """Replace experiment protocol.
+
+        Replace the template of a published protocol. Draft and archived protocols return 409. Send subject_type_id, all four required boolean settings, and metric_groups. Omitted optional template fields are cleared. Omitted enforcement keeps the existing locks.
+
+        Use primary_metric_id to select the primary metric. Use default_duration_days to set target_duration_days on experiments created from the protocol. The nested metric is_primary and analysis_plan.target_duration_days fields are rejected. An unchanged GET response can be sent as the request body. Response-only fields are ignored.
+
+        Independent configuration errors are returned together in the JSON:API errors array. Each error identifies the field in source.pointer. Earlier request and reference checks can stop on the first error. A failed request leaves the protocol unchanged. Changes apply to future experiments; existing experiments keep their settings.
+
+        :param protocol_id: The UUID of the protocol.
+        :type protocol_id: UUID
+        :type body: ExperimentsReplaceExperimentProtocolRequest
+        :param expected_updated_at: The updated_at value from the last read. Include the full timestamp, with fractional seconds. Returns 409 if another write changed the protocol. Omit to skip this check.
+        :type expected_updated_at: str, optional
+        :rtype: ExperimentsPublicProtocolResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["protocol_id"] = protocol_id
+
+        if expected_updated_at is not unset:
+            kwargs["expected_updated_at"] = expected_updated_at
+
+        kwargs["body"] = body
+
+        return self._replace_experiment_protocol_endpoint.call_with_http_info(**kwargs)
+
+    def resume_bandit(
+        self,
+        bandit_id: UUID,
+    ) -> None:
+        """Resume bandit.
+
+        Resume a paused bandit, so refreshes change its traffic split again. Resuming a bandit that isn't paused returns 409. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        return self._resume_bandit_endpoint.call_with_http_info(**kwargs)
+
     def set_default_subject_type(
         self,
         subject_type_id: UUID,
@@ -2505,6 +3543,23 @@ class ExperimentsApi:
         kwargs["subject_type_id"] = subject_type_id
 
         return self._set_default_subject_type_endpoint.call_with_http_info(**kwargs)
+
+    def start_bandit(
+        self,
+        bandit_id: UUID,
+    ) -> None:
+        """Start bandit.
+
+        Start a draft bandit. Its targeting rule is published serving every arm equally, and each refresh then shifts traffic toward the arms that do best. The bandit starts exactly as it is configured; set it up with PATCH ``/api/v2/experiments/bandits/{bandit_id}`` first. It needs a flag, at least two arms, a subject type, a metric, and an exposure SQL model. The request is idempotent: a bandit that is already running still returns 204, so a retry after a timeout is safe. Stop is not idempotent. A start is blocked when the flag environment requires an approval or a pending change request touches the flag's targeting rules; retrying alone does not resolve an approval requirement. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        return self._start_bandit_endpoint.call_with_http_info(**kwargs)
 
     def start_experiment(
         self,
@@ -2528,6 +3583,27 @@ class ExperimentsApi:
             kwargs["body"] = body
 
         return self._start_experiment_endpoint.call_with_http_info(**kwargs)
+
+    def stop_bandit(
+        self,
+        bandit_id: UUID,
+        body: ExperimentsStopBanditV2Request,
+    ) -> None:
+        """Stop bandit.
+
+        Stop a running or paused bandit. From then on its targeting rule serves ``served_variant_key`` to everyone, overriding any configured fallback, and the bandit stops refreshing. ``served_variant_key`` can be any of the flag's variants. Stopping can't be reversed and is not idempotent: stopping a bandit that has already stopped or completed returns 409. Bandits must be enabled for the organization.
+
+        :param bandit_id: The UUID of the bandit.
+        :type bandit_id: UUID
+        :type body: ExperimentsStopBanditV2Request
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["bandit_id"] = bandit_id
+
+        kwargs["body"] = body
+
+        return self._stop_bandit_endpoint.call_with_http_info(**kwargs)
 
     def unarchive_exposure_sql_model(
         self,

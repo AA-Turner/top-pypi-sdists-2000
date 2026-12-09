@@ -5,8 +5,11 @@ import os
 import re
 import shutil
 import sys
+import tempfile
+from copy import copy
 from functools import partial
 from pathlib import Path
+from tempfile import mkdtemp
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -15,10 +18,12 @@ from python_discovery import PythonInfo
 from virtualenv import __version__
 from virtualenv.app_data import AppDataDiskFolder, ReadOnlyAppData
 from virtualenv.config.cli.parser import VirtualEnvOptions
+from virtualenv.create.via_global_ref.api import ViaGlobalRefApi, ViaGlobalRefMeta
 from virtualenv.run import cli_run, session_via_cli
+from virtualenv.run.plugin.creators import CreatorSelector
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from pytest_mock import MockerFixture, MockType
 
@@ -26,18 +31,36 @@ if TYPE_CHECKING:
     from virtualenv.run.session import Session
 
 
+@pytest.fixture
+def python_39(mocker: MockerFixture) -> None:
+    interpreter = copy(PythonInfo.current_system())
+    interpreter.version_info = interpreter.version_info._replace(minor=9)
+    mocker.patch("virtualenv.discovery.builtin.get_interpreter", autospec=True, return_value=interpreter)
+
+
+@pytest.mark.usefixtures("python_39")
 @pytest.mark.parametrize("seed_args", [pytest.param([], id="seeded"), pytest.param(["--no-seed"], id="empty")])
-def test_rejects_python_39_target(tmp_path: Path, mocker: MockerFixture, seed_args: list[str]) -> None:
-    mocker.patch(
-        "virtualenv.discovery.builtin.get_interpreter",
-        autospec=True,
-        return_value=mocker.create_autospec(
-            PythonInfo, instance=True, version_info=(3, 9, 25), version_release_str="3.9"
-        ),
-    )
+def test_rejects_python_39_target(tmp_path: Path, seed_args: list[str]) -> None:
     with pytest.raises(RuntimeError, match=r"requires Python 3\.10 or later to create environments, got Python 3\.9"):
         cli_run([*seed_args, str(tmp_path / "env")])
     assert not (tmp_path / "env").exists()
+
+
+@pytest.mark.usefixtures("python_39")
+def test_creator_plugin_handles_python_39_target(tmp_path: Path, mocker: MockerFixture) -> None:
+    class PluginCreator(ViaGlobalRefApi):
+        @classmethod
+        def can_create(cls, _interpreter: PythonInfo) -> ViaGlobalRefMeta:
+            return ViaGlobalRefMeta()
+
+        def create(self) -> None: ...
+
+    builtin = CreatorSelector.options("virtualenv.create")
+    mocker.patch.object(CreatorSelector, "options", autospec=True, return_value={**builtin, "plugin": PluginCreator})
+
+    session = session_via_cli(["--no-seed", str(tmp_path / "env")])
+
+    assert type(session.creator) is PluginCreator
 
 
 @pytest.mark.parametrize(
@@ -231,6 +254,77 @@ def give_app_data(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatc
     return partial(request.param, monkeypatch)
 
 
+@pytest.fixture
+def temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (root := tmp_path / "temp").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(root))
+    return root
+
+
+@pytest.mark.parametrize(
+    ("args", "error"),
+    [
+        pytest.param(["--creator", "missing"], SystemExit, id="unknown-creator"),
+        pytest.param(["--activators", "missing"], SystemExit, id="unknown-activator"),
+        pytest.param(["-p", "missing-python-interpreter"], RuntimeError, id="missing-interpreter"),
+        pytest.param(["--upgrade-embed-wheels"], SystemExit, id="upgrade-embed-wheels"),
+    ],
+)
+def test_failed_run_removes_temporary_app_data(  # ruff:ignore[too-many-arguments]  # fixtures plus the two parameters
+    tmp_path: Path,
+    temp_root: Path,
+    mocker: MockerFixture,
+    collect_garbage: Callable[[], None],
+    args: list[str],
+    error: type[BaseException],
+) -> None:
+    upgrade = mocker.patch("virtualenv.run.manual_upgrade", autospec=True, return_value=0)
+    (blocker := tmp_path / "file").write_text("", encoding="utf-8")
+
+    with pytest.raises(error):
+        session_via_cli(["--app-data", str(blocker / "cache"), *args, str(tmp_path / "env")])
+    upgrade.reset_mock()  # the recorded call would keep its store alive
+    collect_garbage()
+
+    assert list(temp_root.iterdir()) == []
+
+
+def test_replaced_temporary_app_data_is_removed(
+    tmp_path: Path, temp_root: Path, collect_garbage: Callable[[], None]
+) -> None:
+    (blocker := tmp_path / "file").write_text("", encoding="utf-8")
+    options = VirtualEnvOptions()
+
+    with session_via_cli(
+        ["--app-data", str(blocker / "first"), "--app-data", str(blocker / "second"), str(tmp_path / "env")], options
+    ):
+        collect_garbage()
+        assert list(temp_root.iterdir()) == [Path(options.app_data.lock.path)]
+
+
+@pytest.mark.parametrize(
+    "give", [pytest.param(_on_command_line, id="cli"), pytest.param(_in_environment, id="env-var")]
+)
+def test_uncreatable_app_data_leaves_no_temporary_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    give: Callable[[pytest.MonkeyPatch, Path], list[str]],
+) -> None:
+    blocker: Final[Path] = tmp_path / "blocker"
+    blocker.write_text("", encoding="utf-8")
+    temp: Final[Path] = tmp_path / "temp"
+    temp.mkdir()
+    make_temp: Final[MockType] = mocker.patch(
+        "virtualenv.app_data.via_tempdir.mkdtemp", autospec=True, side_effect=partial(mkdtemp, dir=temp)
+    )
+
+    # a folder below a file cannot be created, so the run falls back to temporary app-data and removes it at the end
+    cli_run([*give(monkeypatch, blocker / "cache"), "--no-seed", str(tmp_path / "env")])
+
+    assert (make_temp.call_count, list(temp.iterdir())) == (1, [])
+
+
 def test_help(capsys) -> None:
     with pytest.raises(SystemExit) as context:
         cli_run(args=["-h", "-vvv"])
@@ -241,7 +335,7 @@ def test_help(capsys) -> None:
     assert out
 
 
-def test_version(capsys) -> None:
+def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as context:
         cli_run(args=["--version"])
     assert context.value.code == 0
@@ -249,11 +343,47 @@ def test_version(capsys) -> None:
     content, err = capsys.readouterr()
     assert not err
 
-    assert __version__ in content
     # the package file is read for the version check, so the import waits until here
     import virtualenv  # ruff:ignore[import-outside-top-level]
 
-    assert virtualenv.__file__ in content.replace("\n", "")
+    assert content == f"virtualenv {__version__} from {virtualenv.__file__}\n"
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        pytest.param(
+            "/Users/me/my  tools/.local/pipx/venvs/virtualenv/lib/python3.15/site-packages/virtualenv/__init__.py",
+            id="wider-than-terminal",
+        ),
+        pytest.param("/opt/50%done/virtualenv/__init__.py", id="percent"),
+    ],
+)
+def test_version_prints_location_as_is(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, location: str
+) -> None:
+    mocker.patch(
+        "virtualenv.config.cli.parser.shutil.get_terminal_size", autospec=True, return_value=os.terminal_size((40, 24))
+    )
+    monkeypatch.setattr("virtualenv.__file__", location)
+
+    with pytest.raises(SystemExit) as context:
+        cli_run(args=["--version"])
+
+    assert context.value.code == 0
+    assert capsys.readouterr() == (f"virtualenv {__version__} from {location}\n", "")
+
+
+def test_version_without_stdout_goes_to_stderr(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.stdout", None)
+
+    with pytest.raises(SystemExit) as context:
+        cli_run(args=["--version"])
+
+    assert context.value.code == 0
+    assert capsys.readouterr().err.startswith(f"virtualenv {__version__} from ")
 
 
 @pytest.mark.parametrize(("on", "records"), [pytest.param(True, False, id="on"), pytest.param(False, True, id="off")])
@@ -351,3 +481,8 @@ def test_missing_option_value_precedes_interpreter_query(tmp_path: Path, option:
 def test_component_option_before_discovery_option(tmp_path: Path, leading: list[str], trailing: list[str]) -> None:
     session: Final[Session] = session_via_cli([*leading, str(tmp_path / "env"), *trailing])
     assert session.creator.dest == tmp_path / "env"
+
+
+def test_cli_run_accepts_read_only_env(tmp_path: Path, read_only_environ: Mapping[str, str]) -> None:
+    session: Final[Session] = cli_run([str(tmp_path / "env"), "--no-seed"], env=read_only_environ)
+    assert session.creator.debug is not None

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: mlflow-skinny
-Version: 3.18.0
+Version: 3.18.1
 Summary: MLflow is an open source platform for the complete machine learning lifecycle
 Maintainer-email: Databricks <mlflow-oss-maintainers@googlegroups.com>
 License: Copyright 2018 Databricks, Inc.  All rights reserved.
@@ -254,6 +254,7 @@ Requires-Dist: botocore; extra == "extras"
 Requires-Dist: google-cloud-storage>=1.30.0; extra == "extras"
 Requires-Dist: azureml-core>=1.2.0; extra == "extras"
 Requires-Dist: pysftp; extra == "extras"
+Requires-Dist: paramiko<4; extra == "extras"
 Requires-Dist: kubernetes; extra == "extras"
 Requires-Dist: prometheus-flask-exporter; extra == "extras"
 Provides-Extra: db

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import sys
 import time
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
@@ -195,6 +196,8 @@ class OpenAIChatCompletionsModel(Model):
             await asyncio.shield(close_task)
         except asyncio.CancelledError:
             self._detach_stream_close(close_task)
+            # The detached task owns the stream. Do not retain either in the cancellation traceback.
+            del iterator, close_task
             raise
 
     def _detach_stream_close(self, close_task: asyncio.Future[None]) -> None:
@@ -308,7 +311,7 @@ class OpenAIChatCompletionsModel(Model):
                 first_choice = response.choices[0]
                 message = first_choice.message
 
-            if _debug.DONT_LOG_MODEL_DATA:
+            if _debug.DONT_LOG_MODEL_DATA or _debug.DONT_LOG_TOOL_DATA:
                 logger.debug("Received model response")
             else:
                 if message is not None:
@@ -702,7 +705,7 @@ class OpenAIChatCompletionsModel(Model):
             self._non_null_or_omit(model_settings.parallel_tool_calls) if converted_tools else omit
         )
 
-        if _debug.DONT_LOG_MODEL_DATA:
+        if _debug.DONT_LOG_MODEL_DATA or _debug.DONT_LOG_TOOL_DATA:
             logger.debug("Calling LLM")
         else:
             messages_json = json.dumps(
@@ -809,6 +812,27 @@ class OpenAIChatCompletionsModel(Model):
 
         if isinstance(ret, ChatCompletion):
             return ret
+
+        if not stream:
+            try:
+                if callable(getattr(ret, "aclose", None)) or callable(getattr(ret, "close", None)):
+                    await self._close_stream_allowing_background_completion(ret)
+            except Exception:
+                # Keep the provider response error primary even if closing the stream fails.
+                pass
+            finally:
+                # Avoid retaining the rejected response in traceback locals, even on cancellation.
+                del ret
+            # Preserve the AttributeError callers handle without attaching the response as .obj.
+            error = AttributeError("'tuple' object has no attribute 'choices'", name="choices")
+            if sys.version_info >= (3, 11):
+                error.add_note(
+                    "Expected a ChatCompletion for a non-streaming Chat Completions request. "
+                    "Remove any 'stream' override from ModelSettings.extra_args. "
+                    "Configure the provider to return a non-streaming completion or use "
+                    "Runner.run_streamed()."
+                )
+            raise error
 
         response = Response(
             id=FAKE_RESPONSES_ID,

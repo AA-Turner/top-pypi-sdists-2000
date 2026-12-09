@@ -3,7 +3,7 @@
 # Copyright 2019-Present Datadog, Inc.
 from __future__ import annotations
 
-from typing import Dict, Union, TYPE_CHECKING
+from typing import Dict, List, Union, TYPE_CHECKING
 
 from datadog_api_client.model_utils import (
     ModelNormal,
@@ -18,6 +18,7 @@ from datadog_api_client.model_utils import (
 if TYPE_CHECKING:
     from datadog_api_client.v2.model.case_object_attributes import CaseObjectAttributes
     from datadog_api_client.v2.model.custom_attribute_value import CustomAttributeValue
+    from datadog_api_client.v2.model.case_insight import CaseInsight
     from datadog_api_client.v2.model.jira_issue import JiraIssue
     from datadog_api_client.v2.model.case_priority import CasePriority
     from datadog_api_client.v2.model.service_now_ticket import ServiceNowTicket
@@ -31,6 +32,7 @@ class CaseAttributes(ModelNormal):
     def openapi_types(_):
         from datadog_api_client.v2.model.case_object_attributes import CaseObjectAttributes
         from datadog_api_client.v2.model.custom_attribute_value import CustomAttributeValue
+        from datadog_api_client.v2.model.case_insight import CaseInsight
         from datadog_api_client.v2.model.jira_issue import JiraIssue
         from datadog_api_client.v2.model.case_priority import CasePriority
         from datadog_api_client.v2.model.service_now_ticket import ServiceNowTicket
@@ -45,6 +47,7 @@ class CaseAttributes(ModelNormal):
             "created_at": (datetime,),
             "custom_attributes": ({str: (CustomAttributeValue,)},),
             "description": (str,),
+            "insights": ([CaseInsight],),
             "jira_issue": (JiraIssue,),
             "key": (str,),
             "modified_at": (datetime, none_type),
@@ -65,6 +68,7 @@ class CaseAttributes(ModelNormal):
         "created_at": "created_at",
         "custom_attributes": "custom_attributes",
         "description": "description",
+        "insights": "insights",
         "jira_issue": "jira_issue",
         "key": "key",
         "modified_at": "modified_at",
@@ -94,6 +98,7 @@ class CaseAttributes(ModelNormal):
         created_at: Union[datetime, UnsetType] = unset,
         custom_attributes: Union[Dict[str, CustomAttributeValue], UnsetType] = unset,
         description: Union[str, UnsetType] = unset,
+        insights: Union[List[CaseInsight], UnsetType] = unset,
         jira_issue: Union[JiraIssue, none_type, UnsetType] = unset,
         key: Union[str, UnsetType] = unset,
         modified_at: Union[datetime, none_type, UnsetType] = unset,
@@ -108,57 +113,60 @@ class CaseAttributes(ModelNormal):
         **kwargs,
     ):
         """
-        Case resource attributes
+        Work item resource attributes
 
-        :param archived_at: Timestamp of when the case was archived
+        :param archived_at: Timestamp of when the work item was archived
         :type archived_at: datetime, none_type, optional
 
-        :param attributes: Key-value pairs of case attributes. Each key maps to an array of string values, used for flexible metadata such as labels or tags.
+        :param attributes: Key-value pairs of work item attributes. Each key maps to an array of string values, used for flexible metadata such as labels or tags.
         :type attributes: CaseObjectAttributes, optional
 
-        :param closed_at: Timestamp of when the case was closed
+        :param closed_at: Timestamp of when the work item was closed
         :type closed_at: datetime, none_type, optional
 
-        :param created_at: Timestamp of when the case was created
+        :param created_at: Timestamp of when the work item was created
         :type created_at: datetime, optional
 
-        :param custom_attributes: Case custom attributes
+        :param custom_attributes: Work item custom attributes
         :type custom_attributes: {str: (CustomAttributeValue,)}, optional
 
         :param description: Description
         :type description: str, optional
 
-        :param jira_issue: Jira issue attached to case
+        :param insights: Insights attached to the work item.
+        :type insights: [CaseInsight], optional
+
+        :param jira_issue: Jira issue attached to work item
         :type jira_issue: JiraIssue, none_type, optional
 
         :param key: Key
         :type key: str, optional
 
-        :param modified_at: Timestamp of when the case was last modified
+        :param modified_at: Timestamp of when the work item was last modified
         :type modified_at: datetime, none_type, optional
 
-        :param priority: Case priority
+        :param priority: Work item priority
         :type priority: CasePriority, optional
 
-        :param service_now_ticket: ServiceNow ticket attached to case
+        :param service_now_ticket: ServiceNow ticket attached to work item
         :type service_now_ticket: ServiceNowTicket, none_type, optional
 
-        :param status: Deprecated way of representing the case status, which only supports OPEN, IN_PROGRESS, and CLOSED statuses. Use ``status_name`` instead. **Deprecated**.
+        :param status: Deprecated way of representing the work item status, which only supports OPEN, IN_PROGRESS, and CLOSED statuses. Use ``status_name`` instead. **Deprecated**.
         :type status: CaseStatus, optional
 
-        :param status_group: Status group of the case.
+        :param status_group: Status group of the work item.
         :type status_group: CaseStatusGroup, optional
 
-        :param status_name: Status of the case. Must be one of the existing statuses for the case's type.
+        :param status_name: Status of the work item. Must be one of the existing statuses for the work item's type.
         :type status_name: str, optional
 
         :param title: Title
         :type title: str, optional
 
-        :param type: Case type **Deprecated**.
+        :param type: Work item type **Deprecated**.
         :type type: CaseType, optional
 
-        :param type_id: Case type UUID
+        :param type_id: Work item type UUID
         :type type_id: str, optional
         """
         if archived_at is not unset:
@@ -173,6 +181,8 @@ class CaseAttributes(ModelNormal):
             kwargs["custom_attributes"] = custom_attributes
         if description is not unset:
             kwargs["description"] = description
+        if insights is not unset:
+            kwargs["insights"] = insights
         if jira_issue is not unset:
             kwargs["jira_issue"] = jira_issue
         if key is not unset:

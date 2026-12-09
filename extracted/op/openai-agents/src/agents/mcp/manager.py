@@ -323,6 +323,8 @@ class MCPServerManager(AbstractAsyncContextManager["MCPServerManager"]):
         self._failed_servers: list[MCPServer] = []
         self._failed_server_set: set[MCPServer] = set()
         self._connected_servers: set[MCPServer] = set()
+        # Attempt order since each server's last cleanup. False means its order is unknown.
+        self._sequential_cleanup_order: dict[MCPServer, bool] = {}
         self._errors: dict[MCPServer, BaseException] = {}
 
     @property
@@ -436,29 +438,42 @@ class MCPServerManager(AbstractAsyncContextManager["MCPServerManager"]):
             self._lifecycle_lock.release()
 
     async def _reconnect(self, *, failed_only: bool) -> list[MCPServer]:
+        servers_to_retry = self._all_servers
         if failed_only:
             failed_servers = self._unique_servers(self._failed_servers)
             servers_to_retry = await self._cleanup_servers(failed_servers)
-        else:
-            await self._cleanup_all()
-            servers_to_retry = list(self._all_servers)
-            self._failed_servers = []
-            self._failed_server_set = set()
-            self._errors = {}
-
-        servers_to_retry = self._servers_to_connect(servers_to_retry)
         try:
+            if not failed_only:
+                cleaned_servers = await self._cleanup_all(track_failures=True)
+                # Workers wait for in-flight cleanup and surface terminal cleanup errors.
+                if not self.connect_in_parallel:
+                    servers_to_retry = cleaned_servers
+                retry_set = set(servers_to_retry)
+                self._errors = {
+                    server: self._errors[server]
+                    for server in self._all_servers
+                    if server not in retry_set
+                }
+                self._failed_servers = list(self._errors)
+                self._failed_server_set = set(self._errors)
+
+            servers_to_retry = self._servers_to_connect(servers_to_retry)
             if self.connect_in_parallel:
                 await self._connect_all_parallel(servers_to_retry)
             else:
                 for server in servers_to_retry:
                     await self._attempt_connect(server)
         finally:
+            if not failed_only and not self.connect_in_parallel:
+                # Retry mixed cleanup and connection failures in configured order next time.
+                self._failed_servers = [
+                    server for server in self._all_servers if server in self._failed_server_set
+                ]
             self._refresh_active_servers()
         return self.active_servers
 
     async def cleanup_all(self) -> None:
-        """Cleanup all servers in reverse order."""
+        """Cleanup all servers, unwinding sequential connections in reverse order when known."""
         if not await self._acquire_lifecycle_lock():
             return
         try:
@@ -475,27 +490,9 @@ class MCPServerManager(AbstractAsyncContextManager["MCPServerManager"]):
             return False
         return True
 
-    async def _cleanup_all(self) -> None:
+    async def _cleanup_all(self, *, track_failures: bool = False) -> list[MCPServer]:
         try:
-            for server in reversed(self._all_servers):
-                try:
-                    await self._cleanup_server(server)
-                except asyncio.CancelledError as exc:
-                    if not self.suppress_cancelled_error:
-                        raise
-                    log_tool_action_debug(
-                        logger,
-                        get_mcp_server_log_message("Cleanup cancelled for MCP server", server),
-                        exc,
-                    )
-                    self._errors[server] = exc
-                except Exception as exc:
-                    log_tool_action_error(
-                        logger,
-                        get_mcp_server_log_message("Failed to cleanup MCP server", server),
-                        exc,
-                    )
-                    self._errors[server] = exc
+            return await self._cleanup_servers(self._all_servers, track_failures=track_failures)
         finally:
             self._refresh_active_servers()
 
@@ -544,16 +541,22 @@ class MCPServerManager(AbstractAsyncContextManager["MCPServerManager"]):
             get_mcp_server_log_message(f"Failed to {phase} MCP server", server),
             exc,
         )
+        self._add_failed_server(server)
+        self._errors[server] = exc
+
+    def _add_failed_server(self, server: MCPServer) -> None:
         if server not in self._failed_server_set:
             self._failed_servers.append(server)
             self._failed_server_set.add(server)
-        self._errors[server] = exc
 
     async def _run_connect(self, server: MCPServer) -> None:
         if self.connect_in_parallel:
             worker = await self._get_worker(server)
             await worker.connect(self.connect_timeout_seconds)
         else:
+            # Even a failed connect can open a scope. A retry without cleanup may
+            # reuse that scope or open a new one, so its order becomes uncertain.
+            self._sequential_cleanup_order[server] = server not in self._sequential_cleanup_order
             await self._run_with_timeout(server.connect, self.connect_timeout_seconds)
 
     async def _cleanup_server(self, server: MCPServer) -> None:
@@ -575,13 +578,31 @@ class MCPServerManager(AbstractAsyncContextManager["MCPServerManager"]):
             return
         try:
             await self._run_with_timeout(server.cleanup, self.cleanup_timeout_seconds)
+        except BaseException:
+            self._sequential_cleanup_order[server] = False
+            raise
+        else:
+            self._sequential_cleanup_order.pop(server, None)
         finally:
             self._connected_servers.discard(server)
 
-    async def _cleanup_servers(self, servers: Iterable[MCPServer]) -> list[MCPServer]:
+    async def _cleanup_servers(
+        self, servers: Iterable[MCPServer], *, track_failures: bool = False
+    ) -> list[MCPServer]:
         servers_list = list(servers)
+        cleanup_order = servers_list
+        attempts = self._sequential_cleanup_order
+        if (
+            not self.connect_in_parallel
+            and attempts.keys() <= set(servers_list)
+            and all(attempts.values())
+        ):
+            # Unwind the whole stack. Servers skipped by a strict retry keep their
+            # positions, and servers_to_retry still follows the requested order.
+            ordered = iter(attempts)
+            cleanup_order = [next(ordered) if s in attempts else s for s in servers_list]
         cleaned_servers: set[MCPServer] = set()
-        for server in reversed(servers_list):
+        for server in reversed(cleanup_order):
             try:
                 await self._cleanup_server(server)
             except asyncio.CancelledError as exc:
@@ -602,6 +623,9 @@ class MCPServerManager(AbstractAsyncContextManager["MCPServerManager"]):
                 self._errors[server] = exc
             else:
                 cleaned_servers.add(server)
+                continue
+            if track_failures:
+                self._add_failed_server(server)
         return [server for server in servers_list if server in cleaned_servers]
 
     async def _connect_all_parallel(self, servers: list[MCPServer]) -> None:

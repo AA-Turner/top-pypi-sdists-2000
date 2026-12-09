@@ -20,8 +20,6 @@ JSON_MEDIA_TYPES: frozenset[tuple[str, str]] = frozenset(
     {("application", "jose+jwe"), ("application", "x-json"), ("text", "json")}
 )
 
-FORM_MEDIA_TYPES: frozenset[str] = frozenset(["multipart/form-data", "application/x-www-form-urlencoded"])
-
 # Strategies registered via `schemathesis.openapi.media_type(...)`; the storage itself is spec-agnostic.
 MEDIA_TYPE_STRATEGIES: dict[str, st.SearchStrategy[bytes]] = {}
 
@@ -168,6 +166,14 @@ def is_form_urlencoded(value: str | None) -> bool:
         return False
     try:
         return parse(value) == ("application", "x-www-form-urlencoded")
+    except MalformedMediaType:
+        return False
+
+
+def is_form(value: str) -> bool:
+    """Detect ``application/x-www-form-urlencoded`` or ``multipart/form-data``, with any parameters."""
+    try:
+        return is_form_parts(parse(value))
     except MalformedMediaType:
         return False
 

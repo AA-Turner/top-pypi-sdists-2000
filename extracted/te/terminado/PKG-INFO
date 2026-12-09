@@ -1,6 +1,6 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.5
 Name: terminado
-Version: 0.18.1
+Version: 0.19.0
 Summary: Tornado websocket backend for the Xterm.js Javascript terminal emulator library.
 Project-URL: Homepage, https://github.com/jupyter/terminado
 Author-email: Jupyter Development Team <jupyter@googlegroups.com>
@@ -35,8 +35,13 @@ License-File: LICENSE
 Classifier: Environment :: Web Environment
 Classifier: License :: OSI Approved :: BSD License
 Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Terminals :: Terminal Emulators/X Terminals
-Requires-Python: >=3.8
+Requires-Python: >=3.11
 Requires-Dist: ptyprocess; os_name != 'nt'
 Requires-Dist: pywinpty>=1.1.0; os_name == 'nt'
 Requires-Dist: tornado>=6.1.0
@@ -47,9 +52,9 @@ Requires-Dist: sphinx; extra == 'docs'
 Provides-Extra: test
 Requires-Dist: pre-commit; extra == 'test'
 Requires-Dist: pytest-timeout; extra == 'test'
-Requires-Dist: pytest>=7.0; extra == 'test'
+Requires-Dist: pytest>=7.4; extra == 'test'
 Provides-Extra: typing
-Requires-Dist: mypy~=1.6; extra == 'typing'
+Requires-Dist: mypy~=2.4; extra == 'typing'
 Requires-Dist: traitlets>=5.11.1; extra == 'typing'
 Description-Content-Type: text/markdown
 
@@ -82,9 +87,17 @@ JS:
 - `terminado/_static/terminado.js`: A lightweight wrapper to set up a
   term.js terminal with a websocket.
 
+Starting terminals:
+
+On POSIX systems, terminado starts each terminal from a small Python
+helper with `os.posix_spawn()`, so the server does not fork. Terminado
+still forks on PyPy, in frozen applications, and when the helper does
+not start. To always fork, set `PTYPROCESS_USE_FORK=1` in the
+environment of the server.
+
 Local Installation:
 
-> $ pip install -e .\[test\]
+> $ pip install -e .[test]
 
 Usage example:
 

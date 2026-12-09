@@ -1,18 +1,19 @@
 Metadata-Version: 2.4
 Name: temporalio
-Version: 1.37.0
+Version: 1.38.0
 Classifier: License :: OSI Approved :: MIT License
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
 Classifier: Programming Language :: Python :: 3.15
-Requires-Dist: nexus-rpc==1.5.0
+Requires-Dist: nexus-rpc==1.6.0
 Requires-Dist: protobuf>=4.21.12,<8.0.0
 Requires-Dist: types-protobuf>=4.24,<8.0.0
 Requires-Dist: typing-extensions>=4.2.0,<5
 Requires-Dist: aioboto3>=10.4.0 ; extra == 'aioboto3'
 Requires-Dist: types-aioboto3[s3]>=10.4.0 ; extra == 'aioboto3'
+Requires-Dist: boto3>=1.26.0,<2 ; extra == 'boto3'
 Requires-Dist: opentelemetry-api>=1.26,<2 ; extra == 'cloud-run-worker-otel'
 Requires-Dist: opentelemetry-sdk>=1.26,<2 ; extra == 'cloud-run-worker-otel'
 Requires-Dist: opentelemetry-exporter-otlp-proto-grpc>=1.11.1,<2 ; extra == 'cloud-run-worker-otel'
@@ -35,6 +36,7 @@ Requires-Dist: opentelemetry-sdk>=1.26,<2 ; extra == 'opentelemetry'
 Requires-Dist: pydantic>=2.0.0,<3 ; extra == 'pydantic'
 Requires-Dist: temporalio-strands-agents>=0.1.0 ; extra == 'strands-agents'
 Provides-Extra: aioboto3
+Provides-Extra: boto3
 Provides-Extra: cloud-run-worker-otel
 Provides-Extra: deepagents
 Provides-Extra: gcloud-aio-storage
@@ -731,7 +733,7 @@ class GreetingWorkflow:
 
             # Wait for salutation update or complete signal (this can be
             # cancelled)
-            await asyncio.wait(
+            await workflow.wait(
                 [
                     asyncio.create_task(self._greeting_info_update.wait()),
                     asyncio.create_task(self._complete.wait()),
@@ -946,6 +948,8 @@ deterministic:
 
 * `asyncio.as_completed()` - use `workflow.as_completed()`
 * `asyncio.wait()` - use `workflow.wait()`
+
+The sandbox raises `RestrictedWorkflowAccessError` if the `asyncio` versions are called from a workflow.
 
 `asyncio.TaskGroup` tracks tasks in a `set()`, so cancellation order can differ between execution and replay.
 This can cause non-determinism errors, even if the workflow catches the task group's exception and completes
@@ -1684,7 +1688,7 @@ Standalone Nexus Operations are in [Public Preview](https://docs.temporal.io/eva
 We aim to preserve backward compatibility and avoid breaking changes. See https://docs.temporal.io/nexus.
 
 To get started quickly using Nexus with Temporal, see the Python Nexus sample:
-https://github.com/temporalio/samples-python/tree/nexus/hello_nexus.
+https://github.com/temporalio/samples-python/tree/main/hello_nexus.
 
 
 Two types of Nexus operation are supported, each using a decorator:
@@ -1697,7 +1701,7 @@ Two types of Nexus operation are supported, each using a decorator:
 may do network I/O, but it must respond within 10 seconds.
 
 The following steps are an overview of the [Python Nexus sample](
-https://github.com/temporalio/samples-python/tree/nexus/hello_nexus).
+https://github.com/temporalio/samples-python/tree/main/hello_nexus).
 
 1. Create the caller and handler namespaces, and the Nexus endpoint. For example,
     ```
@@ -2218,11 +2222,11 @@ It should output:
 > **not** a claim that the SDK has passed a FIPS compliance audit or certification.
 
 FIPS 140-3 compliant cryptography is available as an **opt-in source build**. The published wheels are
-**not** FIPS compliant — they use the [`ring`](https://github.com/briansmith/ring) backend, which is not
-FIPS-validated. Because the crypto backend is chosen at compile time, FIPS cannot be enabled on a
-precompiled wheel: you must build the native extension yourself with `TEMPORALIO_FIPS=1`. When set, the
-build selects [`aws-lc-rs`](https://github.com/aws/aws-lc-rs) in FIPS mode (AWS-LC's FIPS 140-3 module)
-for the gRPC client (and the OTLP metric exporter, when enabled), in place of `ring`.
+**not** FIPS compliant. They use [`aws-lc-rs`](https://github.com/aws/aws-lc-rs) with the standard
+AWS-LC module, which is not FIPS-validated. Because the crypto module is chosen at compile time, FIPS
+cannot be enabled on a precompiled wheel: you must build the native extension yourself with
+`TEMPORALIO_FIPS=1`. When set, the build puts `aws-lc-rs` in FIPS mode (AWS-LC's FIPS 140-3 module) for
+the gRPC client (and the OTLP metric exporter, when enabled).
 
 Building `aws-lc-rs` in FIPS mode compiles AWS-LC from source, so in addition to the
 [Prepare](#prepare) prerequisites it requires **Go**, **CMake**, **Perl**, and a **C compiler**.

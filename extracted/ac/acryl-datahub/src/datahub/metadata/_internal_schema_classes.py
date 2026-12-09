@@ -6168,6 +6168,7 @@ class EmbeddingModelDataClass(DictWrapper):
         partial: Union[None, bool]=None,
         contentHash: Union[None, str]=None,
         vectorDimension: Union[None, int]=None,
+        textVersion: Union[None, str]=None,
     ):
         super().__init__()
         
@@ -6188,6 +6189,7 @@ class EmbeddingModelDataClass(DictWrapper):
         self.partial = partial
         self.contentHash = contentHash
         self.vectorDimension = vectorDimension
+        self.textVersion = textVersion
     
     def _restore_defaults(self) -> None:
         self.modelVersion = str()
@@ -6207,6 +6209,7 @@ class EmbeddingModelDataClass(DictWrapper):
         self.partial = self.RECORD_SCHEMA.fields_dict["partial"].default
         self.contentHash = self.RECORD_SCHEMA.fields_dict["contentHash"].default
         self.vectorDimension = self.RECORD_SCHEMA.fields_dict["vectorDimension"].default
+        self.textVersion = self.RECORD_SCHEMA.fields_dict["textVersion"].default
     
     
     @property
@@ -6234,9 +6237,11 @@ class EmbeddingModelDataClass(DictWrapper):
     def sourceTextSha256(self) -> Union[None, str]:
         """SHA-256 hex digest over the UTF-8 bytes of the exact resolved source text these embeddings
     were generated from (the semanticText override when set, else the entity's body text).
-    Written by the embedding pipeline at generation time so consumers (e.g. coverage reporting)
+    Written by the client that generates the embeddings so consumers (e.g. coverage reporting)
     can detect genuinely stale embeddings by comparing against a hash of the current resolved
-    text, instead of relying on modification timestamps that move on non-content writes."""
+    text, instead of relying on modification timestamps that move on non-content writes.
+    Profiles generated for a watched binding may leave it unset: current and refreshMarker track
+    their freshness."""
         return self._inner_dict.get('sourceTextSha256')  # type: ignore
     
     @sourceTextSha256.setter
@@ -6389,6 +6394,19 @@ class EmbeddingModelDataClass(DictWrapper):
     @vectorDimension.setter
     def vectorDimension(self, value: Union[None, int]) -> None:
         self._inner_dict['vectorDimension'] = value
+    
+    
+    @property
+    def textVersion(self) -> Union[None, str]:
+        """Version of the text rendering these embeddings were generated from, as major.minor.
+    Set by a generator that renders its source text from configuration. A major different from
+    the generator's current one means the text changed enough to re-embed; a minor change does
+    not. Unset when the writer does not version its text."""
+        return self._inner_dict.get('textVersion')  # type: ignore
+    
+    @textVersion.setter
+    def textVersion(self, value: Union[None, str]) -> None:
+        self._inner_dict['textVersion'] = value
     
     
 class FabricTypeClass(object):
@@ -19655,7 +19673,7 @@ class AssertionKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'assertionKey'
-    ASPECT_INFO = {'keyForEntity': 'assertion', 'entityCategory': 'core', 'entityAspects': ['assertionInfo', 'assertionNote', 'dataPlatformInstance', 'assertionRunEvent', 'assertionRunSummary', 'assertionActions', 'status', 'globalTags', 'ownership'], 'entityDoc': 'Assertion represents a data quality rule applied on one or more dataset.'}
+    ASPECT_INFO = {'keyForEntity': 'assertion', 'entityCategory': 'core', 'entityAspects': ['assertionInfo', 'assertionNote', 'dataPlatformInstance', 'assertionRunEvent', 'assertionRunSummary', 'assertionActions', 'status', 'globalTags', 'ownership', 'structuredProperties'], 'entityDoc': 'Assertion represents a data quality rule applied on one or more dataset.'}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.AssertionKey")
 
     def __init__(self,
@@ -26773,7 +26791,7 @@ class OkfPropertiesClass(_Aspect):
 
 
     ASPECT_NAME = 'okfProperties'
-    ASPECT_INFO = {}
+    ASPECT_INFO = {'schemaVersion': 2}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.okf.OkfProperties")
 
     def __init__(self,
@@ -39600,7 +39618,7 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'mlModelDeployment': ['mlModelDeploymentProperties', 'ownership', 'status', 'deprecation', 'globalTags', 'dataPlatformInstance', 'testResults', 'container'],
     'document': ['documentInfo', 'okfProperties', 'documentSettings', 'status', 'ownership', 'domains', 'dataProducts', 'structuredProperties', 'subTypes', 'dataPlatformInstance', 'browsePathsV2', 'globalTags', 'glossaryTerms', 'semanticContent', 'semanticText', 'institutionalMemory', 'documentation', 'documentUsageStatistics'],
     'erModelRelationship': ['erModelRelationshipProperties', 'editableERModelRelationshipProperties', 'institutionalMemory', 'ownership', 'status', 'globalTags', 'glossaryTerms'],
-    'assertion': ['assertionInfo', 'assertionNote', 'dataPlatformInstance', 'assertionRunEvent', 'assertionRunSummary', 'assertionActions', 'status', 'globalTags', 'ownership'],
+    'assertion': ['assertionInfo', 'assertionNote', 'dataPlatformInstance', 'assertionRunEvent', 'assertionRunSummary', 'assertionActions', 'status', 'globalTags', 'ownership', 'structuredProperties'],
     'dataHubStepState': ['dataHubStepStateProperties'],
     'dataPlatform': ['dataPlatformInfo'],
     'dataHubUpgrade': ['dataHubUpgradeRequest', 'dataHubUpgradeResult'],

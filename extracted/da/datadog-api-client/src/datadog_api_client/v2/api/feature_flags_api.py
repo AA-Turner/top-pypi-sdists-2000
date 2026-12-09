@@ -3,16 +3,21 @@
 # Copyright 2019-Present Datadog, Inc.
 from __future__ import annotations
 
-from typing import Any, Dict, Union
+from typing import Any, Dict, List, Union
 
 from datadog_api_client.api_client import ApiClient, Endpoint as _Endpoint
 from datadog_api_client.configuration import Configuration
 from datadog_api_client.model_utils import (
+    datetime,
     UnsetType,
     unset,
     UUID,
 )
 from datadog_api_client.v2.model.list_feature_flags_response import ListFeatureFlagsResponse
+from datadog_api_client.v2.model.feature_flag_production_status import FeatureFlagProductionStatus
+from datadog_api_client.v2.model.feature_flag_distribution_channel import FeatureFlagDistributionChannel
+from datadog_api_client.v2.model.value_type import ValueType
+from datadog_api_client.v2.model.feature_flag_staleness_status import FeatureFlagStalenessStatus
 from datadog_api_client.v2.model.feature_flag_response import FeatureFlagResponse
 from datadog_api_client.v2.model.create_feature_flag_request import CreateFeatureFlagRequest
 from datadog_api_client.v2.model.list_environments_response import ListEnvironmentsResponse
@@ -20,13 +25,16 @@ from datadog_api_client.v2.model.environment_response import EnvironmentResponse
 from datadog_api_client.v2.model.create_environment_request import CreateEnvironmentRequest
 from datadog_api_client.v2.model.update_environment_request import UpdateEnvironmentRequest
 from datadog_api_client.v2.model.allocation_exposure_schedule_response import AllocationExposureScheduleResponse
+from datadog_api_client.v2.model.list_feature_flag_history_response import ListFeatureFlagHistoryResponse
+from datadog_api_client.v2.model.saved_filter_response import SavedFilterResponse
+from datadog_api_client.v2.model.patch_saved_filter_request import PatchSavedFilterRequest
 from datadog_api_client.v2.model.update_feature_flag_request import UpdateFeatureFlagRequest
 from datadog_api_client.v2.model.allocation_response import AllocationResponse
 from datadog_api_client.v2.model.create_allocations_request import CreateAllocationsRequest
 from datadog_api_client.v2.model.list_allocations_response import ListAllocationsResponse
 from datadog_api_client.v2.model.overwrite_allocations_request import OverwriteAllocationsRequest
-from datadog_api_client.v2.model.variant import Variant
-from datadog_api_client.v2.model.create_variant import CreateVariant
+from datadog_api_client.v2.model.variant_response import VariantResponse
+from datadog_api_client.v2.model.create_variant_request import CreateVariantRequest
 from datadog_api_client.v2.model.update_variant_request import UpdateVariantRequest
 
 
@@ -137,7 +145,7 @@ class FeatureFlagsApi:
 
         self._create_variant_for_feature_flag_endpoint = _Endpoint(
             settings={
-                "response_type": (Variant,),
+                "response_type": (VariantResponse,),
                 "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
                 "endpoint_path": "/api/v2/feature-flags/{feature_flag_id}/variants",
                 "operation_id": "create_variant_for_feature_flag",
@@ -153,7 +161,7 @@ class FeatureFlagsApi:
                 },
                 "body": {
                     "required": True,
-                    "openapi_types": (CreateVariant,),
+                    "openapi_types": (CreateVariantRequest,),
                     "location": "body",
                 },
             },
@@ -271,6 +279,60 @@ class FeatureFlagsApi:
             api_client=api_client,
         )
 
+        self._export_feature_flag_history_endpoint = _Endpoint(
+            settings={
+                "response_type": (str,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/feature-flags/history/export",
+                "operation_id": "export_feature_flag_history",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "start_date": {
+                    "openapi_types": (datetime,),
+                    "attribute": "start_date",
+                    "location": "query",
+                },
+                "end_date": {
+                    "openapi_types": (datetime,),
+                    "attribute": "end_date",
+                    "location": "query",
+                },
+                "teams": {
+                    "openapi_types": ([str],),
+                    "attribute": "teams",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "tags": {
+                    "openapi_types": ([str],),
+                    "attribute": "tags",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "feature_flag_id": {
+                    "openapi_types": (UUID,),
+                    "attribute": "feature_flag_id",
+                    "location": "query",
+                },
+                "environment_id": {
+                    "openapi_types": (UUID,),
+                    "attribute": "environment_id",
+                    "location": "query",
+                },
+                "include_suggestion_events": {
+                    "openapi_types": (bool,),
+                    "attribute": "include_suggestion_events",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["text/csv", "application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._get_feature_flag_endpoint = _Endpoint(
             settings={
                 "response_type": (FeatureFlagResponse,),
@@ -317,6 +379,100 @@ class FeatureFlagsApi:
             api_client=api_client,
         )
 
+        self._get_saved_filter_endpoint = _Endpoint(
+            settings={
+                "response_type": (SavedFilterResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/feature-flags/saved-filters/{saved_filter_id}",
+                "operation_id": "get_saved_filter",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "saved_filter_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "saved_filter_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_feature_flag_history_endpoint = _Endpoint(
+            settings={
+                "response_type": (ListFeatureFlagHistoryResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/feature-flags/history",
+                "operation_id": "list_feature_flag_history",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "start_date": {
+                    "openapi_types": (datetime,),
+                    "attribute": "start_date",
+                    "location": "query",
+                },
+                "end_date": {
+                    "openapi_types": (datetime,),
+                    "attribute": "end_date",
+                    "location": "query",
+                },
+                "teams": {
+                    "openapi_types": ([str],),
+                    "attribute": "teams",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "tags": {
+                    "openapi_types": ([str],),
+                    "attribute": "tags",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "feature_flag_id": {
+                    "openapi_types": (UUID,),
+                    "attribute": "feature_flag_id",
+                    "location": "query",
+                },
+                "environment_id": {
+                    "openapi_types": (UUID,),
+                    "attribute": "environment_id",
+                    "location": "query",
+                },
+                "include_suggestion_events": {
+                    "openapi_types": (bool,),
+                    "attribute": "include_suggestion_events",
+                    "location": "query",
+                },
+                "page_limit": {
+                    "validation": {
+                        "inclusive_maximum": 50,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[limit]",
+                    "location": "query",
+                },
+                "page_offset": {
+                    "validation": {
+                        "inclusive_minimum": 0,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[offset]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._list_feature_flags_endpoint = _Endpoint(
             settings={
                 "response_type": (ListFeatureFlagsResponse,),
@@ -352,6 +508,84 @@ class FeatureFlagsApi:
                     },
                     "openapi_types": (int,),
                     "attribute": "offset",
+                    "location": "query",
+                },
+                "tags": {
+                    "openapi_types": ([str],),
+                    "attribute": "tags",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "teams": {
+                    "openapi_types": ([str],),
+                    "attribute": "teams",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "production_status": {
+                    "openapi_types": ([FeatureFlagProductionStatus],),
+                    "attribute": "production_status",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "distribution_channel": {
+                    "openapi_types": (FeatureFlagDistributionChannel,),
+                    "attribute": "distribution_channel",
+                    "location": "query",
+                },
+                "search": {
+                    "openapi_types": (str,),
+                    "attribute": "search",
+                    "location": "query",
+                },
+                "value_type": {
+                    "openapi_types": ([ValueType],),
+                    "attribute": "value_type",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "created_by": {
+                    "openapi_types": ([UUID],),
+                    "attribute": "created_by",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "flag_ids": {
+                    "openapi_types": ([UUID],),
+                    "attribute": "flag_ids",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "staleness_status": {
+                    "openapi_types": (FeatureFlagStalenessStatus,),
+                    "attribute": "staleness_status",
+                    "location": "query",
+                },
+                "saved_filter_id": {
+                    "openapi_types": (UUID,),
+                    "attribute": "saved_filter_id",
+                    "location": "query",
+                },
+                "sort": {
+                    "openapi_types": (str,),
+                    "attribute": "sort",
+                    "location": "query",
+                },
+                "page_limit": {
+                    "validation": {
+                        "inclusive_maximum": 50,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[limit]",
+                    "location": "query",
+                },
+                "page_offset": {
+                    "validation": {
+                        "inclusive_minimum": 0,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[offset]",
                     "location": "query",
                 },
             },
@@ -609,9 +843,35 @@ class FeatureFlagsApi:
             api_client=api_client,
         )
 
+        self._update_saved_filter_attributes_endpoint = _Endpoint(
+            settings={
+                "response_type": (SavedFilterResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/feature-flags/saved-filters/{saved_filter_id}",
+                "operation_id": "update_saved_filter_attributes",
+                "http_method": "PATCH",
+                "version": "v2",
+            },
+            params_map={
+                "saved_filter_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "saved_filter_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (PatchSavedFilterRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._update_variant_for_feature_flag_endpoint = _Endpoint(
             settings={
-                "response_type": (Variant,),
+                "response_type": None,
                 "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
                 "endpoint_path": "/api/v2/feature-flags/{feature_flag_id}/variants/{variant_id}",
                 "operation_id": "update_variant_for_feature_flag",
@@ -637,7 +897,7 @@ class FeatureFlagsApi:
                     "location": "body",
                 },
             },
-            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            headers_map={"accept": ["*/*"], "content_type": ["application/json"]},
             api_client=api_client,
         )
 
@@ -707,7 +967,9 @@ class FeatureFlagsApi:
     ) -> EnvironmentResponse:
         """Create an environment.
 
-        Creates a new environment for organizing feature flags.
+        Creates an environment for organizing feature flags. A non-null subject authorization provider ID
+        must be registered in the current organization and site, even when authorization is disabled. An unknown
+        ID returns ``400 Bad Request`` ; an unavailable registry returns ``503 Service Unavailable``.
 
         :type body: CreateEnvironmentRequest
         :rtype: EnvironmentResponse
@@ -720,8 +982,8 @@ class FeatureFlagsApi:
     def create_variant_for_feature_flag(
         self,
         feature_flag_id: UUID,
-        body: CreateVariant,
-    ) -> Variant:
+        body: CreateVariantRequest,
+    ) -> VariantResponse:
         """Add a variant to a feature flag.
 
         Adds a single new variant to an existing feature flag. This endpoint is
@@ -734,8 +996,8 @@ class FeatureFlagsApi:
 
         :param feature_flag_id: The ID of the feature flag.
         :type feature_flag_id: UUID
-        :type body: CreateVariant
-        :rtype: Variant
+        :type body: CreateVariantRequest
+        :rtype: VariantResponse
         """
         kwargs: Dict[str, Any] = {}
         kwargs["feature_flag_id"] = feature_flag_id
@@ -829,6 +1091,68 @@ class FeatureFlagsApi:
 
         return self._enable_feature_flag_environment_endpoint.call_with_http_info(**kwargs)
 
+    def export_feature_flag_history(
+        self,
+        *,
+        start_date: Union[datetime, UnsetType] = unset,
+        end_date: Union[datetime, UnsetType] = unset,
+        teams: Union[List[str], UnsetType] = unset,
+        tags: Union[List[str], UnsetType] = unset,
+        feature_flag_id: Union[UUID, UnsetType] = unset,
+        environment_id: Union[UUID, UnsetType] = unset,
+        include_suggestion_events: Union[bool, UnsetType] = unset,
+    ) -> str:
+        """Export feature flag change history.
+
+        Exports the organization's feature flag change events as a CSV file, newest first, without pagination.
+        It accepts the same filters as the List feature flag change history endpoint, and its columns match the CSV export on the flag history page:
+        Flag Version, Flag Name, Flag Key, Flag UUID, Action, User Name, User Email, User Type, Environment, and Timestamp.
+
+        If an export fails before the file starts, the response is a JSON:API error. Large exports stream as they are read.
+        If an export fails after streaming starts, the connection closes before the file ends, so the download fails instead of
+        returning a file with missing rows. An export must finish within the 60-second request timeout. If an export times out,
+        narrow the date range.
+
+        :param start_date: Only include changes made after this time, for example ``2026-01-01T00:00:00Z``. The bound is exclusive, so a change made exactly at this time is not included. Omit for no lower bound.
+        :type start_date: datetime, optional
+        :param end_date: Only include changes made before this time, for example ``2026-02-01T00:00:00Z``. The bound is exclusive, so a change made exactly at this time is not included. Omit for no upper bound. Must be after ``start_date`` when both are set.
+        :type end_date: datetime, optional
+        :param teams: Only include changes to flags that belong to at least one of these teams. Use team handles without the ``team:`` prefix, as repeated parameters, such as ``teams=checkout&teams=payments``. Handles from ``teams`` and ``team:<handle>`` values from ``tags`` are treated as one set. Handles that are empty, have surrounding white space, or include the ``team:`` prefix return a ``400 Bad Request`` error.
+        :type teams: [str], optional
+        :param tags: Only include changes to flags that have all of these exact tags, as repeated parameters, such as ``tags=env:prod&tags=tier:1``. Values of the form ``team:<handle>`` match any selected team and are combined with ``teams``. Empty values are ignored.
+        :type tags: [str], optional
+        :param feature_flag_id: Only include changes to this feature flag.
+        :type feature_flag_id: UUID, optional
+        :param environment_id: Only include changes to this environment. Changes to the flag itself, which have no environment, are always included.
+        :type environment_id: UUID, optional
+        :param include_suggestion_events: Also include review events for change requests that needed approval: rejected requests and requests still pending review. Applies only to organizations with flag approvals enabled.
+        :type include_suggestion_events: bool, optional
+        :rtype: str
+        """
+        kwargs: Dict[str, Any] = {}
+        if start_date is not unset:
+            kwargs["start_date"] = start_date
+
+        if end_date is not unset:
+            kwargs["end_date"] = end_date
+
+        if teams is not unset:
+            kwargs["teams"] = teams
+
+        if tags is not unset:
+            kwargs["tags"] = tags
+
+        if feature_flag_id is not unset:
+            kwargs["feature_flag_id"] = feature_flag_id
+
+        if environment_id is not unset:
+            kwargs["environment_id"] = environment_id
+
+        if include_suggestion_events is not unset:
+            kwargs["include_suggestion_events"] = include_suggestion_events
+
+        return self._export_feature_flag_history_endpoint.call_with_http_info(**kwargs)
+
     def get_feature_flag(
         self,
         feature_flag_id: UUID,
@@ -864,6 +1188,97 @@ class FeatureFlagsApi:
 
         return self._get_feature_flags_environment_endpoint.call_with_http_info(**kwargs)
 
+    def get_saved_filter(
+        self,
+        saved_filter_id: UUID,
+    ) -> SavedFilterResponse:
+        """Get a saved filter.
+
+        Returns a saved filter by ID, including its full targeting rules, conditions, and values.
+        Supports both saved lists and saved rules. Targeting rules are combined with OR,
+        and conditions within each rule are combined with AND.
+        Returns the stored filter definition rather than evaluating it against users or organizations.
+        Archived filters can be retrieved. Filters that are deleted or belong to another organization return a not found error.
+
+        :param saved_filter_id: The ID of the saved filter.
+        :type saved_filter_id: UUID
+        :rtype: SavedFilterResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["saved_filter_id"] = saved_filter_id
+
+        return self._get_saved_filter_endpoint.call_with_http_info(**kwargs)
+
+    def list_feature_flag_history(
+        self,
+        *,
+        start_date: Union[datetime, UnsetType] = unset,
+        end_date: Union[datetime, UnsetType] = unset,
+        teams: Union[List[str], UnsetType] = unset,
+        tags: Union[List[str], UnsetType] = unset,
+        feature_flag_id: Union[UUID, UnsetType] = unset,
+        environment_id: Union[UUID, UnsetType] = unset,
+        include_suggestion_events: Union[bool, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        page_offset: Union[int, UnsetType] = unset,
+    ) -> ListFeatureFlagHistoryResponse:
+        """List feature flag change history.
+
+        Returns the organization's feature flag change events, newest first.
+        Each event includes a readable description of the change.
+        All filters are optional, and events must match every filter you set. Without a date range, the whole history is listed.
+        Results are paginated with ``page[limit]`` and ``page[offset]`` ; follow ``links.next`` to read further back.
+
+        :param start_date: Only include changes made after this time, for example ``2026-01-01T00:00:00Z``. The bound is exclusive, so a change made exactly at this time is not included. Omit for no lower bound.
+        :type start_date: datetime, optional
+        :param end_date: Only include changes made before this time, for example ``2026-02-01T00:00:00Z``. The bound is exclusive, so a change made exactly at this time is not included. Omit for no upper bound. Must be after ``start_date`` when both are set.
+        :type end_date: datetime, optional
+        :param teams: Only include changes to flags that belong to at least one of these teams. Use team handles without the ``team:`` prefix, as repeated parameters, such as ``teams=checkout&teams=payments``. Handles from ``teams`` and ``team:<handle>`` values from ``tags`` are treated as one set. Handles that are empty, have surrounding white space, or include the ``team:`` prefix return a ``400 Bad Request`` error.
+        :type teams: [str], optional
+        :param tags: Only include changes to flags that have all of these exact tags, as repeated parameters, such as ``tags=env:prod&tags=tier:1``. Values of the form ``team:<handle>`` match any selected team and are combined with ``teams``. Empty values are ignored.
+        :type tags: [str], optional
+        :param feature_flag_id: Only include changes to this feature flag.
+        :type feature_flag_id: UUID, optional
+        :param environment_id: Only include changes to this environment. Changes to the flag itself, which have no environment, are always included.
+        :type environment_id: UUID, optional
+        :param include_suggestion_events: Also include review events for change requests that needed approval: rejected requests and requests still pending review. Applies only to organizations with flag approvals enabled.
+        :type include_suggestion_events: bool, optional
+        :param page_limit: Maximum number of events to return. Defaults to ``25``. Values above ``50`` return ``50`` events. Non-positive or empty values use the default. A non-integer value returns a ``400 Bad Request`` error.
+        :type page_limit: int, optional
+        :param page_offset: Number of matching events to skip before returning results. Defaults to ``0``. Negative or empty values are set to ``0``. A non-integer value returns a ``400 Bad Request`` error.
+        :type page_offset: int, optional
+        :rtype: ListFeatureFlagHistoryResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if start_date is not unset:
+            kwargs["start_date"] = start_date
+
+        if end_date is not unset:
+            kwargs["end_date"] = end_date
+
+        if teams is not unset:
+            kwargs["teams"] = teams
+
+        if tags is not unset:
+            kwargs["tags"] = tags
+
+        if feature_flag_id is not unset:
+            kwargs["feature_flag_id"] = feature_flag_id
+
+        if environment_id is not unset:
+            kwargs["environment_id"] = environment_id
+
+        if include_suggestion_events is not unset:
+            kwargs["include_suggestion_events"] = include_suggestion_events
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if page_offset is not unset:
+            kwargs["page_offset"] = page_offset
+
+        return self._list_feature_flag_history_endpoint.call_with_http_info(**kwargs)
+
     def list_feature_flags(
         self,
         *,
@@ -871,20 +1286,60 @@ class FeatureFlagsApi:
         is_archived: Union[bool, UnsetType] = unset,
         limit: Union[int, UnsetType] = unset,
         offset: Union[int, UnsetType] = unset,
+        tags: Union[List[str], UnsetType] = unset,
+        teams: Union[List[str], UnsetType] = unset,
+        production_status: Union[List[FeatureFlagProductionStatus], UnsetType] = unset,
+        distribution_channel: Union[FeatureFlagDistributionChannel, UnsetType] = unset,
+        search: Union[str, UnsetType] = unset,
+        value_type: Union[List[ValueType], UnsetType] = unset,
+        created_by: Union[List[UUID], UnsetType] = unset,
+        flag_ids: Union[List[UUID], UnsetType] = unset,
+        staleness_status: Union[FeatureFlagStalenessStatus, UnsetType] = unset,
+        saved_filter_id: Union[UUID, UnsetType] = unset,
+        sort: Union[str, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        page_offset: Union[int, UnsetType] = unset,
     ) -> ListFeatureFlagsResponse:
         """List feature flags.
 
-        Returns a list of feature flags for the organization.
-        Supports filtering by key and archived status.
+        Returns a paginated list of feature flags for the organization.
+        Supports filtering by key, tags, teams, SDK availability, production status, and other flag properties.
+        Use ``page[limit]`` and ``page[offset]`` to paginate, or follow the ``next`` link in the response.
 
-        :param key: Filter feature flags by key (partial matching).
+        :param key: Filter feature flags by an exact, case-sensitive key. Use ``search`` for partial matching.
         :type key: str, optional
-        :param is_archived: Filter by archived status.
+        :param is_archived: Filter by archived status. If ``true`` , return only archived flags. If ``false`` , return only flags that are not archived. If omitted, return both.
         :type is_archived: bool, optional
-        :param limit: Maximum number of results to return.
+        :param limit: Deprecated alias for ``page[limit]``. Use ``page[limit]`` for new requests. Used only when ``page[limit]`` is absent. When both parameters are omitted, the server defaults to ``25``. Values that exceed ``50`` are set to ``50`` ; non-positive or empty values use the server default.
         :type limit: int, optional
-        :param offset: Number of results to skip.
+        :param offset: Deprecated alias for ``page[offset]``. Used only when ``page[offset]`` is absent. Defaults to ``0``. Negative or empty values are set to ``0``.
         :type offset: int, optional
+        :param tags: Filter by exact tag values using repeated parameters, such as ``tags=env:prod&tags=purpose:sitemap``. A flag must have all ordinary tags. Values of the form ``team:<handle>`` match any selected team and are combined with ``teams`` into one set. The result must match all ordinary tags, any selected team, and all other filters. Empty values are ignored.
+        :type tags: [str], optional
+        :param teams: Filter by team handles without the ``team:`` prefix. Use repeated parameters to filter by multiple team handles, such as ``teams=checkout&teams=payments``. A flag must belong to at least one selected team. Team handles from ``teams`` and ``team:<handle>`` values from tags are treated as a single set and combined with ordinary tags and other filters using AND logic. Duplicate handles do not duplicate results. Unknown handles do not match any flags. Empty handles, surrounding white space, or using the ``team:`` prefix return a bad request error. Response tags are unchanged.
+        :type teams: [str], optional
+        :param production_status: Filter by status across production environments. Use repeated parameters to match any selected status. ``ENABLED`` matches at least one enabled production environment without a variant override. ``OVERRIDDEN`` matches at least one enabled production environment with a variant override. ``DISABLED`` matches flags whose associated production environments are all disabled. A flag can match both ``ENABLED`` and ``OVERRIDDEN`` in different environments. Flags without associated production environments do not match. This does not filter by a specific environment. Unknown values do not match any status.
+        :type production_status: [FeatureFlagProductionStatus], optional
+        :param distribution_channel: Filter by SDK availability. ``CLIENT`` returns flags with channel ``CLIENT`` or ``ALL``. ``SERVER`` returns flags with channel ``SERVER`` or ``ALL``. ``ALL`` , an empty value, or omission applies no channel restriction; it does not select only flags whose channel is ``ALL``. Values are case-insensitive and surrounding white space is ignored. Invalid values return a bad request error.
+        :type distribution_channel: FeatureFlagDistributionChannel, optional
+        :param search: Case-insensitive substring search on flag names, keys, and tag names. Combined with all other filters. An empty value applies no search restriction.
+        :type search: str, optional
+        :param value_type: Filter by variant value types using repeated parameters. A flag must match at least one selected type. Empty values are ignored. Invalid types return a bad request error.
+        :type value_type: [ValueType], optional
+        :param created_by: Filter by creator UUIDs using repeated parameters. A flag must match at least one creator. Empty values are ignored. Invalid UUIDs return a bad request error.
+        :type created_by: [UUID], optional
+        :param flag_ids: Filter by feature flag UUIDs using repeated parameters. A flag must match at least one ID and all other filters. Duplicate IDs return each flag once. Unknown IDs and IDs from other organizations do not match any flags. Empty or invalid UUIDs return a bad request error. Pagination still applies.
+        :type flag_ids: [UUID], optional
+        :param staleness_status: Filter by the computed staleness status: ``ACTIVE`` , ``STALE`` , or ``PERMANENT``. Values are case-insensitive and surrounding white space is ignored. An empty value or omission applies no restriction. Invalid values return a bad request error. Read the computed result from ``staleness_details.staleness_status`` , not the legacy ``staleness_status`` response field.
+        :type staleness_status: FeatureFlagStalenessStatus, optional
+        :param saved_filter_id: Filter to flags that reference this saved filter in their targeting conditions. An empty value or omission applies no restriction. An invalid UUID returns a bad request error.
+        :type saved_filter_id: UUID, optional
+        :param sort: Sort by ``name`` , ``updated_at`` , ``created_at`` , or ``evaluations``. Use a comma-separated list for multiple sort fields and prefix a field with ``-`` for descending order. The default is ``updated_at`` descending. When favorites are enabled, the authenticated user's favorite flags take precedence over the selected ordering. Unknown fields return a bad request error.
+        :type sort: str, optional
+        :param page_limit: Maximum number of flags to return. Defaults to ``25`` and is capped at ``50``. Values that exceed ``50`` are set to ``50``. Non-positive or empty values use the default. A non-integer value returns a bad request error. Takes precedence over ``limit`` when both are present. Pagination applies even when no pagination parameters are supplied.
+        :type page_limit: int, optional
+        :param page_offset: Number of matching flags to skip before returning results. Defaults to ``0``. Negative or empty values are set to ``0``. A non-integer value returns a bad request error. Takes precedence over ``offset`` when both are present.
+        :type page_offset: int, optional
         :rtype: ListFeatureFlagsResponse
         """
         kwargs: Dict[str, Any] = {}
@@ -900,6 +1355,45 @@ class FeatureFlagsApi:
         if offset is not unset:
             kwargs["offset"] = offset
 
+        if tags is not unset:
+            kwargs["tags"] = tags
+
+        if teams is not unset:
+            kwargs["teams"] = teams
+
+        if production_status is not unset:
+            kwargs["production_status"] = production_status
+
+        if distribution_channel is not unset:
+            kwargs["distribution_channel"] = distribution_channel
+
+        if search is not unset:
+            kwargs["search"] = search
+
+        if value_type is not unset:
+            kwargs["value_type"] = value_type
+
+        if created_by is not unset:
+            kwargs["created_by"] = created_by
+
+        if flag_ids is not unset:
+            kwargs["flag_ids"] = flag_ids
+
+        if staleness_status is not unset:
+            kwargs["staleness_status"] = staleness_status
+
+        if saved_filter_id is not unset:
+            kwargs["saved_filter_id"] = saved_filter_id
+
+        if sort is not unset:
+            kwargs["sort"] = sort
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if page_offset is not unset:
+            kwargs["page_offset"] = page_offset
+
         return self._list_feature_flags_endpoint.call_with_http_info(**kwargs)
 
     def list_feature_flags_environments(
@@ -914,17 +1408,17 @@ class FeatureFlagsApi:
         """List environments.
 
         Returns a list of environments for the organization.
-        Supports filtering by name, key, and DD_ENV.
+        Use ``dd_env`` to filter by an exact DD_ENV value in an environment's ``queries`` list.
 
-        :param name: Filter environments by name (partial matching).
+        :param name: This parameter is currently ignored. Use dd_env to filter environments.
         :type name: str, optional
-        :param key: Filter environments by key (partial matching).
+        :param key: This parameter is currently ignored. Use dd_env to filter environments.
         :type key: str, optional
-        :param dd_env: Filter environments by queries that contain the provided DD_ENV value.
+        :param dd_env: Filter environments whose queries list contains an exact match for the provided DD_ENV value.
         :type dd_env: str, optional
-        :param limit: Maximum number of results to return.
+        :param limit: This parameter is currently ignored. All matching environments are returned.
         :type limit: int, optional
-        :param offset: Number of results to skip.
+        :param offset: This parameter is currently ignored. All matching environments are returned.
         :type offset: int, optional
         :rtype: ListEnvironmentsResponse
         """
@@ -1069,6 +1563,11 @@ class FeatureFlagsApi:
         Updates an existing feature flag's metadata such as
          name and description. Does not modify targeting rules or allocations.
 
+        To change the owning team, update ``tags`` and include a tag of the form
+        ``team:<team-handle>`` in the array. ``tags`` is a full replacement of the
+        existing tag set (including any ``team:`` tag), so include every tag you
+        want to keep, not just the ones you're adding.
+
         :param feature_flag_id: The ID of the feature flag.
         :type feature_flag_id: UUID
         :type body: UpdateFeatureFlagRequest
@@ -1088,8 +1587,13 @@ class FeatureFlagsApi:
     ) -> EnvironmentResponse:
         """Update an environment.
 
-        Updates an existing environment's metadata such as
-         name and description.
+        Updates an environment's name, DD_ENV values, and settings.
+
+        Every request must include ``name`` and ``queries`` , even when changing only subject authorization or evaluation data settings.
+        To preserve the current name and DD_ENV values, get the environment first and include those values in the request.
+
+        Omitting ``is_production`` or ``require_feature_flag_approval`` resets that setting to ``false``.
+        Include their current values to preserve them. Omitting ``observe_full_evaluation_data`` preserves its current value. Omitting either subject authorization field preserves its stored value. Set ``subject_authorization_oidc_provider_id`` to ``null`` to clear the association while subject authorization is disabled. The following requests return ``400 Bad Request`` : enabling subject authorization without a provider, an unrecognized ``subject_authorization_state`` value, a malformed or zero UUID provider ID, or an unregistered provider ID. If the provider registry is unavailable, a new provider ID returns ``503 Service Unavailable``. Omitted, cleared, or unchanged provider IDs skip the registry check, including when enabling a retained provider. Saving does not verify provider eligibility or key publication, so a successful save does not mean the environment is ready for assignment requests. Concurrent policy changes return ``409 Conflict`` ; reload the environment and retry.
 
         :param environment_id: The ID of the environment.
         :type environment_id: UUID
@@ -1103,12 +1607,40 @@ class FeatureFlagsApi:
 
         return self._update_feature_flags_environment_endpoint.call_with_http_info(**kwargs)
 
+    def update_saved_filter_attributes(
+        self,
+        saved_filter_id: UUID,
+        body: PatchSavedFilterRequest,
+    ) -> SavedFilterResponse:
+        """Patch a saved filter.
+
+        Partially updates a saved filter. Supports both ``LIST`` and ``RULES`` filters.
+        Supply at least one of ``name`` , ``description`` , or ``targeting_rules``. Omitted or null fields
+        are preserved. Supplying ``targeting_rules`` replaces the entire collection and propagates
+        changes to every feature flag that references the saved filter.
+        Metadata-only updates do not require edit permission or approval on those feature flags.
+        Rule updates require edit permission on all consumer flags and are rejected when approval
+        is required, unless the caller has the ``feature_flag_approvals_override`` permission.
+        The optional ``last_updated_at`` field detects stale updates. It does not set the update time.
+
+        :param saved_filter_id: The ID of the saved filter.
+        :type saved_filter_id: UUID
+        :type body: PatchSavedFilterRequest
+        :rtype: SavedFilterResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["saved_filter_id"] = saved_filter_id
+
+        kwargs["body"] = body
+
+        return self._update_saved_filter_attributes_endpoint.call_with_http_info(**kwargs)
+
     def update_variant_for_feature_flag(
         self,
         feature_flag_id: UUID,
         variant_id: UUID,
         body: UpdateVariantRequest,
-    ) -> Variant:
+    ) -> None:
         """Update a variant.
 
         Updates the name and value of an existing variant on a feature flag.
@@ -1120,7 +1652,7 @@ class FeatureFlagsApi:
         :param variant_id: The ID of the variant.
         :type variant_id: UUID
         :type body: UpdateVariantRequest
-        :rtype: Variant
+        :rtype: None
         """
         kwargs: Dict[str, Any] = {}
         kwargs["feature_flag_id"] = feature_flag_id

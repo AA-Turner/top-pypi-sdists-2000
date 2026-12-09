@@ -659,7 +659,10 @@ class _StringChecks(SyntaxRule):
 
 @ErrorFinder.register_rule(value='*')
 class _StarCheck(SyntaxRule):
-    message = "named arguments must follow bare *"
+    if sys.version_info[:2] < (3, 15):
+        message = "named arguments must follow bare *"
+    else:
+        message = "named parameters must follow bare *"
 
     def is_issue(self, leaf):
         params = leaf.parent
@@ -933,6 +936,9 @@ class _ArglistRule(SyntaxRule):
                             self.add_issue(argument, message=message)
                     else:
                         kw_unpacking_only = True
+                elif argument.children[1] == ':=':
+                    # f(a := 1) is a positional argument, not a keyword one.
+                    pass
                 else:  # Is a keyword argument.
                     kw_only = True
                     if first.type == 'name':
@@ -973,7 +979,10 @@ class _ParameterRule(SyntaxRule):
                 continue
 
             if p.name.value in param_names:
-                message = "duplicate argument '%s' in function definition"
+                if sys.version_info[:2] < (3, 15):
+                    message = "duplicate argument '%s' in function definition"
+                else:
+                    message = "duplicate parameter '%s' in function definition"
                 self.add_issue(p.name, message=message % p.name.value)
             param_names.add(p.name.value)
 

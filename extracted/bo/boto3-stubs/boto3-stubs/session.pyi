@@ -457,6 +457,7 @@ from mypy_boto3_ssm_sap.client import SsmSapClient
 from mypy_boto3_sso.client import SSOClient
 from mypy_boto3_sso_admin.client import SSOAdminClient
 from mypy_boto3_sso_oidc.client import SSOOIDCClient
+from mypy_boto3_startups.client import StartupsClient
 from mypy_boto3_stepfunctions.client import SFNClient
 from mypy_boto3_storagegateway.client import StorageGatewayClient
 from mypy_boto3_sts.client import STSClient
@@ -8476,6 +8477,25 @@ class Session:
     ) -> SSOOIDCClient:
         """
         Create client for SSOOIDC service.
+        """
+
+    @overload
+    def client(
+        self,
+        service_name: Literal["startups"],
+        region_name: str | None = ...,
+        api_version: str | None = ...,
+        use_ssl: bool | None = ...,
+        verify: bool | str | None = ...,
+        endpoint_url: str | None = ...,
+        aws_access_key_id: str | None = ...,
+        aws_secret_access_key: str | None = ...,
+        aws_session_token: str | None = ...,
+        config: Config | None = ...,
+        aws_account_id: str | None = ...,
+    ) -> StartupsClient:
+        """
+        Create client for Startups service.
         """
 
     @overload

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__lazy_modules__ = ["sqlite3"]
+__lazy_modules__ = ["filelock._filesystem", "sqlite3"]
 
 import os
 import sqlite3
@@ -27,11 +27,12 @@ from filelock._core import (
     register_fork_object,
     resolve_read_write_timeout,
 )
+from filelock._filesystem import ensure_directory_exists
 
 from ._connection import PROBE_DESCRIPTORS
 from ._fork import CONNECTION_ESCROW, FORKED_DATABASES, GETPID, ReadWriteLockMeta, install_hooks, sqlite_transition
 from ._links import LINK_SWEEPS
-from ._transactions import CANCEL_POLL_INTERVAL, DatabaseTransaction, Operation
+from ._transactions import CANCEL_POLL_INTERVAL, DatabaseTransaction, Operation, timeout_for_sqlite
 
 if TYPE_CHECKING:
     import pathlib
@@ -118,6 +119,7 @@ class ReadWriteLock(
         self._acquisition_thread_ids: set[int] = set()
         self._closed = False
         register_fork_object(self)
+        ensure_directory_exists(self._canonical_path)
         with fork_transition(), sqlite_transition():
             self._open_waiting(5.0, cancel_check=None).close()
 
@@ -181,6 +183,11 @@ class ReadWriteLock(
         start_time: Final[float] = time.monotonic()
         remaining = timeout
         max_transition_wait = 0.05
+        with self._internal_lock:
+            fresh = not self._holds_level()
+        # Recreating a removed directory during a wait could split contenders across two databases.
+        if fresh:
+            ensure_directory_exists(self._canonical_path)
         while True:
             # Bound each SQLite wait while other Python threads could be waiting to fork.
             final = (
@@ -202,6 +209,15 @@ class ReadWriteLock(
                     raise
             if timeout != -1:  # pragma: needs register-at-fork
                 remaining = max(timeout - (time.monotonic() - start_time), 0)
+
+    def _holds_level(self) -> bool:
+        # A release interrupted after its rollback, but before it recorded that, leaves a level with no transaction.
+        if self._hold.level > 0 and self._transaction_ended():
+            self._clear_lock_state()
+        return self._hold.level > 0
+
+    def _clear_lock_state(self) -> None:
+        self._hold = _Hold()
 
     def _attempt_acquire(
         self,
@@ -234,7 +250,12 @@ class ReadWriteLock(
                         timeout,
                         holder,
                         blocking=blocking,
-                        operation=Operation(pid=operation_pid, start_time=start_time, cancel_check=cancel_check),
+                        operation=Operation(
+                            pid=operation_pid,
+                            start_time=start_time,
+                            cancel_check=cancel_check,
+                            budget_ms=timeout_for_sqlite(timeout, blocking=blocking),
+                        ),
                     )
                 finally:
                     self._transaction_lock.release()
@@ -250,15 +271,6 @@ class ReadWriteLock(
         if self._closed:
             msg = "Cannot operate on a closed database."
             raise sqlite3.ProgrammingError(msg)
-
-    def _holds_level(self) -> bool:
-        # A release interrupted after its rollback, but before it recorded that, leaves a level with no transaction.
-        if self._hold.level > 0 and self._transaction_ended():
-            self._clear_lock_state()
-        return self._hold.level > 0
-
-    def _clear_lock_state(self) -> None:
-        self._hold = _Hold()
 
     def _validate_reentrant(self, mode: Literal["read", "write"], holder: int) -> AcquireReturnProxy:
         if self._hold.mode != mode:
@@ -310,7 +322,7 @@ class ReadWriteLock(
         if self._con is not None:
             self._finish_connection()
         try:
-            connection = self._open_for_acquisition(timeout, blocking=blocking, operation=operation)
+            connection = self._open_for_acquisition(operation)
             self._configure_and_begin(connection, mode, timeout, blocking=blocking, operation=operation)
             self._raise_if_process_changed(operation.pid)
         except BaseException as error:

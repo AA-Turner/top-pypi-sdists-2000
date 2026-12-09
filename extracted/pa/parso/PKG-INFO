@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: parso
-Version: 0.8.7
+Version: 0.8.8
 Summary: A Python Parser
 Home-page: https://github.com/davidhalter/parso
 Author: David Halter
@@ -25,11 +25,12 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Classifier: Topic :: Text Editors :: Integrated Development Environments (IDE)
 Classifier: Topic :: Utilities
 Classifier: Typing :: Typed
-Requires-Python: >=3.6
+Requires-Python: >=3.10
 Provides-Extra: qa
 Provides-Extra: testing
 License-File: LICENSE.txt
@@ -140,6 +141,12 @@ Changelog
 
 Unreleased
 ++++++++++
+
+0.8.8 (2026-12-08)
+++++++++++++++++++
+
+- Drop support for Python 3.6-3.9, parsing those grammars is still possible
+- Support 3.15 in CI
 
 0.8.7 (2026-05-02)
 ++++++++++++++++++

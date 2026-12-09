@@ -22,6 +22,7 @@ body = LLMObsPatternsConfigUpsertRequest(
             evp_query="@ml_app:support-bot",
             hierarchy_depth=2,
             integration_provider="openai",
+            min_cluster_size=15,
             model_name="gpt-4o",
             name="Support chatbot topics",
             num_records=1000,
@@ -35,7 +36,6 @@ body = LLMObsPatternsConfigUpsertRequest(
 
 configuration = Configuration()
 configuration.access_token = environ["DD_BEARER_TOKEN"]
-configuration.unstable_operations["upsert_llm_obs_patterns_config"] = True
 with ApiClient(configuration) as api_client:
     api_instance = AgentObservabilityApi(api_client)
     response = api_instance.upsert_llm_obs_patterns_config(body=body)

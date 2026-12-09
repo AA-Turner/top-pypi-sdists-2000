@@ -26,6 +26,12 @@ from typing import ClassVar
 from .Exception import FormatError, MissingFieldError
 
 
+def _six_fields_have_year(parts: list[str]) -> bool:
+    """Detect a year from the last field or a question mark in a day field."""
+    year_item = r"(?:^|,)\d{4}(?:-\d{4})?(?:/\d+)?(?=,|$)"
+    return bool(re.search(year_item, parts[5])) or "?" in (parts[2], parts[4])
+
+
 class ExpressionParser:
     _expression = ""
 
@@ -92,12 +98,8 @@ class ExpressionParser:
             for i, expression_part_temp in enumerate(expression_parts_temp):
                 parsed[i + 1] = expression_part_temp
         elif expression_parts_temp_length == 6:
-            if self._six_field_expression_has_seconds is None:
-                # Detect the year from the last field or a "?" in the day fields.
-                year_regex = re.compile(r"\d{4}$")
-                is_year_with_no_seconds_part = bool(year_regex.search(expression_parts_temp[5])) or "?" in [expression_parts_temp[4], expression_parts_temp[2]]
-            else:
-                is_year_with_no_seconds_part = not self._six_field_expression_has_seconds
+            has_seconds = self._six_field_expression_has_seconds
+            is_year_with_no_seconds_part = _six_fields_have_year(expression_parts_temp) if has_seconds is None else not has_seconds
             for i, expression_part_temp in enumerate(expression_parts_temp):
                 if is_year_with_no_seconds_part:
                     # Shift parts over by one
@@ -182,8 +184,8 @@ class ExpressionParser:
 
         # Resolve this first: a "/" left in the list would change how the next time part is read
         covers_every_day = either_day_field_matches and any(
-            self._is_list_with_step_of_one(expression_parts[i]) for i in (3, 5))
-        expression_parts[:] = [self._normalize_step_of_one_in_list(part) for part in expression_parts]
+            self._list_covers_all_values(expression_parts[i]) for i in (3, 5))
+        expression_parts[:] = [self._normalize_list(part) for part in expression_parts]
         if covers_every_day:
             expression_parts[3] = expression_parts[5] = "*"
 
@@ -227,14 +229,14 @@ class ExpressionParser:
                     parts = expression_parts[i].split("/")
                     expression_parts[i] = f"{parts[0]}-{step_range_through}/{parts[1]}"
 
-    def _is_list_with_step_of_one(self, expression: str) -> bool:
-        """Tells if the expression is a list with a "*/1" item."""
+    def _list_covers_all_values(self, expression: str) -> bool:
+        """Check for a list item that matches every value in the field."""
         items = expression.split(",")
-        return len(items) > 1 and "*/1" in items
+        return len(items) > 1 and ("*" in items or "*/1" in items)
 
-    def _normalize_step_of_one_in_list(self, expression: str) -> str:
-        """In a list, "*/1" covers every value and "1-3/1" is the range "1-3"."""
-        if self._is_list_with_step_of_one(expression):
+    def _normalize_list(self, expression: str) -> str:
+        """Collapse lists with "*" or "*/1", and simplify ranges with a step of one."""
+        if self._list_covers_all_values(expression):
             return "*"
         items = expression.split(",")
         if len(items) == 1:

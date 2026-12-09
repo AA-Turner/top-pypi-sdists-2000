@@ -1,33 +1,39 @@
-Metadata-Version: 2.1
-Name: x-wr-timezone
-Version: 2.0.1
-Summary: Repair Google Calendar - This Python module and program makes ICS/iCalendar files using X-WR-TIMEZONE compatible with the RFC 5545 standard.
-Home-page: https://github.com/niccokunzmann/x-wr-timezone
-Author: Nicco Kunzmann
-Author-email: niccokunzmann@rambler.ru
-License: LGPL-3.0-or-later
+Metadata-Version: 2.4
+Name: x_wr_timezone
+Version: 3.0.0
+Summary: Repair Google Calendar - This Python module and CLI program makes ICS/iCalendar files using X-WR-TIMEZONE compatible with the RFC 5545 standard.
+Author-email: Nicco Kunzmann <niccokunzmann@rambler.ru>
+License-Expression: LGPL-3.0-or-later
+Project-URL: Homepage, https://github.com/pycalendar/x-wr-timezone
+Project-URL: GitHub Sponsors, https://github.com/sponsors/niccokunzmann
+Project-URL: Open Collective, https://opencollective.com/open-web-calendar/
+Project-URL: thanks.dev, https://thanks.dev
 Keywords: icalendar
-Platform: UNKNOWN
+Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
-Classifier: License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Classifier: Topic :: Utilities
-Classifier: Intended Audience :: Developers
 Classifier: Natural Language :: English
 Classifier: Operating System :: OS Independent
-Classifier: Programming Language :: Python :: 3.9
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
-Classifier: Development Status :: 5 - Production/Stable
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
+Requires-Python: >=3.11
+Description-Content-Type: text/x-rst
 License-File: LICENSE
+Requires-Dist: icalendar>=6.1.0
+Requires-Dist: tzdata
+Provides-Extra: cli
+Requires-Dist: click; extra == "cli"
+Dynamic: license-file
 
 X-WR-TIMEZONE
 =============
 
-.. image:: https://github.com/niccokunzmann/x-wr-timezone/actions/workflows/tests.yml/badge.svg
-   :target: https://github.com/niccokunzmann/x-wr-timezone/actions/workflows/tests.yml
+.. image:: https://github.com/pycalendar/x-wr-timezone/actions/workflows/tests.yml/badge.svg
+   :target: https://github.com/pycalendar/x-wr-timezone/actions/workflows/tests.yml
    :alt: CI build and test status
 
 .. image:: https://badge.fury.io/py/x-wr-timezone.svg
@@ -75,11 +81,23 @@ Install using ``pip``:
 
     python3 -m pip install x-wr-timezone
 
+Install the command line interface using the ``cli`` extra:
+
+.. code:: shell
+
+    python3 -m pip install x-wr-timezone[cli]
+
 Install with ``apt``:
 
 .. code:: shell
 
-    sudo apt-get install python-x-wr-timezone
+    sudo apt-get install python3-x-wr-timezone
+
+Install with `conda <https://github.com/conda-forge/x-wr-timezone-feedstock>`__:
+
+.. code:: shell
+
+    conda install -c conda-forge x-wr-timezone
 
 Support
 -------
@@ -93,6 +111,7 @@ Command Line Usage
 ------------------
 
 You can standardize the calendars using your command line interface.
+Install ``x-wr-timezone[cli]`` to use the command.
 The examples assume that ``in.ics`` is a calendar which may use
 ``X-WR-TIMEZONE``, whereas ``out.ics`` does not require ``X-WR-TIMEZONE``
 for proper display.
@@ -160,12 +179,14 @@ Here is a full example which does about as much as this module is supposed to do
   the returned calendar might be identical to the one passed to the
   function as the ``calendar`` argument. Keep that in mind if you modify the
   return value.
-
+- ``add_timezone_component : bool = False``. If set to True, it adds the VTIMEZONE
+  component to the calendar object. This is required to have a valid RFC5545
+  calendar for exporting and sharing but not to process the events and other components.
 
 Development
 -----------
 
-1. Clone the `repository <https://github.com/niccokunzmann/x-wr-timezone>`_ or its fork and ``cd x-wr-timezone``.
+1. Clone the `repository <https://github.com/pycalendar/x-wr-timezone>`_ or its fork and ``cd x-wr-timezone``.
 2. Optional: Install virtualenv and Python3 and create a virtual environment:
 
    .. code-block:: shell
@@ -213,14 +234,16 @@ New Releases
 To release new versions,
 
 1. edit the Changelog Section
-2. edit setup.py, the ``__version__`` variable
+2. edit pyproject.toml, the ``version`` in the ``[project]`` section
 3. create a commit and push it
-4. Wait for `CI tests <https://github.com/niccokunzmann/x-wr-timezone/actions/workflows/tests.yml>`_ to finish the build.
-5. run
+4. Wait for `CI tests <https://github.com/pycalendar/x-wr-timezone/actions/workflows/tests.yml>`_ to finish the build.
+5. tag the version on the ``main`` branch and push the tag to deploy it, e.g. for version 4.0.0:
 
    .. code-block:: shell
 
-       python3 setup.py tag_and_deploy
+       git checkout main
+       git tag v4.0.0
+       git push origin v4.0.0
 6. notify the issues about their release
 
 Add/Remove a Python Version
@@ -230,7 +253,7 @@ Add/Remove a Python Version
 If you need to add or remove a Python version, you need to modify these files:
 
 - ... README.rst in the changelog section
-- ... setup.py
+- ... pyproject.toml
 - ... tox.ini
 - ... tests.yml
 
@@ -244,15 +267,36 @@ They are required in that sense.
 Example code and ics files can be transferred into tests and speed up fixing bugs.
 
 You can view the tests in the `test folder
-<https://github.com/niccokunzmann/x-wr-timezones/tree/main/test>`_.
+<https://github.com/pycalendar/x-wr-timezones/tree/main/test>`_.
 If you have a calendar ICS file for which this library does not
 generate the desired output, you can add it to the ``test/calendars``
 folder and write tests for what you expect.
-If you like, `open an issue <https://github.com/niccokunzmann/x-wr-timezone/issues>`_ first, e.g. to discuss the changes and
+If you like, `open an issue <https://github.com/pycalendar/x-wr-timezone/issues>`_ first, e.g. to discuss the changes and
 how to go about it.
 
 Changelog
 ---------
+
+- v3.0.0
+
+  - Reintroduce ``CalendarWalker.is_UTC()`` as a compatibility hook backed by ``icalendar.is_utc()``.
+  - Handle calendars that provide multiple ``X-WR-TIMEZONE`` values.
+    If all values match, use the repeated timezone; if values conflict,
+    ignore them because the target timezone is ambiguous.
+  - Use ``icalendar.is_utc()`` instead of ``is_UTC()`` to identify UTC, catching aliases like ``Etc/GMT``.
+  - Remove ``is_UTC()`` from ``CalendarWalker``.
+  - Test ``pytz.timezone("UTC")`` and ``datetime.timezone.utc`` as arguments to ``to_standard()``.
+  - Add tests to ensure ``DTSTAMP``, ``CREATED``, ``LAST-MODIFIED``, ``TRIGGER`` and ``ACKNOWLEDGED`` are not converted.
+  - Remove the deprecated ``setuptools.command.test`` import and the ``tests_require`` option from ``setup.py``.
+  - Import ``Command`` from ``setuptools`` instead of ``distutils``, which was removed in Python 3.12.
+  - Add ``setuptools`` to ``test-requirements.txt`` because the tests import ``setup.py``.
+  - Include ``test/conftest.py`` and the ``test/calendars`` fixtures in the source distribution,
+    so that the tests can run from the sdist, e.g. when building distribution packages.
+  - Make ``click`` optional for library users.
+  - Add a ``cli`` extra for installing the command line interface.
+  - Document ``pip install x-wr-timezone[cli]`` for command line usage.
+  - Remove support for Python 3.9 and 3.10.
+  - Add support for Python 3.14 and 3.15.
 
 - v2.0.1
 
@@ -297,7 +341,7 @@ Changelog
 - v0.0.5
 
   - Revisit README and CLI and fix spelling mistakes.
-  - Modified behavior to treat events without time zone found in a calendar using the X-WR-TIMEZONE property, see `Pull Request 7 <https://github.com/niccokunzmann/x-wr-timezone/pull/7>`__
+  - Modified behavior to treat events without time zone found in a calendar using the X-WR-TIMEZONE property, see `Pull Request 7 <https://github.com/pycalendar/x-wr-timezone/pull/7>`__
 - v0.0.4
 
   - Test automatic deployment with Gitlab CI.
@@ -317,12 +361,12 @@ Changelog
 Security Policy
 ---------------
 
-We have a `Security Policy <https://github.com/niccokunzmann/x-wr-timezone/security/policy>`__ in place.
+We have a `Security Policy <https://github.com/pycalendar/x-wr-timezone/security/policy>`__ in place.
 
 Related Work
 ------------
 
-This module was reated beause of these issues:
+This module was created because of these issues:
 
 - `icalendar#343 <https://github.com/collective/icalendar/issues/343>`__
 - `python-recurring-ical-events#71 <https://github.com/niccokunzmann/python-recurring-ical-events/issues/71>`__
@@ -338,5 +382,3 @@ License
 -------
 
 This software is licensed under LGPLv3, see the LICENSE file.
-
-

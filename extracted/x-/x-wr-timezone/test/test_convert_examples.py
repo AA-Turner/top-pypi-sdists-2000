@@ -1,4 +1,6 @@
 """This test converts example calendars"""
+import datetime
+import icalendar
 import pytest
 import x_wr_timezone
 import zoneinfo
@@ -71,6 +73,12 @@ def EXDATE(dt):
     EXDATE("20140503T200000"), # summer
     EXDATE("20140531T200000"), # summer
     EXDATE("20140705T200000"), # summer
+    # UTC-mandatory attributes must not be converted (issue #19)
+    ("event-with-alarm.in.ics", ("DTSTAMP", "20240115T120000Z"), "DTSTAMP must stay in UTC."),
+    ("event-with-alarm.in.ics", ("CREATED", "20240114T100000Z"), "CREATED must stay in UTC."),
+    ("event-with-alarm.in.ics", ("LAST-MODIFIED", "20240114T110000Z"), "LAST-MODIFIED must stay in UTC."),
+    ("event-with-alarm.in.ics", ("TRIGGER", "20240115T143000Z"), "Absolute TRIGGER must stay in UTC."),
+    ("event-with-alarm.in.ics", ("ACKNOWLEDGED", "20240115T143100Z"), "ACKNOWLEDGED must stay in UTC."),
 ])
 def test_conversion_changes_the_time_zone(to_standard, calendars, calendar_name, content, message):
     calendar = calendars[calendar_name]
@@ -95,12 +103,52 @@ def test_conversion_adds_the_time_zone(to_standard, calendars, calendar_name, co
 @pytest.mark.parametrize("tz,line,message,calendar_name", [
     ("Europe/Paris", ("DTSTART", "TZID=Europe/Paris" ,"20211223T030000"), "(1) Use string as timezone", "single-events-DTSTART-DTEND.in.ics"),
     (zoneinfo.ZoneInfo("Europe/Berlin"), ("DTSTART", "TZID=Europe/Berlin", "20211223T030000"), "(2) Use zoneinfo's timezone as timezone", "single-events-DTSTART-DTEND.in.ics"),
-    (zoneinfo.ZoneInfo("UTC"), ("DTSTART", "20211222T170000Z"), "(3) Use zoninfo's UTC as timezone", "single-events-DTSTART-DTEND.in.ics"),
+    (zoneinfo.ZoneInfo("UTC"), ("DTSTART", "20211222T170000Z"), "(3) Use zoneinfo's UTC as timezone", "single-events-DTSTART-DTEND.in.ics"),
     (pytz.timezone("Europe/Berlin"), ("DTSTART", "TZID=Europe/Berlin", "20211223T030000"), "(4) Use pytz.timezone as timezone", "single-events-DTSTART-DTEND.in.ics"),
     (pytz.UTC, ("DTSTART", "20211222T170000Z"), "(5) Use pytz.UTC as timezone", "single-events-DTSTART-DTEND.in.ics"),
+    (pytz.timezone("UTC"), ("DTSTART", "20211222T170000Z"), "(6) Use pytz.timezone('UTC') as timezone", "single-events-DTSTART-DTEND.in.ics"),
+    (datetime.timezone.utc, ("DTSTART", "20211222T170000Z"), "(7) Use datetime.timezone.utc as timezone", "single-events-DTSTART-DTEND.in.ics"),
 ])
 def test_timezone_parameter(calendars, tz, line, message, calendar_name):
     calendar = calendars[calendar_name]
     new_calendar = x_wr_timezone.to_standard(calendar.as_icalendar(), timezone=tz)
     output_bytes = new_calendar.to_ical()
     assert_has_line(output_bytes, line, message)
+
+
+def test_calendar_walker_is_utc_compatibility_hook():
+    walker = x_wr_timezone.CalendarWalker()
+    utc_dt = datetime.datetime(2026, 1, 1, tzinfo=zoneinfo.ZoneInfo("Etc/GMT"))
+    floating_dt = datetime.datetime(2026, 1, 1)
+
+    assert walker.is_UTC(utc_dt)
+    assert not walker.is_UTC(floating_dt)
+
+
+def test_duplicate_matching_x_wr_timezone_values_are_used(calendars):
+    calendar = calendars["duplicate-matching-x-wr-timezone-values.in.ics"].as_icalendar()
+    output_bytes = x_wr_timezone.to_standard(calendar).to_ical()
+
+    assert_has_line(
+        output_bytes,
+        ("DTSTART", "TZID=Europe/Berlin", "20240101T130000"),
+        "Duplicate matching time zones are used.",
+    )
+
+
+def test_duplicate_conflicting_x_wr_timezone_values_are_ignored(calendars):
+    calendar = calendars["duplicate-conflicting-x-wr-timezone-values.in.ics"].as_icalendar()
+    output_bytes = x_wr_timezone.to_standard(calendar).to_ical()
+
+    assert_has_line(
+        output_bytes,
+        ("DTSTART", "20240101T120000Z"),
+        "Conflicting time zones are ignored.",
+    )
+
+
+def test_invalid_timezone_parameter_still_fails(calendars):
+    calendar = calendars["single-events-DTSTART-DTEND.in.ics"].as_icalendar()
+
+    with pytest.raises(zoneinfo.ZoneInfoNotFoundError):
+        x_wr_timezone.to_standard(calendar, timezone="d6708488efb330c0")

@@ -39,6 +39,9 @@ const SERDE_DERIVE_PREFIXES: &[&str] = &[
     ".temporal.api.replication",
     ".temporal.api.rules",
     ".temporal.api.schedule",
+    ".temporal.api.session",
+    ".temporal.api.stream",
+    ".temporal.api.streamservice",
     ".temporal.api.taskqueue",
     ".temporal.api.testservice",
     ".temporal.api.update",
@@ -57,9 +60,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "./protos/local/temporal/sdk/core/core_interface.proto",
         "./protos/api_upstream/temporal/api/sdk/v1/external_storage.proto",
         "./protos/api_upstream/temporal/api/sdk/v1/workflow_metadata.proto",
+        "./protos/api_upstream/temporal/api/sdk/v1/stream.proto",
         "./protos/api_upstream/temporal/api/workflowservice/v1/service.proto",
         "./protos/api_upstream/temporal/api/nexusservices/workerservice/v1/request_response.proto",
         "./protos/api_upstream/temporal/api/operatorservice/v1/service.proto",
+        "./protos/api_upstream/temporal/api/streamservice/v1/request_response.proto",
         "./protos/api_upstream/temporal/api/errordetails/v1/message.proto",
         "./protos/api_cloud_upstream/temporal/api/cloud/cloudservice/v1/service.proto",
         "./protos/testsrv_upstream/temporal/api/testservice/v1/service.proto",
@@ -151,6 +156,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         // All external data is useful to be able to JSON serialize, so it can render in web UI
         .type_attribute(".coresdk.external_data", ALWAYS_SERDE)
+        .type_attribute(".coresdk.common.LocalActivityOrigin", ALWAYS_SERDE)
+        .field_attribute(
+            "coresdk.external_data.LocalActivityMarkerData.local_activity_origin",
+            "#[serde(skip_serializing_if = \"Option::is_none\")]",
+        )
         .field_attribute(
             "coresdk.external_data.LocalActivityMarkerData.complete_time",
             "#[serde(with = \"sdk_helpers::opt_timestamp\")]",

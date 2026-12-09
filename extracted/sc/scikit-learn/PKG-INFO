@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: scikit-learn
-Version: 1.9.1
+Version: 1.10.0
 Summary: A set of python modules for machine learning and data mining
 Maintainer-Email: scikit-learn developers <scikit-learn@python.org>
 License-Expression: BSD-3-Clause
@@ -17,19 +17,19 @@ Classifier: Operating System :: POSIX
 Classifier: Operating System :: Unix
 Classifier: Operating System :: MacOS
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Project-URL: homepage, https://scikit-learn.org
 Project-URL: source, https://github.com/scikit-learn/scikit-learn
 Project-URL: download, https://pypi.org/project/scikit-learn/#files
 Project-URL: tracker, https://github.com/scikit-learn/scikit-learn/issues
 Project-URL: release notes, https://scikit-learn.org/stable/whats_new
-Requires-Python: >=3.11
-Requires-Dist: numpy>=1.24.1
-Requires-Dist: scipy>=1.10.0
+Requires-Python: >=3.12
+Requires-Dist: numpy>=1.26.3
+Requires-Dist: scipy>=1.12.0
 Requires-Dist: joblib>=1.4.0
 Requires-Dist: narwhals>=2.0.1
 Requires-Dist: threadpoolctl>=3.5.0
@@ -67,18 +67,18 @@ Description-Content-Type: text/x-rst
 .. |Benchmark| image:: https://img.shields.io/badge/Benchmarked%20by-asv-blue
    :target: https://scikit-learn.org/scikit-learn-benchmarks
 
-.. |PythonMinVersion| replace:: 3.11
-.. |NumPyMinVersion| replace:: 1.24.1
-.. |SciPyMinVersion| replace:: 1.10.0
+.. |PythonMinVersion| replace:: 3.12
+.. |NumPyMinVersion| replace:: 1.26.3
+.. |SciPyMinVersion| replace:: 1.12.0
 .. |JoblibMinVersion| replace:: 1.4.0
 .. |NarwhalsMinVersion| replace:: 2.0.1
 .. |ThreadpoolctlMinVersion| replace:: 3.5.0
-.. |MatplotlibMinVersion| replace:: 3.6.1
-.. |Scikit-ImageMinVersion| replace:: 0.22.0
-.. |PandasMinVersion| replace:: 1.5.0
+.. |MatplotlibMinVersion| replace:: 3.8.0
+.. |Scikit-ImageMinVersion| replace:: 0.24.0
+.. |PandasMinVersion| replace:: 2.2.0
 .. |SeabornMinVersion| replace:: 0.13.0
 .. |PytestMinVersion| replace:: 7.1.2
-.. |PlotlyMinVersion| replace:: 5.22.0
+.. |PlotlyMinVersion| replace:: 5.24.0
 
 .. image:: https://raw.githubusercontent.com/scikit-learn/scikit-learn/main/doc/logos/scikit-learn-logo.png
   :target: https://scikit-learn.org/

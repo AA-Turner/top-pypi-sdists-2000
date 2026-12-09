@@ -1,3 +1,4 @@
+import logging
 import re
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Union
@@ -7,11 +8,13 @@ from torch import nn
 from timm.layers import set_layer_config
 from ._builder import resolve_pretrained_cfg
 from ._helpers import load_checkpoint
-from ._input import _requested_input, _spatial_size
+from ._input import _RESERVED_MODEL_ARG_KEYS, _requested_input, _spatial_size, update_model_args
 from ._hub import load_model_config_from_hf, load_model_config_from_path
 from ._pretrained import PretrainedCfg
 from ._registry import is_model, model_entrypoint, split_model_name_tag
 
+
+_logger = logging.getLogger(__name__)
 
 __all__ = ['parse_model_name', 'safe_model_name', 'resolve_model_input_args', 'create_model']
 
@@ -105,9 +108,18 @@ def _resolve_model_source(
         else:
             assert False, f'Unknown model_source {model_source}'
         if model_args:
-            kwargs['pretrained_model_args'] = dict(model_args)
-            for k, v in model_args.items():
-                kwargs.setdefault(k, v)
+            if not isinstance(model_args, dict):
+                raise ValueError(f"Model config 'model_args' must be a dict, got {type(model_args).__name__}.")
+            rejected = _RESERVED_MODEL_ARG_KEYS.intersection(model_args)
+            if rejected:
+                _logger.warning(
+                    f"Ignoring reserved factory parameters in model config 'model_args': {sorted(rejected)}"
+                )
+                model_args = {k: v for k, v in model_args.items() if k not in _RESERVED_MODEL_ARG_KEYS}
+            if model_args:
+                kwargs['pretrained_model_args'] = dict(model_args)
+                for k, v in model_args.items():
+                    kwargs.setdefault(k, v)
     else:
         model_name, pretrained_tag = split_model_name_tag(model_id)
         if pretrained_tag and not pretrained_cfg:
@@ -235,11 +247,8 @@ def create_model(
             **kwargs,
         )
 
-    # Keep factory options for native checkpoint reconstruction, excluding runtime placement.
-    model._model_args = dict(
-        getattr(model, '_model_args', {}),
-        **{k: v for k, v in kwargs.items() if k not in ('device', 'dtype', 'pretrained_model_args')},
-    )
+    # Keep factory options for native checkpoint reconstruction, excluding runtime placement and loader controls.
+    update_model_args(model, **kwargs)
 
     if checkpoint_path:
         load_checkpoint(model, checkpoint_path)

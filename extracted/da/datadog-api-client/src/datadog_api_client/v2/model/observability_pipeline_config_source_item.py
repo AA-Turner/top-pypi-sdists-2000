@@ -27,6 +27,12 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
         :param type: The source type. The value should always be `datadog_agent`.
         :type type: ObservabilityPipelineDatadogAgentSourceType
 
+        :param grpc_address_key: Environment variable name containing the gRPC server address for receiving OTLP data. Must be a valid environment variable name (alphanumeric characters and underscores only).
+        :type grpc_address_key: str, optional
+
+        :param http_address_key: Environment variable name containing the HTTP server address for receiving OTLP data. Must be a valid environment variable name (alphanumeric characters and underscores only).
+        :type http_address_key: str, optional
+
         :param auth: AWS authentication credentials used for accessing AWS services such as S3.
             If omitted, the system’s default credentials are used (for example, the IAM role and environment variables).
         :type auth: ObservabilityPipelineAwsAuth, optional
@@ -39,6 +45,21 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
 
         :param url_key: Name of the environment variable or secret that holds the S3 bucket URL.
         :type url_key: str, optional
+
+        :param access_key_id_key: Name of the environment variable or secret that holds the AWS access key ID that CrowdStrike generated for the FDR feed.
+        :type access_key_id_key: str, optional
+
+        :param client_concurrency: Number of concurrent tasks polling the SQS queue. Defaults to the number of Worker threads.
+        :type client_concurrency: int, optional
+
+        :param max_number_of_messages: Maximum number of SQS messages to receive per poll. Each message can reference multiple files. Defaults to 1.
+        :type max_number_of_messages: int, optional
+
+        :param secret_access_key_key: Name of the environment variable or secret that holds the AWS secret access key that CrowdStrike generated for the FDR feed.
+        :type secret_access_key_key: str, optional
+
+        :param visibility_timeout_secs: Number of seconds a received SQS message is hidden from other consumers. Set it higher than the time needed to download and process the largest FDR file. Defaults to 300.
+        :type visibility_timeout_secs: int, optional
 
         :param decoding: The decoding format used to interpret incoming logs.
         :type decoding: ObservabilityPipelineDecoding
@@ -109,12 +130,6 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
         :param uri_key: Name of the environment variable or secret that holds the WebSocket server URI (`ws://` or `wss://`).
         :type uri_key: str, optional
 
-        :param grpc_address_key: Environment variable name containing the gRPC server address for receiving OTLP data. Must be a valid environment variable name (alphanumeric characters and underscores only).
-        :type grpc_address_key: str, optional
-
-        :param http_address_key: Environment variable name containing the HTTP server address for receiving OTLP data. Must be a valid environment variable name (alphanumeric characters and underscores only).
-        :type http_address_key: str, optional
-
         :param path: The HTTP path on which the source listens for incoming Prometheus Remote Write requests.
         :type path: str
         """
@@ -132,11 +147,17 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
         from datadog_api_client.v2.model.observability_pipeline_datadog_agent_source import (
             ObservabilityPipelineDatadogAgentSource,
         )
+        from datadog_api_client.v2.model.observability_pipeline_opentelemetry_source import (
+            ObservabilityPipelineOpentelemetrySource,
+        )
         from datadog_api_client.v2.model.observability_pipeline_amazon_data_firehose_source import (
             ObservabilityPipelineAmazonDataFirehoseSource,
         )
         from datadog_api_client.v2.model.observability_pipeline_amazon_s3_source import (
             ObservabilityPipelineAmazonS3Source,
+        )
+        from datadog_api_client.v2.model.observability_pipeline_crowd_strike_fdr_source import (
+            ObservabilityPipelineCrowdStrikeFdrSource,
         )
         from datadog_api_client.v2.model.observability_pipeline_fluent_bit_source import (
             ObservabilityPipelineFluentBitSource,
@@ -172,9 +193,6 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
         from datadog_api_client.v2.model.observability_pipeline_websocket_source import (
             ObservabilityPipelineWebsocketSource,
         )
-        from datadog_api_client.v2.model.observability_pipeline_opentelemetry_source import (
-            ObservabilityPipelineOpentelemetrySource,
-        )
         from datadog_api_client.v2.model.observability_pipeline_prometheus_remote_write_source import (
             ObservabilityPipelinePrometheusRemoteWriteSource,
         )
@@ -182,8 +200,10 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
         return {
             "oneOf": [
                 ObservabilityPipelineDatadogAgentSource,
+                ObservabilityPipelineOpentelemetrySource,
                 ObservabilityPipelineAmazonDataFirehoseSource,
                 ObservabilityPipelineAmazonS3Source,
+                ObservabilityPipelineCrowdStrikeFdrSource,
                 ObservabilityPipelineFluentBitSource,
                 ObservabilityPipelineFluentdSource,
                 ObservabilityPipelineGooglePubSubSource,
@@ -198,7 +218,6 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
                 ObservabilityPipelineSumoLogicSource,
                 ObservabilityPipelineSyslogNgSource,
                 ObservabilityPipelineWebsocketSource,
-                ObservabilityPipelineOpentelemetrySource,
                 ObservabilityPipelinePrometheusRemoteWriteSource,
             ],
         }

@@ -40,6 +40,7 @@ use ruff_text_size::TextRange;
 use starlark_map::small_map::SmallMap;
 use starlark_map::small_set::SmallSet;
 
+use crate::config::config::BaselineFormat;
 use crate::config::config::BaselineMatchingMode;
 use crate::config::config::ConfigFile;
 use crate::error::baseline::BaselineProcessor;
@@ -303,11 +304,44 @@ pub struct Errors {
     loads: Vec<LoadErrors>,
 }
 
+/// A baseline file, the settings it is read and written with, and the diagnostics it governs.
+pub(crate) struct BaselineGroup<'a, E> {
+    pub(crate) path: &'a Path,
+    /// The directory that relative paths in the baseline resolve against.
+    pub(crate) relative_to: &'a Path,
+    pub(crate) matching_mode: BaselineMatchingMode,
+    pub(crate) format: BaselineFormat,
+    pub(crate) error_level: Option<Severity>,
+    /// The config whose checked modules the baseline covers, or `None` if it covers every
+    /// checked module.
+    pub(crate) config: Option<&'a ArcId<ConfigFile>>,
+    pub(crate) errors: Vec<E>,
+}
+
+impl<'a, E> BaselineGroup<'a, E> {
+    /// The group for the baseline of `config`, if it has one. Relative paths in the baseline
+    /// resolve against the config's root, falling back to the baseline file's own directory.
+    pub(crate) fn for_config(config: &'a ArcId<ConfigFile>) -> Option<Self> {
+        let path = config.baseline.as_deref()?;
+        Some(Self {
+            path,
+            relative_to: config
+                .source
+                .root_from_file()
+                .or_else(|| path.parent())
+                .unwrap_or_else(|| Path::new("")),
+            matching_mode: config.baseline_matching_mode,
+            format: config.baseline_format,
+            error_level: config.baseline_error_level,
+            config: Some(config),
+            errors: Vec::new(),
+        })
+    }
+}
+
 /// Outcome of applying a baseline file.
 #[derive(Debug)]
 pub enum BaselineApplyResult {
-    /// No baseline path was configured.
-    NotConfigured,
     /// A path was configured but no file exists on disk. Tolerated as
     /// `NotCompared` in ordinary `check`; `--prune`/`--error-stale-baseline`
     /// require an existing file elsewhere.
@@ -338,9 +372,6 @@ impl BaselineApplyResult {
         tolerate_read_error: bool,
     ) -> anyhow::Result<(BaselineStatus, usize, BaselineErrors)> {
         match self {
-            Self::NotConfigured => {
-                Ok((BaselineStatus::NotConfigured, 0, BaselineErrors::default()))
-            }
             Self::NotFound => Ok((BaselineStatus::NotCompared, 0, BaselineErrors::default())),
             Self::Applied {
                 unused_entry_count,
@@ -474,29 +505,21 @@ impl Errors {
         Some(errors)
     }
 
-    /// Apply baseline filtering to already-collected errors in place.
-    /// `relative_to` resolves relative paths stored in the baseline file.
-    /// A missing file is mapped to `NotFound` (benign), not `FailedToRead`,
+    /// Match the diagnostics of `group` against its baseline file, moving the matched ones to
+    /// `baseline`. A missing file is mapped to `NotFound` (benign), not `FailedToRead`,
     /// so there is no TOCTOU race between `exists()` and reading the file.
-    pub fn apply_baseline<E: ReportedError>(
+    pub(crate) fn apply_baseline<E: ReportedError>(
         &self,
-        ordinary: &mut Vec<E>,
+        group: &mut BaselineGroup<'_, E>,
         baseline: &mut Vec<E>,
-        baseline_path: Option<&Path>,
-        relative_to: &Path,
-        matching_mode: BaselineMatchingMode,
         stale_rows: Option<StaleRowScope>,
     ) -> BaselineApplyResult {
-        let Some(baseline_path) = baseline_path else {
-            return BaselineApplyResult::NotConfigured;
-        };
-
-        let fail_ctx = || format!("failed to read baseline file `{}`", baseline_path.display());
+        let fail_ctx = || format!("failed to read baseline file `{}`", group.path.display());
 
         // Read via `std::fs` rather than `fs_anyhow` so that a missing baseline is
         // identified by the `ErrorKind` of this exact call, rather than by searching
         // an `anyhow` chain where an unrelated `NotFound` could be mistaken for it.
-        let content = match fs::read_to_string(baseline_path) {
+        let content = match fs::read_to_string(group.path) {
             Ok(content) => content,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 return BaselineApplyResult::NotFound;
@@ -509,35 +532,48 @@ impl Errors {
         };
 
         if let Some(scope) = stale_rows {
-            let processor =
-                match TrackedBaselineProcessor::from_json(&content, relative_to, matching_mode)
-                    .with_context(fail_ctx)
-                {
-                    Ok(p) => p,
-                    Err(e) => return BaselineApplyResult::FailedToRead(e),
-                };
+            let processor = match TrackedBaselineProcessor::from_json(
+                &content,
+                group.relative_to,
+                group.matching_mode,
+            )
+            .with_context(fail_ctx)
+            {
+                Ok(p) => p,
+                Err(e) => return BaselineApplyResult::FailedToRead(e),
+            };
             let checked_paths: HashSet<_> = self
                 .loads
                 .iter()
-                .filter(|(load, _, _, _, _, _)| load.error_style != ErrorStyle::Never)
+                .filter(|(load, _, _, _, _, config)| {
+                    load.error_style != ErrorStyle::Never
+                        && group
+                            .config
+                            .is_none_or(|group_config| config == group_config)
+                })
                 .map(|(load, _, _, _, _, _)| {
-                    normalize_baseline_path(load.module_info.path().as_path(), relative_to)
+                    normalize_baseline_path(load.module_info.path().as_path(), group.relative_to)
                 })
                 .collect();
-            let result = processor.process_errors(ordinary, baseline, &checked_paths, scope);
+            let result =
+                processor.process_errors(&mut group.errors, baseline, &checked_paths, scope);
             BaselineApplyResult::Applied {
                 unused_entry_count: result.unused_entry_count,
                 retained: result.retained,
                 source: content,
             }
         } else {
-            let processor = match BaselineProcessor::from_json(&content, relative_to, matching_mode)
-                .with_context(fail_ctx)
+            let processor = match BaselineProcessor::from_json(
+                &content,
+                group.relative_to,
+                group.matching_mode,
+            )
+            .with_context(fail_ctx)
             {
                 Ok(p) => p,
                 Err(e) => return BaselineApplyResult::FailedToRead(e),
             };
-            processor.process_errors(ordinary, baseline);
+            processor.process_errors(&mut group.errors, baseline);
             BaselineApplyResult::Applied {
                 unused_entry_count: 0,
                 retained: BaselineErrors::default(),
@@ -573,63 +609,72 @@ impl Errors {
         let (collected, unused_ignores) = self.collect_error_refs_with_unused_ignores();
         *unused = unused_ignores;
         let unused: &'a [Error] = unused;
-        let config_by_path = self.config_by_path();
-        let mut normal = collected.directives;
+        let (mut normal, groups) = self.group_by_config_baseline(
+            collected
+                .ordinary
+                .into_iter()
+                .chain(collected.hints)
+                .chain(self.shown_unused_ignore_errors(unused)),
+        );
+        normal.extend(collected.directives);
         let mut baselined = Vec::new();
-
-        // Group by config before matching, so that each baseline is parsed once and sees
-        // every diagnostic it governs in a single call.
-        let mut by_config: SmallMap<ArcId<ConfigFile>, (&Path, Vec<CollectedDiagnostic>)> =
-            SmallMap::new();
-        for error in collected
-            .ordinary
-            .into_iter()
-            .chain(collected.hints)
-            .chain(self.shown_unused_ignore_errors(unused))
-        {
-            match config_by_path.get(&error.error().path()) {
-                Some(config) if let Some(baseline) = &config.baseline => by_config
-                    .entry((*config).dupe())
-                    .or_insert_with(|| (baseline, Vec::new()))
-                    .1
-                    .push(error),
-                // The module has no config, or its config has no baseline.
-                _ => normal.push(error),
-            }
-        }
-
-        for (config, (baseline_path, mut group)) in by_config {
-            let relative_to = config
-                .source
-                .root_from_file()
-                .or_else(|| baseline_path.parent())
-                .unwrap_or_else(|| Path::new(""));
-            let processor = fs::read_to_string(baseline_path).ok().and_then(|content| {
-                BaselineProcessor::from_json(&content, relative_to, config.baseline_matching_mode)
-                    .ok()
+        for mut group in groups.into_iter().filter(|group| !group.errors.is_empty()) {
+            let processor = fs::read_to_string(group.path).ok().and_then(|content| {
+                BaselineProcessor::from_json(&content, group.relative_to, group.matching_mode).ok()
             });
             // An unreadable or invalid baseline suppresses nothing; the language server
             // surfaces every diagnostic rather than failing the request.
             if let Some(processor) = processor {
                 let start = baselined.len();
-                processor.process_errors(&mut group, &mut baselined);
+                processor.process_errors(&mut group.errors, &mut baselined);
                 // `baseline-error-level` caps a match here, where this config is already
                 // in hand. An unset level leaves the severity alone and asks the IDE to
                 // draw the open-file match as a hint.
                 for error in &mut baselined[start..] {
-                    *error = match config.baseline_error_level {
+                    *error = match group.error_level {
                         Some(level) => error.with_severity(error.severity().min(level)),
                         None => error.with_unconfigured_baseline_hint(),
                     };
                 }
             }
-            normal.extend(group);
+            normal.extend(group.errors);
         }
 
         (
             Self::merge_display_errors(normal, Vec::new()),
             Self::merge_display_errors(baselined, Vec::new()),
         )
+    }
+
+    /// Split `errors` by the baseline of their module's config, so that each baseline is
+    /// parsed once and sees every diagnostic it governs in a single call. Returns the
+    /// diagnostics whose module has no config baseline, and one group for each config with
+    /// a baseline that a checked module uses, even if the group has no diagnostics.
+    pub(crate) fn group_by_config_baseline<'a, E: ReportedError>(
+        &'a self,
+        errors: impl IntoIterator<Item = E>,
+    ) -> (Vec<E>, Vec<BaselineGroup<'a, E>>) {
+        let mut groups: SmallMap<&ArcId<ConfigFile>, BaselineGroup<E>> = SmallMap::new();
+        for (load, _, _, _, _, config) in &self.loads {
+            if load.error_style != ErrorStyle::Never
+                && !groups.contains_key(config)
+                && let Some(group) = BaselineGroup::for_config(config)
+            {
+                groups.insert(config, group);
+            }
+        }
+        let config_by_path = self.config_by_path();
+        let mut ungrouped = Vec::new();
+        for error in errors {
+            match config_by_path
+                .get(&error.error().path())
+                .and_then(|config| groups.get_mut(*config))
+            {
+                Some(group) => group.errors.push(error),
+                None => ungrouped.push(error),
+            }
+        }
+        (ungrouped, groups.into_values().collect())
     }
 
     fn config_by_path(&self) -> SmallMap<&ModulePath, &ArcId<ConfigFile>> {

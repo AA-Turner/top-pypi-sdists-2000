@@ -90,6 +90,11 @@ from datadog_api_client.v2.model.attach_service_now_ticket_request import Attach
 from datadog_api_client.v2.model.create_service_now_ticket_request_array import CreateServiceNowTicketRequestArray
 from datadog_api_client.v2.model.severity_override_response import SeverityOverrideResponse
 from datadog_api_client.v2.model.severity_override_request import SeverityOverrideRequest
+from datadog_api_client.v2.model.search_remediation_groups_response import SearchRemediationGroupsResponse
+from datadog_api_client.v2.model.remediation_group_finding_type import RemediationGroupFindingType
+from datadog_api_client.v2.model.remediation_group_status import RemediationGroupStatus
+from datadog_api_client.v2.model.remediation_group_include import RemediationGroupInclude
+from datadog_api_client.v2.model.remediation_group_data import RemediationGroupData
 from datadog_api_client.v2.model.list_assets_sbo_ms_response import ListAssetsSBOMsResponse
 from datadog_api_client.v2.model.asset_type import AssetType
 from datadog_api_client.v2.model.sbom_component_license_type import SBOMComponentLicenseType
@@ -114,6 +119,42 @@ from datadog_api_client.v2.model.vulnerability_tool import VulnerabilityTool
 from datadog_api_client.v2.model.vulnerability_ecosystem import VulnerabilityEcosystem
 from datadog_api_client.v2.model.cyclone_dx_bom import CycloneDXBom
 from datadog_api_client.v2.model.list_vulnerable_assets_response import ListVulnerableAssetsResponse
+from datadog_api_client.v2.model.security_monitoring_batch_migrations_list_response import (
+    SecurityMonitoringBatchMigrationsListResponse,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_response import (
+    SecurityMonitoringBatchMigrationResponse,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_create_request import (
+    SecurityMonitoringBatchMigrationCreateRequest,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_update_request import (
+    SecurityMonitoringBatchMigrationUpdateRequest,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_publish_response import (
+    SecurityMonitoringBatchMigrationPublishResponse,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_publish_request import (
+    SecurityMonitoringBatchMigrationPublishRequest,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resources_delete_request import (
+    SecurityMonitoringBatchMigrationResourcesDeleteRequest,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resources_list_response import (
+    SecurityMonitoringBatchMigrationResourcesListResponse,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resources_create_response import (
+    SecurityMonitoringBatchMigrationResourcesCreateResponse,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resources_create_request import (
+    SecurityMonitoringBatchMigrationResourcesCreateRequest,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_response import (
+    SecurityMonitoringBatchMigrationResourceResponse,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_update_request import (
+    SecurityMonitoringBatchMigrationResourceUpdateRequest,
+)
 from datadog_api_client.v2.model.security_monitoring_critical_assets_response import (
     SecurityMonitoringCriticalAssetsResponse,
 )
@@ -135,6 +176,9 @@ from datadog_api_client.v2.model.security_monitoring_integration_config_response
 )
 from datadog_api_client.v2.model.security_monitoring_integration_config_create_request import (
     SecurityMonitoringIntegrationConfigCreateRequest,
+)
+from datadog_api_client.v2.model.security_monitoring_aws_identity_center_aws_accounts_response import (
+    SecurityMonitoringAWSIdentityCenterAWSAccountsResponse,
 )
 from datadog_api_client.v2.model.security_monitoring_entra_id_azure_app_registrations_response import (
     SecurityMonitoringEntraIdAzureAppRegistrationsResponse,
@@ -224,6 +268,15 @@ from datadog_api_client.v2.model.security_monitoring_standard_rule_payload impor
 from datadog_api_client.v2.model.security_monitoring_signal_rule_payload import SecurityMonitoringSignalRulePayload
 from datadog_api_client.v2.model.security_monitoring_rule_convert_bulk_payload import (
     SecurityMonitoringRuleConvertBulkPayload,
+)
+from datadog_api_client.v2.model.security_monitoring_rule_proposal_start_response import (
+    SecurityMonitoringRuleProposalStartResponse,
+)
+from datadog_api_client.v2.model.security_monitoring_rule_proposal_start_request import (
+    SecurityMonitoringRuleProposalStartRequest,
+)
+from datadog_api_client.v2.model.security_monitoring_rule_proposal_response import (
+    SecurityMonitoringRuleProposalResponse,
 )
 from datadog_api_client.v2.model.security_monitoring_rule_test_response import SecurityMonitoringRuleTestResponse
 from datadog_api_client.v2.model.security_monitoring_rule_test_request import SecurityMonitoringRuleTestRequest
@@ -666,6 +719,29 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._cancel_security_monitoring_batch_migration_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}/cancel",
+                "operation_id": "cancel_security_monitoring_batch_migration",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
         self._convert_existing_security_monitoring_rule_endpoint = _Endpoint(
             settings={
                 "response_type": (SecurityMonitoringRuleConvertResponse,),
@@ -988,6 +1064,52 @@ class SecurityMonitoringApi:
                 "body": {
                     "required": True,
                     "openapi_types": (TicketCreationRuleCreateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._create_security_monitoring_batch_migration_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringBatchMigrationResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations",
+                "operation_id": "create_security_monitoring_batch_migration",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityMonitoringBatchMigrationCreateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._create_security_monitoring_batch_migration_resources_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringBatchMigrationResourcesCreateResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}/resources",
+                "operation_id": "create_security_monitoring_batch_migration_resources",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityMonitoringBatchMigrationResourcesCreateRequest,),
                     "location": "body",
                 },
             },
@@ -1454,6 +1576,55 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._delete_security_monitoring_batch_migration_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}",
+                "operation_id": "delete_security_monitoring_batch_migration",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._delete_security_monitoring_batch_migration_resources_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}/resources",
+                "operation_id": "delete_security_monitoring_batch_migration_resources",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityMonitoringBatchMigrationResourcesDeleteRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["*/*"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._delete_security_monitoring_critical_asset_endpoint = _Endpoint(
             settings={
                 "response_type": None,
@@ -1808,6 +1979,22 @@ class SecurityMonitoringApi:
                     "location": "path",
                 },
             },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_aws_identity_center_aws_accounts_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringAWSIdentityCenterAWSAccountsResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/configuration/integration_config/aws_identity_center/aws_accounts",
+                "operation_id": "get_aws_identity_center_aws_accounts",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={},
             headers_map={
                 "accept": ["application/json"],
             },
@@ -2662,6 +2849,29 @@ class SecurityMonitoringApi:
                     "required": True,
                     "openapi_types": (str,),
                     "attribute": "rule_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_security_monitoring_rule_proposal_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringRuleProposalResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/rules/proposals/{proposal_id}",
+                "operation_id": "get_security_monitoring_rule_proposal",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "proposal_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "proposal_id",
                     "location": "path",
                 },
             },
@@ -3711,6 +3921,90 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._list_security_monitoring_batch_migration_resources_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringBatchMigrationResourcesListResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}/resources",
+                "operation_id": "list_security_monitoring_batch_migration_resources",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 500,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+                "page_number": {
+                    "validation": {
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
+                    "location": "query",
+                },
+                "filter_query": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[query]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_security_monitoring_batch_migrations_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringBatchMigrationsListResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations",
+                "operation_id": "list_security_monitoring_batch_migrations",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 500,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+                "page_number": {
+                    "validation": {
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
+                    "location": "query",
+                },
+                "filter_query": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[query]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._list_security_monitoring_critical_assets_endpoint = _Endpoint(
             settings={
                 "response_type": (SecurityMonitoringCriticalAssetsResponse,),
@@ -4400,6 +4694,32 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._publish_security_monitoring_batch_migration_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringBatchMigrationPublishResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}/publish",
+                "operation_id": "publish_security_monitoring_batch_migration",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityMonitoringBatchMigrationPublishRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._reorder_security_findings_automation_due_date_rules_endpoint = _Endpoint(
             settings={
                 "response_type": (DueDateRuleReorderResponse,),
@@ -4549,6 +4869,77 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._search_remediation_groups_endpoint = _Endpoint(
+            settings={
+                "response_type": (SearchRemediationGroupsResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security/remediation_groups",
+                "operation_id": "search_remediation_groups",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "filter_finding_type": {
+                    "openapi_types": ([RemediationGroupFindingType],),
+                    "attribute": "filter[finding_type]",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "filter_query": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[query]",
+                    "location": "query",
+                },
+                "filter_status": {
+                    "openapi_types": ([RemediationGroupStatus],),
+                    "attribute": "filter[status]",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "filter_assignee_id": {
+                    "validation": {
+                        "max_items": 50,
+                    },
+                    "openapi_types": ([str],),
+                    "attribute": "filter[assignee_id]",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "sort": {
+                    "openapi_types": (str,),
+                    "attribute": "sort",
+                    "location": "query",
+                },
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 100,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+                "page_number": {
+                    "validation": {
+                        "inclusive_maximum": 1000,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
+                    "location": "query",
+                },
+                "include": {
+                    "openapi_types": (RemediationGroupInclude,),
+                    "attribute": "include",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._search_security_findings_endpoint = _Endpoint(
             settings={
                 "response_type": (ListSecurityFindingsResponse,),
@@ -4620,6 +5011,49 @@ class SecurityMonitoringApi:
                 "body": {
                     "required": True,
                     "openapi_types": (CreateNotificationRuleParameters,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._start_security_monitoring_batch_migration_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}/start",
+                "operation_id": "start_security_monitoring_batch_migration",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._start_security_monitoring_rule_proposal_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringRuleProposalStartResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/rules/proposals",
+                "operation_id": "start_security_monitoring_rule_proposal",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityMonitoringRuleProposalStartRequest,),
                     "location": "body",
                 },
             },
@@ -4921,6 +5355,64 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._update_security_monitoring_batch_migration_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringBatchMigrationResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}",
+                "operation_id": "update_security_monitoring_batch_migration",
+                "http_method": "PATCH",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityMonitoringBatchMigrationUpdateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._update_security_monitoring_batch_migration_resource_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityMonitoringBatchMigrationResourceResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/batch-migrations/{batch_id}/resources/{resource_id}",
+                "operation_id": "update_security_monitoring_batch_migration_resource",
+                "http_method": "PATCH",
+                "version": "v2",
+            },
+            params_map={
+                "batch_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "batch_id",
+                    "location": "path",
+                },
+                "resource_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "resource_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityMonitoringBatchMigrationResourceUpdateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._update_security_monitoring_critical_asset_endpoint = _Endpoint(
             settings={
                 "response_type": (SecurityMonitoringCriticalAssetResponse,),
@@ -5187,9 +5679,10 @@ class SecurityMonitoringApi:
         """Attach security findings to a case.
 
         Attach security findings to a case.
+        Identify the existing Case Management case with the ``case_id`` path parameter, using the case ``id`` or ``key`` that ``SearchCases`` or ``CreateCases`` returns. To open a new case for security findings, use ``CreateCases`` instead.
         You can attach up to 50 security findings per case. Security findings that are already attached to another case will be detached from their previous case and attached to the specified case.
 
-        :param case_id: Unique identifier of the case to attach security findings to
+        :param case_id: Unique identifier (UUID) or key (for example, ``PROJ-123`` ) of the case to attach security findings to.
         :type case_id: str
         :type body: AttachCaseRequest
         :rtype: FindingCaseResponse
@@ -5445,6 +5938,27 @@ class SecurityMonitoringApi:
 
         return self._cancel_historical_job_endpoint.call_with_http_info(**kwargs)
 
+    def cancel_security_monitoring_batch_migration(
+        self,
+        batch_id: UUID,
+    ) -> None:
+        """Cancel a batch migration.
+
+        Cancel an ``in_progress`` batch migration. Resources that are ``pending`` or ``in_progress``
+        become ``canceled``. Resources that are already ``completed`` or ``failed`` keep their status
+        and output, so completed resources can still be published. Canceling a ``canceled`` batch
+        migration succeeds, so the request can be safely retried. Returns ``409 Conflict`` if the
+        batch migration is ``draft`` or ``completed``.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        return self._cancel_security_monitoring_batch_migration_endpoint.call_with_http_info(**kwargs)
+
     def convert_existing_security_monitoring_rule(
         self,
         rule_id: str,
@@ -5543,6 +6057,7 @@ class SecurityMonitoringApi:
         """Create cases for security findings.
 
         Create cases for security findings.
+        To add security findings to a case that already exists, use ``AttachCase`` instead.
         You can create up to 50 cases per request and associate up to 50 security findings per case. Security findings that are already attached to another case will be detached from their previous case and attached to the newly created case.
 
         :type body: CreateCaseRequestArray
@@ -5671,6 +6186,12 @@ class SecurityMonitoringApi:
         """Create a due date rule.
 
         Create a due date rule for the current organization.
+        The rule sets a due date on every finding that matches ``rule.finding_types`` , ``rule.query`` , and
+        a severity listed in ``action.due_days_per_severity``. It applies immediately to new findings;
+        Existing findings can take up to two hours to update.
+        Datadog adds the new rule to the end of the evaluation order. To move it, use
+        ``ReorderSecurityFindingsAutomationDueDateRules``. An organization can have at most 1,000 due date rules;
+        creating more fails with a ``422`` error.
 
         :type body: DueDateRuleCreateRequest
         :rtype: DueDateRuleResponse
@@ -5687,6 +6208,13 @@ class SecurityMonitoringApi:
         """Create an inbox rule.
 
         Create an inbox rule for the current organization.
+        The rule adds every finding that matches ``rule.finding_types`` and ``rule.query`` to the
+        Security Inbox. It applies immediately to new findings; existing findings can
+        take up to two hours to update. Use inbox rules to surface findings that the Datadog default inbox rules
+        ( ``ListSecurityFindingsAutomationDefaultInboxRules`` ) don't cover.
+        Datadog adds the new rule to the end of the evaluation order. To move it, use
+        ``ReorderSecurityFindingsAutomationInboxRules``. An organization can have at most 1,000 inbox rules;
+        creating more fails with a ``422`` error.
 
         :type body: InboxRuleCreateRequest
         :rtype: InboxRuleResponse
@@ -5703,6 +6231,15 @@ class SecurityMonitoringApi:
         """Create a mute rule.
 
         Create a mute rule for the current organization.
+        The rule mutes every finding that matches ``rule.finding_types`` and ``rule.query`` , with the
+        reason in ``action.reason`` , until ``action.expire_at`` if set. It applies immediately to
+        new findings; existing findings can take up to two hours to update. Use a rule to keep
+        muting a class of findings, including ones detected later. To mute or unmute specific
+        findings by ID as a one-time action, use ``MuteSecurityFindings`` instead. Mute rules don't change
+        manually muted findings.
+        Datadog adds the new rule to the end of the evaluation order. To move it, use
+        ``ReorderSecurityFindingsAutomationMuteRules``. An organization can have at most 1,000 mute rules;
+        creating more fails with a ``422`` error.
 
         :type body: MuteRuleCreateRequest
         :rtype: MuteRuleResponse
@@ -5719,6 +6256,15 @@ class SecurityMonitoringApi:
         """Create a severity modifier rule.
 
         Create a severity modifier rule for the current organization.
+        The rule changes the severity of every finding that matches ``rule.finding_types`` and
+        ``rule.query``. It applies immediately to new findings; existing findings can
+        take up to two hours to update. Use a rule to continuously adjust the severity of a class of findings,
+        such as all findings in a development environment. To override the severity of specific
+        findings by ID as a one-time action, use ``UpdateFindingsSeverity`` instead. ``UpdateFindingsSeverity`` can't
+        override or clear a severity set by a rule.
+        Datadog adds the new rule to the end of the evaluation order. To move it, use
+        ``ReorderSecurityFindingsAutomationSeverityModifierRules``. An organization can have at most 1,000 severity modifier rules;
+        creating more fails with a ``422`` error.
 
         :type body: SeverityModifierRuleCreateRequest
         :rtype: SeverityModifierRuleResponse
@@ -5735,6 +6281,14 @@ class SecurityMonitoringApi:
         """Create a ticket creation rule.
 
         Create a ticket creation rule for the current organization.
+        The rule automatically creates tickets for new findings that match ``rule.finding_types`` and
+        ``rule.query`` , in the project set by ``action.target`` and ``action.project_id``. It doesn't
+        create tickets for findings that existed before the rule. Use a rule to create tickets for findings
+        continuously as Datadog detects them. To create tickets for specific existing findings, use
+        ``CreateJiraIssues`` or ``CreateCases`` instead.
+        Datadog adds the new rule to the end of the evaluation order. To move it, use
+        ``ReorderSecurityFindingsAutomationTicketCreationRules``. An organization can have at most 1,000 ticket creation rules;
+        creating more fails with a ``422`` error.
 
         :type body: TicketCreationRuleCreateRequest
         :rtype: TicketCreationRuleResponse
@@ -5744,13 +6298,57 @@ class SecurityMonitoringApi:
 
         return self._create_security_findings_automation_ticket_creation_rule_endpoint.call_with_http_info(**kwargs)
 
+    def create_security_monitoring_batch_migration(
+        self,
+        body: SecurityMonitoringBatchMigrationCreateRequest,
+    ) -> SecurityMonitoringBatchMigrationResponse:
+        """Create a batch migration.
+
+        Create a batch migration in the ``draft`` status, together with 1 to 100 initial
+        resources. Each resource holds one source rule to translate into a Cloud SIEM detection
+        rule. To load more rules, add them with the add resources endpoint before starting the
+        batch migration. A batch migration can hold up to 1000 resources. The response does not
+        include the created resources: list the resources of the batch migration to retrieve them.
+        Alternatively, use the start-a-rule-proposal endpoint to get a single proposed rule.
+
+        :type body: SecurityMonitoringBatchMigrationCreateRequest
+        :rtype: SecurityMonitoringBatchMigrationResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._create_security_monitoring_batch_migration_endpoint.call_with_http_info(**kwargs)
+
+    def create_security_monitoring_batch_migration_resources(
+        self,
+        batch_id: UUID,
+        body: SecurityMonitoringBatchMigrationResourcesCreateRequest,
+    ) -> SecurityMonitoringBatchMigrationResourcesCreateResponse:
+        """Add resources to a batch migration.
+
+        Add 1 to 1000 resources to a ``draft`` batch migration. Returns ``409 Conflict`` if the
+        batch migration is not ``draft`` , and ``400 Bad Request`` if the batch migration would
+        contain more than 1000 resources.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :type body: SecurityMonitoringBatchMigrationResourcesCreateRequest
+        :rtype: SecurityMonitoringBatchMigrationResourcesCreateResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        kwargs["body"] = body
+
+        return self._create_security_monitoring_batch_migration_resources_endpoint.call_with_http_info(**kwargs)
+
     def create_security_monitoring_critical_asset(
         self,
         body: SecurityMonitoringCriticalAssetCreateRequest,
     ) -> SecurityMonitoringCriticalAssetResponse:
         """Create a critical asset.
 
-        Create a new critical asset.
+        Create a new dynamic severity rule (previously called critical assets).
 
         :param body: The definition of the new critical asset.
         :type body: SecurityMonitoringCriticalAssetCreateRequest
@@ -5859,6 +6457,20 @@ class SecurityMonitoringApi:
         """Create a new signal-based notification rule.
 
         Create a new notification rule for security signals and return the created rule.
+        Set ``selectors.trigger_source`` to ``security_signals``. The signal routes only return rules with that trigger
+        source, so a rule with ``security_findings`` is read through ``GetVulnerabilityNotificationRules`` instead.
+        To notify on security findings, use ``CreateVulnerabilityNotificationRule``.
+        ``selectors.rule_types`` accepts the signal rule types ``application_security`` , ``log_detection`` ,
+        ``workload_security`` , and ``signal_correlation``.
+        Give at least one; finding rule types are rejected.
+        ``selectors.severities`` accepts ``critical`` , ``high`` , ``medium`` , ``low`` , and ``info`` ; ``unknown`` is rejected.
+        ``selectors.query`` is at most 6,000 characters.
+        Each entry in ``targets`` is a handle that starts with ``@`` , such as an email address
+        ( ``@john.doe@email.com`` ) or an integration handle ( ``@slack-<VALUES>`` ); see ``targets``.
+        ``time_aggregation`` is only available for finding-based rules: omit it or set it to ``0``.
+        Trial organizations can't use email address targets: the request returns 400.
+        Rule names must be unique in the organization (case-insensitive); a duplicate name returns 409.
+        An organization can have at most 1,000 signal-based rules; past that, the request returns 429.
 
         :param body: The body of the create notification rule request is composed of the rule type and the rule attributes:
             the rule name, the selectors, the notification targets, and the rule enabled status.
@@ -5908,7 +6520,25 @@ class SecurityMonitoringApi:
     ) -> NotificationRuleResponse:
         """Create a new vulnerability-based notification rule.
 
-        Create a new notification rule for security vulnerabilities and return the created rule.
+        Create a new notification rule for security findings and return the created rule.
+        Set ``selectors.trigger_source`` to ``security_findings``. The finding routes only return rules with that
+        trigger source, so a rule with ``security_signals`` is read through ``GetSignalNotificationRules`` instead.
+        To notify on security signals, use ``CreateSignalNotificationRule``.
+        ``selectors.rule_types`` accepts the finding rule types ``application_code_vulnerability`` ,
+        ``application_library_vulnerability`` , ``attack_path`` , ``container_image_vulnerability`` , ``identity_risk`` ,
+        ``misconfiguration`` , ``api_security`` , ``host_vulnerability`` , ``iac_misconfiguration`` , ``sast_vulnerability`` ,
+        ``secret_vulnerability`` , ``workload_activity`` , ``sensitive_data`` , and ``serverless_function_code_vulnerability``.
+        Give at least one; signal rule types are rejected.
+        ``selectors.severities`` accepts ``critical`` , ``high`` , ``medium`` , ``low`` , and ``info`` ; ``unknown`` is rejected.
+        ``selectors.query`` is at most 6,000 characters, and can't filter on attributes in the ``@workflow`` or ``@_dd``
+        namespaces, on ``@status`` , or on ``@compliance.evaluation``.
+        Each entry in ``targets`` is a handle that starts with ``@`` , such as an email address
+        ( ``@john.doe@email.com`` ) or an integration handle ( ``@slack-<VALUES>`` ); see ``targets``.
+        ``time_aggregation`` is a rolling window in seconds, from ``1800`` (30 minutes) to ``2592000`` (30 days); omit it
+        or set it to ``0`` for no aggregation.
+        Trial organizations can't use email address targets: the request returns 400.
+        Rule names must be unique in the organization (case-insensitive); a duplicate name returns 409.
+        An organization can have at most 1,000 finding-based rules; past that, the request returns 429.
 
         :param body: The body of the create notification rule request is composed of the rule type and the rule attributes:
             the rule name, the selectors, the notification targets, and the rule enabled status.
@@ -6040,8 +6670,11 @@ class SecurityMonitoringApi:
         """Delete a due date rule.
 
         Delete a due date rule by ID.
+        Deleting the rule removes the due dates it set on findings, unless another due date rule
+        matches them. Existing findings can take up to two hours to update. You can't restore a deleted rule. To stop a rule temporarily,
+        update it with ``enabled: false`` instead.
 
-        :param rule_id: The ID of the due date rule.
+        :param rule_id: The ID of the due date rule, as returned by ``ListSecurityFindingsAutomationDueDateRules`` or ``CreateSecurityFindingsAutomationDueDateRule``.
         :type rule_id: UUID
         :rtype: None
         """
@@ -6057,8 +6690,12 @@ class SecurityMonitoringApi:
         """Delete an inbox rule.
 
         Delete an inbox rule by ID.
+        Datadog removes findings that the rule added from the Security Inbox, unless another inbox rule
+        matches them. Existing findings can take up to two hours to update.
+        You can't restore a deleted rule. To stop a rule temporarily, update it with ``enabled: false``
+        instead.
 
-        :param rule_id: The ID of the inbox rule.
+        :param rule_id: The ID of the inbox rule, as returned by ``ListSecurityFindingsAutomationInboxRules`` or ``CreateSecurityFindingsAutomationInboxRule``.
         :type rule_id: UUID
         :rtype: None
         """
@@ -6074,8 +6711,12 @@ class SecurityMonitoringApi:
         """Delete a mute rule.
 
         Delete a mute rule by ID.
+        Datadog unmutes findings that the rule muted, unless another mute rule matches them. Manually
+        muted findings stay muted. Existing findings can take up to two hours to update.
+        You can't restore a deleted rule. To stop a rule temporarily, update it with ``enabled: false``
+        instead. Disabling a rule has the same effect on findings as deleting it.
 
-        :param rule_id: The ID of the mute rule.
+        :param rule_id: The ID of the mute rule, as returned by ``ListSecurityFindingsAutomationMuteRules`` or ``CreateSecurityFindingsAutomationMuteRule``.
         :type rule_id: UUID
         :rtype: None
         """
@@ -6091,8 +6732,13 @@ class SecurityMonitoringApi:
         """Delete a severity modifier rule.
 
         Delete a severity modifier rule by ID.
+        Unresolved findings whose severity the rule changed go back to their Datadog severity, unless
+        another severity modifier rule matches them. Resolved findings keep the severity they had.
+        Existing findings can take up to two hours to update.
+        You can't restore a deleted rule. To stop a rule temporarily, update it with ``enabled: false``
+        instead.
 
-        :param rule_id: The ID of the severity modifier rule.
+        :param rule_id: The ID of the severity modifier rule, as returned by ``ListSecurityFindingsAutomationSeverityModifierRules`` or ``CreateSecurityFindingsAutomationSeverityModifierRule``.
         :type rule_id: UUID
         :rtype: None
         """
@@ -6108,8 +6754,11 @@ class SecurityMonitoringApi:
         """Delete a ticket creation rule.
 
         Delete a ticket creation rule by ID.
+        Tickets that the rule already created stay attached to their findings and aren't deleted.
+        You can't restore a deleted rule. To stop a rule temporarily, update it with
+        ``enabled: false`` instead.
 
-        :param rule_id: The ID of the ticket creation rule.
+        :param rule_id: The ID of the ticket creation rule, as returned by ``ListSecurityFindingsAutomationTicketCreationRules`` or ``CreateSecurityFindingsAutomationTicketCreationRule``.
         :type rule_id: UUID
         :rtype: None
         """
@@ -6118,13 +6767,57 @@ class SecurityMonitoringApi:
 
         return self._delete_security_findings_automation_ticket_creation_rule_endpoint.call_with_http_info(**kwargs)
 
+    def delete_security_monitoring_batch_migration(
+        self,
+        batch_id: UUID,
+    ) -> None:
+        """Delete a batch migration.
+
+        Delete a batch migration and its resources. Detection rules that were already
+        published are not deleted. Returns ``409 Conflict`` while any resource is ``in_progress``
+        or ``publishing`` : cancel the batch migration, or wait for publishing to finish, and
+        then try again.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        return self._delete_security_monitoring_batch_migration_endpoint.call_with_http_info(**kwargs)
+
+    def delete_security_monitoring_batch_migration_resources(
+        self,
+        batch_id: UUID,
+        body: SecurityMonitoringBatchMigrationResourcesDeleteRequest,
+    ) -> None:
+        """Delete resources from a batch migration.
+
+        Delete resources from a batch migration. The request is all-or-nothing: it returns
+        ``404 Not Found`` if any resource does not exist, and ``409 Conflict`` if any resource is
+        ``in_progress`` or ``publishing``. In both cases nothing is deleted. Duplicate resource IDs
+        are ignored. Detection rules already published from the deleted resources are not deleted.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :type body: SecurityMonitoringBatchMigrationResourcesDeleteRequest
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        kwargs["body"] = body
+
+        return self._delete_security_monitoring_batch_migration_resources_endpoint.call_with_http_info(**kwargs)
+
     def delete_security_monitoring_critical_asset(
         self,
         critical_asset_id: str,
     ) -> None:
         """Delete a critical asset.
 
-        Delete a specific critical asset.
+        Delete a specific dynamic severity rule (previously called critical assets).
 
         :param critical_asset_id: The ID of the critical asset.
         :type critical_asset_id: str
@@ -6212,8 +6905,12 @@ class SecurityMonitoringApi:
         """Delete a signal-based notification rule.
 
         Delete a notification rule for security signals.
+        Get the rule ``id`` from ``GetSignalNotificationRules``.
+        This route doesn't check the rule's ``trigger_source`` , so make sure the ``id`` belongs to a signal rule.
+        To stop notifications without deleting the rule, set ``enabled`` to ``false`` with
+        ``PatchSignalNotificationRule`` instead.
 
-        :param id: ID of the notification rule.
+        :param id: ID of the notification rule, as returned in ``data[].id`` by ``GetSignalNotificationRules``.
         :type id: str
         :rtype: None
         """
@@ -6228,9 +6925,13 @@ class SecurityMonitoringApi:
     ) -> None:
         """Delete a vulnerability-based notification rule.
 
-        Delete a notification rule for security vulnerabilities.
+        Delete a notification rule for security findings.
+        Get the rule ``id`` from ``GetVulnerabilityNotificationRules``.
+        This route doesn't check the rule's ``trigger_source`` , so make sure the ``id`` belongs to a finding rule.
+        To stop notifications without deleting the rule, set ``enabled`` to ``false`` with
+        ``PatchVulnerabilityNotificationRule`` instead.
 
-        :param id: ID of the notification rule.
+        :param id: ID of the notification rule, as returned in ``data[].id`` by ``GetVulnerabilityNotificationRules``.
         :type id: str
         :rtype: None
         """
@@ -6246,7 +6947,7 @@ class SecurityMonitoringApi:
         """Detach security findings from their case.
 
         Detach security findings from their case.
-        This operation dissociates security findings from their associated cases without deleting the cases themselves. You can detach security findings from multiple different cases in a single request, with a limit of 50 security findings per request. Security findings that are not currently attached to any case will be ignored.
+        This operation dissociates security findings from their associated cases without deleting the cases themselves. List the security findings to detach in ``data.relationships.findings``. The API detaches each one from its current case, so you don't need to pass a case ID. You can detach security findings from multiple different cases in a single request, with a limit of 50 security findings per request. Security findings that are not currently attached to any case will be ignored.
 
         :type body: DetachCaseRequest
         :rtype: None
@@ -6263,6 +6964,11 @@ class SecurityMonitoringApi:
         """Disable a default inbox rule.
 
         Disable a default inbox rule for the current organization.
+        A disabled default rule stops adding the findings that match its ``rule`` to the Security
+        Inbox, and Datadog removes findings it added from the inbox unless another inbox rule matches them.
+        Disable a default rule when it doesn't fit how your organization reviews findings. To add your own
+        rules, use ``CreateSecurityFindingsAutomationInboxRule``. Only ``enabled``
+        changes. Existing findings can take up to two hours to update. To turn it back on, use ``EnableSecurityFindingsAutomationDefaultInboxRule``.
 
         :param rule_id: The ID of the default inbox rule.
             Known default rule IDs include: ``identity_risk_default_rule`` ,
@@ -6374,6 +7080,11 @@ class SecurityMonitoringApi:
         """Enable a default inbox rule.
 
         Enable a default inbox rule for the current organization.
+        An enabled default rule adds the findings that match its ``rule`` to the Security Inbox.
+        Default rules are enabled unless the organization disabled them. Only ``enabled`` changes;
+        the rule's ``name`` , ``rule`` , and ``action`` stay managed by Datadog. Existing findings can take up to two hours to update.
+        To turn it off again, use
+        ``DisableSecurityFindingsAutomationDefaultInboxRule``.
 
         :param rule_id: The ID of the default inbox rule.
             Known default rule IDs include: ``identity_risk_default_rule`` ,
@@ -6415,6 +7126,21 @@ class SecurityMonitoringApi:
 
         return self._export_security_monitoring_terraform_resource_endpoint.call_with_http_info(**kwargs)
 
+    def get_aws_identity_center_aws_accounts(
+        self,
+    ) -> SecurityMonitoringAWSIdentityCenterAWSAccountsResponse:
+        """Get AWS IAM Identity Center account prerequisites.
+
+        Get the integrated AWS accounts that the AWS IAM Identity Center entity context sync reads users from, and
+        whether users have been collected from them. Collected users are a prerequisite for creating or enabling the
+        AWS IAM Identity Center entity context sync configuration. The accounts include AWS Organization management
+        accounts and any accounts that users were collected from.
+
+        :rtype: SecurityMonitoringAWSIdentityCenterAWSAccountsResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        return self._get_aws_identity_center_aws_accounts_endpoint.call_with_http_info(**kwargs)
+
     def get_content_packs_states(
         self,
     ) -> SecurityMonitoringContentPackStatesResponse:
@@ -6434,7 +7160,7 @@ class SecurityMonitoringApi:
     ) -> SecurityMonitoringCriticalAssetsResponse:
         """Get critical assets affecting a specific rule.
 
-        Get the list of critical assets that affect a specific existing rule by the rule's ID.
+        Get the list of dynamic severity rules (previously called critical assets) that affect a specific existing rule by the rule's ID.
 
         :param rule_id: The ID of the rule.
         :type rule_id: str
@@ -6881,7 +7607,7 @@ class SecurityMonitoringApi:
 
         Get the details of a due date rule by ID.
 
-        :param rule_id: The ID of the due date rule.
+        :param rule_id: The ID of the due date rule, as returned by ``ListSecurityFindingsAutomationDueDateRules`` or ``CreateSecurityFindingsAutomationDueDateRule``.
         :type rule_id: UUID
         :rtype: DueDateRuleResponse
         """
@@ -6898,7 +7624,7 @@ class SecurityMonitoringApi:
 
         Get the details of an inbox rule by ID.
 
-        :param rule_id: The ID of the inbox rule.
+        :param rule_id: The ID of the inbox rule, as returned by ``ListSecurityFindingsAutomationInboxRules`` or ``CreateSecurityFindingsAutomationInboxRule``.
         :type rule_id: UUID
         :rtype: InboxRuleResponse
         """
@@ -6915,7 +7641,7 @@ class SecurityMonitoringApi:
 
         Get the details of a mute rule by ID.
 
-        :param rule_id: The ID of the mute rule.
+        :param rule_id: The ID of the mute rule, as returned by ``ListSecurityFindingsAutomationMuteRules`` or ``CreateSecurityFindingsAutomationMuteRule``.
         :type rule_id: UUID
         :rtype: MuteRuleResponse
         """
@@ -6932,7 +7658,7 @@ class SecurityMonitoringApi:
 
         Get the details of a severity modifier rule by ID.
 
-        :param rule_id: The ID of the severity modifier rule.
+        :param rule_id: The ID of the severity modifier rule, as returned by ``ListSecurityFindingsAutomationSeverityModifierRules`` or ``CreateSecurityFindingsAutomationSeverityModifierRule``.
         :type rule_id: UUID
         :rtype: SeverityModifierRuleResponse
         """
@@ -6949,7 +7675,7 @@ class SecurityMonitoringApi:
 
         Get the details of a ticket creation rule by ID.
 
-        :param rule_id: The ID of the ticket creation rule.
+        :param rule_id: The ID of the ticket creation rule, as returned by ``ListSecurityFindingsAutomationTicketCreationRules`` or ``CreateSecurityFindingsAutomationTicketCreationRule``.
         :type rule_id: UUID
         :rtype: TicketCreationRuleResponse
         """
@@ -6964,7 +7690,7 @@ class SecurityMonitoringApi:
     ) -> SecurityMonitoringCriticalAssetResponse:
         """Get a critical asset.
 
-        Get the details of a specific critical asset.
+        Get the details of a specific dynamic severity rule (previously called critical assets).
 
         :param critical_asset_id: The ID of the critical asset.
         :type critical_asset_id: str
@@ -7149,6 +7875,30 @@ class SecurityMonitoringApi:
 
         return self._get_security_monitoring_rule_endpoint.call_with_http_info(**kwargs)
 
+    def get_security_monitoring_rule_proposal(
+        self,
+        proposal_id: UUID,
+    ) -> SecurityMonitoringRuleProposalResponse:
+        """Get a rule proposal.
+
+        Get the status of a rule proposal started with the start-a-rule-proposal endpoint.
+        While the status is ``pending`` or ``in_progress`` , the proposed rule is still being
+        generated. Poll this endpoint again later. If the status is ``completed`` , the response's ``rule`` field contains
+        the proposed Cloud SIEM detection rule. If the status is ``failed`` , the response's ``error`` field contains
+        the reason a rule could not be generated.
+
+        This endpoint does not create or modify any detection rules in Cloud SIEM. To create the
+        proposed rule, use the create-a-detection-rule endpoint.
+
+        :param proposal_id: The ID of the rule proposal, returned by the start a rule proposal endpoint.
+        :type proposal_id: UUID
+        :rtype: SecurityMonitoringRuleProposalResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["proposal_id"] = proposal_id
+
+        return self._get_security_monitoring_rule_proposal_endpoint.call_with_http_info(**kwargs)
+
     def get_security_monitoring_signal(
         self,
         signal_id: str,
@@ -7214,8 +7964,11 @@ class SecurityMonitoringApi:
         """Get details of a signal-based notification rule.
 
         Get the details of a notification rule for security signals.
+        Get the rule ``id`` from ``GetSignalNotificationRules``.
+        Returns 404 when the rule's ``trigger_source`` is ``security_findings`` ; read that rule with
+        ``GetVulnerabilityNotificationRule`` instead.
 
-        :param id: ID of the notification rule.
+        :param id: ID of the notification rule, as returned in ``data[].id`` by ``GetSignalNotificationRules``.
         :type id: str
         :rtype: NotificationRuleResponse
         """
@@ -7230,6 +7983,13 @@ class SecurityMonitoringApi:
         """Get the list of signal-based notification rules.
 
         Returns the list of notification rules for security signals.
+        A signal-based notification rule sends a notification to its ``targets`` when a security signal matches its
+        selectors (rule types, severities, and query), so you don't have to set up notifications on each detection rule.
+        Use the signal routes for rules whose ``trigger_source`` is ``security_signals``. For rules on security findings,
+        such as vulnerabilities and misconfigurations ( ``trigger_source`` ``security_findings`` ), use
+        ``GetVulnerabilityNotificationRules``.
+        This route only returns rules whose ``trigger_source`` is ``security_signals``. The response isn't paginated: it
+        contains every such rule in the organization, and the route takes no paging parameters.
 
         :rtype: NotificationRulesListResponse
         """
@@ -7458,9 +8218,12 @@ class SecurityMonitoringApi:
     ) -> NotificationRuleResponse:
         """Get details of a vulnerability notification rule.
 
-        Get the details of a notification rule for security vulnerabilities.
+        Get the details of a notification rule for security findings.
+        Get the rule ``id`` from ``GetVulnerabilityNotificationRules``.
+        Returns 404 when the rule's ``trigger_source`` is ``security_signals`` ; read that rule with
+        ``GetSignalNotificationRule`` instead.
 
-        :param id: ID of the notification rule.
+        :param id: ID of the notification rule, as returned in ``data[].id`` by ``GetVulnerabilityNotificationRules``.
         :type id: str
         :rtype: NotificationRuleResponse
         """
@@ -7474,7 +8237,15 @@ class SecurityMonitoringApi:
     ) -> NotificationRulesListResponse:
         """Get the list of vulnerability notification rules.
 
-        Returns the list of notification rules for security vulnerabilities.
+        Returns the list of notification rules for security findings.
+        A finding-based notification rule sends a notification to its ``targets`` when a security finding, such as a
+        vulnerability or a misconfiguration, matches its selectors (rule types, severities, and query). It can group
+        notifications over a ``time_aggregation`` window.
+        Use the finding routes (under ``/api/v2/security/vulnerabilities/`` ) for rules whose ``trigger_source`` is
+        ``security_findings``. For rules on security
+        signals ( ``trigger_source`` ``security_signals`` ), use ``GetSignalNotificationRules``.
+        This route only returns rules whose ``trigger_source`` is ``security_findings``. The response isn't paginated: it
+        contains every such rule in the organization, and the route takes no paging parameters.
 
         :rtype: NotificationRulesListResponse
         """
@@ -8164,6 +8935,10 @@ class SecurityMonitoringApi:
 
         Get a list of security findings that match a search query. `See the schema for security findings <https://docs.datadoghq.com/security/guide/findings-schema/>`_.
 
+        This endpoint takes the query, sort, and pagination as URL query parameters. ``SearchSecurityFindings`` ( ``POST /api/v2/security/findings/search`` ) accepts the same parameters in a JSON request body and returns the same results, so pick by how you want to send them. Use this endpoint when the query fits easily in a URL. To send the query in a JSON body without URL encoding, use ``SearchSecurityFindings`` instead. A ``meta.page.after`` cursor from either endpoint works on the other.
+
+        Use this endpoint rather than ``ListFindings`` ( ``GET /api/v2/posture_management/findings`` ), which uses the legacy security findings data model and is planned for deprecation.
+
         **Query Syntax**
 
         This endpoint uses the logs query syntax. Findings attributes (living in the attributes.attributes. namespace) are prefixed by @ when queried. Tags are queried without a prefix.
@@ -8268,10 +9043,17 @@ class SecurityMonitoringApi:
         """Get all due date rules.
 
         Get all due date rules for the current organization.
+        A due date rule sets a remediation due date on the findings that match its ``rule`` : a number of
+        days per severity, counted from ``action.due_from`` (when the finding was first seen, or when a
+        fix became available).
+        The response lists rules in evaluation order: Datadog checks each finding against the due date
+        rules in this order and applies the first one that matches. A rule only matches findings whose
+        severity is listed in its ``action.due_days_per_severity``. To change the order, use
+        ``ReorderSecurityFindingsAutomationDueDateRules``.
 
-        :param page_size: The number of rules per page. Maximum is 1000.
+        :param page_size: The number of rules per page. Maximum is 1,000.
         :type page_size: int, optional
-        :param page_number: The page number to return.
+        :param page_number: The page number to return, starting at 0.
         :type page_number: int, optional
         :rtype: DueDateRulesResponse
         """
@@ -8293,10 +9075,16 @@ class SecurityMonitoringApi:
         """Get all inbox rules.
 
         Get all inbox rules for the current organization.
+        An inbox rule adds the findings that match its ``rule`` to the Security Inbox. This list
+        doesn't include the default inbox rules that Datadog manages. To get those, use
+        ``ListSecurityFindingsAutomationDefaultInboxRules``.
+        The response lists rules in evaluation order: Datadog checks each finding against the inbox
+        rules in this order and applies the first one that matches. Datadog checks the default inbox rules
+        before these rules. To change the order, use ``ReorderSecurityFindingsAutomationInboxRules``.
 
-        :param page_size: The number of rules per page. Maximum is 1000.
+        :param page_size: The number of rules per page. Maximum is 1,000.
         :type page_size: int, optional
-        :param page_number: The page number to return.
+        :param page_number: The page number to return, starting at 0.
         :type page_number: int, optional
         :rtype: InboxRulesResponse
         """
@@ -8318,10 +9106,16 @@ class SecurityMonitoringApi:
         """Get all mute rules.
 
         Get all mute rules for the current organization.
+        A mute rule automatically mutes new and existing findings that match its ``rule`` (finding types and query),
+        using the reason in its ``action``. To mute or unmute specific findings by ID as a one-time action,
+        use ``MuteSecurityFindings`` instead.
+        The response lists rules in evaluation order: Datadog checks each finding against the mute
+        rules in this order and applies the first one that matches. To change the order, use
+        ``ReorderSecurityFindingsAutomationMuteRules``.
 
-        :param page_size: The number of rules per page. Maximum is 1000.
+        :param page_size: The number of rules per page. Maximum is 1,000.
         :type page_size: int, optional
-        :param page_number: The page number to return.
+        :param page_number: The page number to return, starting at 0.
         :type page_number: int, optional
         :rtype: MuteRulesResponse
         """
@@ -8343,10 +9137,17 @@ class SecurityMonitoringApi:
         """Get all severity modifier rules.
 
         Get all severity modifier rules for the current organization.
+        A severity modifier rule changes the severity of the findings that match its ``rule`` : it either
+        sets a fixed severity or shifts it up or down by one rank. Severity modifier rules run before
+        mute, due date, inbox, and ticket creation rules, so those rules see the modified severity.
+        To override the severity of specific findings by ID, use ``UpdateFindingsSeverity`` instead.
+        The response lists rules in evaluation order: Datadog checks each finding against the severity modifier
+        rules in this order and applies the first one that would change the finding's severity. To change the order, use
+        ``ReorderSecurityFindingsAutomationSeverityModifierRules``.
 
-        :param page_size: The number of rules per page. Maximum is 1000.
+        :param page_size: The number of rules per page. Maximum is 1,000.
         :type page_size: int, optional
-        :param page_number: The page number to return.
+        :param page_number: The page number to return, starting at 0.
         :type page_number: int, optional
         :rtype: SeverityModifierRulesResponse
         """
@@ -8368,10 +9169,19 @@ class SecurityMonitoringApi:
         """Get all ticket creation rules.
 
         Get all ticket creation rules for the current organization.
+        A ticket creation rule automatically creates tickets for new findings that match its ``rule`` ,
+        in Jira, Linear, or Datadog Work Management ( ``action.target`` ; formerly Case Management), up to
+        ``action.max_tickets_per_day``.
+        Each returned rule includes its scope ( ``rule`` ), its target project, assignee, and ticket
+        fields ( ``action`` ), and ``action.auto_disabled_reason`` when Datadog disabled the rule after a
+        ticketing integration error.
+        The response lists rules in evaluation order: Datadog checks each finding against the ticket creation
+        rules in this order and applies the first one that matches. To change the order, use
+        ``ReorderSecurityFindingsAutomationTicketCreationRules``.
 
-        :param page_size: The number of rules per page. Maximum is 1000.
+        :param page_size: The number of rules per page. Maximum is 1,000.
         :type page_size: int, optional
-        :param page_number: The page number to return.
+        :param page_number: The page number to return, starting at 0.
         :type page_number: int, optional
         :rtype: TicketCreationRulesResponse
         """
@@ -8384,12 +9194,88 @@ class SecurityMonitoringApi:
 
         return self._list_security_findings_automation_ticket_creation_rules_endpoint.call_with_http_info(**kwargs)
 
+    def list_security_monitoring_batch_migration_resources(
+        self,
+        batch_id: UUID,
+        *,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+    ) -> SecurityMonitoringBatchMigrationResourcesListResponse:
+        """List batch migration resources.
+
+        List the resources of a batch migration, including the input of each source rule and,
+        once translated, the proposed Cloud SIEM detection rule in ``output``.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :param page_size: Size for a given page. The maximum allowed value is 500.
+        :type page_size: int, optional
+        :param page_number: Specific page number to return, starting at 1.
+        :type page_number: int, optional
+        :param filter_query: A search query in Datadog search syntax to filter resources, such as
+            ``status:completed``. Filterable attributes are ``id`` , ``name`` , ``description`` , ``inputType`` ,
+            ``status`` , ``input`` , ``createdBy`` , and ``lastUpdatedBy``. Free text matches the resource name.
+        :type filter_query: str, optional
+        :rtype: SecurityMonitoringBatchMigrationResourcesListResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        return self._list_security_monitoring_batch_migration_resources_endpoint.call_with_http_info(**kwargs)
+
+    def list_security_monitoring_batch_migrations(
+        self,
+        *,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+    ) -> SecurityMonitoringBatchMigrationsListResponse:
+        """List batch migrations.
+
+        List the batch migrations of your organization. A batch migration groups detection
+        rules from another SIEM that the Datadog Detection Agent translates into Cloud SIEM
+        detection rules. To retrieve a single batch migration, filter by its ID with
+        ``filter[query]=id:<batch_id>``. Poll this endpoint to follow the progress of a batch
+        migration through its ``status`` and ``resourceStatusCounts``.
+
+        :param page_size: Size for a given page. The maximum allowed value is 500.
+        :type page_size: int, optional
+        :param page_number: Specific page number to return, starting at 1.
+        :type page_number: int, optional
+        :param filter_query: A search query in Datadog search syntax to filter batch migrations, such as
+            ``status:completed``. Filterable attributes are ``id`` , ``name`` , ``description`` , ``status`` ,
+            ``createdBy`` , and ``lastUpdatedBy``. Free text matches the batch migration name.
+        :type filter_query: str, optional
+        :rtype: SecurityMonitoringBatchMigrationsListResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        return self._list_security_monitoring_batch_migrations_endpoint.call_with_http_info(**kwargs)
+
     def list_security_monitoring_critical_assets(
         self,
     ) -> SecurityMonitoringCriticalAssetsResponse:
         """Get all critical assets.
 
-        Get the list of all critical assets.
+        Get the list of all dynamic severity rules (previously called critical assets).
 
         :rtype: SecurityMonitoringCriticalAssetsResponse
         """
@@ -9197,6 +10083,7 @@ class SecurityMonitoringApi:
         """Mute or unmute security findings.
 
         Mute or unmute security findings.
+        Mute security findings that you want to ignore, such as false positives, accepted risks, or findings with a pending fix. Datadog issue explorers hide muted findings by default, and muted misconfigurations no longer count toward the posture score. Datadog automatically unmutes findings when their ``expire_at`` date passes. To unmute them earlier, set ``is_muted`` to ``false``.
         You can mute or unmute up to 100 security findings per request. The request body must include ``is_muted`` and ``reason`` attributes. The allowed reasons depend on whether the finding is being muted or unmuted:
 
         * To mute a finding: ``PENDING_FIX`` , ``FALSE_POSITIVE`` , ``OTHER`` , ``NO_FIX`` , ``DUPLICATE`` , ``RISK_ACCEPTED``.
@@ -9217,9 +10104,30 @@ class SecurityMonitoringApi:
     ) -> NotificationRuleResponse:
         """Patch a signal-based notification rule.
 
-        Partially update the notification rule. All fields are optional; if a field is not provided, it is not updated.
+        Partially update the notification rule. All fields except ``version`` are optional; if a field is not provided,
+        it is not updated. Give at least one field to change.
+        Get the rule ``id`` from ``GetSignalNotificationRules`` , then read the rule with ``GetSignalNotificationRule``
+        and send its current ``version``. The ``version`` is incremented each time the rule is modified.
+        A ``version`` that isn't the current one returns 409: fetch the rule again and retry.
+        A missing or ``0`` ``version`` is rejected.
+        If you send ``selectors`` , it must include ``trigger_source`` , and every entry in ``selectors.rule_types`` must
+        match that trigger source (give at least one). For ``security_findings`` , the rule types are
+        ``application_code_vulnerability`` , ``application_library_vulnerability`` , ``attack_path`` ,
+        ``container_image_vulnerability`` , ``identity_risk`` , ``misconfiguration`` , ``api_security`` , ``host_vulnerability`` ,
+        ``iac_misconfiguration`` , ``sast_vulnerability`` , ``secret_vulnerability`` , ``workload_activity`` , ``sensitive_data`` ,
+        and ``serverless_function_code_vulnerability``.
+        For ``security_signals`` , they are ``application_security`` , ``log_detection`` , ``workload_security`` , and
+        ``signal_correlation``.
+        Changing ``trigger_source`` moves the rule to the other family's routes, and the change counts toward that
+        family's limit of 1,000 rules.
+        ``selectors.severities`` accepts ``critical`` , ``high`` , ``medium`` , ``low`` , and ``info`` ; ``unknown`` is rejected.
+        ``selectors.query`` is at most 6,000 characters. Finding-based rules can't filter on attributes in the
+        ``@workflow`` or ``@_dd`` namespaces, on ``@status`` , or on ``@compliance.evaluation``.
+        Each entry in ``targets`` is a handle that starts with ``@`` , such as an email address
+        ( ``@john.doe@email.com`` ) or an integration handle ( ``@slack-<VALUES>`` ); see ``targets``.
+        Trial organizations can't use email address targets: the request returns 400.
 
-        :param id: ID of the notification rule.
+        :param id: ID of the notification rule, as returned in ``data[].id`` by ``GetSignalNotificationRules``.
         :type id: str
         :type body: PatchNotificationRuleParameters
         :rtype: NotificationRuleResponse
@@ -9238,9 +10146,30 @@ class SecurityMonitoringApi:
     ) -> NotificationRuleResponse:
         """Patch a vulnerability-based notification rule.
 
-        Partially update the notification rule. All fields are optional; if a field is not provided, it is not updated.
+        Partially update the notification rule. All fields except ``version`` are optional; if a field is not provided,
+        it is not updated. Give at least one field to change.
+        Get the rule ``id`` from ``GetVulnerabilityNotificationRules`` , then read the rule with
+        ``GetVulnerabilityNotificationRule`` and send its current ``version``. The ``version`` is incremented each time
+        the rule is modified. A ``version`` that isn't the current one returns 409: fetch the rule again and retry.
+        A missing or ``0`` ``version`` is rejected.
+        If you send ``selectors`` , it must include ``trigger_source`` , and every entry in ``selectors.rule_types`` must
+        match that trigger source (give at least one). For ``security_findings`` , the rule types are
+        ``application_code_vulnerability`` , ``application_library_vulnerability`` , ``attack_path`` ,
+        ``container_image_vulnerability`` , ``identity_risk`` , ``misconfiguration`` , ``api_security`` , ``host_vulnerability`` ,
+        ``iac_misconfiguration`` , ``sast_vulnerability`` , ``secret_vulnerability`` , ``workload_activity`` , ``sensitive_data`` ,
+        and ``serverless_function_code_vulnerability``.
+        For ``security_signals`` , they are ``application_security`` , ``log_detection`` , ``workload_security`` , and
+        ``signal_correlation``.
+        Changing ``trigger_source`` moves the rule to the other family's routes, and the change counts toward that
+        family's limit of 1,000 rules.
+        ``selectors.severities`` accepts ``critical`` , ``high`` , ``medium`` , ``low`` , and ``info`` ; ``unknown`` is rejected.
+        ``selectors.query`` is at most 6,000 characters. Finding-based rules can't filter on attributes in the
+        ``@workflow`` or ``@_dd`` namespaces, on ``@status`` , or on ``@compliance.evaluation``.
+        Each entry in ``targets`` is a handle that starts with ``@`` , such as an email address
+        ( ``@john.doe@email.com`` ) or an integration handle ( ``@slack-<VALUES>`` ); see ``targets``.
+        Trial organizations can't use email address targets: the request returns 400.
 
-        :param id: ID of the notification rule.
+        :param id: ID of the notification rule, as returned in ``data[].id`` by ``GetVulnerabilityNotificationRules``.
         :type id: str
         :type body: PatchNotificationRuleParameters
         :rtype: NotificationRuleResponse
@@ -9252,13 +10181,53 @@ class SecurityMonitoringApi:
 
         return self._patch_vulnerability_notification_rule_endpoint.call_with_http_info(**kwargs)
 
+    def publish_security_monitoring_batch_migration(
+        self,
+        batch_id: UUID,
+        body: SecurityMonitoringBatchMigrationPublishRequest,
+    ) -> SecurityMonitoringBatchMigrationPublishResponse:
+        """Publish a batch migration.
+
+        Create a Cloud SIEM detection rule from the ``output`` of each selected ``completed``
+        resource of a batch migration. Completed resources can be published while the rest of
+        the batch migration is still being translated. When ``resourceIds`` is omitted or empty,
+        every ``completed`` resource is published. Published rules are created disabled.
+
+        Every requested resource must be publishable: ``completed`` , or left in ``publishing`` for
+        more than one minute after an uncertain result. Otherwise, the request returns
+        ``409 Conflict`` and nothing is published. Already published resources are not publishable.
+
+        The response reports the outcome of each resource, and some resources can be published
+        while others fail. A ``failed`` result that contains a ``ruleId`` means the rule was created:
+        do not retry that resource. Publishing a rule with a ``block_ip`` or ``block_user`` action
+        requires the ``appsec_protect_write`` permission.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :type body: SecurityMonitoringBatchMigrationPublishRequest
+        :rtype: SecurityMonitoringBatchMigrationPublishResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        kwargs["body"] = body
+
+        return self._publish_security_monitoring_batch_migration_endpoint.call_with_http_info(**kwargs)
+
     def reorder_security_findings_automation_due_date_rules(
         self,
         body: DueDateRuleReorderRequest,
     ) -> DueDateRuleReorderResponse:
         """Reorder due date rules.
 
-        Reorder the list of due date rules for the current organization.
+        Set the order in which due date rules are evaluated for the current organization.
+        Datadog checks each finding against the due date rules in this order and applies only the first rule that matches.
+        A rule only matches findings whose severity is listed in its ``action.due_days_per_severity``.
+        The first item in ``data`` is evaluated first.
+        ``data`` must list every due date rule exactly once, using the IDs that
+        ``ListSecurityFindingsAutomationDueDateRules`` returns. If a rule is missing, unknown, or listed twice, the
+        request fails with a ``422`` error and the order doesn't change. Datadog adds rules created later
+        to the end of the evaluation order.
 
         :type body: DueDateRuleReorderRequest
         :rtype: DueDateRuleReorderResponse
@@ -9274,7 +10243,14 @@ class SecurityMonitoringApi:
     ) -> InboxRuleReorderResponse:
         """Reorder inbox rules.
 
-        Reorder the list of inbox rules for the current organization.
+        Set the order in which inbox rules are evaluated for the current organization.
+        Datadog checks each finding against the inbox rules in this order and applies only the first rule that matches.
+        Datadog checks the default inbox rules ( ``ListSecurityFindingsAutomationDefaultInboxRules`` ) before these rules.
+        The first item in ``data`` is evaluated first.
+        ``data`` must list every inbox rule exactly once, using the IDs that
+        ``ListSecurityFindingsAutomationInboxRules`` returns. If a rule is missing, unknown, or listed twice, the
+        request fails with a ``422`` error and the order doesn't change. Datadog adds rules created later
+        to the end of the evaluation order.
 
         :type body: InboxRuleReorderRequest
         :rtype: InboxRuleReorderResponse
@@ -9290,7 +10266,13 @@ class SecurityMonitoringApi:
     ) -> MuteRuleReorderResponse:
         """Reorder mute rules.
 
-        Reorder the list of mute rules for the current organization.
+        Set the order in which mute rules are evaluated for the current organization.
+        Datadog checks each finding against the mute rules in this order and applies only the first rule that matches.
+        The first item in ``data`` is evaluated first.
+        ``data`` must list every mute rule exactly once, using the IDs that
+        ``ListSecurityFindingsAutomationMuteRules`` returns. If a rule is missing, unknown, or listed twice, the
+        request fails with a ``422`` error and the order doesn't change. Datadog adds rules created later
+        to the end of the order.
 
         :type body: MuteRuleReorderRequest
         :rtype: MuteRuleReorderResponse
@@ -9306,7 +10288,13 @@ class SecurityMonitoringApi:
     ) -> SeverityModifierRuleReorderResponse:
         """Reorder severity modifier rules.
 
-        Reorder the list of severity modifier rules for the current organization.
+        Set the order in which severity modifier rules are evaluated for the current organization.
+        Datadog checks each finding against the severity modifier rules in this order and applies only the first rule that would change the finding's severity.
+        The first item in ``data`` is evaluated first.
+        ``data`` must list every severity modifier rule exactly once, using the IDs that
+        ``ListSecurityFindingsAutomationSeverityModifierRules`` returns. If a rule is missing, unknown, or listed twice, the
+        request fails with a ``422`` error and the order doesn't change. Datadog adds rules created later
+        to the end of the order.
 
         :type body: SeverityModifierRuleReorderRequest
         :rtype: SeverityModifierRuleReorderResponse
@@ -9322,7 +10310,13 @@ class SecurityMonitoringApi:
     ) -> TicketCreationRuleReorderResponse:
         """Reorder ticket creation rules.
 
-        Reorder the list of ticket creation rules for the current organization.
+        Set the order in which ticket creation rules are evaluated for the current organization.
+        Datadog checks each finding against the ticket creation rules in this order and applies only the first rule that matches.
+        The first item in ``data`` is evaluated first.
+        ``data`` must list every ticket creation rule exactly once, using the IDs that
+        ``ListSecurityFindingsAutomationTicketCreationRules`` returns. If a rule is missing, unknown, or listed twice, the
+        request fails with a ``422`` error and the order doesn't change. Datadog adds rules created later
+        to the end of the order.
 
         :type body: TicketCreationRuleReorderRequest
         :rtype: TicketCreationRuleReorderResponse
@@ -9372,6 +10366,195 @@ class SecurityMonitoringApi:
 
         return self._run_historical_job_endpoint.call_with_http_info(**kwargs)
 
+    def search_remediation_groups(
+        self,
+        *,
+        filter_finding_type: Union[List[RemediationGroupFindingType], UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+        filter_status: Union[List[RemediationGroupStatus], UnsetType] = unset,
+        filter_assignee_id: Union[List[str], UnsetType] = unset,
+        sort: Union[str, UnsetType] = unset,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        include: Union[RemediationGroupInclude, UnsetType] = unset,
+    ) -> SearchRemediationGroupsResponse:
+        """Search remediation groups.
+
+        Search the remediation groups of your organization. A remediation group gathers the open security findings
+        that one change fixes, such as updating a package in a repository or upgrading an image.
+
+        Each group comes from a grouping definition, which sets the finding type it covers and the remediation kind
+        object the group returns:
+
+        .. list-table::
+           :header-rows: 1
+
+           * - Grouping definition
+             - Finding type
+             - Remediation kind object
+           * - ``sca.package_update``
+             - ``library_vulnerability``
+             - ``package_update``
+           * - ``cloudvm.image_update``
+             - ``host_and_container_vulnerability``
+             - ``image_update``
+
+        Groups are computed from the attributes of security findings, described in the
+        `security findings schema <https://docs.datadoghq.com/security/guide/findings-schema/>`_. The description of
+        each remediation kind object lists the findings its grouping definition reads and the attribute each field
+        comes from.
+
+        For a closed group with no open findings, the counts and query cover its auto-closed findings.
+
+        In addition to one of the permissions listed below, this endpoint requires the ``cases_read`` permission.
+
+        :param filter_finding_type: Returns only groups whose grouping definition covers this ``@finding_type`` value. To match more than one
+            finding type, repeat the parameter.
+        :type filter_finding_type: [RemediationGroupFindingType], optional
+        :param filter_query: Returns only groups with at least one open finding that matches the query. Use the security findings
+            search syntax with attributes from the
+            `security findings schema <https://docs.datadoghq.com/security/guide/findings-schema/>`_ , prefixed by ``@``.
+            For example, ``@severity:(critical OR high)`` returns groups with at least one critical or high finding.
+            The group's counts still include every finding in the group. The query can be at most 2048 bytes after
+            JSON encoding, and the parameter can appear only once.
+        :type filter_query: str, optional
+        :param filter_status: Returns only groups with this status. To match more than one status, repeat the parameter. Without it,
+            groups of every status are returned. A closed group with neither open nor auto-closed findings is
+            returned with zero counts, unless the request has ``filter[query]``.
+        :type filter_status: [RemediationGroupStatus], optional
+        :param filter_assignee_id: Returns only groups whose case is assigned to this user, given as a user UUID. ``unassigned`` returns the
+            groups whose case has no assignee and the groups with no case. To match more than one assignee, repeat
+            the parameter, with at most 50 distinct values.
+        :type filter_assignee_id: [str], optional
+        :param sort: Comma-separated list of sort fields. Prefix a field with ``-`` to sort in descending order.
+            ``findings.by_severity`` sorts by the critical count, then high, medium, low, info, none, and unknown.
+            ``findings.total`` sorts by the total finding count. By default, groups are sorted by critical count,
+            then high count, then total finding count, all in descending order. Closed groups with no open findings
+            come after the other groups, the group whose case changed most recently first.
+        :type sort: str, optional
+        :param page_size: Number of groups in a page.
+        :type page_size: int, optional
+        :param page_number: Page to return, starting at 1.
+        :type page_number: int, optional
+        :param include: Adds each group's case to ``included``. ``case`` is the only supported value.
+        :type include: RemediationGroupInclude, optional
+        :rtype: SearchRemediationGroupsResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_finding_type is not unset:
+            kwargs["filter_finding_type"] = filter_finding_type
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if filter_assignee_id is not unset:
+            kwargs["filter_assignee_id"] = filter_assignee_id
+
+        if sort is not unset:
+            kwargs["sort"] = sort
+
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if include is not unset:
+            kwargs["include"] = include
+
+        return self._search_remediation_groups_endpoint.call_with_http_info(**kwargs)
+
+    def search_remediation_groups_with_pagination(
+        self,
+        *,
+        filter_finding_type: Union[List[RemediationGroupFindingType], UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+        filter_status: Union[List[RemediationGroupStatus], UnsetType] = unset,
+        filter_assignee_id: Union[List[str], UnsetType] = unset,
+        sort: Union[str, UnsetType] = unset,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        include: Union[RemediationGroupInclude, UnsetType] = unset,
+    ) -> collections.abc.Iterable[RemediationGroupData]:
+        """Search remediation groups.
+
+        Provide a paginated version of :meth:`search_remediation_groups`, returning all items.
+
+        :param filter_finding_type: Returns only groups whose grouping definition covers this ``@finding_type`` value. To match more than one
+            finding type, repeat the parameter.
+        :type filter_finding_type: [RemediationGroupFindingType], optional
+        :param filter_query: Returns only groups with at least one open finding that matches the query. Use the security findings
+            search syntax with attributes from the
+            `security findings schema <https://docs.datadoghq.com/security/guide/findings-schema/>`_ , prefixed by ``@``.
+            For example, ``@severity:(critical OR high)`` returns groups with at least one critical or high finding.
+            The group's counts still include every finding in the group. The query can be at most 2048 bytes after
+            JSON encoding, and the parameter can appear only once.
+        :type filter_query: str, optional
+        :param filter_status: Returns only groups with this status. To match more than one status, repeat the parameter. Without it,
+            groups of every status are returned. A closed group with neither open nor auto-closed findings is
+            returned with zero counts, unless the request has ``filter[query]``.
+        :type filter_status: [RemediationGroupStatus], optional
+        :param filter_assignee_id: Returns only groups whose case is assigned to this user, given as a user UUID. ``unassigned`` returns the
+            groups whose case has no assignee and the groups with no case. To match more than one assignee, repeat
+            the parameter, with at most 50 distinct values.
+        :type filter_assignee_id: [str], optional
+        :param sort: Comma-separated list of sort fields. Prefix a field with ``-`` to sort in descending order.
+            ``findings.by_severity`` sorts by the critical count, then high, medium, low, info, none, and unknown.
+            ``findings.total`` sorts by the total finding count. By default, groups are sorted by critical count,
+            then high count, then total finding count, all in descending order. Closed groups with no open findings
+            come after the other groups, the group whose case changed most recently first.
+        :type sort: str, optional
+        :param page_size: Number of groups in a page.
+        :type page_size: int, optional
+        :param page_number: Page to return, starting at 1.
+        :type page_number: int, optional
+        :param include: Adds each group's case to ``included``. ``case`` is the only supported value.
+        :type include: RemediationGroupInclude, optional
+
+        :return: A generator of paginated results.
+        :rtype: collections.abc.Iterable[RemediationGroupData]
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_finding_type is not unset:
+            kwargs["filter_finding_type"] = filter_finding_type
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if filter_assignee_id is not unset:
+            kwargs["filter_assignee_id"] = filter_assignee_id
+
+        if sort is not unset:
+            kwargs["sort"] = sort
+
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if include is not unset:
+            kwargs["include"] = include
+
+        local_page_size = get_attribute_from_path(kwargs, "page_size", 50)
+        endpoint = self._search_remediation_groups_endpoint
+        set_attribute_from_path(kwargs, "page_size", local_page_size, endpoint.params_map)
+        pagination = {
+            "limit_value": local_page_size,
+            "results_path": "data",
+            "page_param": "page_number",
+            "page_start": 1,
+            "endpoint": endpoint,
+            "kwargs": kwargs,
+        }
+        return endpoint.call_with_http_info_paginated(pagination)
+
     def search_security_findings(
         self,
         body: SecurityFindingsSearchRequest,
@@ -9379,6 +10562,10 @@ class SecurityMonitoringApi:
         """Search security findings.
 
         Get a list of security findings that match a search query. `See the schema for security findings <https://docs.datadoghq.com/security/guide/findings-schema/>`_.
+
+        This endpoint takes the query, sort, and pagination in a JSON request body. ``ListSecurityFindings`` ( ``GET /api/v2/security/findings`` ) accepts the same parameters as URL query parameters and returns the same results, so pick by how you want to send them. Use this endpoint to send the query without URL encoding, for example when it has many quotes, parentheses, or spaces. To get the next page, send ``meta.page.after`` as ``data.attributes.page.cursor`` in the request body. The ``links.next`` URL always points to ``ListSecurityFindings`` , with the query in the URL.
+
+        Use this endpoint rather than ``ListFindings`` ( ``GET /api/v2/posture_management/findings`` ), which uses the legacy security findings data model and is planned for deprecation.
 
         **Query Syntax**
 
@@ -9499,6 +10686,35 @@ class SecurityMonitoringApi:
         """Test a notification rule.
 
         Send a notification preview to test that a notification rule's targets are properly configured.
+        The request body has the same shape as the body of ``CreateSignalNotificationRule`` and ``CreateVulnerabilityNotificationRule``.
+        The preview sends test notifications to the targets but doesn't save a notification rule. To save the rule, use
+        ``CreateSignalNotificationRule`` or ``CreateVulnerabilityNotificationRule``.
+
+        Fields to set in ``data.attributes`` :
+
+        * ``selectors.trigger_source`` : ``security_signals`` for a signal-based rule, or ``security_findings`` for a rule on security findings and vulnerabilities.
+        * ``selectors.rule_types`` : with ``security_signals`` , any of ``application_security`` , ``log_detection`` , ``workload_security``
+          and ``signal_correlation``. With ``security_findings`` , any of
+          ``application_code_vulnerability`` , ``application_library_vulnerability`` , ``attack_path`` , ``container_image_vulnerability`` ,
+          ``identity_risk`` , ``misconfiguration`` , ``api_security`` , ``host_vulnerability`` , ``iac_misconfiguration`` , ``sast_vulnerability`` ,
+          ``secret_vulnerability`` , ``workload_activity`` , ``sensitive_data`` and ``serverless_function_code_vulnerability``.
+          Set at least one rule type. An empty list, or a rule type that doesn't match ``selectors.trigger_source`` , is rejected with HTTP 400.
+          The preview runs once for each rule type in this list.
+        * ``selectors.severities`` : any of ``critical`` , ``high`` , ``medium`` , ``low`` and ``info``. The value ``unknown`` is rejected with HTTP 400.
+        * `selectors.query`: one or several `key:value ``pairs on tags and attributes, for example`` env:prod`, up to 6,000 characters.
+        * ``targets`` : a list of 1 to 20 notification handles, each starting with ``@`` and up to 500 characters. Use ``@<EMAIL>`` for an email address,
+          ``@slack-<CHANNEL>`` or ``@slack-<ACCOUNT>-<CHANNEL>`` for a Slack channel, ``@pagerduty-<SERVICE_NAME>`` for a PagerDuty service,
+          and ``@webhook-<WEBHOOK_NAME>`` for a webhook. Other integrations use ``@<INTEGRATION_NAME>-<VALUES>`` , such as ``@teams-`` or ``@jira-``.
+          Handles that contain parentheses ``()`` are not supported. In HIPAA-compliant organizations, webhook targets are rejected with a 403.
+          With ``security_findings`` , ``@case-`` , ``@incident-`` , ``@jira-`` and ``@linear-`` targets are rejected with HTTP 400.
+        * ``time_aggregation`` : with ``security_signals`` , leave it out or set it to ``0``. With ``security_findings`` , leave it out, set it to ``0`` ,
+          or set it between 1,800 and 2,592,000 seconds (30 minutes to 30 days). ``@workflow-`` targets are rejected when it's greater than ``0``.
+
+        The integration behind each target (Slack, PagerDuty, and so on) must already be configured in Datadog.
+        The response has one result per rule type. ``SUCCESS`` means a matching event was found and the test notification was queued.
+        ``DEFAULT`` means no matching event was found and a placeholder test notification was queued instead.
+        ``ERROR`` means the test notification couldn't be built or queued. A queued notification can still fail to reach its target later,
+        for example when the target's integration isn't configured or a target team doesn't exist, and the response doesn't report it.
 
         :type body: CreateNotificationRuleParameters
         :rtype: NotificationRulePreviewResponse
@@ -9507,6 +10723,62 @@ class SecurityMonitoringApi:
         kwargs["body"] = body
 
         return self._send_security_monitoring_notification_preview_endpoint.call_with_http_info(**kwargs)
+
+    def start_security_monitoring_batch_migration(
+        self,
+        batch_id: UUID,
+    ) -> None:
+        """Start a batch migration.
+
+        Start translating the ``pending`` resources of a ``draft`` batch migration into Cloud SIEM
+        detection rules. The batch migration moves to ``in_progress`` , and its resources are
+        translated asynchronously. Once no resource is ``pending`` or ``in_progress`` , the batch
+        migration moves to ``completed``. Starting an ``in_progress`` batch migration again does not
+        queue duplicate work, so the request can be safely retried, including after a timeout or
+        a ``5xx`` error. Returns ``409 Conflict`` if the batch migration is ``completed`` or ``canceled``.
+
+        An organization can translate up to 2000 resources in total across all of its batch
+        migrations. Resources that were already processed count toward this limit even after
+        they are deleted, and ``pending`` resources of ``in_progress`` batch migrations reserve
+        capacity. Returns ``409 Conflict`` if starting the batch migration would exceed this limit.
+        To request a higher limit for your organization, contact
+        `Datadog support <https://docs.datadoghq.com/help/>`_.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        return self._start_security_monitoring_batch_migration_endpoint.call_with_http_info(**kwargs)
+
+    def start_security_monitoring_rule_proposal(
+        self,
+        body: SecurityMonitoringRuleProposalStartRequest,
+    ) -> SecurityMonitoringRuleProposalStartResponse:
+        """Start a rule proposal.
+
+        Start generating a proposed Cloud SIEM detection rule from a natural-language
+        description, or from an SPL or KQL rule. The proposal is based on your organization's
+        log sources, log fields, and existing detection rules. When logs from the matching
+        source are available, the proposed query is tested against your recent logs.
+
+        The proposed rule is generated asynchronously. This endpoint returns a proposal ``id``
+        with the status ``pending``. To get the proposed rule, pass this ``id`` to the get-a-rule-proposal
+        endpoint and poll the endpoint until the status is ``completed`` or ``failed``. A proposal
+        usually takes a few minutes, and up to 10 minutes.
+
+        This endpoint does not create or modify any detection rules in Cloud SIEM. To translate
+        many rules at once, use batch migrations instead.
+
+        :type body: SecurityMonitoringRuleProposalStartRequest
+        :rtype: SecurityMonitoringRuleProposalStartResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._start_security_monitoring_rule_proposal_endpoint.call_with_http_info(**kwargs)
 
     def test_existing_security_monitoring_rule(
         self,
@@ -9598,6 +10870,7 @@ class SecurityMonitoringApi:
 
         You can update up to 100 security findings per request.
         Use the ``set`` action with a ``value`` to apply a manual severity override.
+        The allowed values are ``critical`` , ``high`` , ``medium`` , ``low`` , and ``info``.
         ``value`` is required for ``set`` and must be omitted for ``clear``.
         The ``info`` value sets the lowest severity the finding type allows.
         Use the ``clear`` action to remove a manual severity override.
@@ -9665,8 +10938,11 @@ class SecurityMonitoringApi:
         """Update a due date rule.
 
         Update a due date rule by ID.
+        This request replaces the whole rule. Send every attribute you want to keep, because the API clears
+        optional fields you omit and saves an omitted ``enabled`` as ``false``. The rule keeps its ID and
+        its position in the evaluation order.
 
-        :param rule_id: The ID of the due date rule.
+        :param rule_id: The ID of the due date rule, as returned by ``ListSecurityFindingsAutomationDueDateRules`` or ``CreateSecurityFindingsAutomationDueDateRule``.
         :type rule_id: UUID
         :type body: DueDateRuleUpdateRequest
         :rtype: DueDateRuleResponse
@@ -9686,8 +10962,11 @@ class SecurityMonitoringApi:
         """Update an inbox rule.
 
         Update an inbox rule by ID.
+        This request replaces the whole rule. Send every attribute you want to keep, because the API clears
+        optional fields you omit and saves an omitted ``enabled`` as ``false``. The rule keeps its ID and
+        its position in the evaluation order.
 
-        :param rule_id: The ID of the inbox rule.
+        :param rule_id: The ID of the inbox rule, as returned by ``ListSecurityFindingsAutomationInboxRules`` or ``CreateSecurityFindingsAutomationInboxRule``.
         :type rule_id: UUID
         :type body: InboxRuleUpdateRequest
         :rtype: InboxRuleResponse
@@ -9707,8 +10986,11 @@ class SecurityMonitoringApi:
         """Update a mute rule.
 
         Update a mute rule by ID.
+        This request replaces the whole rule. Send every attribute you want to keep, because the API clears
+        optional fields you omit and saves an omitted ``enabled`` as ``false``. The rule keeps its ID and
+        its position in the evaluation order.
 
-        :param rule_id: The ID of the mute rule.
+        :param rule_id: The ID of the mute rule, as returned by ``ListSecurityFindingsAutomationMuteRules`` or ``CreateSecurityFindingsAutomationMuteRule``.
         :type rule_id: UUID
         :type body: MuteRuleUpdateRequest
         :rtype: MuteRuleResponse
@@ -9728,8 +11010,11 @@ class SecurityMonitoringApi:
         """Update a severity modifier rule.
 
         Update a severity modifier rule by ID.
+        This request replaces the whole rule. Send every attribute you want to keep, because the API clears
+        optional fields you omit and saves an omitted ``enabled`` as ``false``. The rule keeps its ID and
+        its position in the evaluation order.
 
-        :param rule_id: The ID of the severity modifier rule.
+        :param rule_id: The ID of the severity modifier rule, as returned by ``ListSecurityFindingsAutomationSeverityModifierRules`` or ``CreateSecurityFindingsAutomationSeverityModifierRule``.
         :type rule_id: UUID
         :type body: SeverityModifierRuleUpdateRequest
         :rtype: SeverityModifierRuleResponse
@@ -9749,8 +11034,13 @@ class SecurityMonitoringApi:
         """Update a ticket creation rule.
 
         Update a ticket creation rule by ID.
+        This request replaces the whole rule. Send every attribute you want to keep, because the API clears
+        optional fields you omit and saves an omitted ``enabled`` as ``false``. The rule keeps its ID and
+        its position in the evaluation order.
+        To re-enable a rule that Datadog disabled after a ticketing integration error, update it.
+        Updating a rule clears ``action.auto_disabled_reason``.
 
-        :param rule_id: The ID of the ticket creation rule.
+        :param rule_id: The ID of the ticket creation rule, as returned by ``ListSecurityFindingsAutomationTicketCreationRules`` or ``CreateSecurityFindingsAutomationTicketCreationRule``.
         :type rule_id: UUID
         :type body: TicketCreationRuleUpdateRequest
         :rtype: TicketCreationRuleResponse
@@ -9762,6 +11052,58 @@ class SecurityMonitoringApi:
 
         return self._update_security_findings_automation_ticket_creation_rule_endpoint.call_with_http_info(**kwargs)
 
+    def update_security_monitoring_batch_migration(
+        self,
+        batch_id: UUID,
+        body: SecurityMonitoringBatchMigrationUpdateRequest,
+    ) -> SecurityMonitoringBatchMigrationResponse:
+        """Update a batch migration.
+
+        Update the name, description, or tags of a batch migration, in any status. At least
+        one of these attributes must be provided. Omitted attributes are left unchanged, and
+        ``tags`` replaces the full list of tags.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :type body: SecurityMonitoringBatchMigrationUpdateRequest
+        :rtype: SecurityMonitoringBatchMigrationResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        kwargs["body"] = body
+
+        return self._update_security_monitoring_batch_migration_endpoint.call_with_http_info(**kwargs)
+
+    def update_security_monitoring_batch_migration_resource(
+        self,
+        batch_id: UUID,
+        resource_id: UUID,
+        body: SecurityMonitoringBatchMigrationResourceUpdateRequest,
+    ) -> SecurityMonitoringBatchMigrationResourceResponse:
+        """Update a batch migration resource.
+
+        Update a resource of a batch migration. At least one of ``name`` , ``description`` ,
+        ``inputType`` , or ``input`` must be provided. ``name`` and ``description`` can be updated at
+        any time. ``inputType`` and ``input`` can only be updated while the resource is ``pending`` ;
+        otherwise, the request returns ``409 Conflict``. The translated ``output`` cannot be edited.
+
+        :param batch_id: The UUID of the batch migration.
+        :type batch_id: UUID
+        :param resource_id: The UUID of the batch migration resource.
+        :type resource_id: UUID
+        :type body: SecurityMonitoringBatchMigrationResourceUpdateRequest
+        :rtype: SecurityMonitoringBatchMigrationResourceResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["batch_id"] = batch_id
+
+        kwargs["resource_id"] = resource_id
+
+        kwargs["body"] = body
+
+        return self._update_security_monitoring_batch_migration_resource_endpoint.call_with_http_info(**kwargs)
+
     def update_security_monitoring_critical_asset(
         self,
         critical_asset_id: str,
@@ -9769,7 +11111,7 @@ class SecurityMonitoringApi:
     ) -> SecurityMonitoringCriticalAssetResponse:
         """Update a critical asset.
 
-        Update a specific critical asset.
+        Update a specific dynamic severity rule (previously called critical assets).
 
         :param critical_asset_id: The ID of the critical asset.
         :type critical_asset_id: str

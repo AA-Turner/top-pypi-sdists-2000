@@ -8,7 +8,7 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 from .connection_deletion_behavior_enum import ConnectionDeletionBehaviorEnum
 from .organization_deletion_behavior_enum import OrganizationDeletionBehaviorEnum
 from .organization_template_allowed_strategy_enum import OrganizationTemplateAllowedStrategyEnum
-from .organization_template_role_visibility_policy import OrganizationTemplateRoleVisibilityPolicy
+from .organization_template_third_party_client_access import OrganizationTemplateThirdPartyClientAccess
 from .organization_template_use_for_organization_discovery import OrganizationTemplateUseForOrganizationDiscovery
 
 
@@ -68,7 +68,7 @@ class OrganizationTemplate(UniversalBaseModel):
     """
 
     use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = None
-    role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = None
+    third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = None
     created_at: typing.Optional[dt.datetime] = pydantic.Field(default=None)
     """
     The ISO 8601 formatted timestamp representing when the template was created.

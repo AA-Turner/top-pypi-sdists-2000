@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pydantic-ai-harness
-Version: 0.79.0
+Version: 0.80.0
 Summary: The official capability library and harness for Pydantic AI
 Project-URL: Homepage, https://pydantic.dev/docs/ai/harness/
 Project-URL: Source, https://github.com/pydantic/pydantic-ai
@@ -24,13 +24,13 @@ Classifier: Typing :: Typed
 Requires-Python: >=3.11
 Requires-Dist: genai-prices>=0.0.71
 Requires-Dist: httpx2>=2.7
-Requires-Dist: pydantic-ai-slim==2.79.0
+Requires-Dist: pydantic-ai-slim==2.80.0
 Provides-Extra: absurd
 Requires-Dist: absurd-sdk<1,>=0.5.0; extra == 'absurd'
 Provides-Extra: acp
 Requires-Dist: agent-client-protocol<0.12,>=0.11; extra == 'acp'
 Provides-Extra: anthropic
-Requires-Dist: pydantic-ai-slim[anthropic]==2.79.0; extra == 'anthropic'
+Requires-Dist: pydantic-ai-slim[anthropic]==2.80.0; extra == 'anthropic'
 Provides-Extra: aws-lambda
 Requires-Dist: aws-durable-execution-sdk-python<4,>=1.7.0; (python_full_version >= '3.11') and extra == 'aws-lambda'
 Provides-Extra: azure-durable-task
@@ -46,12 +46,10 @@ Provides-Extra: cdp-browser
 Requires-Dist: idna>=3.4; extra == 'cdp-browser'
 Requires-Dist: websockets>=14.0; extra == 'cdp-browser'
 Provides-Extra: cli
-Requires-Dist: pydantic-ai-slim[cli]==2.79.0; extra == 'cli'
+Requires-Dist: pydantic-ai-slim[cli]==2.80.0; extra == 'cli'
 Provides-Extra: code-mode
-Requires-Dist: pydantic-ai-slim[duckduckgo]==2.79.0; extra == 'code-mode'
 Requires-Dist: pydantic-monty<2,>=1.7.0; extra == 'code-mode'
 Provides-Extra: codemode
-Requires-Dist: pydantic-ai-slim[duckduckgo]==2.79.0; extra == 'codemode'
 Requires-Dist: pydantic-monty<2,>=1.7.0; extra == 'codemode'
 Provides-Extra: coder
 Requires-Dist: json-repair>=0.58.0; extra == 'coder'
@@ -61,26 +59,27 @@ Provides-Extra: convert-files
 Requires-Dist: pillow-heif>=1.8.1; extra == 'convert-files'
 Requires-Dist: pillow>=12.3.0; extra == 'convert-files'
 Provides-Extra: day-ai
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'day-ai'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'day-ai'
 Provides-Extra: daytona
 Requires-Dist: daytona<1,>=0.226.1; extra == 'daytona'
 Provides-Extra: dbos
-Requires-Dist: pydantic-ai-slim[dbos]==2.79.0; extra == 'dbos'
+Requires-Dist: pydantic-ai-slim[dbos]==2.80.0; extra == 'dbos'
 Provides-Extra: dynamic-output
 Requires-Dist: datamodel-code-generator<0.104,>=0.103.0; extra == 'dynamic-output'
-Requires-Dist: pydantic-ai-slim[jsonschema]==2.79.0; extra == 'dynamic-output'
+Requires-Dist: pydantic-ai-slim[jsonschema]==2.80.0; extra == 'dynamic-output'
 Provides-Extra: dynamic-workflow
+Requires-Dist: pydantic-ai-slim[jsonschema]==2.80.0; extra == 'dynamic-workflow'
 Requires-Dist: pydantic-monty<2,>=1.5.0; extra == 'dynamic-workflow'
 Provides-Extra: e2b
 Requires-Dist: e2b>=2.48.0; extra == 'e2b'
 Provides-Extra: exa
 Requires-Dist: exa-py>=2.16.0; extra == 'exa'
 Provides-Extra: github
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'github'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'github'
 Provides-Extra: google-workspace
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'google-workspace'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'google-workspace'
 Provides-Extra: grain
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'grain'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'grain'
 Provides-Extra: ipython
 Requires-Dist: ipykernel>=6.29.0; extra == 'ipython'
 Requires-Dist: ipykernel>=6.30.0; (python_version >= '3.15') and extra == 'ipython'
@@ -88,23 +87,23 @@ Requires-Dist: jupyter-client>=8.6.3; extra == 'ipython'
 Provides-Extra: kubernetes
 Requires-Dist: k8s-agent-sandbox[async,grpc]<2,>=1.0.11; extra == 'kubernetes'
 Provides-Extra: linear
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'linear'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'linear'
 Provides-Extra: logfire
 Requires-Dist: logfire>=4.31.0; extra == 'logfire'
-Requires-Dist: pydantic-ai-slim[spec]==2.79.0; extra == 'logfire'
+Requires-Dist: pydantic-ai-slim[spec]==2.80.0; extra == 'logfire'
 Requires-Dist: pydantic-handlebars>=0.2.1; extra == 'logfire'
 Provides-Extra: logfire-mcp
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'logfire-mcp'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'logfire-mcp'
 Provides-Extra: modal
 Requires-Dist: modal>=1.5.2; extra == 'modal'
 Provides-Extra: mongodb
 Requires-Dist: pymongo>=4.17.0; extra == 'mongodb'
 Provides-Extra: notion
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'notion'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'notion'
 Provides-Extra: opensandbox
 Requires-Dist: opensandbox<2,>=1.1.1; extra == 'opensandbox'
 Provides-Extra: ordinal
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'ordinal'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'ordinal'
 Provides-Extra: pgtask
 Requires-Dist: pgtask<1,>=0.2.0; extra == 'pgtask'
 Provides-Extra: pixeltable
@@ -113,26 +112,26 @@ Provides-Extra: playwright
 Requires-Dist: idna>=3.4; extra == 'playwright'
 Requires-Dist: playwright>=1.61.0; extra == 'playwright'
 Provides-Extra: posthog
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'posthog'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'posthog'
 Provides-Extra: prefect
-Requires-Dist: pydantic-ai-slim[prefect]==2.79.0; extra == 'prefect'
+Requires-Dist: pydantic-ai-slim[prefect]==2.80.0; extra == 'prefect'
 Provides-Extra: prompt-injection-defender
 Requires-Dist: stackone-defender<0.8,>=0.7.3; (python_full_version >= '3.11') and extra == 'prompt-injection-defender'
 Provides-Extra: prompt-injection-defender-ml
 Requires-Dist: stackone-defender<0.8,>=0.7.3; (python_full_version >= '3.11') and extra == 'prompt-injection-defender-ml'
 Requires-Dist: stackone-defender[onnx]<0.8,>=0.7.3; (python_full_version >= '3.11' and python_version < '3.15') and extra == 'prompt-injection-defender-ml'
 Provides-Extra: pylon
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'pylon'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'pylon'
 Provides-Extra: render
 Requires-Dist: render>=1.6.0; extra == 'render'
 Provides-Extra: repair-tool-arguments
 Requires-Dist: json-repair>=0.58.0; extra == 'repair-tool-arguments'
 Provides-Extra: researcher
-Requires-Dist: pydantic-ai-slim[duckduckgo,web-fetch]==2.79.0; extra == 'researcher'
+Requires-Dist: pydantic-ai-slim[duckduckgo,web-fetch]==2.80.0; extra == 'researcher'
 Provides-Extra: skills
 Requires-Dist: pyyaml>=6.0.2; extra == 'skills'
 Provides-Extra: slack
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'slack'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'slack'
 Provides-Extra: smol
 Requires-Dist: smolmachines<2,>=1.22.2; (platform_python_implementation == 'CPython' and ((sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')))) and extra == 'smol'
 Provides-Extra: sprites
@@ -140,9 +139,9 @@ Requires-Dist: sprites-py<0.8,>=0.7.0; extra == 'sprites'
 Provides-Extra: stackone
 Requires-Dist: beartype>=0.23.0rc2; (python_version >= '3.15') and extra == 'stackone'
 Requires-Dist: fastmcp<5,>=3.4.5; extra == 'stackone'
-Requires-Dist: pydantic-ai-slim[mcp]==2.79.0; extra == 'stackone'
+Requires-Dist: pydantic-ai-slim[mcp]==2.80.0; extra == 'stackone'
 Provides-Extra: temporal
-Requires-Dist: pydantic-ai-slim[temporal]==2.79.0; extra == 'temporal'
+Requires-Dist: pydantic-ai-slim[temporal]==2.80.0; extra == 'temporal'
 Provides-Extra: youdotcom
 Requires-Dist: youdotcom<3.2,>=3.1.2; extra == 'youdotcom'
 Description-Content-Type: text/markdown
@@ -442,6 +441,7 @@ Finding and reading things on the open web.
 | [Exa Agent](pydantic_ai_harness/exa/) | Harness | Delegate open-ended research to the Exa Agent API |
 | [You.com Search](pydantic_ai_harness/youdotcom/) | Harness | Web search and page reads via [You.com](https://you.com): query-relevant excerpts or full-page markdown |
 | [You.com Research](pydantic_ai_harness/youdotcom/) | Harness | Cited answers and multi-step research via the You.com Answer, Research, and Finance Research APIs |
+| [Firecrawl Search](pydantic_ai_harness/firecrawl/) | Harness | Web research via [Firecrawl](https://www.firecrawl.dev): search with query-relevant highlights or full-page markdown, and page scraping |
 | [Keenable Search](pydantic_ai_harness/keenable/) | Harness | Web research via [Keenable](https://keenable.ai): excerpted search and full-page reads, keyless and with no extra to install |
 | [Browser Use](pydantic_ai_harness/browser_use/) | Harness | Hand web tasks to an autonomous [browser-use](https://github.com/browser-use/browser-use) agent driving a real browser |
 | [CDP Browser](pydantic_ai_harness/cdp_browser/) | Harness | Drive a throwaway Chrome tab with raw DevTools Protocol commands, best from Code Mode |
@@ -455,6 +455,7 @@ How the agent thinks and divides the work.
 | Capability | Package | What it does |
 |---|---|---|
 | [Thinking](https://ai.pydantic.dev/capabilities/thinking/) | Core | Provider-adaptive extended thinking at configurable effort |
+| [Adaptive Reasoning](pydantic_ai_harness/adaptive_reasoning/) | Harness | Raise or lower thinking effort per model request, from what the request answers |
 | [Planning](pydantic_ai_harness/planning/) | Harness | Model-owned task plans with a cache-safe live reminder |
 | [Plan Mode](pydantic_ai_harness/plan_mode/) | Harness | Read-only planning mode with bundled `Planning` and in-run plan approval |
 | [Subagents](pydantic_ai_harness/sub_agents/) | Harness | Delegate self-contained tasks to named child agents |
@@ -514,7 +515,7 @@ Bounding what the agent may do, and keeping it on-instructions.
 | [Tool Call Judge](pydantic_ai_harness/tool_call_judge/) | Harness | A second model answers one risk question per tool call and blocks the call before the tool function runs |
 | [Approval Reviewer](pydantic_ai_harness/approval_reviewer/) | Harness | A second model answers one risk question per call waiting for approval, approves the low-risk ones, and leaves the rest to a person |
 | [Permissions](pydantic_ai_harness/permissions/) | Harness | Ask a person before file writes and commands, by permission mode: full access, auto (asks before risky commands), or read-only; allow, ask about, or deny tool calls and shell commands by rule |
-| [Handle Deferred Tool Calls](https://ai.pydantic.dev/capabilities/handle-deferred-tool-calls/) | Core | Resolve approvals, answers and external results on deferred tool calls inside the run, in place or by waiting for them, durably on Temporal, AWS Lambda and Absurd |
+| [Handle Deferred Tool Calls](https://ai.pydantic.dev/capabilities/handle-deferred-tool-calls/) | Core | Resolve approvals, answers and external results on deferred tool calls inside the run, in place or by waiting for them, durably on Temporal, DBOS, AWS Lambda and Absurd |
 | [System Reminders](pydantic_ai_harness/system_reminders/) | Harness | Cache-safe re-injection of guidance mid-run to counter instruction fade |
 | [Detect Loops](pydantic_ai_harness/detect_loops/) | Harness | Notice repeated tool calls, results, alternations, or responses, or a response repeating itself as it streams, and nudge the model, stop the run, or call your handler |
 | [Report Tool Errors](pydantic_ai_harness/report_tool_errors/) | Harness | Send an exception a tool raises to the model as a failed tool result, so the run continues |
@@ -583,7 +584,7 @@ agent = Agent(
     capabilities=[
         WebSearch(local=True),  # native provider search, DuckDuckGo fallback elsewhere
         WebFetch(local=True),  # read the pages behind the results, native or local
-        SubAgents(agents=[sub_researcher], agent_folders=None),
+        SubAgents(agents=[sub_researcher]),
         ToolOutputLimits(store=LocalFileOverflowStore()),  # fetched pages don't flood the context
     ],
 )

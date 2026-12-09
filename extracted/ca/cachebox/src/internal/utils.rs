@@ -134,6 +134,9 @@ pub unsafe fn call_getsizeof(
     }
 }
 
+/// How many first and last items [`items_to_str`] prints.
+const EDGE: usize = 50;
+
 /// Formats an iterator of key-value pairs into a string representation.
 ///
 /// Very useful for implementing `__repr__` methods.
@@ -144,7 +147,6 @@ where
     V: std::fmt::Debug,
     I: IntoIterator<Item = (K, V)>,
 {
-    const EDGE: usize = 50;
     const LIMIT: usize = EDGE * 2;
 
     let mut out = String::with_capacity(64 + length.min(LIMIT) * 16);
@@ -200,6 +202,69 @@ where
     }
 
     out.write_char('}')?;
+    Ok(out)
+}
+
+/// Clones the items that [`items_to_str`] prints: all of them, or the first and the last [`EDGE`].
+///
+/// So `__repr__` prints them without the cache lock: `repr()` of keys and values
+/// is Python code, which may use the cache.
+pub fn printed_items<'a, 'py: 'a>(
+    mut items: impl Iterator<Item = (&'a alias::BoundObject<'py>, &'a alias::BoundObject<'py>)>,
+    length: usize,
+) -> Vec<(alias::BoundObject<'py>, alias::BoundObject<'py>)> {
+    let mut printed = Vec::with_capacity(length.min(EDGE * 2));
+    printed.extend(items.by_ref().take(EDGE));
+
+    // The last items go round in the second half
+    let mut head = 0;
+    for item in items {
+        if printed.len() < EDGE * 2 {
+            printed.push(item);
+        } else {
+            printed[EDGE + head] = item;
+            head = (head + 1) % EDGE;
+        }
+    }
+    let last = EDGE.min(printed.len());
+    printed[last..].rotate_left(head);
+
+    printed
+        .into_iter()
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
+/// Formats `__repr__` of a cache from the items it prints, see [`printed_items`].
+///
+/// A cache found inside itself is printed as `...`.
+///
+/// # Safety
+/// The pointer must be valid, non-null, live Python object.
+pub unsafe fn cache_repr(
+    py: pyo3::Python,
+    obj: *mut pyo3::ffi::PyObject,
+    maxsize: usize,
+    items: Vec<(alias::BoundObject<'_>, alias::BoundObject<'_>)>,
+    length: usize,
+) -> pyo3::PyResult<String> {
+    let entered = pyo3::ffi::Py_ReprEnter(obj);
+    if entered > 0 {
+        return Ok(String::from("..."));
+    }
+    if entered < 0 {
+        return Err(pyo3::PyErr::fetch(py));
+    }
+
+    let pairs = items.iter().map(|(key, value)| (key, value));
+    let out = format!(
+        "{}[maxsize={}]({})",
+        get_type_name(py, obj),
+        maxsize,
+        items_to_str(pairs, length).unwrap()
+    );
+
+    pyo3::ffi::Py_ReprLeave(obj);
     Ok(out)
 }
 
@@ -259,9 +324,7 @@ impl TimeToLiveArgument {
     #[inline(always)]
     pub fn into_expires_at(self) -> pyo3::PyResult<ExpiresAt> {
         match self {
-            Self::Float(secs) => Ok(ExpiresAt::Duration(std::time::Duration::from_secs_f64(
-                secs.max(0.0),
-            ))),
+            Self::Float(secs) => Ok(ExpiresAt::Duration(ttl_from_secs(secs))),
             Self::Timedelta(delta) => Ok(ExpiresAt::from(delta)),
             Self::DatetimeUtc(until) => Ok(ExpiresAt::from(until)),
             Self::DatetimeNaive(until) => Ok(ExpiresAt::from(until)),
@@ -271,7 +334,7 @@ impl TimeToLiveArgument {
     #[inline(always)]
     pub fn into_duration(self) -> pyo3::PyResult<std::time::Duration> {
         match self {
-            Self::Float(secs) => Ok(std::time::Duration::from_secs_f64(secs.max(0.0))),
+            Self::Float(secs) => Ok(ttl_from_secs(secs)),
             Self::Timedelta(delta) => Ok(delta.to_std().unwrap_or(std::time::Duration::ZERO)),
             Self::DatetimeUtc(_) | Self::DatetimeNaive(_) => Err(new_py_error!(
                 PyTypeError,
@@ -279,6 +342,21 @@ impl TimeToLiveArgument {
             )),
         }
     }
+}
+
+/// Converts seconds to a ttl. `inf`, like any other value too large for
+/// `Duration`, becomes `Duration::MAX` and never expires.
+#[inline(always)]
+pub fn ttl_from_secs(secs: f64) -> std::time::Duration {
+    std::time::Duration::try_from_secs_f64(secs.max(0.0)).unwrap_or(std::time::Duration::MAX)
+}
+
+/// The latest expiry: the last second of the year 9999, where Python's
+/// `datetime` ends. A later one may not fit into `SystemTime` on Windows or
+/// into `chrono` when a pickled cache is loaded.
+#[inline(always)]
+fn never_expires() -> std::time::SystemTime {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(253_402_300_799)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -332,7 +410,10 @@ impl From<ExpiresAt> for std::time::SystemTime {
     #[inline]
     fn from(value: ExpiresAt) -> Self {
         match value {
-            ExpiresAt::Duration(dur) => std::time::SystemTime::now() + dur,
+            ExpiresAt::Duration(dur) => match std::time::SystemTime::now().checked_add(dur) {
+                Some(at) if at < never_expires() => at,
+                _ => never_expires(),
+            },
             ExpiresAt::Instant(until) => until.into(),
         }
     }

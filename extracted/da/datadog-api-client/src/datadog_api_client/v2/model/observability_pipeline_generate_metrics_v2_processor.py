@@ -33,6 +33,7 @@ class ObservabilityPipelineGenerateMetricsV2Processor(ModelNormal):
         return {
             "display_name": (str,),
             "enabled": (bool,),
+            "enabled_metric_aggregation": (bool,),
             "id": (str,),
             "include": (str,),
             "metrics": ([ObservabilityPipelineGeneratedMetric],),
@@ -42,6 +43,7 @@ class ObservabilityPipelineGenerateMetricsV2Processor(ModelNormal):
     attribute_map = {
         "display_name": "display_name",
         "enabled": "enabled",
+        "enabled_metric_aggregation": "enabled_metric_aggregation",
         "id": "id",
         "include": "include",
         "metrics": "metrics",
@@ -54,17 +56,18 @@ class ObservabilityPipelineGenerateMetricsV2Processor(ModelNormal):
         id: str,
         type: ObservabilityPipelineGenerateMetricsV2ProcessorType,
         display_name: Union[str, UnsetType] = unset,
+        enabled_metric_aggregation: Union[bool, UnsetType] = unset,
         include: Union[str, UnsetType] = unset,
         metrics: Union[List[ObservabilityPipelineGeneratedMetric], UnsetType] = unset,
         **kwargs,
     ):
         """
-        The ``generate_metrics`` processor creates custom metrics from logs.
-        Metrics can be counters, gauges, or distributions and optionally grouped by log fields.
+        The ``generate_metrics`` processor creates custom metrics from logs or traces.
+        Metrics can be counters, gauges, or distributions and optionally grouped by event fields.
 
-        There must be a destination whose ``inputs`` reference this processor with the ``<processor-id>.metrics`` suffix to route the generated metrics. All destination types normally supported for ``metrics`` pipelines are also supported as metrics destinations in ``logs`` pipelines.
+        There must be a destination whose ``inputs`` reference this processor with the ``<processor-id>.metrics`` suffix to route the generated metrics. All destination types normally supported for ``metrics`` pipelines are also supported as metrics destinations in ``logs`` and ``traces`` pipelines.
 
-        **Supported pipeline types:** logs
+        **Supported pipeline types:** logs, traces
 
         :param display_name: The display name for a component.
         :type display_name: str, optional
@@ -72,10 +75,13 @@ class ObservabilityPipelineGenerateMetricsV2Processor(ModelNormal):
         :param enabled: Indicates whether the processor is enabled.
         :type enabled: bool
 
+        :param enabled_metric_aggregation: [Recommended] Indicates whether generated metrics are automatically aggregated and enriched with the ``worker_uuid`` tag before being sent to the metric destination.
+        :type enabled_metric_aggregation: bool, optional
+
         :param id: The unique identifier for this component. Used to reference this component in other parts of the pipeline.
         :type id: str
 
-        :param include: A Datadog search query used to determine which logs this processor targets.
+        :param include: A Datadog search query used to determine which events this processor targets.
         :type include: str, optional
 
         :param metrics: Configuration for generating individual metrics.
@@ -86,6 +92,8 @@ class ObservabilityPipelineGenerateMetricsV2Processor(ModelNormal):
         """
         if display_name is not unset:
             kwargs["display_name"] = display_name
+        if enabled_metric_aggregation is not unset:
+            kwargs["enabled_metric_aggregation"] = enabled_metric_aggregation
         if include is not unset:
             kwargs["include"] = include
         if metrics is not unset:

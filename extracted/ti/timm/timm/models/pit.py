@@ -11,12 +11,14 @@ Modifications for timm by / Copyright 2020 Ross Wightman
 # Copyright 2021-present NAVER Corp.
 # Apache License v2.0
 
+import logging
 import math
 import re
 from functools import partial
 from typing import List, Optional, Sequence, Tuple, Union, Type, Any
 
 import torch
+import torch.nn.functional as F
 from torch import nn
 
 from timm.data import IMAGENET_DEFAULT_MEAN, IMAGENET_DEFAULT_STD
@@ -28,6 +30,8 @@ from .vision_transformer import Block
 
 
 __all__ = ['PoolingVisionTransformer']  # model_registry will add each entrypoint fn to this
+
+_logger = logging.getLogger(__name__)
 
 
 class SequentialTuple(nn.Sequential):
@@ -400,10 +404,17 @@ def checkpoint_filter_fn(state_dict, model):
     out_dict = {}
     p_blocks = re.compile(r'pools\.(\d)\.')
     for k, v in state_dict.items():
-        # FIXME need to update resize for PiT impl
-        # if k == 'pos_embed' and v.shape != model.pos_embed.shape:
-        #     # To resize pos embedding when using model at different size from pretrained weights
-        #     v = resize_pos_embed(v, model.pos_embed)
+        if k == 'pos_embed' and v.shape[-2:] != model.pos_embed.shape[-2:]:
+            # To resize pos embedding when using model at different size from pretrained weights
+            old_size = tuple(v.shape[-2:])
+            new_size = tuple(model.pos_embed.shape[-2:])
+            v = F.interpolate(
+                v.float(),
+                size=new_size,
+                mode='bicubic',
+                antialias=True,
+            ).to(v.dtype)
+            _logger.info(f'Resized position embedding: {old_size} to {new_size}.')
         k = p_blocks.sub(lambda exp: f'transformers.{int(exp.group(1)) + 1}.pool.', k)
         out_dict[k] = v
     return out_dict

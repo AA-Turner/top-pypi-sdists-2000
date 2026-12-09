@@ -176,6 +176,31 @@ class FlakyServer(MCPServer):
         return ReadResourceResult(contents=[])
 
 
+class StackServer(FlakyServer):
+    def __init__(
+        self, live: list[MCPServer], *, failures: int = 0, keep_open_on_failure: bool = False
+    ) -> None:
+        super().__init__(failures=failures)
+        self._live = live
+        self._keep_open_on_failure = keep_open_on_failure
+
+    async def connect(self) -> None:
+        if self in self._live:
+            raise RuntimeError("Connection is already open")
+        if self._keep_open_on_failure and self.failures_remaining:
+            self._live.append(self)
+        await super().connect()
+        self._live.append(self)
+
+    async def cleanup(self) -> None:
+        if self not in self._live:
+            return
+        # MCP 1.x transports require nested contexts to close in reverse acquisition order.
+        if self._live[-1] is not self:
+            raise RuntimeError("Connection is not at the top of the stack")
+        self._live.pop()
+
+
 class PartialFailureServer(FlakyServer):
     def __init__(self, *, fail_cleanup: bool = False) -> None:
         super().__init__(failures=0)
@@ -204,6 +229,25 @@ class PartialFailureServer(FlakyServer):
         if self.fail_cleanup:
             raise RuntimeError("cleanup failed")
         self.resource_open = False
+
+
+class HandleCountingServer(FlakyServer):
+    """Model a transport that can reopen over a live handle without reporting an error."""
+
+    def __init__(self) -> None:
+        super().__init__(failures=0)
+        self.live_handles = 0
+        self.cleanup_error: BaseException | None = None
+
+    async def connect(self) -> None:
+        await super().connect()
+        self.live_handles += 1
+
+    async def cleanup(self) -> None:
+        if self.cleanup_error is not None:
+            raise self.cleanup_error
+        if self.live_handles:
+            self.live_handles -= 1
 
 
 class SensitiveNamedServer(FlakyServer):
@@ -862,6 +906,122 @@ async def test_manager_reconnect_failed_only() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("restart_all", [False, True], ids=["shutdown", "full-reconnect"])
+async def test_manager_unwinds_sequential_connections_after_failed_only_reconnect(
+    restart_all: bool,
+) -> None:
+    live: list[MCPServer] = []
+    first, second = StackServer(live, failures=1), StackServer(live)
+    async with MCPServerManager([first, second]) as manager:
+        assert manager.active_servers == [second]
+        assert await manager.reconnect() == [first, second]
+        assert live == [second, first]
+        if restart_all:
+            assert await manager.reconnect(failed_only=False) == [first, second]
+            assert live == [first, second]
+
+    assert live == []
+    assert manager.errors == {}
+    assert manager.active_servers == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("keep_open", [False, True])
+async def test_manager_unwinds_after_only_one_failed_server_recovers(keep_open: bool) -> None:
+    live: list[MCPServer] = []
+    first = StackServer(live, failures=1)
+    second = StackServer(live)
+    third = StackServer(live, failures=2, keep_open_on_failure=keep_open)
+    async with MCPServerManager([first, second, third]) as manager:
+        assert manager.active_servers == [second]
+        assert await manager.reconnect() == [first, second]
+        assert manager.failed_servers == [third]
+        error = manager.errors[third]
+
+    assert live == []
+    assert manager.errors == {third: error}
+
+
+@pytest.mark.asyncio
+async def test_manager_unwinds_after_strict_retry_stops_early() -> None:
+    live: list[MCPServer] = []
+    first, second = StackServer(live, failures=1), StackServer(live)
+    third, fourth = StackServer(live, failures=2), StackServer(live, failures=1)
+    async with MCPServerManager([first, second, third, fourth]) as manager:
+        manager.strict = True
+        with pytest.raises(RuntimeError, match="connect failed"):
+            await manager.reconnect()
+        assert manager.active_servers == [first, second]
+        assert manager.failed_servers == [third, fourth]
+        errors = manager.errors
+
+    assert live == []
+    assert manager.errors == errors
+
+
+@pytest.mark.asyncio
+async def test_manager_preserves_partial_connection_order_after_connect_all_retry() -> None:
+    live: list[MCPServer] = []
+    first = StackServer(live, failures=1, keep_open_on_failure=True)
+    second = StackServer(live)
+    async with MCPServerManager([first, second]) as manager:
+        assert manager.active_servers == [second]
+        assert await manager.connect_all() == [second]
+        assert live == [first, second]
+
+    assert live == []
+    assert str(manager.errors[first]) == "Connection is already open"
+    assert manager.active_servers == []
+
+
+@pytest.mark.asyncio
+async def test_manager_preserves_cleanup_order_after_unattempted_strict_retry() -> None:
+    live: list[MCPServer] = []
+    first, second = StackServer(live, failures=2), StackServer(live, failures=1)
+    async with MCPServerManager([first, second]) as manager:
+        assert manager.active_servers == []
+        manager.strict = True
+        with pytest.raises(RuntimeError, match="connect failed"):
+            await manager.connect_all()
+        manager.strict = False
+
+        assert await manager.reconnect() == [first]
+        assert await manager.connect_all() == [first, second]
+        assert live == [first, second]
+
+    assert live == []
+    assert manager.errors == {}
+
+
+@pytest.mark.asyncio
+async def test_manager_preserves_cleanup_order_after_cleanup_releases_then_raises() -> None:
+    live: list[MCPServer] = []
+
+    class FailsOnceAfterClosing(StackServer):
+        fail_cleanup = True
+
+        async def cleanup(self) -> None:
+            await super().cleanup()
+            if self.fail_cleanup:
+                self.fail_cleanup = False
+                raise RuntimeError("Cleanup failed after closing")
+
+    first, second = StackServer(live, failures=1), FailsOnceAfterClosing(live)
+    async with MCPServerManager([first, second]) as manager:
+        assert manager.active_servers == [second]
+        await manager.cleanup_all()
+        assert live == []
+        assert str(manager.errors[second]) == "Cleanup failed after closing"
+
+        assert await manager.reconnect() == [first]
+        assert await manager.connect_all() == [first, second]
+        assert live == [first, second]
+
+    assert live == []
+    assert manager.errors == {}
+
+
+@pytest.mark.asyncio
 async def test_failed_servers_snapshot_mutation_does_not_suppress_reconnect() -> None:
     server = FlakyServer(failures=1)
 
@@ -923,14 +1083,16 @@ async def test_manager_reconnect_cleans_partial_failure_before_retry(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("connect_in_parallel", [False, True])
+@pytest.mark.parametrize("failed_only", [True, False])
 async def test_manager_reconnect_does_not_retry_after_cleanup_failure(
     connect_in_parallel: bool,
+    failed_only: bool,
 ) -> None:
     server = PartialFailureServer(fail_cleanup=True)
     manager = MCPServerManager([server], connect_in_parallel=connect_in_parallel)
 
     await manager.connect_all()
-    await manager.reconnect()
+    await manager.reconnect(failed_only=failed_only)
 
     assert manager.active_servers == []
     assert manager.failed_servers == [server]
@@ -944,6 +1106,126 @@ async def test_manager_reconnect_does_not_retry_after_cleanup_failure(
         assert str(worker.cleanup_error) == "cleanup failed"
     else:
         assert manager._workers == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error_type", [RuntimeError, asyncio.CancelledError])
+async def test_full_reconnect_preserves_live_handle_until_cleanup_succeeds(
+    error_type: type[BaseException],
+) -> None:
+    first, dirty, last = CleanupAwareServer(), HandleCountingServer(), CleanupAwareServer()
+    manager = MCPServerManager([first, dirty, last], strict=True)
+    error = error_type("cleanup failed")
+    async with manager:
+        dirty.cleanup_error = error
+        assert await manager.reconnect(failed_only=False) == [first, last]
+        assert manager.failed_servers == [dirty]
+        assert manager.errors == {dirty: error}
+        assert dirty.live_handles == 1
+        assert first.connect_calls == last.connect_calls == 2
+
+        dirty.cleanup_error = None
+        assert await manager.reconnect() == [first, dirty, last]
+        assert manager.failed_servers == []
+        assert manager.errors == {}
+        assert dirty.connect_calls == 2
+        assert dirty.live_handles == 1
+        assert first.connect_calls == last.connect_calls == 2
+    assert dirty.live_handles == 0
+
+
+@pytest.mark.asyncio
+async def test_full_reconnect_keeps_retry_order_when_cleanup_is_cancelled() -> None:
+    events: list[tuple[str, MCPServer]] = []
+
+    class OrderedServer(HandleCountingServer):
+        async def connect(self) -> None:
+            events.append(("connect", self))
+            await super().connect()
+
+        async def cleanup(self) -> None:
+            events.append(("cleanup", self))
+            await super().cleanup()
+
+    cancelled, first, last = OrderedServer(), OrderedServer(), OrderedServer()
+    manager = MCPServerManager([cancelled, first, last], suppress_cancelled_error=False)
+    first_error, last_error = RuntimeError("first"), RuntimeError("last")
+    async with manager:
+        first.cleanup_error, last.cleanup_error = first_error, last_error
+        cancelled.cleanup_error = asyncio.CancelledError()
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await manager.reconnect(failed_only=False)
+            assert manager.failed_servers == [first, last]
+            assert manager.errors == {first: first_error, last: last_error}
+        finally:
+            cancelled.cleanup_error = first.cleanup_error = last.cleanup_error = None
+        events.clear()
+        await manager.reconnect()
+        assert events == [
+            ("cleanup", last),
+            ("cleanup", first),
+            ("connect", first),
+            ("connect", last),
+        ]
+
+
+@pytest.mark.asyncio
+async def test_parallel_full_reconnect_keeps_earlier_failure_when_cleanup_is_cancelled() -> None:
+    cancelled, dirty = HandleCountingServer(), HandleCountingServer()
+    manager = MCPServerManager(
+        [cancelled, dirty], suppress_cancelled_error=False, connect_in_parallel=True
+    )
+    error = RuntimeError("cleanup failed")
+    async with manager:
+        dirty.cleanup_error = error
+        cancelled.cleanup_error = asyncio.CancelledError()
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await manager.reconnect(failed_only=False)
+            assert manager.failed_servers == [dirty]
+            assert manager.errors == {dirty: error}
+            assert dirty.connect_calls == 1
+        finally:
+            cancelled.cleanup_error = dirty.cleanup_error = None
+            manager.suppress_cancelled_error = True
+
+
+@pytest.mark.asyncio
+async def test_full_reconnect_preserves_strict_parallel_cleanup_error() -> None:
+    dirty, healthy = HandleCountingServer(), CleanupAwareServer()
+    manager = MCPServerManager([dirty, healthy], strict=True, connect_in_parallel=True)
+    error = RuntimeError("cleanup failed")
+    async with manager:
+        dirty.cleanup_error = error
+        with pytest.raises(RuntimeError, match="cleanup failed") as raised:
+            await manager.reconnect(failed_only=False)
+        assert raised.value is error
+        assert manager.active_servers == [healthy]
+        assert manager.failed_servers == [dirty]
+        assert manager.errors == {dirty: error}
+        assert dirty.connect_calls == 1
+        assert healthy.connect_calls == 2
+
+
+@pytest.mark.asyncio
+async def test_full_reconnect_keeps_cleanup_failure_on_strict_connect_error() -> None:
+    first, dirty = FlakyServer(failures=0), HandleCountingServer()
+    manager = MCPServerManager([first, dirty], strict=True)
+    error = RuntimeError("cleanup failed")
+    async with manager:
+        dirty.cleanup_error = error
+        first.failures_remaining = 1
+        with pytest.raises(RuntimeError, match="connect failed") as raised:
+            await manager.reconnect(failed_only=False)
+        assert manager.active_servers == []
+        assert manager.failed_servers == [first, dirty]
+        assert manager.errors == {first: raised.value, dirty: error}
+
+        dirty.cleanup_error = None
+        assert await manager.reconnect() == [first, dirty]
+        assert manager.failed_servers == []
+        assert manager.errors == {}
 
 
 @pytest.mark.asyncio

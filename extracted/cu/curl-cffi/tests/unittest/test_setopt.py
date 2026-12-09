@@ -74,9 +74,7 @@ def test_explicit_http3_uses_cached_extension_order(monkeypatch):
         utils,
         "_load_named_fingerprint",
         lambda target: Fingerprint(
-            tls_extension_order=(
-                "0-10-11-13-16-23-35-43-45-51-65281-5-18"
-            ),
+            tls_extension_order=("0-10-11-13-16-23-35-43-45-51-65281-5-18"),
             tls_signed_cert_timestamps=True,
             http3_tls_extension_order=http3_extension_order,
         ),
@@ -164,6 +162,7 @@ def test_set_extra_fp_sets_extra_fingerprint_options():
         tls_signature_algorithms=["rsa_pss_rsae_sha256", "ecdsa_secp256r1_sha256"],
         tls_min_version=CurlSslVersion.TLSv1_3,
         tls_grease=True,
+        tls_grease_sigalgs=True,
         tls_permute_extensions=True,
         tls_cert_compression="zlib",
         tls_delegated_credential="ecdsa_secp256r1_sha256",
@@ -187,6 +186,7 @@ def test_set_extra_fp_sets_extra_fingerprint_options():
         CurlSslVersion.TLSv1_3 | CurlSslVersion.MAX_DEFAULT
     )
     assert curl.options[CurlOpt.TLS_GREASE] == 1
+    assert curl.options[CurlOpt.TLS_GREASE_SIGALGS] == 1
     assert curl.options[CurlOpt.SSL_PERMUTE_EXTENSIONS] == 1
     assert curl.options[CurlOpt.SSL_CERT_COMPRESSION] == "zlib"
     assert curl.options[CurlOpt.TLS_DELEGATED_CREDENTIALS] == ("ecdsa_secp256r1_sha256")
@@ -214,6 +214,7 @@ def test_set_extra_fp_honors_explicit_false_and_zero_values():
     curl = FakeCurl()
     extra_fp = ExtraFingerprints(
         tls_grease=False,
+        tls_grease_sigalgs=False,
         tls_permute_extensions=False,
         http2_stream_exclusive=0,
     )
@@ -221,6 +222,7 @@ def test_set_extra_fp_honors_explicit_false_and_zero_values():
     utils.set_extra_fp(curl, extra_fp)
 
     assert curl.options[CurlOpt.TLS_GREASE] == 0
+    assert curl.options[CurlOpt.TLS_GREASE_SIGALGS] == 0
     assert curl.options[CurlOpt.SSL_PERMUTE_EXTENSIONS] == 0
     assert curl.options[CurlOpt.STREAM_EXCLUSIVE] == 0
 

@@ -58,7 +58,7 @@ use temporalio_common::{
     protos::{
         VERSION_SEARCH_ATTR_KEY,
         coresdk::{
-            common::{NamespacedWorkflowExecution, VersioningIntent},
+            common::{LocalActivityOrigin, NamespacedWorkflowExecution, VersioningIntent},
             workflow_activation::{
                 self, NotifyHasPatch, UpdateRandomSeed, WorkflowActivation, workflow_activation_job,
             },
@@ -527,11 +527,9 @@ impl WorkflowMachines {
     /// sent off to the server. They are not removed from the internal queue, that happens when
     /// corresponding history events from the server are being handled.
     pub(crate) fn get_commands(&self) -> impl Iterator<Item = ProtoCommand> + '_ {
-        // Since we're about to write a WFT, record any internal flags we know about which aren't
-        // already recorded.
         (*self.observed_internal_flags)
             .borrow_mut()
-            .write_all_known();
+            .write_legacy_flags();
         self.commands
             .iter()
             .filter(|c| !self.machine(c.machine).is_final_state())
@@ -642,6 +640,7 @@ impl WorkflowMachines {
             && !self.replaying
             && self.last_history_from_server.previous_wft_started_id == 0
         {
+            // The first completion commits the replay mode even if this task needs no chunking.
             flags.try_use(CoreInternalFlags::DisableWorkflowTaskChunking, true);
         }
         flags.gather_for_wft_complete()
@@ -653,6 +652,7 @@ impl WorkflowMachines {
             .add_lang_used(flags);
     }
 
+    /// Pass `should_record = false` during replay to check history without adopting a new flag.
     pub(crate) fn try_use_flag(&self, flag: CoreInternalFlags, should_record: bool) -> bool {
         self.observed_internal_flags
             .borrow_mut()
@@ -1548,7 +1548,7 @@ impl WorkflowMachines {
                 }
                 WFCommandVariant::AddLocalActivity(attrs) => {
                     let seq = attrs.seq;
-                    let attrs: ValidScheduleLA = ValidScheduleLA::from_schedule_la(
+                    let mut attrs: ValidScheduleLA = ValidScheduleLA::from_schedule_la(
                         attrs,
                         annotations.metadata,
                         annotations.event_group_markers,
@@ -1556,6 +1556,16 @@ impl WorkflowMachines {
                     .map_err(|e| {
                         fatal!("Invalid schedule local activity request (seq {seq}): {e}")
                     })?;
+                    // The first schedule gives a Local Activity its origin, also on replay. A
+                    // retry after a backoff timer has the origin that lang passed on.
+                    if attrs.local_activity_origin.is_none()
+                        && attrs.original_schedule_time.is_none()
+                    {
+                        attrs.local_activity_origin = Some(LocalActivityOrigin {
+                            seq,
+                            activity_id: attrs.activity_id.clone(),
+                        });
+                    }
                     let (la, mach_resp) = new_local_activity(
                         attrs,
                         self.replaying,

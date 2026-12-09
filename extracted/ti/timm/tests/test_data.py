@@ -6,19 +6,21 @@ import pytest
 import torch
 from PIL import Image
 
+import timm.data.dataset_factory as dataset_factory
 from timm.data import create_dataset, create_loader, create_naflex_loader, create_reader, create_transform
-from timm.data.loader import MultiEpochsDataLoader
+from timm.data.loader import MultiEpochsDataLoader, PrefetchLoader
 from timm.data.naflex_loader import NaFlexPrefetchLoader
 from timm.data.auto_augment import (
     _HPARAMS_DEFAULT,
     AugMixAugment,
+    AugmentOp,
     AutoAugment,
     RandAugment,
     augment_and_mix_transform,
     auto_augment_transform,
     rand_augment_transform,
 )
-from timm.data.mixup import rand_bbox_minmax
+from timm.data.mixup import FastCollateMixup, rand_bbox_minmax
 
 
 def test_hfds_sliced_imagefolder_split(tmp_path, monkeypatch):
@@ -69,6 +71,42 @@ def test_torch_dataset_name_case_insensitive(tmp_path):
     Image.new('RGB', (2, 2)).save(tmp_path / 'cat' / '0.png')
     dataset = create_dataset('Torch/Image_Folder', root=str(tmp_path), search_split=False)
     assert len(dataset) == 1
+
+
+def test_torch_boolean_split_validation(monkeypatch):
+    monkeypatch.setitem(dataset_factory._TORCH_BASIC_DS, 'cifar10', lambda train, **kwargs: train)
+    monkeypatch.setattr(dataset_factory, 'has_qmnist', True)
+    monkeypatch.setattr(dataset_factory, 'QMNIST', lambda train, **kwargs: train)
+
+    for name in ('torch/cifar10', 'torch/qmnist'):
+        for split in ('train', 'training'):
+            assert create_dataset(name, split=split) is True
+        for split in ('test', 'val', 'validation', 'eval'):
+            assert create_dataset(name, split=split) is False
+        for split in ('train[:100]', 'train+test', 'trn'):
+            with pytest.raises(ValueError, match='Unsupported split'):
+                create_dataset(name, split=split)
+
+
+def test_folder_search_split_validation(tmp_path):
+    for folder, count in (('train', 1), ('val', 2), ('train+extra', 3), ('data[v2]', 4)):
+        class_dir = tmp_path / folder / 'cat'
+        class_dir.mkdir(parents=True)
+        for idx in range(count):
+            Image.new('RGB', (2, 2)).save(class_dir / f'{idx}.png')
+
+    assert len(create_dataset('', root=str(tmp_path), split='training')) == 1
+    assert len(create_dataset('', root=str(tmp_path), split='validation')) == 2
+    assert len(create_dataset('', root=str(tmp_path), split='train+extra')) == 3
+    assert len(create_dataset('', root=str(tmp_path), split='data[v2]')) == 4
+    assert len(create_dataset('', root=str(tmp_path / 'val'), split='validation')) == 2
+
+    for name in ('', 'torch/image_folder'):
+        for split in (
+            'train[:1]', 'train[:80%]', 'train[4shard]', 'train+val', 'train + validation', 'train[:1]+val[:1]',
+        ):
+            with pytest.raises(ValueError, match='TFDS and Hugging Face'):
+                create_dataset(name, root=str(tmp_path), split=split)
 
 
 @pytest.mark.parametrize('count', [None, 4])
@@ -184,6 +222,43 @@ def test_multi_epochs_loader_follows_sampler_epoch():
         assert torch.cat([x for x, in loader]).tolist() == expected
 
 
+def test_fast_collate_mixup_toggle_persistent_workers():
+    labels = torch.arange(8)
+    images = (labels * 32).to(torch.uint8).view(8, 1, 1, 1).expand(8, 3, 4, 4)
+    dataset = torch.utils.data.TensorDataset(images, labels)
+    loader = PrefetchLoader(
+        torch.utils.data.DataLoader(
+            dataset,
+            batch_size=4,
+            num_workers=2,
+            persistent_workers=True,
+            collate_fn=FastCollateMixup(mixup_alpha=1., num_classes=8, label_smoothing=0.),
+            generator=torch.Generator().manual_seed(7),
+        ),
+        device=torch.device('cpu'),
+        mean=(0., 0., 0.),
+        std=(1., 1., 1.),
+    )
+
+    _, mixed_targets = zip(*loader)
+    mixed_targets = torch.cat(mixed_targets)
+    assert torch.all((mixed_targets > 0).sum(dim=-1) == 2)
+
+    loader.mixup_enabled = False
+    assert not loader.mixup_enabled
+    unmixed_images, unmixed_targets = zip(*loader)
+    torch.testing.assert_close(
+        torch.cat(unmixed_targets),
+        torch.nn.functional.one_hot(labels, num_classes=8).float(),
+    )
+    torch.testing.assert_close(torch.cat(unmixed_images), images.float() / 255.)
+
+    loader.mixup_enabled = True
+    assert loader.mixup_enabled
+    _, remixed_targets = zip(*loader)
+    assert torch.all((torch.cat(remixed_targets) > 0).sum(dim=-1) == 2)
+
+
 class _PatchDictDataset(torch.utils.data.Dataset):
     """NaFlex style patch dicts where every patch value equals the sample index."""
 
@@ -294,6 +369,19 @@ def test_auto_augment_factory_accepts_default_none_hparams(factory, config_str, 
     # the setdefault() calls must not leak magnitude_std into the shared module-level default,
     # which would otherwise pin the value for every later call that relies on the defaults.
     assert _HPARAMS_DEFAULT == before
+
+
+@pytest.mark.parametrize('op_name, magnitude', [
+    ('Posterize', 2),            # 'keep 0 of 4 MSB' below level 2.5, e.g. ('Posterize', 0.8, 2) in AutoAugment 'v0'
+    ('PosterizeIncreasing', 10),  # 'keep 0 MSB' at the highest level, e.g. 'rand-m9-mstd0.5-inc1' after noise
+])
+def test_posterize_zero_bits(op_name, magnitude):
+    # The posterize level mappings reach 0 bits to keep. Pillow 13's ImageOps.posterize() rejects that with a
+    # ValueError, which crashed dataloader workers for common recipes. 0 bits is an all-black image as before.
+    img = Image.fromarray(np.random.RandomState(0).randint(0, 256, (8, 8, 3), dtype=np.uint8))
+    out = AugmentOp(op_name, prob=1.0, magnitude=magnitude)(img)
+    assert out.mode == 'RGB' and out.size == img.size
+    assert not np.asarray(out).any()
 
 
 @pytest.mark.parametrize('config_str, expected_increasing', [

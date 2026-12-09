@@ -571,7 +571,12 @@ class CoverageContext:
         # Also shared: which references name a schema that points nowhere, answered once per document.
         self._leaf_reference_cache: dict[str, bool] = _leaf_reference_cache if _leaf_reference_cache is not None else {}
         self.allow_extra_parameters = allow_extra_parameters
-        self.wire = WireSemantics(location=location, media_type=media_type, is_required=is_required)
+        self.wire = WireSemantics(
+            location=location,
+            media_type=media_type,
+            is_required=is_required,
+            excluded_characters=self.alphabet.exclude_characters if location == ParameterLocation.HEADER else "",
+        )
         self.session = session if session is not None else DEFAULT_GENERATION_SESSION
         # How deep the walk is inside each reference, shared with every context derived from this one.
         self.expanding = expanding if expanding is not None else {}
@@ -1605,6 +1610,13 @@ def _merge_all_of(schema: JsonSchemaObject, *, judge_inherited_names: bool = Fal
     ):
         # Beside `prefixItems`, `items` skips the prefix positions, which a branch with another prefix still judges.
         return None
+    if any(key in branch for branch in folded_branches[1:] for key in ("unevaluatedProperties", "unevaluatedItems")):
+        # Inside a branch, these see only what that branch evaluates, not the names or items its siblings declare.
+        return None
+    for flag, bound in (("exclusiveMinimum", "minimum"), ("exclusiveMaximum", "maximum")):
+        # A Draft 4 boolean flag applies only to the bound in its own branch; the merged bound may come from another.
+        if len({branch.get(flag) is True for branch in folded_branches if bound in branch or flag in branch}) > 1:
+            return None
     contains_bounds = {
         (branch.get("minContains", 1), branch.get("maxContains")) for branch in folded_branches if "contains" in branch
     }
@@ -4041,7 +4053,11 @@ def _negative_items(
         if prefix is None:
             # The leading positions cannot be filled soundly, so an `items` value has nowhere to sit.
             return
-        yield from _negative_array_items(ctx, value, prefix=prefix, min_items=min_items)
+        reads_back_valid = _sent_text_judge(ctx, schema)
+        for negative in _negative_array_items(ctx, value, prefix=prefix, min_items=min_items):
+            # A parameter array travels as text, which a non-array `type` may accept, e.g. `[0]` as the string "0".
+            if not reads_back_valid(negative.value):
+                yield negative
     elif isinstance(value, list):
         yield from _negative_prefix_items(ctx, value)
 
@@ -4344,7 +4360,17 @@ def _negative_format(
     # Draws can be slow, so cache by shape; the same shape recurs across operations.
     try:
         shape = {k: v for k, v in without_format.items() if k not in _UNDRAWN_KEYWORDS and not k.startswith("x-")}
-        cache_key = ("negative_format", ctx.schema_key(shape), format, validator_cls)
+        cache_key = (
+            "negative_format",
+            ctx.schema_key(shape),
+            format,
+            validator_cls,
+            ctx.session.token_for(ctx.custom_formats),
+            ctx.session.token_for(ctx.update_pattern),
+            ctx.alphabet,
+            ctx.location,
+            ctx.media_type,
+        )
     except (TypeError, ValueError):
         cache_key = None
     if cache_key is not None:

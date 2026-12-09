@@ -822,6 +822,9 @@ class BraintrustState:
                 )
             }
         )
+        # Rebind the live uploader, keeping its queue, to the new credentials.
+        if other._api_conn is not None and self._global_bg_logger.has_succeeded:
+            self._global_bg_logger.get().internal_replace_api_conn(other._api_conn)
 
     def login(
         self,
@@ -836,15 +839,18 @@ class BraintrustState:
                 # We have already logged in. If any provided login inputs disagree
                 # with our existing settings, raise an Exception warning the user to
                 # try again with `force_login=True`.
-                def check_updated_param(varname, arg, orig):
+                def check_updated_param(varname, arg, orig, secret=False):
                     if arg is not None and orig is not None and arg != orig:
+                        mismatch = (
+                            f"{varname} than original" if secret else f"{varname} ({arg}) than original ({orig})"
+                        )
                         raise Exception(
-                            f"Re-logging in with different {varname} ({arg}) than original ({orig}). To force re-login, pass `force_login=True`"
+                            f"Re-logging in with different {mismatch}. To force re-login, pass `force_login=True`"
                         )
 
                 sanitized_api_key = HTTPConnection.sanitize_token(api_key) if api_key else None
                 check_updated_param("app_url", app_url, self.app_url)
-                check_updated_param("api_key", sanitized_api_key, self.login_token)
+                check_updated_param("api_key", sanitized_api_key, self.login_token, secret=True)
                 check_updated_param("org_name", org_name, self.org_name)
                 return
 
@@ -1350,15 +1356,27 @@ class _HTTPBackgroundLogger:
                     else:
                         raise
 
+    def _cached_max_request_size(self) -> dict[str, Any] | None:
+        # Logging in rebinds api_conn, possibly to another server. Preset limits have no api_conn.
+        result = self._max_request_size_result
+        if result is None:
+            return None
+        api_conn = result.get("api_conn")
+        return result if api_conn is None or api_conn is self.api_conn else None
+
     def _get_max_request_size(self) -> dict[str, Any]:
-        if self._max_request_size_result is not None:
-            return self._max_request_size_result
+        result = self._cached_max_request_size()
+        if result is not None:
+            return result
         with self._max_request_size_lock:
-            if self._max_request_size_result is not None:
-                return self._max_request_size_result
+            result = self._cached_max_request_size()
+            if result is not None:
+                return result
             server_limit: int | None = None
+            api_conn = self.api_conn
+            conn = None
             try:
-                conn = self.api_conn.get()
+                conn = api_conn.get()
                 info = conn.get_json("version")
                 limit = info.get("logs3_payload_max_bytes")
                 if isinstance(limit, (int, float)) and int(limit) > 0:
@@ -1376,9 +1394,14 @@ class _HTTPBackgroundLogger:
                 )
             elif valid_server_limit is not None:
                 max_request_size = valid_server_limit
+            # A lazy login inside api_conn.get() rebinds us to the same connection.
+            current = self.api_conn
+            if conn is not None and current is not api_conn and current.get() is conn:
+                api_conn = current
             self._max_request_size_result = {
                 "max_request_size": max_request_size,
                 "can_use_overflow": can_use_overflow,
+                "api_conn": api_conn,
             }
             return self._max_request_size_result
 
@@ -1559,7 +1582,6 @@ class _HTTPBackgroundLogger:
         obj_response.raise_for_status()
 
     def _submit_logs_request(self, items: Sequence[LogItemWithMeta], max_request_size_result: dict[str, Any]):
-        conn = self.api_conn.get()
         dataStr = construct_logs3_data(items)
         data_bytes = dataStr.encode("utf-8")
         payload_bytes = len(data_bytes)
@@ -1586,6 +1608,8 @@ class _HTTPBackgroundLogger:
             start_time = time.time()
             resp = None
             error = None
+            # Per attempt, so a retry uses credentials from a forced login.
+            conn = self.api_conn.get()
             try:
                 if overflow_rows:
                     if overflow_upload is None:
@@ -2738,9 +2762,6 @@ def login_to_state(
         proxy_connection = state.proxy_conn()
         proxy_connection.set_token(api_key)
         proxy_connection.make_long_lived()
-
-    # Replace the global logger's api_conn with this one.
-    state.login_replace_api_conn(conn)
 
     return state
 

@@ -10,20 +10,32 @@ import warnings
 from datadog_api_client.api_client import ApiClient, Endpoint as _Endpoint
 from datadog_api_client.configuration import Configuration
 from datadog_api_client.model_utils import (
+    datetime,
     set_attribute_from_path,
     get_attribute_from_path,
     UnsetType,
     unset,
 )
+from datadog_api_client.v2.model.escalation_policies import EscalationPolicies
+from datadog_api_client.v2.model.escalation_policy_list_item import EscalationPolicyListItem
 from datadog_api_client.v2.model.escalation_policy import EscalationPolicy
 from datadog_api_client.v2.model.escalation_policy_create_request import EscalationPolicyCreateRequest
 from datadog_api_client.v2.model.escalation_policy_update_request import EscalationPolicyUpdateRequest
+from datadog_api_client.v2.model.on_call_pages_response import OnCallPagesResponse
+from datadog_api_client.v2.model.on_call_pages_sort import OnCallPagesSort
+from datadog_api_client.v2.model.on_call_page_data import OnCallPageData
+from datadog_api_client.v2.model.on_call_page_response import OnCallPageResponse
+from datadog_api_client.v2.model.create_on_call_page_comment_request import CreateOnCallPageCommentRequest
 from datadog_api_client.v2.model.schedules import Schedules
 from datadog_api_client.v2.model.schedule_list_item import ScheduleListItem
 from datadog_api_client.v2.model.schedule import Schedule
 from datadog_api_client.v2.model.schedule_create_request import ScheduleCreateRequest
 from datadog_api_client.v2.model.schedule_update_request import ScheduleUpdateRequest
 from datadog_api_client.v2.model.shift import Shift
+from datadog_api_client.v2.model.overrides import Overrides
+from datadog_api_client.v2.model.override_data import OverrideData
+from datadog_api_client.v2.model.override_create_response import OverrideCreateResponse
+from datadog_api_client.v2.model.create_overrides_request import CreateOverridesRequest
 from datadog_api_client.v2.model.schedule_on_call_responders import ScheduleOnCallResponders
 from datadog_api_client.v2.model.team_on_call_responders import TeamOnCallResponders
 from datadog_api_client.v2.model.team_routing_rules import TeamRoutingRules
@@ -73,6 +85,32 @@ class OnCallApi:
             api_client=api_client,
         )
 
+        self._create_on_call_page_comment_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/on-call/pages/{page_id}/comments",
+                "operation_id": "create_on_call_page_comment",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "page_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "page_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (CreateOnCallPageCommentRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["*/*"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._create_on_call_schedule_endpoint = _Endpoint(
             settings={
                 "response_type": (Schedule,),
@@ -91,6 +129,37 @@ class OnCallApi:
                 "body": {
                     "required": True,
                     "openapi_types": (ScheduleCreateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._create_schedule_overrides_endpoint = _Endpoint(
+            settings={
+                "response_type": (OverrideCreateResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/on-call/schedules/{schedule_id}/overrides",
+                "operation_id": "create_schedule_overrides",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "schedule_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "schedule_id",
+                    "location": "path",
+                },
+                "include": {
+                    "openapi_types": (str,),
+                    "attribute": "include",
+                    "location": "query",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (CreateOverridesRequest,),
                     "location": "body",
                 },
             },
@@ -196,6 +265,35 @@ class OnCallApi:
             api_client=api_client,
         )
 
+        self._delete_schedule_override_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/on-call/schedules/{schedule_id}/overrides/{override_id}",
+                "operation_id": "delete_schedule_override",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "schedule_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "schedule_id",
+                    "location": "path",
+                },
+                "override_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "override_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
         self._delete_user_notification_channel_endpoint = _Endpoint(
             settings={
                 "response_type": None,
@@ -274,6 +372,29 @@ class OnCallApi:
                     "openapi_types": (str,),
                     "attribute": "include",
                     "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_on_call_page_endpoint = _Endpoint(
+            settings={
+                "response_type": (OnCallPageResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/on-call/pages/{page_id}",
+                "operation_id": "get_on_call_page",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "page_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "page_id",
+                    "location": "path",
                 },
             },
             headers_map={
@@ -500,6 +621,114 @@ class OnCallApi:
             api_client=api_client,
         )
 
+        self._list_on_call_escalation_policies_endpoint = _Endpoint(
+            settings={
+                "response_type": (EscalationPolicies,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/on-call/escalation-policies",
+                "operation_id": "list_on_call_escalation_policies",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 50,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+                "page_number": {
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
+                    "location": "query",
+                },
+                "filter_query": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[query]",
+                    "location": "query",
+                },
+                "filter_team_id": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[team_id]",
+                    "location": "query",
+                },
+                "filter_user_id": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[user_id]",
+                    "location": "query",
+                },
+                "filter_schedule_id": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[schedule_id]",
+                    "location": "query",
+                },
+                "filter_tags": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[tags]",
+                    "location": "query",
+                },
+                "filter_tags_any": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[tags_any]",
+                    "location": "query",
+                },
+                "include": {
+                    "openapi_types": (str,),
+                    "attribute": "include",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_on_call_pages_endpoint = _Endpoint(
+            settings={
+                "response_type": (OnCallPagesResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/on-call/pages",
+                "operation_id": "list_on_call_pages",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 1000,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+                "page_number": {
+                    "validation": {
+                        "inclusive_minimum": 0,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
+                    "location": "query",
+                },
+                "filter_query": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[query]",
+                    "location": "query",
+                },
+                "sort": {
+                    "openapi_types": (OnCallPagesSort,),
+                    "attribute": "sort",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._list_on_call_schedules_endpoint = _Endpoint(
             settings={
                 "response_type": (Schedules,),
@@ -528,6 +757,59 @@ class OnCallApi:
                 "include": {
                     "openapi_types": (str,),
                     "attribute": "include",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_schedule_overrides_endpoint = _Endpoint(
+            settings={
+                "response_type": (Overrides,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/on-call/schedules/{schedule_id}/overrides",
+                "operation_id": "list_schedule_overrides",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "schedule_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "schedule_id",
+                    "location": "path",
+                },
+                "filter_start": {
+                    "required": True,
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[start]",
+                    "location": "query",
+                },
+                "filter_end": {
+                    "required": True,
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[end]",
+                    "location": "query",
+                },
+                "include": {
+                    "openapi_types": (str,),
+                    "attribute": "include",
+                    "location": "query",
+                },
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 50,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+                "page_number": {
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
                     "location": "query",
                 },
             },
@@ -741,6 +1023,27 @@ class OnCallApi:
 
         return self._create_on_call_escalation_policy_endpoint.call_with_http_info(**kwargs)
 
+    def create_on_call_page_comment(
+        self,
+        page_id: str,
+        body: CreateOnCallPageCommentRequest,
+    ) -> None:
+        """Create On-Call Page comment.
+
+        Add a comment to the timeline of an On-Call Page.
+
+        :param page_id: The ID of the Page, or its key.
+        :type page_id: str
+        :type body: CreateOnCallPageCommentRequest
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["page_id"] = page_id
+
+        kwargs["body"] = body
+
+        return self._create_on_call_page_comment_endpoint.call_with_http_info(**kwargs)
+
     def create_on_call_schedule(
         self,
         body: ScheduleCreateRequest,
@@ -763,6 +1066,34 @@ class OnCallApi:
         kwargs["body"] = body
 
         return self._create_on_call_schedule_endpoint.call_with_http_info(**kwargs)
+
+    def create_schedule_overrides(
+        self,
+        schedule_id: str,
+        body: CreateOverridesRequest,
+        *,
+        include: Union[str, UnsetType] = unset,
+    ) -> OverrideCreateResponse:
+        """Create On-Call schedule overrides.
+
+        Create one or more overrides for the specified On-Call schedule.
+
+        :param schedule_id: The ID of the schedule.
+        :type schedule_id: str
+        :type body: CreateOverridesRequest
+        :param include: Comma-separated list of included relationships to be returned. Allowed values: ``user`` , ``overridden_user`` , ``user.color``.
+        :type include: str, optional
+        :rtype: OverrideCreateResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["schedule_id"] = schedule_id
+
+        if include is not unset:
+            kwargs["include"] = include
+
+        kwargs["body"] = body
+
+        return self._create_schedule_overrides_endpoint.call_with_http_info(**kwargs)
 
     def create_user_notification_channel(
         self,
@@ -840,6 +1171,28 @@ class OnCallApi:
 
         return self._delete_on_call_schedule_endpoint.call_with_http_info(**kwargs)
 
+    def delete_schedule_override(
+        self,
+        schedule_id: str,
+        override_id: str,
+    ) -> None:
+        """Delete On-Call schedule override.
+
+        Delete an override from the specified On-Call schedule.
+
+        :param schedule_id: The ID of the schedule.
+        :type schedule_id: str
+        :param override_id: The ID of the override.
+        :type override_id: str
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["schedule_id"] = schedule_id
+
+        kwargs["override_id"] = override_id
+
+        return self._delete_schedule_override_endpoint.call_with_http_info(**kwargs)
+
     def delete_user_notification_channel(
         self,
         user_id: str,
@@ -908,6 +1261,23 @@ class OnCallApi:
 
         return self._get_on_call_escalation_policy_endpoint.call_with_http_info(**kwargs)
 
+    def get_on_call_page(
+        self,
+        page_id: str,
+    ) -> OnCallPageResponse:
+        """Get On-Call Page.
+
+        Get the details of an On-Call Page.
+
+        :param page_id: The ID of the Page, or its key.
+        :type page_id: str
+        :rtype: OnCallPageResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["page_id"] = page_id
+
+        return self._get_on_call_page_endpoint.call_with_http_info(**kwargs)
+
     def get_on_call_schedule(
         self,
         schedule_id: str,
@@ -974,7 +1344,7 @@ class OnCallApi:
         :type include: str, optional
         :param filter_position: Comma-separated list of positions to retrieve. Allowed values: ``previous`` , ``current`` , ``next``. Defaults to ``current`` if omitted.
         :type filter_position: str, optional
-        :param filter_at_ts: Retrieves the on-call responders at the given timestamp in RFC3339 format (for example, ``2025-05-07T02:53:01Z`` or ``2025-05-07T02:53:01+00:00`` ). When using timezone offsets with ``+`` or ``-`` , ensure proper URL encoding ( ``+`` should be encoded as ``%2B`` ). Defaults to the current time if omitted.
+        :param filter_at_ts: Retrieves the on-call responders at the given timestamp in RFC3339 format (for example, ``2025-05-07T02:53:01Z`` or ``2025-05-07T02:53:01+00:00`` ). If you use a time zone offset with ``+`` , URL-encode the ``+`` as ``%2B``. Defaults to the current time if omitted.
         :type filter_at_ts: str, optional
         :rtype: ScheduleOnCallResponders
         """
@@ -1007,7 +1377,7 @@ class OnCallApi:
         :type schedule_id: str
         :param include: Specifies related resources to include in the response as a comma-separated list. Allowed value: ``user``.
         :type include: str, optional
-        :param filter_at_ts: Retrieves the on-call user at the given timestamp in RFC3339 format (for example, ``2025-05-07T02:53:01Z`` or ``2025-05-07T02:53:01+00:00`` ). When using timezone offsets with ``+`` or ``-`` , ensure proper URL encoding ( ``+`` should be encoded as ``%2B`` ). Defaults to the current time if omitted.
+        :param filter_at_ts: Retrieves the on-call user at the given timestamp in RFC3339 format (for example, ``2025-05-07T02:53:01Z`` or ``2025-05-07T02:53:01+00:00`` ). If you use a time zone offset with ``+`` , URL-encode the ``+`` as ``%2B``. Defaults to the current time if omitted.
         :type filter_at_ts: str, optional
         :rtype: Shift
         """
@@ -1098,6 +1468,240 @@ class OnCallApi:
 
         return self._get_user_notification_rule_endpoint.call_with_http_info(**kwargs)
 
+    def list_on_call_escalation_policies(
+        self,
+        *,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+        filter_team_id: Union[str, UnsetType] = unset,
+        filter_user_id: Union[str, UnsetType] = unset,
+        filter_schedule_id: Union[str, UnsetType] = unset,
+        filter_tags: Union[str, UnsetType] = unset,
+        filter_tags_any: Union[str, UnsetType] = unset,
+        include: Union[str, UnsetType] = unset,
+    ) -> EscalationPolicies:
+        """List On-Call escalation policies.
+
+        Retrieve a paginated list of On-Call escalation policies, sorted by name.
+
+        :param page_size: Number of escalation policies to return per page. The maximum allowed value is 50.
+        :type page_size: int, optional
+        :param page_number: Specific page number to return.
+        :type page_number: int, optional
+        :param filter_query: Search query to filter escalation policies. Supports free-text search on the policy name (case-insensitive) and structured filters on ``team.id`` and ``tags``. When set, ``filter[team_id]`` , ``filter[user_id]`` , and ``filter[schedule_id]`` are ignored. Can't be combined with ``filter[tags]`` or ``filter[tags_any]``.
+        :type filter_query: str, optional
+        :param filter_team_id: Comma-separated list of team IDs. Returns escalation policies that belong to any of these teams or have a step targeting any of them.
+        :type filter_team_id: str, optional
+        :param filter_user_id: Comma-separated list of user IDs. Returns escalation policies with a step targeting any of these users.
+        :type filter_user_id: str, optional
+        :param filter_schedule_id: Comma-separated list of schedule IDs. Returns escalation policies with a step targeting any of these schedules.
+        :type filter_schedule_id: str, optional
+        :param filter_tags: Comma-separated list of ``key:value`` tags. Returns escalation policies that have all of these tags.
+        :type filter_tags: str, optional
+        :param filter_tags_any: Comma-separated list of ``key:value`` tags. Returns escalation policies that have at least one of these tags.
+        :type filter_tags_any: str, optional
+        :param include: Comma-separated list of included relationships to be returned. Allowed values: ``teams`` , ``steps`` , ``steps.targets`` , ``steps.targets.schedule`` , ``user.color``. ``user.color`` populates the ``color`` attribute of users included through ``steps.targets``.
+        :type include: str, optional
+        :rtype: EscalationPolicies
+        """
+        kwargs: Dict[str, Any] = {}
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if filter_team_id is not unset:
+            kwargs["filter_team_id"] = filter_team_id
+
+        if filter_user_id is not unset:
+            kwargs["filter_user_id"] = filter_user_id
+
+        if filter_schedule_id is not unset:
+            kwargs["filter_schedule_id"] = filter_schedule_id
+
+        if filter_tags is not unset:
+            kwargs["filter_tags"] = filter_tags
+
+        if filter_tags_any is not unset:
+            kwargs["filter_tags_any"] = filter_tags_any
+
+        if include is not unset:
+            kwargs["include"] = include
+
+        return self._list_on_call_escalation_policies_endpoint.call_with_http_info(**kwargs)
+
+    def list_on_call_escalation_policies_with_pagination(
+        self,
+        *,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+        filter_team_id: Union[str, UnsetType] = unset,
+        filter_user_id: Union[str, UnsetType] = unset,
+        filter_schedule_id: Union[str, UnsetType] = unset,
+        filter_tags: Union[str, UnsetType] = unset,
+        filter_tags_any: Union[str, UnsetType] = unset,
+        include: Union[str, UnsetType] = unset,
+    ) -> collections.abc.Iterable[EscalationPolicyListItem]:
+        """List On-Call escalation policies.
+
+        Provide a paginated version of :meth:`list_on_call_escalation_policies`, returning all items.
+
+        :param page_size: Number of escalation policies to return per page. The maximum allowed value is 50.
+        :type page_size: int, optional
+        :param page_number: Specific page number to return.
+        :type page_number: int, optional
+        :param filter_query: Search query to filter escalation policies. Supports free-text search on the policy name (case-insensitive) and structured filters on ``team.id`` and ``tags``. When set, ``filter[team_id]`` , ``filter[user_id]`` , and ``filter[schedule_id]`` are ignored. Can't be combined with ``filter[tags]`` or ``filter[tags_any]``.
+        :type filter_query: str, optional
+        :param filter_team_id: Comma-separated list of team IDs. Returns escalation policies that belong to any of these teams or have a step targeting any of them.
+        :type filter_team_id: str, optional
+        :param filter_user_id: Comma-separated list of user IDs. Returns escalation policies with a step targeting any of these users.
+        :type filter_user_id: str, optional
+        :param filter_schedule_id: Comma-separated list of schedule IDs. Returns escalation policies with a step targeting any of these schedules.
+        :type filter_schedule_id: str, optional
+        :param filter_tags: Comma-separated list of ``key:value`` tags. Returns escalation policies that have all of these tags.
+        :type filter_tags: str, optional
+        :param filter_tags_any: Comma-separated list of ``key:value`` tags. Returns escalation policies that have at least one of these tags.
+        :type filter_tags_any: str, optional
+        :param include: Comma-separated list of included relationships to be returned. Allowed values: ``teams`` , ``steps`` , ``steps.targets`` , ``steps.targets.schedule`` , ``user.color``. ``user.color`` populates the ``color`` attribute of users included through ``steps.targets``.
+        :type include: str, optional
+
+        :return: A generator of paginated results.
+        :rtype: collections.abc.Iterable[EscalationPolicyListItem]
+        """
+        kwargs: Dict[str, Any] = {}
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if filter_team_id is not unset:
+            kwargs["filter_team_id"] = filter_team_id
+
+        if filter_user_id is not unset:
+            kwargs["filter_user_id"] = filter_user_id
+
+        if filter_schedule_id is not unset:
+            kwargs["filter_schedule_id"] = filter_schedule_id
+
+        if filter_tags is not unset:
+            kwargs["filter_tags"] = filter_tags
+
+        if filter_tags_any is not unset:
+            kwargs["filter_tags_any"] = filter_tags_any
+
+        if include is not unset:
+            kwargs["include"] = include
+
+        local_page_size = get_attribute_from_path(kwargs, "page_size", 20)
+        endpoint = self._list_on_call_escalation_policies_endpoint
+        set_attribute_from_path(kwargs, "page_size", local_page_size, endpoint.params_map)
+        pagination = {
+            "limit_value": local_page_size,
+            "results_path": "data",
+            "page_param": "page_number",
+            "page_start": 0,
+            "endpoint": endpoint,
+            "kwargs": kwargs,
+        }
+        return endpoint.call_with_http_info_paginated(pagination)
+
+    def list_on_call_pages(
+        self,
+        *,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+        sort: Union[OnCallPagesSort, UnsetType] = unset,
+    ) -> OnCallPagesResponse:
+        """List On-Call Pages.
+
+        Retrieve a paginated list of On-Call Pages, optionally filtered by a search query and sorted by a field.
+
+        :param page_size: Number of On-Call Pages to return per page of results. The maximum allowed value is 1000.
+        :type page_size: int, optional
+        :param page_number: Page of results to return, starting at 0. ``page[number]`` multiplied by ``page[size]`` must be less than 50000.
+        :type page_number: int, optional
+        :param filter_query: Search query to filter Pages. Supports filters such as ``status`` , ``urgency`` , ``team`` , ``service`` , and ``tags`` , for example ``status:triggered``.
+        :type filter_query: str, optional
+        :param sort: Sort Pages by the given field. Only one field is allowed.
+        :type sort: OnCallPagesSort, optional
+        :rtype: OnCallPagesResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if sort is not unset:
+            kwargs["sort"] = sort
+
+        return self._list_on_call_pages_endpoint.call_with_http_info(**kwargs)
+
+    def list_on_call_pages_with_pagination(
+        self,
+        *,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        filter_query: Union[str, UnsetType] = unset,
+        sort: Union[OnCallPagesSort, UnsetType] = unset,
+    ) -> collections.abc.Iterable[OnCallPageData]:
+        """List On-Call Pages.
+
+        Provide a paginated version of :meth:`list_on_call_pages`, returning all items.
+
+        :param page_size: Number of On-Call Pages to return per page of results. The maximum allowed value is 1000.
+        :type page_size: int, optional
+        :param page_number: Page of results to return, starting at 0. ``page[number]`` multiplied by ``page[size]`` must be less than 50000.
+        :type page_number: int, optional
+        :param filter_query: Search query to filter Pages. Supports filters such as ``status`` , ``urgency`` , ``team`` , ``service`` , and ``tags`` , for example ``status:triggered``.
+        :type filter_query: str, optional
+        :param sort: Sort Pages by the given field. Only one field is allowed.
+        :type sort: OnCallPagesSort, optional
+
+        :return: A generator of paginated results.
+        :rtype: collections.abc.Iterable[OnCallPageData]
+        """
+        kwargs: Dict[str, Any] = {}
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if sort is not unset:
+            kwargs["sort"] = sort
+
+        local_page_size = get_attribute_from_path(kwargs, "page_size", 100)
+        endpoint = self._list_on_call_pages_endpoint
+        set_attribute_from_path(kwargs, "page_size", local_page_size, endpoint.params_map)
+        pagination = {
+            "limit_value": local_page_size,
+            "results_path": "data",
+            "page_param": "page_number",
+            "page_start": 0,
+            "endpoint": endpoint,
+            "kwargs": kwargs,
+        }
+        return endpoint.call_with_http_info_paginated(pagination)
+
     def list_on_call_schedules(
         self,
         *,
@@ -1174,6 +1778,111 @@ class OnCallApi:
 
         local_page_size = get_attribute_from_path(kwargs, "page_size", 10)
         endpoint = self._list_on_call_schedules_endpoint
+        set_attribute_from_path(kwargs, "page_size", local_page_size, endpoint.params_map)
+        pagination = {
+            "limit_value": local_page_size,
+            "results_path": "data",
+            "page_param": "page_number",
+            "page_start": 0,
+            "endpoint": endpoint,
+            "kwargs": kwargs,
+        }
+        return endpoint.call_with_http_info_paginated(pagination)
+
+    def list_schedule_overrides(
+        self,
+        schedule_id: str,
+        filter_start: datetime,
+        filter_end: datetime,
+        *,
+        include: Union[str, UnsetType] = unset,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+    ) -> Overrides:
+        """List On-Call schedule overrides.
+
+        Retrieve a list of overrides for the specified On-Call schedule within a given time range.
+
+        :param schedule_id: The ID of the schedule.
+        :type schedule_id: str
+        :param filter_start: Start of the time range to retrieve overrides for, in RFC3339 format (for example, ``2025-05-07T02:53:01Z`` or ``2025-05-07T02:53:01+00:00`` ). If you use a time zone offset with ``+`` , URL-encode the ``+`` as ``%2B``.
+        :type filter_start: datetime
+        :param filter_end: End of the time range to retrieve overrides for, in RFC3339 format (for example, ``2025-05-07T02:53:01Z`` or ``2025-05-07T02:53:01+00:00`` ). If you use a time zone offset with ``+`` , URL-encode the ``+`` as ``%2B``. The time range cannot exceed 45 days.
+        :type filter_end: datetime
+        :param include: Comma-separated list of related resources to include in the response. Allowed values: ``user`` , ``overridden_user`` , ``user.color``.
+        :type include: str, optional
+        :param page_size: Number of overrides to return per page. The maximum allowed value is 50.
+        :type page_size: int, optional
+        :param page_number: Specific page number to return.
+        :type page_number: int, optional
+        :rtype: Overrides
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["schedule_id"] = schedule_id
+
+        kwargs["filter_start"] = filter_start
+
+        kwargs["filter_end"] = filter_end
+
+        if include is not unset:
+            kwargs["include"] = include
+
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        return self._list_schedule_overrides_endpoint.call_with_http_info(**kwargs)
+
+    def list_schedule_overrides_with_pagination(
+        self,
+        schedule_id: str,
+        filter_start: datetime,
+        filter_end: datetime,
+        *,
+        include: Union[str, UnsetType] = unset,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+    ) -> collections.abc.Iterable[OverrideData]:
+        """List On-Call schedule overrides.
+
+        Provide a paginated version of :meth:`list_schedule_overrides`, returning all items.
+
+        :param schedule_id: The ID of the schedule.
+        :type schedule_id: str
+        :param filter_start: Start of the time range to retrieve overrides for, in RFC3339 format (for example, ``2025-05-07T02:53:01Z`` or ``2025-05-07T02:53:01+00:00`` ). If you use a time zone offset with ``+`` , URL-encode the ``+`` as ``%2B``.
+        :type filter_start: datetime
+        :param filter_end: End of the time range to retrieve overrides for, in RFC3339 format (for example, ``2025-05-07T02:53:01Z`` or ``2025-05-07T02:53:01+00:00`` ). If you use a time zone offset with ``+`` , URL-encode the ``+`` as ``%2B``. The time range cannot exceed 45 days.
+        :type filter_end: datetime
+        :param include: Comma-separated list of related resources to include in the response. Allowed values: ``user`` , ``overridden_user`` , ``user.color``.
+        :type include: str, optional
+        :param page_size: Number of overrides to return per page. The maximum allowed value is 50.
+        :type page_size: int, optional
+        :param page_number: Specific page number to return.
+        :type page_number: int, optional
+
+        :return: A generator of paginated results.
+        :rtype: collections.abc.Iterable[OverrideData]
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["schedule_id"] = schedule_id
+
+        kwargs["filter_start"] = filter_start
+
+        kwargs["filter_end"] = filter_end
+
+        if include is not unset:
+            kwargs["include"] = include
+
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        local_page_size = get_attribute_from_path(kwargs, "page_size", 10)
+        endpoint = self._list_schedule_overrides_endpoint
         set_attribute_from_path(kwargs, "page_size", local_page_size, endpoint.params_map)
         pagination = {
             "limit_value": local_page_size,

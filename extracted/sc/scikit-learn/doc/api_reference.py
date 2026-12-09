@@ -149,7 +149,7 @@ API_REFERENCE = {
             {
                 "title": None,
                 "autosummary": [
-                    "AutoPropagatedCallback",
+                    "AutoPropagatedCallbackMixin",
                     "CallbackContext",
                     "CallbackSupportMixin",
                     "FitCallback",
@@ -417,7 +417,7 @@ API_REFERENCE = {
         "sections": [
             {
                 "title": None,
-                "autosummary": ["enable_halving_search_cv", "enable_iterative_imputer"],
+                "autosummary": ["enable_halving_search_cv"],
             },
         ],
     },
@@ -606,7 +606,6 @@ API_REFERENCE = {
                 "autosummary": [
                     "LogisticRegression",
                     "LogisticRegressionCV",
-                    "PassiveAggressiveClassifier",  # TODO(1.10): remove
                     "Perceptron",
                     "RidgeClassifier",
                     "RidgeClassifierCV",
@@ -691,7 +690,6 @@ API_REFERENCE = {
             {
                 "title": "Miscellaneous",
                 "autosummary": [
-                    "PassiveAggressiveRegressor",  # TODO(1.10): remove
                     "enet_path",
                     "lars_path",
                     "lars_path_gram",

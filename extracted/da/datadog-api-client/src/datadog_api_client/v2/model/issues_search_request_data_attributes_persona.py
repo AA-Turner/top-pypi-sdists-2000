@@ -14,9 +14,11 @@ from typing import ClassVar
 
 class IssuesSearchRequestDataAttributesPersona(ModelSimple):
     """
-    Persona for the search. Either track(s) or persona(s) must be specified.
+    Type of application to search errors from: `BROWSER`, `MOBILE`, `BACKEND`, `AGENT` for Agent Observability,
+        or `ALL`. Unlike `track`, `persona` also matches errors sent directly to Error Tracking.
+        Specify `track` or `persona`. If you specify both, the search uses `track`.
 
-    :param value: Must be one of ["ALL", "BROWSER", "MOBILE", "BACKEND"].
+    :param value: Must be one of ["ALL", "BROWSER", "MOBILE", "BACKEND", "AGENT"].
     :type value: str
     """
 
@@ -25,11 +27,13 @@ class IssuesSearchRequestDataAttributesPersona(ModelSimple):
         "BROWSER",
         "MOBILE",
         "BACKEND",
+        "AGENT",
     }
     ALL: ClassVar["IssuesSearchRequestDataAttributesPersona"]
     BROWSER: ClassVar["IssuesSearchRequestDataAttributesPersona"]
     MOBILE: ClassVar["IssuesSearchRequestDataAttributesPersona"]
     BACKEND: ClassVar["IssuesSearchRequestDataAttributesPersona"]
+    AGENT: ClassVar["IssuesSearchRequestDataAttributesPersona"]
 
     @cached_property
     def openapi_types(_):
@@ -42,3 +46,4 @@ IssuesSearchRequestDataAttributesPersona.ALL = IssuesSearchRequestDataAttributes
 IssuesSearchRequestDataAttributesPersona.BROWSER = IssuesSearchRequestDataAttributesPersona("BROWSER")
 IssuesSearchRequestDataAttributesPersona.MOBILE = IssuesSearchRequestDataAttributesPersona("MOBILE")
 IssuesSearchRequestDataAttributesPersona.BACKEND = IssuesSearchRequestDataAttributesPersona("BACKEND")
+IssuesSearchRequestDataAttributesPersona.AGENT = IssuesSearchRequestDataAttributesPersona("AGENT")

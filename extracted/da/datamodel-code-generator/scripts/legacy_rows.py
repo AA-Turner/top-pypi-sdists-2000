@@ -1051,6 +1051,28 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         option="--intersect-merged-allof-members",
     ),
     LegacyRow(
+        "legacy-all-of-literal-keeps-python-re-reference",
+        (
+            "under `--use-site-models-for-constrained-refs`, an allOf site that adds an `enum` or `const` to a `$ref` "
+            "whose `pattern` needs Python's `re` (a lookaround, or syntax Rust rejects) keeps the referenced type and "
+            "does not enforce the listed values, on every output, where the site of a pattern the default engine runs "
+            "becomes an enum of them (`parser/_all_of_values.py:drops_holder_engine_reference`)"
+        ),
+        fix=7887,
+        witness=(
+            "--input",
+            "tests/data/parser/jsonschema/allof_site_constraints_python_engine_kept.json",
+            "--input-file-type",
+            "jsonschema",
+            "--output-model-type",
+            "msgspec.Struct",
+            "--use-site-models-for-constrained-refs",
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+        ),
+    ),
+    LegacyRow(
         "legacy-map-union-of-dicts",
         (
             "without `--use-single-dict-for-object-maps`, patternProperties give a union of dicts, one per rendered "
@@ -2403,9 +2425,9 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         fix=KEEP,
         witness=(
             "--input",
-            "tests/data/avro/official_schema_pass/fixed.avsc",
+            "tests/data/openapi/same_name_objects.yaml",
             "--input-file-type",
-            "avro",
+            "openapi",
             "--target-python-version",
             "3.14",
             "--formatters",
@@ -2963,6 +2985,29 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
             "builtin",
         ),
         option="--singularize-last-word-of-item-names",
+    ),
+    LegacyRow(
+        "legacy-singular-of-singular-words",
+        (
+            "the item model of an array whose name ends in a word with no plural form is named by singularizing that "
+            "word as inflect 7.5.0 does (`home_address` names `HomeAddres`, `equipment` names `EquipmentItem`, "
+            "`ModelResolver._singular_name`); until inflect leaves the dependencies an install of inflect 7.6.0 or "
+            "later, or before 5.6.2, keeps the names that inflect gives, unless "
+            "`--keep-singular-words-in-item-names` keeps the word (`HomeAddressItem`, `Equipment`)"
+        ),
+        fix=KEEP,
+        witness=(
+            "--input",
+            "tests/data/openapi/keep_singular_words_in_item_names.yaml",
+            "--input-file-type",
+            "openapi",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ),
+        option="--keep-singular-words-in-item-names",
     ),
     LegacyRow(
         "legacy-module-suffix-model",
@@ -4719,6 +4764,7 @@ UNTESTED: Final[frozenset[str]] = frozenset({
     "legacy-rw-extra-items-as-written",
     "legacy-same-name-dedup",
     "legacy-self-reference-array-untyped",
+    "legacy-singular-of-singular-words",
     "legacy-spelled-union-takes-schema-type",
     "legacy-stale-dedup-keys",
     "legacy-stdlib-annotated",

@@ -15,10 +15,16 @@ from datadog_api_client.model_utils import (
     get_attribute_from_path,
     UnsetType,
     unset,
+    UUID,
 )
 from datadog_api_client.v2.model.active_billing_dimensions_response import ActiveBillingDimensionsResponse
 from datadog_api_client.v2.model.monthly_cost_attribution_response import MonthlyCostAttributionResponse
 from datadog_api_client.v2.model.sort_direction import SortDirection
+from datadog_api_client.v2.model.temporary_grant_request_list_response import TemporaryGrantRequestListResponse
+from datadog_api_client.v2.model.temporary_grant_request_status import TemporaryGrantRequestStatus
+from datadog_api_client.v2.model.temporary_grant_request_data import TemporaryGrantRequestData
+from datadog_api_client.v2.model.temporary_grant_request_response import TemporaryGrantRequestResponse
+from datadog_api_client.v2.model.temporary_grant_request_decision_request import TemporaryGrantRequestDecisionRequest
 from datadog_api_client.v2.model.usage_application_security_monitoring_response import (
     UsageApplicationSecurityMonitoringResponse,
 )
@@ -27,6 +33,8 @@ from datadog_api_client.v2.model.cost_by_org_response import CostByOrgResponse
 from datadog_api_client.v2.model.cost_aggregation_type import CostAggregationType
 from datadog_api_client.v2.model.hourly_usage_response import HourlyUsageResponse
 from datadog_api_client.v2.model.usage_lambda_traced_invocations_response import UsageLambdaTracedInvocationsResponse
+from datadog_api_client.v2.model.monthly_resources_response import MonthlyResourcesResponse
+from datadog_api_client.v2.model.monthly_resources_view import MonthlyResourcesView
 from datadog_api_client.v2.model.usage_observability_pipelines_response import UsageObservabilityPipelinesResponse
 from datadog_api_client.v2.model.projected_cost_response import ProjectedCostResponse
 from datadog_api_client.v2.model.usage_quotas_list_response import UsageQuotasListResponse
@@ -36,6 +44,7 @@ from datadog_api_client.v2.model.usage_quotas_create_request import UsageQuotasC
 from datadog_api_client.v2.model.usage_quota_response import UsageQuotaResponse
 from datadog_api_client.v2.model.usage_quota_update_request import UsageQuotaUpdateRequest
 from datadog_api_client.v2.model.usage_summary_available_fields_response import UsageSummaryAvailableFieldsResponse
+from datadog_api_client.v2.model.temporary_grant_request_create_request import TemporaryGrantRequestCreateRequest
 from datadog_api_client.v2.model.usage_attribution_types_response import UsageAttributionTypesResponse
 
 
@@ -79,6 +88,11 @@ class UsageMeteringApi:
                     "attribute": "include_descendants",
                     "location": "query",
                 },
+                "create_only": {
+                    "openapi_types": (bool,),
+                    "attribute": "create_only",
+                    "location": "query",
+                },
                 "body": {
                     "required": True,
                     "openapi_types": (UsageQuotasCreateRequest,),
@@ -86,6 +100,60 @@ class UsageMeteringApi:
                 },
             },
             headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._create_temporary_grant_request_endpoint = _Endpoint(
+            settings={
+                "response_type": (TemporaryGrantRequestResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/temporary-grant-requests",
+                "operation_id": "create_temporary_grant_request",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (TemporaryGrantRequestCreateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._delete_pending_quota_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/quotas/{quota_namespace}/{id}/pending",
+                "operation_id": "delete_pending_quota",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "include_descendants": {
+                    "openapi_types": (bool,),
+                    "attribute": "include_descendants",
+                    "location": "query",
+                },
+                "quota_namespace": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "quota_namespace",
+                    "location": "path",
+                },
+                "id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
             api_client=api_client,
         )
 
@@ -99,6 +167,11 @@ class UsageMeteringApi:
                 "version": "v2",
             },
             params_map={
+                "include_descendants": {
+                    "openapi_types": (bool,),
+                    "attribute": "include_descendants",
+                    "location": "query",
+                },
                 "quota_namespace": {
                     "required": True,
                     "openapi_types": (str,),
@@ -109,6 +182,52 @@ class UsageMeteringApi:
                     "required": True,
                     "openapi_types": (str,),
                     "attribute": "id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._delete_requested_temporary_grant_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/admin/temporary-grant-requests/{request_id}/grant",
+                "operation_id": "delete_requested_temporary_grant",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "request_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "request_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._delete_temporary_grant_request_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/temporary-grant-requests/{request_id}",
+                "operation_id": "delete_temporary_grant_request",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "request_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "request_id",
                     "location": "path",
                 },
             },
@@ -406,6 +525,29 @@ class UsageMeteringApi:
             api_client=api_client,
         )
 
+        self._get_my_temporary_grant_request_endpoint = _Endpoint(
+            settings={
+                "response_type": (TemporaryGrantRequestResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/temporary-grant-requests/{request_id}",
+                "operation_id": "get_my_temporary_grant_request",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "request_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "request_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._get_projected_cost_endpoint = _Endpoint(
             settings={
                 "response_type": (ProjectedCostResponse,),
@@ -429,6 +571,63 @@ class UsageMeteringApi:
             },
             headers_map={
                 "accept": ["application/json;datetime-format=rfc3339"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_quota_endpoint = _Endpoint(
+            settings={
+                "response_type": (UsageQuotaResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/quotas/{quota_namespace}/{id}",
+                "operation_id": "get_quota",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "include_descendants": {
+                    "openapi_types": (bool,),
+                    "attribute": "include_descendants",
+                    "location": "query",
+                },
+                "quota_namespace": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "quota_namespace",
+                    "location": "path",
+                },
+                "id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_temporary_grant_request_endpoint = _Endpoint(
+            settings={
+                "response_type": (TemporaryGrantRequestResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/admin/temporary-grant-requests/{request_id}",
+                "operation_id": "get_temporary_grant_request",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "request_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "request_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
             },
             api_client=api_client,
         )
@@ -505,6 +704,61 @@ class UsageMeteringApi:
             api_client=api_client,
         )
 
+        self._get_usage_monthly_resources_endpoint = _Endpoint(
+            settings={
+                "response_type": (MonthlyResourcesResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/monthly_resources",
+                "operation_id": "get_usage_monthly_resources",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "filter_billing_dimension": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "filter[billing_dimension]",
+                    "location": "query",
+                },
+                "filter_month": {
+                    "required": True,
+                    "validation": {},
+                    "openapi_types": (str,),
+                    "attribute": "filter[month]",
+                    "location": "query",
+                },
+                "filter_view": {
+                    "required": True,
+                    "openapi_types": (MonthlyResourcesView,),
+                    "attribute": "filter[view]",
+                    "location": "query",
+                },
+                "filter_include_descendants": {
+                    "openapi_types": (bool,),
+                    "attribute": "filter[include_descendants]",
+                    "location": "query",
+                },
+                "page_limit": {
+                    "validation": {
+                        "inclusive_maximum": 100000,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[limit]",
+                    "location": "query",
+                },
+                "page_next_record_id": {
+                    "openapi_types": (str,),
+                    "attribute": "page[next_record_id]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json;datetime-format=rfc3339"],
+            },
+            api_client=api_client,
+        )
+
         self._get_usage_observability_pipelines_endpoint = _Endpoint(
             settings={
                 "response_type": (UsageObservabilityPipelinesResponse,),
@@ -545,6 +799,42 @@ class UsageMeteringApi:
             params_map={},
             headers_map={
                 "accept": ["application/json;datetime-format=rfc3339"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_my_temporary_grant_requests_endpoint = _Endpoint(
+            settings={
+                "response_type": (TemporaryGrantRequestListResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/temporary-grant-requests",
+                "operation_id": "list_my_temporary_grant_requests",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "filter_status": {
+                    "openapi_types": (TemporaryGrantRequestStatus,),
+                    "attribute": "filter[status]",
+                    "location": "query",
+                },
+                "page_limit": {
+                    "validation": {
+                        "inclusive_maximum": 100,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[limit]",
+                    "location": "query",
+                },
+                "page_cursor": {
+                    "openapi_types": (UUID,),
+                    "attribute": "page[cursor]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
             },
             api_client=api_client,
         )
@@ -591,6 +881,47 @@ class UsageMeteringApi:
             api_client=api_client,
         )
 
+        self._list_temporary_grant_requests_endpoint = _Endpoint(
+            settings={
+                "response_type": (TemporaryGrantRequestListResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/admin/temporary-grant-requests",
+                "operation_id": "list_temporary_grant_requests",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "filter_status": {
+                    "openapi_types": (TemporaryGrantRequestStatus,),
+                    "attribute": "filter[status]",
+                    "location": "query",
+                },
+                "page_limit": {
+                    "validation": {
+                        "inclusive_maximum": 100,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[limit]",
+                    "location": "query",
+                },
+                "page_cursor": {
+                    "openapi_types": (UUID,),
+                    "attribute": "page[cursor]",
+                    "location": "query",
+                },
+                "filter_requested_by_user_id": {
+                    "openapi_types": (UUID,),
+                    "attribute": "filter[requested_by_user_id]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._update_quota_endpoint = _Endpoint(
             settings={
                 "response_type": (UsageQuotaResponse,),
@@ -601,6 +932,11 @@ class UsageMeteringApi:
                 "version": "v2",
             },
             params_map={
+                "include_descendants": {
+                    "openapi_types": (bool,),
+                    "attribute": "include_descendants",
+                    "location": "query",
+                },
                 "quota_namespace": {
                     "required": True,
                     "openapi_types": (str,),
@@ -623,23 +959,99 @@ class UsageMeteringApi:
             api_client=api_client,
         )
 
+        self._update_temporary_grant_request_endpoint = _Endpoint(
+            settings={
+                "response_type": (TemporaryGrantRequestResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/usage/admin/temporary-grant-requests/{request_id}/decision",
+                "operation_id": "update_temporary_grant_request",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "request_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "request_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (TemporaryGrantRequestDecisionRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
     def create_quotas(
         self,
         quota_namespace: str,
         body: UsageQuotasCreateRequest,
         *,
         include_descendants: Union[bool, UnsetType] = unset,
+        create_only: Union[bool, UnsetType] = unset,
     ) -> UsageQuotasBulkResponse:
         """Create or update usage quotas.
 
-        Creates or updates one or more usage quotas by scope. If a quota already exists for a supplied scope, it is updated; otherwise, a new quota is created. Requires the ``billing_edit`` permission.
+        Creates or updates one or more usage quotas by scope. If a quota already exists for a supplied scope, it is updated.
+        Otherwise, a quota is created only when ``usage_limit`` and ``enforced`` are provided.
+        Set ``create_only=true`` to atomically create exactly one quota in the caller's organization and reject an
+        existing quota with ``409`` instead of updating it. This mode does not support pending limits or descendant writes.
+        Repeated create-only requests do not replay the original response. If a response is lost, a retry can return ``409``
+        even if the first request succeeded; reconcile the outcome before retrying or importing the quota.
+        For the organization-wide quota, ``pending_usage_limit`` schedules a limit for the next usage period and can
+        accompany an immediate limit or update an existing quota by itself.
+        Scheduled changes follow ``include_descendants`` like the other fields. Requires the ``billing_edit`` permission.
+
+        **Quota namespaces and scope keys**
+
+        The ``quota_namespace`` path parameter selects the product whose usage quotas are managed. Each namespace
+        supports its own scope keys, described below. Omit ``scope`` for the organization-wide quota.
+
+        **ai_credits scope keys**
+
+        Each item's ``scope`` contains exactly one of the following keys.
+
+        **user_handle**
+
+        * **Value:** One of the following:
+
+          * A user's handle, such as ``jane@example.com``. User handles are returned in the
+            ``data[].attributes.handle`` field by the
+            `Users API <https://docs.datadoghq.com/api/latest/users/#list-all-users>`_.
+          * ``"*"`` , the default quota applied to users without a specific quota.
+          * ``"*agents*"`` , the quota shared by all autonomous agents.
+
+        * **Validation:** A specific handle must identify an existing user in the caller's organization when
+          ``include_descendants`` is false. When ``include_descendants`` is true, the handle must exist in the caller's
+          organization or in at least one targeted descendant organization. The quota is then applied only to the
+          organizations where the handle exists, and the item fails only if the handle exists in none of them.
+
+        **role_uuid**
+
+        * **Value:** The UUID of a role, for example ``12345678-1234-1234-1234-123456789012``. ``"*"`` is not accepted
+          because there is no default role quota. Role UUIDs are returned in the ``data[].id`` field by the
+          `Roles API <https://docs.datadoghq.com/api/latest/roles/#list-roles>`_.
+        * **Validation:** The role must exist in the caller's organization. Role UUIDs are unique, so
+          ``include_descendants`` has no effect on a ``role_uuid`` scope: the role is validated against the caller's
+          organization only.
+
+        **team_id** (private preview)
+
+        * **Value:** The ID of a team. Team IDs are returned in the ``data[].id`` field by the
+          `Teams API <https://docs.datadoghq.com/api/latest/teams/get-all-teams/>`_.
+        * **Availability:** Quotas on ``team_id`` are in private preview. Contact your Datadog account team to request access.
 
         :param quota_namespace: The product-specific namespace whose usage quotas are being managed.
         :type quota_namespace: str
         :param body: The usage quotas to create or update.
         :type body: UsageQuotasCreateRequest
-        :param include_descendants: Whether to write every item in the request to the caller's organization and all of its descendant organizations, instead of only the caller's organization. Only descendants in the same datacenter are supported. For a user-handle scope, the quota is applied only to the caller's organization and to descendant organizations where that user handle exists; the item fails only if the handle exists in none of them.
+        :param include_descendants: Whether to write every item in the request to the caller's organization and all of its descendant organizations, instead of only the caller's organization. Only descendants in the same data center are supported. For a user-handle scope, the quota is applied only to the caller's organization and to descendant organizations where that user handle exists; the item fails only if the handle exists in none of them.
         :type include_descendants: bool, optional
+        :param create_only: Create one quota without updating an existing quota. Requires exactly one item that specifies ``usage_limit`` and ``enforced`` , omits ``pending_usage_limit`` , and sets ``include_descendants=false``. The quota belongs to the caller's organization. An existing quota returns ``409`` without being modified.
+        :type create_only: bool, optional
         :rtype: UsageQuotasBulkResponse
         """
         kwargs: Dict[str, Any] = {}
@@ -648,14 +1060,64 @@ class UsageMeteringApi:
         if include_descendants is not unset:
             kwargs["include_descendants"] = include_descendants
 
+        if create_only is not unset:
+            kwargs["create_only"] = create_only
+
         kwargs["body"] = body
 
         return self._create_quotas_endpoint.call_with_http_info(**kwargs)
+
+    def create_temporary_grant_request(
+        self,
+        body: TemporaryGrantRequestCreateRequest,
+    ) -> TemporaryGrantRequestResponse:
+        """Create a temporary grant request.
+
+        Request a temporary increase to your monthly AI credit limit. Set ``total`` to the new monthly limit you need, in whole credits, not the number of credits to add. Include a justification and, optionally, an expiry. If you omit the expiry, the grant ends at the next UTC month boundary. A user with the Billing Edit permission approves or denies the request. Requires an authenticated human user. Service-account credentials are unsupported.
+
+        :type body: TemporaryGrantRequestCreateRequest
+        :rtype: TemporaryGrantRequestResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._create_temporary_grant_request_endpoint.call_with_http_info(**kwargs)
+
+    def delete_pending_quota(
+        self,
+        quota_namespace: str,
+        id: str,
+        *,
+        include_descendants: Union[bool, UnsetType] = unset,
+    ) -> None:
+        """Cancel a scheduled usage quota limit.
+
+        Cancels the limit change scheduled to take effect at the start of the next usage period, leaving the usage quota and its current limit unchanged. Returns ``404`` when the quota does not exist, has no scheduled change, or its scheduled change has already taken effect; in every case the quota is left unchanged. The quota must belong to the caller's organization or one of its descendants, and its opaque identifier must belong to the requested quota namespace. Requires the ``billing_edit`` permission.
+
+        :param quota_namespace: The product-specific namespace whose usage quotas are being managed.
+        :type quota_namespace: str
+        :param id: The opaque quota identifier returned by a previous list or create request. Clients must pass this value verbatim.
+        :type id: str
+        :param include_descendants: Allow access to authorized descendant organizations in the same data center. When false, an identifier belonging to any other organization returns 403. Defaults to true for ID-based operations to preserve existing descendant access.
+        :type include_descendants: bool, optional
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        if include_descendants is not unset:
+            kwargs["include_descendants"] = include_descendants
+
+        kwargs["quota_namespace"] = quota_namespace
+
+        kwargs["id"] = id
+
+        return self._delete_pending_quota_endpoint.call_with_http_info(**kwargs)
 
     def delete_quota(
         self,
         quota_namespace: str,
         id: str,
+        *,
+        include_descendants: Union[bool, UnsetType] = unset,
     ) -> None:
         """Delete a usage quota.
 
@@ -665,14 +1127,53 @@ class UsageMeteringApi:
         :type quota_namespace: str
         :param id: The opaque quota identifier returned by a previous list or create request. Clients must pass this value verbatim.
         :type id: str
+        :param include_descendants: Allow access to authorized descendant organizations in the same data center. When false, an identifier belonging to any other organization returns 403. Defaults to true for ID-based operations to preserve existing descendant access.
+        :type include_descendants: bool, optional
         :rtype: None
         """
         kwargs: Dict[str, Any] = {}
+        if include_descendants is not unset:
+            kwargs["include_descendants"] = include_descendants
+
         kwargs["quota_namespace"] = quota_namespace
 
         kwargs["id"] = id
 
         return self._delete_quota_endpoint.call_with_http_info(**kwargs)
+
+    def delete_requested_temporary_grant(
+        self,
+        request_id: UUID,
+    ) -> None:
+        """Revoke a requested temporary grant.
+
+        Revoke only the grant that's still associated with this approved request. The request and audit history remain. A stale request can't revoke a replacement grant. Requires the Billing Edit permission. Requires an authenticated human user. Service-account credentials aren't supported. Request status remains approved after the grant's expiry, revocation, or replacement.
+
+        :param request_id: The temporary grant request UUID.
+        :type request_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["request_id"] = request_id
+
+        return self._delete_requested_temporary_grant_endpoint.call_with_http_info(**kwargs)
+
+    def delete_temporary_grant_request(
+        self,
+        request_id: UUID,
+    ) -> None:
+        """Cancel your temporary grant request.
+
+        Cancel a pending request that you own. The request history is kept, and no grant is created or revoked. Requires an authenticated human user. Service-account credentials are unsupported.
+
+        :param request_id: The temporary grant request UUID.
+        :type request_id: UUID
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["request_id"] = request_id
+
+        return self._delete_temporary_grant_request_endpoint.call_with_http_info(**kwargs)
 
     def get_active_billing_dimensions(
         self,
@@ -951,7 +1452,9 @@ class UsageMeteringApi:
              cursor := response.metadata.pagination.next_record_id
            END
 
-        This endpoint is only accessible for `parent-level organizations <https://docs.datadoghq.com/account_management/multi_organization/>`_. This endpoint is not available in the Government (US1-FED) site.
+        This endpoint is only accessible for
+        `parent-level organizations <https://docs.datadoghq.com/account_management/multi_organization/>`_.
+        This endpoint is not available in the US2-FED site.
 
         :param start_month: Datetime in ISO-8601 format, UTC, precise to month: ``[YYYY-MM]`` for cost beginning in this month.
         :type start_month: datetime
@@ -1001,6 +1504,23 @@ class UsageMeteringApi:
 
         return self._get_monthly_cost_attribution_endpoint.call_with_http_info(**kwargs)
 
+    def get_my_temporary_grant_request(
+        self,
+        request_id: UUID,
+    ) -> TemporaryGrantRequestResponse:
+        """Get your temporary grant request.
+
+        Read an owned request, its decision, and its linked grant state. Requires an authenticated human user. Service-account credentials are unsupported. Request status remains approved after expiry, revocation, or replacement.
+
+        :param request_id: The temporary grant request UUID.
+        :type request_id: UUID
+        :rtype: TemporaryGrantRequestResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["request_id"] = request_id
+
+        return self._get_my_temporary_grant_request_endpoint.call_with_http_info(**kwargs)
+
     def get_projected_cost(
         self,
         *,
@@ -1028,6 +1548,56 @@ class UsageMeteringApi:
             kwargs["include_connected_accounts"] = include_connected_accounts
 
         return self._get_projected_cost_endpoint.call_with_http_info(**kwargs)
+
+    def get_quota(
+        self,
+        quota_namespace: str,
+        id: str,
+        *,
+        include_descendants: Union[bool, UnsetType] = unset,
+    ) -> UsageQuotaResponse:
+        """Get a usage quota.
+
+        Returns a usage quota's current configuration by its opaque identifier. Scheduled limits are returned separately until they take effect, after which they are returned as the current limit.
+
+        By default, you can retrieve quotas from your organization and authorized descendant organizations in the same data center. Set ``include_descendants=false`` to restrict access to your organization.
+
+        A quota remains readable after its associated user, role, or team is deleted. Requires ``billing_read`` or ``billing_edit``.
+
+        :param quota_namespace: The product-specific namespace whose usage quotas are being managed.
+        :type quota_namespace: str
+        :param id: The opaque quota identifier returned by a previous list or create request. Clients must pass this value verbatim.
+        :type id: str
+        :param include_descendants: Allow access to authorized descendant organizations in the same data center. When false, an identifier belonging to any other organization returns 403. Defaults to true for ID-based operations to preserve existing descendant access.
+        :type include_descendants: bool, optional
+        :rtype: UsageQuotaResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if include_descendants is not unset:
+            kwargs["include_descendants"] = include_descendants
+
+        kwargs["quota_namespace"] = quota_namespace
+
+        kwargs["id"] = id
+
+        return self._get_quota_endpoint.call_with_http_info(**kwargs)
+
+    def get_temporary_grant_request(
+        self,
+        request_id: UUID,
+    ) -> TemporaryGrantRequestResponse:
+        """Get an organization temporary grant request.
+
+        Read an organization request, justification, decision, and linked grant state. Requires Billing Edit. Requires an authenticated human user. Service-account credentials are unsupported. Request status remains approved after expiry, revocation, or replacement.
+
+        :param request_id: The temporary grant request UUID.
+        :type request_id: UUID
+        :rtype: TemporaryGrantRequestResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["request_id"] = request_id
+
+        return self._get_temporary_grant_request_endpoint.call_with_http_info(**kwargs)
 
     def get_usage_application_security_monitoring(
         self,
@@ -1094,6 +1664,83 @@ class UsageMeteringApi:
 
         warnings.warn("get_usage_lambda_traced_invocations is deprecated", DeprecationWarning, stacklevel=2)
         return self._get_usage_lambda_traced_invocations_endpoint.call_with_http_info(**kwargs)
+
+    def get_usage_monthly_resources(
+        self,
+        filter_billing_dimension: str,
+        filter_month: str,
+        filter_view: MonthlyResourcesView,
+        *,
+        filter_include_descendants: Union[bool, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        page_next_record_id: Union[str, UnsetType] = unset,
+    ) -> MonthlyResourcesResponse:
+        """Get monthly usage by resource.
+
+        Get resource-level usage for a billing dimension and month, using the same
+        data as the resource breakdown in Plan & Usage. Supports all host and
+        non-host resource types available in that breakdown. Availability depends
+        on the billing dimension and the organization's usage data.
+
+        Results are scoped to the authenticated organization. Set ``filter[include_descendants]``
+        to ``true`` to also return usage from its descendant organizations in all regions.
+
+        Set ``filter[view]`` to ``billable`` to return resources that contribute to billable usage.
+        For dimensions billed at the 99th percentile, this view returns resources at the
+        selected billing hour. For sum-based dimensions, it returns monthly resource usage.
+        Set ``filter[view]`` to ``all`` to return the full monthly resource breakdown. Requests
+        for unsupported billing dimensions, or dimensions configured with an unsupported
+        billing aggregation method, return a ``400 Bad Request`` error.
+
+        To get the next page of results, pass the ``meta.pagination.next_record_id`` value
+        from the previous response as ``page[next_record_id]`` , and keep all filters unchanged.
+        A null cursor indicates the last page. Paginated responses contain at most
+        ``page[limit]`` resource records, including queries across descendant organizations.
+
+        Exception: for any billing dimension billed at the 99th percentile,
+        ``filter[view]=billable`` returns the complete resource breakdown in one response,
+        including requested descendants. Eligibility depends on the organization's
+        billing configuration for the requested dimension and month, not on the product
+        name. For these queries, ``page[limit]`` and ``page[next_record_id]`` are ignored, and
+        ``meta.pagination.next_record_id`` is null. Sum-based usage and ``filter[view]=all``
+        remain paginated.
+
+        :param filter_billing_dimension: Billing dimension to retrieve, such as ``infra_host`` , ``indexed_points`` , or ``logs_indexed_30day``.
+        :type filter_billing_dimension: str
+        :param filter_month: Month of usage to retrieve in ``YYYY-MM`` format.
+        :type filter_month: str
+        :param filter_view: Set to ``billable`` to return resources that contribute to billable usage, or ``all``
+            to return the full monthly resource breakdown.
+        :type filter_view: MonthlyResourcesView
+        :param filter_include_descendants: Include usage for descendant organizations of the authenticated organization.
+        :type filter_include_descendants: bool, optional
+        :param page_limit: Maximum number of resource records per paginated response. Must be a positive integer.
+            Values above 100,000 are capped at 100,000. Ignored for billable queries using
+            99th-percentile billing, which return the complete result in one response.
+        :type page_limit: int, optional
+        :param page_next_record_id: Opaque cursor from ``meta.pagination.next_record_id`` in the previous response.
+            Omit for the first request. Ignored for billable queries using 99th-percentile
+            billing, which always return the complete result.
+        :type page_next_record_id: str, optional
+        :rtype: MonthlyResourcesResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["filter_billing_dimension"] = filter_billing_dimension
+
+        kwargs["filter_month"] = filter_month
+
+        kwargs["filter_view"] = filter_view
+
+        if filter_include_descendants is not unset:
+            kwargs["filter_include_descendants"] = filter_include_descendants
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if page_next_record_id is not unset:
+            kwargs["page_next_record_id"] = page_next_record_id
+
+        return self._get_usage_monthly_resources_endpoint.call_with_http_info(**kwargs)
 
     def get_usage_observability_pipelines(
         self,
@@ -1171,6 +1818,81 @@ class UsageMeteringApi:
         kwargs: Dict[str, Any] = {}
         return self._get_usage_summary_available_fields_endpoint.call_with_http_info(**kwargs)
 
+    def list_my_temporary_grant_requests(
+        self,
+        *,
+        filter_status: Union[TemporaryGrantRequestStatus, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        page_cursor: Union[UUID, UnsetType] = unset,
+    ) -> TemporaryGrantRequestListResponse:
+        """List your temporary grant requests.
+
+        List the authenticated user's own requests, including decided requests. Other users' requests are never included. Requires an authenticated human user. Service-account credentials aren't supported. Request status remains approved after the grant's expiry, revocation, or replacement.
+
+        :param filter_status: Optional status. Defaults to all statuses.
+        :type filter_status: TemporaryGrantRequestStatus, optional
+        :param page_limit: Page size, from 1 to 100.
+        :type page_limit: int, optional
+        :param page_cursor: UUID cursor from meta.page.next_cursor.
+        :type page_cursor: UUID, optional
+        :rtype: TemporaryGrantRequestListResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if page_cursor is not unset:
+            kwargs["page_cursor"] = page_cursor
+
+        return self._list_my_temporary_grant_requests_endpoint.call_with_http_info(**kwargs)
+
+    def list_my_temporary_grant_requests_with_pagination(
+        self,
+        *,
+        filter_status: Union[TemporaryGrantRequestStatus, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        page_cursor: Union[UUID, UnsetType] = unset,
+    ) -> collections.abc.Iterable[TemporaryGrantRequestData]:
+        """List your temporary grant requests.
+
+        Provide a paginated version of :meth:`list_my_temporary_grant_requests`, returning all items.
+
+        :param filter_status: Optional status. Defaults to all statuses.
+        :type filter_status: TemporaryGrantRequestStatus, optional
+        :param page_limit: Page size, from 1 to 100.
+        :type page_limit: int, optional
+        :param page_cursor: UUID cursor from meta.page.next_cursor.
+        :type page_cursor: UUID, optional
+
+        :return: A generator of paginated results.
+        :rtype: collections.abc.Iterable[TemporaryGrantRequestData]
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if page_cursor is not unset:
+            kwargs["page_cursor"] = page_cursor
+
+        local_page_size = get_attribute_from_path(kwargs, "page_limit", 50)
+        endpoint = self._list_my_temporary_grant_requests_endpoint
+        set_attribute_from_path(kwargs, "page_limit", local_page_size, endpoint.params_map)
+        pagination = {
+            "limit_value": local_page_size,
+            "results_path": "data",
+            "cursor_param": "page_cursor",
+            "cursor_path": "meta.page.next_cursor",
+            "endpoint": endpoint,
+            "kwargs": kwargs,
+        }
+        return endpoint.call_with_http_info_paginated(pagination)
+
     def list_quotas(
         self,
         quota_namespace: str,
@@ -1182,12 +1904,12 @@ class UsageMeteringApi:
         """List usage quotas.
 
         Lists usage quotas for the caller's organization in a quota namespace. You can optionally include
-        descendant organizations in the same datacenter as the caller. Requires the ``billing_read`` or
+        descendant organizations in the same data center as the caller. Requires the ``billing_read`` or
         ``billing_edit`` permission.
 
         :param quota_namespace: The product-specific namespace whose usage quotas are being managed.
         :type quota_namespace: str
-        :param include_descendants: Whether to include quotas configured on descendant organizations in the caller's organization hierarchy. Only descendants in the same datacenter are supported.
+        :param include_descendants: Whether to include quotas configured on descendant organizations in the caller's organization hierarchy. Only descendants in the same data center are supported.
         :type include_descendants: bool, optional
         :param page_cursor: An opaque cursor from a previous response's ``meta.page.next_cursor`` used to retrieve the next page.
         :type page_cursor: str, optional
@@ -1223,7 +1945,7 @@ class UsageMeteringApi:
 
         :param quota_namespace: The product-specific namespace whose usage quotas are being managed.
         :type quota_namespace: str
-        :param include_descendants: Whether to include quotas configured on descendant organizations in the caller's organization hierarchy. Only descendants in the same datacenter are supported.
+        :param include_descendants: Whether to include quotas configured on descendant organizations in the caller's organization hierarchy. Only descendants in the same data center are supported.
         :type include_descendants: bool, optional
         :param page_cursor: An opaque cursor from a previous response's ``meta.page.next_cursor`` used to retrieve the next page.
         :type page_cursor: str, optional
@@ -1258,15 +1980,104 @@ class UsageMeteringApi:
         }
         return endpoint.call_with_http_info_paginated(pagination)
 
+    def list_temporary_grant_requests(
+        self,
+        *,
+        filter_status: Union[TemporaryGrantRequestStatus, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        page_cursor: Union[UUID, UnsetType] = unset,
+        filter_requested_by_user_id: Union[UUID, UnsetType] = unset,
+    ) -> TemporaryGrantRequestListResponse:
+        """List organization temporary grant requests.
+
+        List all request statuses within the authenticated organization. Filter by pending status for the review queue. Requires Billing Edit, including for reads. Requires an authenticated human user. Service-account credentials are unsupported. Request status remains approved after expiry, revocation, or replacement.
+
+        :param filter_status: Optional status. Defaults to all statuses.
+        :type filter_status: TemporaryGrantRequestStatus, optional
+        :param page_limit: Page size, from 1 to 100.
+        :type page_limit: int, optional
+        :param page_cursor: UUID cursor from meta.page.next_cursor.
+        :type page_cursor: UUID, optional
+        :param filter_requested_by_user_id: Filter by requester UUID within the authenticated organization.
+        :type filter_requested_by_user_id: UUID, optional
+        :rtype: TemporaryGrantRequestListResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if page_cursor is not unset:
+            kwargs["page_cursor"] = page_cursor
+
+        if filter_requested_by_user_id is not unset:
+            kwargs["filter_requested_by_user_id"] = filter_requested_by_user_id
+
+        return self._list_temporary_grant_requests_endpoint.call_with_http_info(**kwargs)
+
+    def list_temporary_grant_requests_with_pagination(
+        self,
+        *,
+        filter_status: Union[TemporaryGrantRequestStatus, UnsetType] = unset,
+        page_limit: Union[int, UnsetType] = unset,
+        page_cursor: Union[UUID, UnsetType] = unset,
+        filter_requested_by_user_id: Union[UUID, UnsetType] = unset,
+    ) -> collections.abc.Iterable[TemporaryGrantRequestData]:
+        """List organization temporary grant requests.
+
+        Provide a paginated version of :meth:`list_temporary_grant_requests`, returning all items.
+
+        :param filter_status: Optional status. Defaults to all statuses.
+        :type filter_status: TemporaryGrantRequestStatus, optional
+        :param page_limit: Page size, from 1 to 100.
+        :type page_limit: int, optional
+        :param page_cursor: UUID cursor from meta.page.next_cursor.
+        :type page_cursor: UUID, optional
+        :param filter_requested_by_user_id: Filter by requester UUID within the authenticated organization.
+        :type filter_requested_by_user_id: UUID, optional
+
+        :return: A generator of paginated results.
+        :rtype: collections.abc.Iterable[TemporaryGrantRequestData]
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if page_limit is not unset:
+            kwargs["page_limit"] = page_limit
+
+        if page_cursor is not unset:
+            kwargs["page_cursor"] = page_cursor
+
+        if filter_requested_by_user_id is not unset:
+            kwargs["filter_requested_by_user_id"] = filter_requested_by_user_id
+
+        local_page_size = get_attribute_from_path(kwargs, "page_limit", 50)
+        endpoint = self._list_temporary_grant_requests_endpoint
+        set_attribute_from_path(kwargs, "page_limit", local_page_size, endpoint.params_map)
+        pagination = {
+            "limit_value": local_page_size,
+            "results_path": "data",
+            "cursor_param": "page_cursor",
+            "cursor_path": "meta.page.next_cursor",
+            "endpoint": endpoint,
+            "kwargs": kwargs,
+        }
+        return endpoint.call_with_http_info_paginated(pagination)
+
     def update_quota(
         self,
         quota_namespace: str,
         id: str,
         body: UsageQuotaUpdateRequest,
+        *,
+        include_descendants: Union[bool, UnsetType] = unset,
     ) -> UsageQuotaResponse:
         """Update a usage quota.
 
-        Updates the supplied fields on a usage quota and leaves omitted fields unchanged. The quota must belong to the caller's organization or one of its descendants, and its opaque identifier must belong to the requested quota namespace. Requires the ``billing_edit`` permission.
+        Updates the supplied fields on a usage quota. Setting ``enforced=false`` clears any pending change atomically, including when enforcement is already disabled. Other immediate updates preserve future pending changes when ``pending_usage_limit`` is omitted. For an organization-wide quota, ``pending_usage_limit`` schedules a limit for the next usage period. The quota must belong to the caller's organization or one of its descendants, and its opaque identifier must belong to the requested quota namespace. Requires the ``billing_edit`` permission.
 
         :param quota_namespace: The product-specific namespace whose usage quotas are being managed.
         :type quota_namespace: str
@@ -1274,9 +2085,14 @@ class UsageMeteringApi:
         :type id: str
         :param body: The usage quota fields to update. Omitting an attribute leaves its current value unchanged.
         :type body: UsageQuotaUpdateRequest
+        :param include_descendants: Allow access to authorized descendant organizations in the same data center. When false, an identifier belonging to any other organization returns 403. Defaults to true for ID-based operations to preserve existing descendant access.
+        :type include_descendants: bool, optional
         :rtype: UsageQuotaResponse
         """
         kwargs: Dict[str, Any] = {}
+        if include_descendants is not unset:
+            kwargs["include_descendants"] = include_descendants
+
         kwargs["quota_namespace"] = quota_namespace
 
         kwargs["id"] = id
@@ -1284,3 +2100,24 @@ class UsageMeteringApi:
         kwargs["body"] = body
 
         return self._update_quota_endpoint.call_with_http_info(**kwargs)
+
+    def update_temporary_grant_request(
+        self,
+        request_id: UUID,
+        body: TemporaryGrantRequestDecisionRequest,
+    ) -> TemporaryGrantRequestResponse:
+        """Decide a temporary grant request.
+
+        Approve or deny the submitted terms, which are immutable. Approval atomically writes the grant, audit record, and request decision. An expired request can't be approved. Requires the Billing Edit permission. Requires an authenticated human user. Service-account credentials aren't supported. Request status remains approved after the grant's expiry, revocation, or replacement.
+
+        :param request_id: The temporary grant request UUID.
+        :type request_id: UUID
+        :type body: TemporaryGrantRequestDecisionRequest
+        :rtype: TemporaryGrantRequestResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["request_id"] = request_id
+
+        kwargs["body"] = body
+
+        return self._update_temporary_grant_request_endpoint.call_with_http_info(**kwargs)

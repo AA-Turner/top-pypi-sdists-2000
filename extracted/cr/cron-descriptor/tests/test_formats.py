@@ -184,6 +184,23 @@ def test_last_day_offset(options: Options) -> None:
     ) == "At 12:00 AM, 5 days before the last day of the month"
 
 
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("days", "expected"),
+    [
+        ("L-3,1,15", "on day 1 and 15 of the month and 3 days before the last day of the month"),
+        ("1,L-3", "on day 1 of the month and 3 days before the last day of the month"),
+        ("1-5,L-2", "between day 1 and 5 of the month and 2 days before the last day of the month"),
+        ("L-1,L", "on the last day of the month and 1 days before the last day of the month"),
+        ("L-3,L-1", "3 days before the last day of the month and 1 days before the last day of the month"),
+        ("L,1,15", "on day 1 and 15 of the month and on the last day of the month"),
+        ("1,L", "on day 1 of the month and on the last day of the month"),
+        ("l-3,1,l,15", "on day 1 and 15 of the month and on the last day of the month and 3 days before the last day of the month"),
+    ],
+)
+def test_last_days_in_day_of_month_lists(days: str, expected: str, options: Options) -> None:
+    assert get_description(f"0 0 {days} * *", options) == f"At 12:00 AM, {expected}"
+
+
 def test_last_weekday_of_the_month(options: Options) -> None:
     assert get_description("* * LW * *", options) == "Every minute, on the last weekday of the month"
 
@@ -472,13 +489,13 @@ def test_comma_with_step_in_days_of_month(options: Options) -> None:
 
 def test_comma_with_step_in_months(options: Options) -> None:
     assert get_description("0 0 1 1-5/2,10 *", options) == (
-        "At 12:00 AM, on day 1 of the month, only in every 2 months, January through May and October"
+        "At 12:00 AM, on day 1 of the month, every 2 months, January through May and in October"
     )
 
 
 def test_comma_with_step_in_days_of_week(options: Options) -> None:
     assert get_description("0 0 * * 1-3/2,5", options) == (
-        "At 12:00 AM, only on every 2 days of the week, Monday through Wednesday and Friday"
+        "At 12:00 AM, every 2 days of the week, Monday through Wednesday and on Friday"
     )
 
 
@@ -503,7 +520,32 @@ def test_comma_with_start_step_in_days_of_month(options: Options) -> None:
 
 def test_comma_with_start_step_in_months(options: Options) -> None:
     assert get_description("0 0 1 2/3,12 *", options) == (
-        "At 12:00 AM, on day 1 of the month, only in every 3 months, starting February and December"
+        "At 12:00 AM, on day 1 of the month, every 3 months, starting February and in December"
+    )
+
+
+def test_comma_with_leading_step(options: Options) -> None:
+    # A step that comes first names its own unit, like a leading */N, so it is left out of the field format
+    assert get_description("0-30/10,45 * * * *", options) == "Every 10 minutes, 0 through 30 and at 45 minutes past the hour"
+    assert get_description("10/15,5 9 * * *", options) == (
+        "Every 15 minutes, starting 10 and at 5 minutes past the hour, between 09:00 AM and 09:59 AM"
+    )
+    assert get_description("0 6-23/2,1 * * *", options) == "Every 2 hours, 06:00 AM through 11:59 PM and at 01:00 AM"
+    assert get_description("0 0 1-5/2,20 * *", options) == "At 12:00 AM, every 2 days, 1 through 5 and on day 20 of the month"
+    assert get_description("0 0 5/7,20 * *", options) == "At 12:00 AM, every 7 days, starting 5 and on day 20 of the month"
+    assert get_description("0 0 2-10/3,*/4,20 * *", options) == (
+        "At 12:00 AM, every 3 days, 2 through 10, every 4 days, and on day 20 of the month"
+    )
+    # cron ORs this day-of-week list with the day of the month, so "or on" goes before the whole list
+    assert get_description("0 0 10 * 1-5/2,0", options) == (
+        "At 12:00 AM, on day 10 of the month, or on every 2 days of the week, Monday through Friday and Sunday"
+    )
+    assert get_description("0 0 * * 1-5/2,0", options) == (
+        "At 12:00 AM, every 2 days of the week, Monday through Friday and on Sunday"
+    )
+    # "only in" after the step would read as if 2035 excluded the earlier years
+    assert get_description("0 0 0 1 1 ? 2020-2030/2,2035", options) == (
+        "At 12:00 AM, on day 1 of the month, only in January, every 2 years, 2020 through 2030 and in 2035"
     )
 
 
@@ -573,6 +615,18 @@ def test_comma_with_only_every_steps_keeps_locale_separator_once() -> None:
     assert get_description("0 0 1,*/3 * *", ja) == "次において実施 00:00、月の 1 日目 と 3 日ごと"
     fa = Options(locale_code="fa_IR")
     assert get_description("0 0 */2,*/3 * *", fa) == "در 00:00، هر 2 روز و هر 3 روز"
+
+
+def test_ranges_in_a_list_drop_the_locale_separator() -> None:
+    # Range formats start with "、" in ja_JP and "، " in fa_IR; inside a list it was left in
+    # after the step or the "and" ("2 日ごと, 、1 から 5 まで")
+    ja = Options(locale_code="ja_JP")
+    assert get_description("0 0 1-5/2,20 * *", ja) == "次において実施 00:00、2 日ごと, 1 から 5 まで と 月の 20 日目"
+    assert get_description("0 0,6-23/2 * * *", ja) == "次において実施 00:00 と 2 時間ごと, 06:00 から 23:59 まで"
+    assert get_description("0 0 * * 0,1-3", ja) == "次において実施 00:00、日曜日 と 月曜日 から 水曜日 まで にのみ"
+    fa = Options(locale_code="fa_IR")
+    assert get_description("0 0 1-5/2,20 * *", fa) == "در 00:00، هر 2 روز, از 1 تا 5 و در روز 20 ماه"
+    assert get_description("0 0 1,12-14 * *", fa) == "در 00:00، در روز 1 و از 12 تا 14 ماه"
 
 
 def test_day_of_week_nth_list_same_day(options: Options) -> None:
@@ -662,4 +716,24 @@ def test_step_of_one_in_list(options: Options) -> None:
     ("0 0 10,*/1 * */2", "At 12:00 AM, every 2 days of the week"),
 ])
 def test_step_of_one_in_day_list(options: Options, expression: str, expected: str) -> None:
+    assert get_description(expression, options) == expected
+
+
+@pytest.mark.parametrize(("expression", "expected"), [  # type: ignore[untyped-decorator]
+    ("*,5 * * * * *", "Every second"),
+    ("*,5 * * * *", "Every minute"),
+    ("0 *,5 * * *", "Every hour"),
+    ("*/5 9,* * * *", "Every 5 minutes"),
+    ("0 0 *,15 * *", "At 12:00 AM"),
+    ("0 0 * *,3 *", "At 12:00 AM"),
+    ("0 0 * * MON,*", "At 12:00 AM"),
+    ("0 0 12 ? * * 2030,*", "At 12:00 PM"),
+    # A leading wildcard makes both day fields required.
+    ("0 0 *,5 * MON", "At 12:00 AM, only on Monday"),
+    ("0 0 5 * *,MON", "At 12:00 AM, on day 5 of the month"),
+    # With neither day field starting with "*", either field can match.
+    ("0 0 5,* * MON", "At 12:00 AM"),
+    ("0 0 5 * MON,*", "At 12:00 AM"),
+])
+def test_wildcard_item_in_list(options: Options, expression: str, expected: str) -> None:
     assert get_description(expression, options) == expected

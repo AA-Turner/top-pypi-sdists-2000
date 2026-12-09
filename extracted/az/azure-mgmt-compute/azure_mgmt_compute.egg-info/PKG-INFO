@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: azure-mgmt-compute
-Version: 39.0.0
+Version: 39.1.0
 Summary: Microsoft Azure Compute Management Client Library for Python
 Author-email: Microsoft Corporation <azpysdkhelp@microsoft.com>
 License-Expression: MIT
@@ -15,6 +15,7 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE
@@ -86,6 +87,12 @@ If you encounter any bugs or have suggestions, please file an issue in the
 section of the project. 
 
 # Release History
+
+## 39.1.0 (2026-12-02)
+
+### Features Added
+
+  - Package API versions: Compute: `2026-04-01`, ComputeDisk: `2026-03-02`, ComputeGallery: `2026-03-03`, ComputeSku: `2021-07-01`.
 
 ## 39.0.0 (2026-10-15)
 

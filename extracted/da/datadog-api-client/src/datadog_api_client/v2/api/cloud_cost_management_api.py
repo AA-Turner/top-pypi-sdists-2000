@@ -57,6 +57,7 @@ from datadog_api_client.v2.model.custom_costs_file_list_response import CustomCo
 from datadog_api_client.v2.model.custom_costs_file_upload_response import CustomCostsFileUploadResponse
 from datadog_api_client.v2.model.custom_costs_file_line_item import CustomCostsFileLineItem
 from datadog_api_client.v2.model.custom_costs_file_get_response import CustomCostsFileGetResponse
+from datadog_api_client.v2.model.custom_costs_file_update_request import CustomCostsFileUpdateRequest
 from datadog_api_client.v2.model.gcp_usage_cost_configs_response import GCPUsageCostConfigsResponse
 from datadog_api_client.v2.model.gcp_usage_cost_config_response import GCPUsageCostConfigResponse
 from datadog_api_client.v2.model.gcp_usage_cost_config_post_request import GCPUsageCostConfigPostRequest
@@ -1836,7 +1837,11 @@ class CloudCostManagementApi:
             },
             params_map={
                 "page_size": {
-                    "openapi_types": (str,),
+                    "validation": {
+                        "inclusive_maximum": 5000,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
                     "attribute": "page[size]",
                     "location": "query",
                 },
@@ -1985,6 +1990,32 @@ class CloudCostManagementApi:
             api_client=api_client,
         )
 
+        self._update_custom_costs_file_endpoint = _Endpoint(
+            settings={
+                "response_type": (CustomCostsFileUploadResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/cost/custom_costs/{file_id}",
+                "operation_id": "update_custom_costs_file",
+                "http_method": "PATCH",
+                "version": "v2",
+            },
+            params_map={
+                "file_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "file_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (CustomCostsFileUpdateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._update_tag_pipelines_ruleset_endpoint = _Endpoint(
             settings={
                 "response_type": (RulesetResp,),
@@ -2047,6 +2078,11 @@ class CloudCostManagementApi:
                 "version": "v2",
             },
             params_map={
+                "ai_provider": {
+                    "openapi_types": (bool,),
+                    "attribute": "ai_provider",
+                    "location": "query",
+                },
                 "body": {
                     "required": True,
                     "openapi_types": ([CustomCostsFileLineItem],),
@@ -2540,7 +2576,7 @@ class CloudCostManagementApi:
 
         Get a list of individual cloud commitments (Reserved Instances or Savings Plans) with their utilization details. The response schema varies based on the provider, product, and commitment type.
 
-        :param provider: Cloud provider for commitment programs (aws or azure).
+        :param provider: Cloud provider for commitment programs (aws, azure, or gcp).
         :type provider: CommitmentsProvider
         :param product: Cloud product identifier (for example, ec2, rds, virtualmachines).
         :type product: str
@@ -2584,7 +2620,7 @@ class CloudCostManagementApi:
 
         Get scalar coverage metrics for cloud commitment programs, including hours and cost coverage percentages.
 
-        :param provider: Cloud provider for commitment programs (aws or azure).
+        :param provider: Cloud provider for commitment programs (aws, azure, or gcp).
         :type provider: CommitmentsProvider
         :param product: Cloud product identifier (for example, ec2, rds, virtualmachines).
         :type product: str
@@ -2621,9 +2657,9 @@ class CloudCostManagementApi:
     ) -> CommitmentsCoverageTimeseriesResponse:
         """Get commitments coverage (timeseries).
 
-        Get timeseries coverage metrics for cloud commitment programs, broken down by coverage type (Reserved Instances, Savings Plans, On-Demand, and Spot) for both hours and cost.
+        Get timeseries coverage metrics for cloud commitment programs, broken down by coverage type for both hours and cost. AWS and Azure report Reserved Instances, Savings Plans, On-Demand, and Spot. GCP reports Flex Committed Use Discounts and On-Demand.
 
-        :param provider: Cloud provider for commitment programs (aws or azure).
+        :param provider: Cloud provider for commitment programs (aws, azure, or gcp).
         :type provider: CommitmentsProvider
         :param product: Cloud product identifier (for example, ec2, rds, virtualmachines).
         :type product: str
@@ -2662,7 +2698,7 @@ class CloudCostManagementApi:
 
         Get scalar on-demand hot-spots data for cloud commitment programs, showing per-dimension breakdowns of on-demand spending with coverage metrics and potential savings.
 
-        :param provider: Cloud provider for commitment programs (aws or azure).
+        :param provider: Cloud provider for commitment programs (aws, azure, or gcp).
         :type provider: CommitmentsProvider
         :param product: Cloud product identifier (for example, ec2, rds, virtualmachines).
         :type product: str
@@ -2701,7 +2737,7 @@ class CloudCostManagementApi:
 
         Get scalar savings metrics for cloud commitment programs, including realized savings and effective savings rate.
 
-        :param provider: Cloud provider for commitment programs (aws or azure).
+        :param provider: Cloud provider for commitment programs (aws, azure, or gcp).
         :type provider: CommitmentsProvider
         :param product: Cloud product identifier (for example, ec2, rds, virtualmachines).
         :type product: str
@@ -2740,7 +2776,7 @@ class CloudCostManagementApi:
 
         Get timeseries savings metrics for cloud commitment programs, including actual cost, on-demand equivalent cost, realized savings, and effective savings rate over time.
 
-        :param provider: Cloud provider for commitment programs (aws or azure).
+        :param provider: Cloud provider for commitment programs (aws, azure, or gcp).
         :type provider: CommitmentsProvider
         :param product: Cloud product identifier (for example, ec2, rds, virtualmachines).
         :type product: str
@@ -2780,7 +2816,7 @@ class CloudCostManagementApi:
 
         Get scalar utilization metrics for cloud commitment programs, including utilization percentage and unused cost.
 
-        :param provider: Cloud provider for commitment programs (aws or azure).
+        :param provider: Cloud provider for commitment programs (aws, azure, or gcp).
         :type provider: CommitmentsProvider
         :param product: Cloud product identifier (for example, ec2, rds, virtualmachines).
         :type product: str
@@ -2825,7 +2861,7 @@ class CloudCostManagementApi:
 
         Get timeseries utilization metrics for cloud commitment programs, including used and unused cost series over time.
 
-        :param provider: Cloud provider for commitment programs (aws or azure).
+        :param provider: Cloud provider for commitment programs (aws, azure, or gcp).
         :type provider: CommitmentsProvider
         :param product: Cloud product identifier (for example, ec2, rds, virtualmachines).
         :type product: str
@@ -3653,7 +3689,7 @@ class CloudCostManagementApi:
         self,
         body: RecommendationsFilterRequest,
         *,
-        page_size: Union[str, UnsetType] = unset,
+        page_size: Union[int, UnsetType] = unset,
         page_token: Union[str, UnsetType] = unset,
     ) -> CostRecommendationArray:
         """Search cost recommendations.
@@ -3661,8 +3697,8 @@ class CloudCostManagementApi:
         List cost recommendations matching a filter, with pagination and sorting.
 
         :type body: RecommendationsFilterRequest
-        :param page_size: Number of results per page (1–10000).
-        :type page_size: str, optional
+        :param page_size: Number of results per page, from 1 to 5000. Defaults to 50.
+        :type page_size: int, optional
         :param page_token: Pagination token from a previous response.
         :type page_token: str, optional
         :rtype: CostRecommendationArray
@@ -3748,7 +3784,7 @@ class CloudCostManagementApi:
     ) -> GCPUsageCostConfigResponse:
         """Update Google Cloud Usage Cost config.
 
-        Update the status of an Google Cloud Usage Cost config (active/archived).
+        Update the status of a Google Cloud Usage Cost config (active or archived), or its committed use discount (CUD) metadata export. To set CUD metadata, send ``cud_metadata_config`` with ``is_enabled: true``. To turn the CUD metadata export off, send an empty ``cud_metadata_config`` object with ``is_enabled: true``. A CUD metadata update does not change the account status. ``cud_metadata_config`` is not available on the Government sites (US1-FED and US2-FED).
 
         :param cloud_account_id: Cloud Account id.
         :type cloud_account_id: int
@@ -3798,6 +3834,27 @@ class CloudCostManagementApi:
 
         return self._update_custom_allocation_rule_endpoint.call_with_http_info(**kwargs)
 
+    def update_custom_costs_file(
+        self,
+        file_id: str,
+        body: CustomCostsFileUpdateRequest,
+    ) -> CustomCostsFileUploadResponse:
+        """Update Custom Costs file.
+
+        Mark whether a Custom Costs file holds AI provider costs. Datadog then recomputes the costs for the months that the file covers.
+
+        :param file_id: File ID.
+        :type file_id: str
+        :type body: CustomCostsFileUpdateRequest
+        :rtype: CustomCostsFileUploadResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["file_id"] = file_id
+
+        kwargs["body"] = body
+
+        return self._update_custom_costs_file_endpoint.call_with_http_info(**kwargs)
+
     def update_tag_pipelines_ruleset(
         self,
         ruleset_id: str,
@@ -3843,15 +3900,22 @@ class CloudCostManagementApi:
     def upload_custom_costs_file(
         self,
         body: List[CustomCostsFileLineItem],
+        *,
+        ai_provider: Union[bool, UnsetType] = unset,
     ) -> CustomCostsFileUploadResponse:
         """Upload Custom Costs file.
 
         Upload a Custom Costs file.
 
         :type body: [CustomCostsFileLineItem]
+        :param ai_provider: Whether the uploaded file contains the costs of an AI provider.
+        :type ai_provider: bool, optional
         :rtype: CustomCostsFileUploadResponse
         """
         kwargs: Dict[str, Any] = {}
+        if ai_provider is not unset:
+            kwargs["ai_provider"] = ai_provider
+
         kwargs["body"] = body
 
         return self._upload_custom_costs_file_endpoint.call_with_http_info(**kwargs)

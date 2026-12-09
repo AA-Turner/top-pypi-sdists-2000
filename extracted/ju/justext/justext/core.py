@@ -5,13 +5,14 @@ This software is licensed as described in the file LICENSE.rst.
 """
 
 import codecs
+import copy
 import re
 from contextlib import suppress
 from xml.sax.handler import ContentHandler
 
+import lxml.etree
 import lxml.html
 import lxml.sax
-from lxml.html.clean import Cleaner
 
 from .paragraph import Paragraph
 from .utils import is_blank
@@ -30,6 +31,9 @@ MAX_HEADING_DISTANCE_DEFAULT = 200
 MAX_GOOD_DISTANCE_DEFAULT = None
 PARAGRAPH_TAGS = frozenset(
     {
+        "address",
+        "article",
+        "aside",
         "body",
         "blockquote",
         "caption",
@@ -37,17 +41,29 @@ PARAGRAPH_TAGS = frozenset(
         "col",
         "colgroup",
         "dd",
+        "details",
+        "dir",
         "div",
         "dl",
         "dt",
         "fieldset",
         "figcaption",
+        "figure",
+        "footer",
         "form",
+        "header",
+        "hgroup",
+        "hr",
         "legend",
+        "main",
+        "ol",
         "optgroup",
         "option",
         "p",
         "pre",
+        "search",
+        "section",
+        "summary",
         "table",
         "td",
         "textarea",
@@ -160,12 +176,16 @@ def html_to_dom(html, default_encoding=DEFAULT_ENCODING, encoding=None, errors=D
         decoded_html = decode_html(html, default_encoding, encoding, errors)
 
     try:
-        dom = lxml.html.fromstring(decoded_html, parser=lxml.html.HTMLParser())
-    except ValueError:
-        # Unicode strings with encoding declaration are not supported.
-        # for XHTML files with encoding declaration, use the declared encoding
-        # the HTML parser ignores the XML declaration, so pass the already decoded text in a known encoding
-        dom = lxml.html.fromstring(decoded_html.encode("utf-8"), parser=lxml.html.HTMLParser(encoding="utf-8"))
+        try:
+            dom = lxml.html.fromstring(decoded_html, parser=lxml.html.HTMLParser())
+        except ValueError:
+            # Unicode strings with encoding declaration are not supported.
+            # for XHTML files with encoding declaration, use the declared encoding
+            # the HTML parser ignores the XML declaration, so pass the already decoded text in a known encoding
+            dom = lxml.html.fromstring(decoded_html.encode("utf-8"), parser=lxml.html.HTMLParser(encoding="utf-8"))
+    except lxml.etree.ParserError:
+        # only the document without any element (empty, white-space or comments only) behaves like `<html></html>`
+        dom = lxml.html.Element("html")
 
     return dom
 
@@ -225,33 +245,85 @@ def decode_html(html, default_encoding=DEFAULT_ENCODING, encoding=None, errors=D
         return _decode(html, default_encoding, errors)
 
 
-def preprocessor(dom):
-    "Removes unwanted parts of DOM."
-    options = {
-        "processing_instructions": False,
-        "remove_unknown_tags": False,
-        "safe_attrs_only": False,
-        "page_structure": False,
-        "annoying_tags": False,
-        "frames": False,
-        "meta": False,
-        "links": False,
-        "javascript": False,
-        "scripts": True,
-        "comments": True,
-        "style": True,
-        "embedded": True,
-        "forms": True,
-        "kill_tags": ("head", "nav", "noscript", "svg", "menu", "dialog", "canvas", "audio", "video", "template"),
-    }
-    cleaner = Cleaner(**options)
-    dom = cleaner.clean_html(dom)
+_ELEMENTS_REMOVED_WITH_CONTENT = frozenset(
+    (
+        lxml.etree.Comment,  # the "tag" of a comment
+        "script",
+        "style",
+        "head",
+        "base",
+        "noscript",
+        "svg",
+        "canvas",
+        "audio",
+        "video",
+        "template",
+        "applet",
+        "button",
+        "input",
+        "select",
+        "textarea",
+    )
+)
+_ELEMENTS_REMOVED_BUT_CONTENT_KEPT = frozenset(("form", "iframe", "embed", "layer", "object", "param"))
+# "link" is here for the stylesheet ones
+_ELEMENTS_TO_CHECK = (*_ELEMENTS_REMOVED_WITH_CONTENT, *_ELEMENTS_REMOVED_BUT_CONTENT_KEPT, "link")
 
-    # <footer> inside <blockquote> holds the attribution of the quote
-    for footer in dom.xpath("//footer[not(ancestor::blockquote)]"):
-        footer.drop_tree()
+
+def preprocessor(dom):
+    "Removes unwanted parts of DOM. The given DOM stays as it is, the cleaned copy is returned."
+    return _remove_unwanted_parts(copy.deepcopy(dom))
+
+
+def _remove_unwanted_parts(dom):
+    "Removes unwanted parts right in the given DOM and returns it."
+    # Block elements removed below leave an empty <div> behind to keep the paragraph break they were.
+    for element in dom.xpath("//nav | //menu | //dialog | //footer[not(ancestor::blockquote)]"):
+        _replace_with_empty_div(element)
+
+    lxml.html.xhtml_to_html(dom)  # no XHTML namespace in tags, so they match the names below
+    root = dom.getroot() if hasattr(dom, "getroot") else dom  # ElementTree or element
+    lxml.etree.strip_attributes(root, "style")
+    for element in root.iter("image"):  # browsers treat it as <img>
+        element.tag = "img"
+
+    # From the last element, so the ancestors of an element are still in place when it is checked.
+    for element in reversed(list(root.iterdescendants(*_ELEMENTS_TO_CHECK))):
+        if (
+            element.tag in _ELEMENTS_REMOVED_WITH_CONTENT
+            or _is_stylesheet_link(element)
+            or _is_param_outside_of_object(element)
+        ):
+            element.drop_tree()
+        elif element.tag in _ELEMENTS_REMOVED_BUT_CONTENT_KEPT:
+            element.drop_tag()
+
+    # The root has no parent to be dropped from, so it turns to <div>.
+    if root.tag in _ELEMENTS_REMOVED_WITH_CONTENT or _is_stylesheet_link(root) or _is_param_outside_of_object(root):
+        root.clear()
+        root.tag = "div"
+    elif root.tag in _ELEMENTS_REMOVED_BUT_CONTENT_KEPT:
+        root.attrib.clear()
+        root.tag = "div"
 
     return dom
+
+
+def _is_stylesheet_link(element):
+    return element.tag == "link" and "stylesheet" in element.get("rel", "").lower()
+
+
+def _is_param_outside_of_object(element):
+    return element.tag == "param" and next(element.iterancestors("applet", "object"), None) is None
+
+
+def _replace_with_empty_div(element):
+    "Empties the element and turns it to <div>, the tail text stays."
+    for child in list(element):
+        element.remove(child)
+    element.attrib.clear()
+    element.text = None
+    element.tag = "div"
 
 
 class ParagraphMaker(ContentHandler):
@@ -516,7 +588,7 @@ def justext(
     encoding=None,
     default_encoding=DEFAULT_ENCODING,
     enc_errors=DEFAULT_ENC_ERRORS,
-    preprocessor=preprocessor,
+    preprocessor=_remove_unwanted_parts,  # no copy as in `preprocessor()`, the DOM is parsed here and nobody else has it
     max_good_distance=MAX_GOOD_DISTANCE_DEFAULT,
 ):
     """

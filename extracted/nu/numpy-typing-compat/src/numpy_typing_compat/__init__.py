@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from numpy.polynomial._polybase import ABCPolyBase
 
 
-__version__: Final = "20260602.2.5"
+__version__: Final = "20261209.2.6"
 
 __all__ = (
     "NUMPY_GE_2_0",
@@ -22,6 +22,7 @@ __all__ = (
     "NUMPY_GE_2_3",
     "NUMPY_GE_2_4",
     "NUMPY_GE_2_5",
+    "NUMPY_GE_2_6",
     "ABCPolyBase",
     "CanArray",
     "LiteralFalse",
@@ -62,6 +63,7 @@ NUMPY_GE_2_2: Final = True
 NUMPY_GE_2_3: Final = True
 NUMPY_GE_2_4: Final = True
 NUMPY_GE_2_5: Final = True
+NUMPY_GE_2_6: Final = True
 
 
 type LiteralTrue = Literal[True] | np.bool[Literal[True]]
@@ -81,4 +83,4 @@ def _check_version() -> bool:
     import numpy as np
 
     np_version = tuple(map(int, np.__version__.split(".", 2)[:2]))
-    return (2, 5) <= np_version < (2, 6)
+    return (2, 6) <= np_version < (2, 7)

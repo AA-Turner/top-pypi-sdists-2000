@@ -216,3 +216,46 @@ def test_weekday_without_a_day_is_invalid(expression: str) -> None:
 )
 def test_weekday_of_the_month_is_valid(expression: str) -> None:
     ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    ["* * * * MON,XXX", "* * * * XXX-MON,TUE", "* * * FOO,JAN *", "* * * JAN-FOO,MAR *"],
+)
+def test_unknown_name_in_a_list_is_invalid(expression: str) -> None:
+    with pytest.raises(FormatError):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    ["0 0 1-5,10-15 * *", "0 0 1,10-15 * *", "0 0 1-5,10 * *", "0 0 1-5,10-15,20 * *"],
+)
+def test_ranges_in_a_day_of_month_list_are_valid(expression: str) -> None:
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    ["0 0 1-5,10-32 * *", "0 0 0-5,10-15 * *", "0 0 1-5,15-10 * *", "0 0 5-1,10 * *"],
+)
+def test_invalid_ranges_in_a_day_of_month_list_are_invalid(expression: str) -> None:
+    with pytest.raises(FormatError):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    ["5 7 1 * * 2016/4", "23 12 * JAN-MAR * 2013-2021/2"],
+)
+def test_six_fields_accept_stepped_years(expression: str) -> None:
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    ["5 7 1 * * 2016/0", "5 7 ? * * 2016/0", "5 7 ? * * */0"],
+)
+def test_six_fields_validate_the_detected_year(expression: str) -> None:
+    with pytest.raises(FormatError, match=r"\(Year\) Accepted increment value range"):
+        ExpressionValidator().validate(expression)

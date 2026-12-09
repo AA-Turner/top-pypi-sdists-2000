@@ -634,7 +634,7 @@ impl Workflows {
             );
         }
 
-        let completion_outcome = if let Ok(c) = rx.await {
+        let mut completion_outcome = if let Ok(c) = rx.await {
             c
         } else if is_empty_completion {
             // The stream may shut down after accepting the message but before processing
@@ -651,6 +651,7 @@ impl Workflows {
             return Ok(());
         };
         let replaying = completion_outcome.replaying;
+        let task_token = completion_outcome.task_token.take();
 
         let mut wft_from_complete = None;
         let wft_report_status = self
@@ -677,6 +678,7 @@ impl Workflows {
             h(PostActivateHookData {
                 run_id: &run_id,
                 replaying,
+                task_token: task_token.as_ref(),
             });
         }
 
@@ -1166,6 +1168,16 @@ enum WftFailureKind {
     RetryableLegacyQuery,
 }
 
+impl WftFailureKind {
+    fn for_history_fetch(is_legacy_query: bool) -> Self {
+        if is_legacy_query {
+            Self::RetryableLegacyQuery
+        } else {
+            Self::Task
+        }
+    }
+}
+
 /// Identifies a WFT whose failure must be reported outside the normal activation completion path,
 /// because the run it belongs to was never stored or is being torn down.
 #[derive(Debug, Clone)]
@@ -1174,6 +1186,7 @@ struct UnstoredWftFailInfo {
     workflow_id: String,
     attempt: u32,
     workflow_type: String,
+    kind: WftFailureKind,
 }
 
 struct ServerCommandsWithWorkflowInfo {
@@ -1331,6 +1344,7 @@ struct GetStateInfoMsg {
 #[derive(Debug)]
 struct ActivationCompleteResult {
     replaying: bool,
+    task_token: Option<TaskToken>,
     outcome: ActivationCompleteOutcome,
 }
 

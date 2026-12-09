@@ -416,6 +416,50 @@ def test_native_checkpoint_file_adapts_head_for_custom_load_source(tmp_path):
             assert torch.equal(dst_state_dict[key], value), key
 
 
+def test_nest_checkpoint_resizes_pos_embed_for_new_img_size(tmp_path):
+    # fine-tuning at a higher resolution resamples the per-level position embeddings
+    import timm
+
+    src_model = timm.create_model('nest_tiny', pretrained=False)
+    checkpoint_path = tmp_path / 'nest.pth'
+    torch.save(src_model.state_dict(), checkpoint_path)
+
+    dst_model = timm.create_model(
+        'nest_tiny',
+        pretrained=True,
+        img_size=288,
+        pretrained_cfg_overlay=dict(file=str(checkpoint_path)),
+    )
+
+    src_state_dict = src_model.state_dict()
+    for i in range(len(dst_model.levels)):
+        assert dst_model.levels[i].pos_embed.shape[2] == 18 * 18
+        assert src_state_dict[f'levels.{i}.pos_embed'].shape[2] == 14 * 14
+    assert torch.equal(dst_model.patch_embed.proj.weight, src_model.patch_embed.proj.weight)
+    assert dst_model(torch.randn(1, 3, 288, 288)).shape == (1, 1000)
+
+
+def test_pit_checkpoint_resizes_pos_embed_for_new_img_size(tmp_path):
+    # fine-tuning at a higher resolution resamples the NCHW position embedding grid
+    import timm
+
+    src_model = timm.create_model('pit_ti_224', pretrained=False)
+    checkpoint_path = tmp_path / 'pit.pth'
+    torch.save(src_model.state_dict(), checkpoint_path)
+
+    dst_model = timm.create_model(
+        'pit_ti_224',
+        pretrained=True,
+        img_size=288,
+        pretrained_cfg_overlay=dict(file=str(checkpoint_path)),
+    )
+
+    assert src_model.pos_embed.shape[-2:] == (27, 27)
+    assert dst_model.pos_embed.shape[-2:] == (35, 35)
+    assert torch.equal(dst_model.patch_embed.conv.weight, src_model.patch_embed.conv.weight)
+    assert dst_model(torch.randn(1, 3, 288, 288)).shape == (1, 1000)
+
+
 def test_explicit_custom_load_file_uses_model_loader(tmp_path, monkeypatch):
     import timm
     from timm.models.vision_transformer import VisionTransformer
@@ -483,7 +527,7 @@ def test_clearing_hf_hub_id_uses_registry_custom_loader(tmp_path, monkeypatch, e
         return checkpoint_path
 
     monkeypatch.setattr(_builder, 'download_cached_file', _download)
-    monkeypatch.setattr(_builder, 'load_state_dict_from_url',
+    monkeypatch.setattr(_builder, '_torch_load',
                         lambda *a, **kw: pytest.fail('Registry .npz weights must use the custom loader'))
     monkeypatch.setattr(VisionTransformer, 'load_pretrained', lambda self, path: loaded.append(path))
 
@@ -542,3 +586,42 @@ def test_teacher_pretrained_cfg_overlay_custom_load(tmp_path, monkeypatch):
     )
 
     assert loaded == [checkpoint_path]
+
+
+def test_load_pretrained_url_no_unsafe_weights_only_fallback(tmp_path, monkeypatch):
+    from timm.models import _builder, _helpers
+
+    cached = tmp_path / 'weights.pth'
+    cached.write_bytes(b'not-used')
+    calls = []
+
+    def _legacy_torch_load(path, map_location=None):
+        calls.append(path)
+        return {}
+
+    monkeypatch.setattr(_builder, 'download_cached_file', lambda url, **kw: str(cached))
+    monkeypatch.setattr(_helpers.torch, 'load', _legacy_torch_load)
+    model = torch.nn.Linear(2, 2)
+    with pytest.raises(RuntimeError, match='No automatic unsafe pickle fallback.*Upgrade PyTorch'):
+        _builder.load_pretrained(
+            model,
+            pretrained_cfg=dict(url='https://example.com/weights.pth', num_classes=2),
+        )
+    assert calls == []
+
+
+def test_load_pretrained_url_loads_cached_weights_safely(tmp_path, monkeypatch):
+    from timm.models import _builder
+
+    model = torch.nn.Linear(2, 2)
+    expected = {k: torch.full_like(v, 3.5) for k, v in model.state_dict().items()}
+    cached = tmp_path / 'weights.pth'
+    torch.save(expected, cached)
+
+    monkeypatch.setattr(_builder, 'download_cached_file', lambda url, **kw: str(cached))
+    _builder.load_pretrained(
+        model,
+        pretrained_cfg=dict(url='https://example.com/weights.pth', num_classes=2),
+    )
+    assert torch.allclose(model.weight, expected['weight'])
+    assert torch.allclose(model.bias, expected['bias'])

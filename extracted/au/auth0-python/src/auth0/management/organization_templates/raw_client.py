@@ -29,7 +29,7 @@ from ..types.organization_deletion_behavior_enum import OrganizationDeletionBeha
 from ..types.organization_template import OrganizationTemplate
 from ..types.organization_template_allowed_strategy_enum import OrganizationTemplateAllowedStrategyEnum
 from ..types.organization_template_assigned_organization import OrganizationTemplateAssignedOrganization
-from ..types.organization_template_role_visibility_policy import OrganizationTemplateRoleVisibilityPolicy
+from ..types.organization_template_third_party_client_access import OrganizationTemplateThirdPartyClientAccess
 from ..types.organization_template_use_for_organization_discovery import OrganizationTemplateUseForOrganizationDiscovery
 from pydantic import ValidationError
 
@@ -162,7 +162,7 @@ class RawOrganizationTemplatesClient:
         invitation_landing_client_id: typing.Optional[str] = OMIT,
         admin_roles_assignment: typing.Optional[typing.Sequence[str]] = OMIT,
         use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = OMIT,
-        role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = OMIT,
+        third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[OrganizationTemplate]:
         """
@@ -203,7 +203,7 @@ class RawOrganizationTemplatesClient:
 
         use_for_organization_discovery : typing.Optional[OrganizationTemplateUseForOrganizationDiscovery]
 
-        role_visibility_policy : typing.Optional[OrganizationTemplateRoleVisibilityPolicy]
+        third_party_client_access : typing.Optional[OrganizationTemplateThirdPartyClientAccess]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -233,9 +233,9 @@ class RawOrganizationTemplatesClient:
                     annotation=typing.Optional[OrganizationTemplateUseForOrganizationDiscovery],
                     direction="write",
                 ),
-                "role_visibility_policy": convert_and_respect_annotation_metadata(
-                    object_=role_visibility_policy,
-                    annotation=typing.Optional[OrganizationTemplateRoleVisibilityPolicy],
+                "third_party_client_access": convert_and_respect_annotation_metadata(
+                    object_=third_party_client_access,
+                    annotation=OrganizationTemplateThirdPartyClientAccess,
                     direction="write",
                 ),
             },
@@ -422,7 +422,7 @@ class RawOrganizationTemplatesClient:
         invitation_landing_client_id: typing.Optional[str] = OMIT,
         admin_roles_assignment: typing.Optional[typing.Sequence[str]] = OMIT,
         use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = OMIT,
-        role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = OMIT,
+        third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[OrganizationTemplate]:
         """
@@ -466,7 +466,7 @@ class RawOrganizationTemplatesClient:
 
         use_for_organization_discovery : typing.Optional[OrganizationTemplateUseForOrganizationDiscovery]
 
-        role_visibility_policy : typing.Optional[OrganizationTemplateRoleVisibilityPolicy]
+        third_party_client_access : typing.Optional[OrganizationTemplateThirdPartyClientAccess]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -496,9 +496,9 @@ class RawOrganizationTemplatesClient:
                     annotation=typing.Optional[OrganizationTemplateUseForOrganizationDiscovery],
                     direction="write",
                 ),
-                "role_visibility_policy": convert_and_respect_annotation_metadata(
-                    object_=role_visibility_policy,
-                    annotation=typing.Optional[OrganizationTemplateRoleVisibilityPolicy],
+                "third_party_client_access": convert_and_respect_annotation_metadata(
+                    object_=third_party_client_access,
+                    annotation=OrganizationTemplateThirdPartyClientAccess,
                     direction="write",
                 ),
             },
@@ -553,6 +553,17 @@ class RawOrganizationTemplatesClient:
                 )
             if _response.status_code == 404:
                 raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        typing.Any,
+                        parse_obj_as(
+                            type_=typing.Any,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         typing.Any,
@@ -822,7 +833,7 @@ class AsyncRawOrganizationTemplatesClient:
         invitation_landing_client_id: typing.Optional[str] = OMIT,
         admin_roles_assignment: typing.Optional[typing.Sequence[str]] = OMIT,
         use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = OMIT,
-        role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = OMIT,
+        third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[OrganizationTemplate]:
         """
@@ -863,7 +874,7 @@ class AsyncRawOrganizationTemplatesClient:
 
         use_for_organization_discovery : typing.Optional[OrganizationTemplateUseForOrganizationDiscovery]
 
-        role_visibility_policy : typing.Optional[OrganizationTemplateRoleVisibilityPolicy]
+        third_party_client_access : typing.Optional[OrganizationTemplateThirdPartyClientAccess]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -893,9 +904,9 @@ class AsyncRawOrganizationTemplatesClient:
                     annotation=typing.Optional[OrganizationTemplateUseForOrganizationDiscovery],
                     direction="write",
                 ),
-                "role_visibility_policy": convert_and_respect_annotation_metadata(
-                    object_=role_visibility_policy,
-                    annotation=typing.Optional[OrganizationTemplateRoleVisibilityPolicy],
+                "third_party_client_access": convert_and_respect_annotation_metadata(
+                    object_=third_party_client_access,
+                    annotation=OrganizationTemplateThirdPartyClientAccess,
                     direction="write",
                 ),
             },
@@ -1082,7 +1093,7 @@ class AsyncRawOrganizationTemplatesClient:
         invitation_landing_client_id: typing.Optional[str] = OMIT,
         admin_roles_assignment: typing.Optional[typing.Sequence[str]] = OMIT,
         use_for_organization_discovery: typing.Optional[OrganizationTemplateUseForOrganizationDiscovery] = OMIT,
-        role_visibility_policy: typing.Optional[OrganizationTemplateRoleVisibilityPolicy] = OMIT,
+        third_party_client_access: typing.Optional[OrganizationTemplateThirdPartyClientAccess] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[OrganizationTemplate]:
         """
@@ -1126,7 +1137,7 @@ class AsyncRawOrganizationTemplatesClient:
 
         use_for_organization_discovery : typing.Optional[OrganizationTemplateUseForOrganizationDiscovery]
 
-        role_visibility_policy : typing.Optional[OrganizationTemplateRoleVisibilityPolicy]
+        third_party_client_access : typing.Optional[OrganizationTemplateThirdPartyClientAccess]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1156,9 +1167,9 @@ class AsyncRawOrganizationTemplatesClient:
                     annotation=typing.Optional[OrganizationTemplateUseForOrganizationDiscovery],
                     direction="write",
                 ),
-                "role_visibility_policy": convert_and_respect_annotation_metadata(
-                    object_=role_visibility_policy,
-                    annotation=typing.Optional[OrganizationTemplateRoleVisibilityPolicy],
+                "third_party_client_access": convert_and_respect_annotation_metadata(
+                    object_=third_party_client_access,
+                    annotation=OrganizationTemplateThirdPartyClientAccess,
                     direction="write",
                 ),
             },
@@ -1213,6 +1224,17 @@ class AsyncRawOrganizationTemplatesClient:
                 )
             if _response.status_code == 404:
                 raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        typing.Any,
+                        parse_obj_as(
+                            type_=typing.Any,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         typing.Any,

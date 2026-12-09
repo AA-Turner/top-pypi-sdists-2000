@@ -362,7 +362,8 @@ impl PyFIFOCache {
             key,
             default_object.clone_ref(py),
         )?;
-        inner.insert_no_lock(&mut policy, py, handle)?;
+        let _evicted = inner.insert_no_lock(&mut policy, py, handle)?;
+        drop(policy);
         Ok(default_object)
     }
 
@@ -413,7 +414,8 @@ impl PyFIFOCache {
             key,
             default_object.clone_ref(py),
         )?;
-        inner.insert_no_lock(&mut policy, py, handle)?;
+        let _evicted = inner.insert_no_lock(&mut policy, py, handle)?;
+        drop(policy);
         Ok(default_object)
     }
 
@@ -634,13 +636,11 @@ impl PyFIFOCache {
             )
         });
 
-        let items = utils::items_to_str(iter, policy.table().len()).unwrap();
-        Ok(format!(
-            "{}[maxsize={}]({})",
-            unsafe { utils::get_type_name(slf.py(), slf.as_ptr()) },
-            shared.maxsize(),
-            items
-        ))
+        let length = policy.table().len();
+        let items = utils::printed_items(iter, length);
+        drop(policy);
+
+        unsafe { utils::cache_repr(slf.py(), slf.as_ptr(), shared.maxsize(), items, length) }
     }
 
     #[pyo3(signature = (n=0))]

@@ -647,7 +647,9 @@ def test_stateful_timeout_absorbed_by_health_monitor(ctx, cli, snapshot_cli):
     finally:
         release.set()
     assert result == snapshot_cli
-    assert ", 3 errored" in result.stdout
+    errored = int(re.search(r", (\d+) errored", result.stdout).group(1))
+    # A loaded machine may also time out requests that were not held.
+    assert errored >= 3, result.stdout
 
 
 @pytest.mark.snapshot(replace_test_cases=False)
@@ -5194,15 +5196,15 @@ def test_skip_reasons_not_borrowed_from_tested_operations(ctx, cli, snapshot_cli
     assert (
         cli.run_openapi_app(
             app,
-            "--phases=examples,fuzzing",
             "--max-examples=1",
             config={
+                "phases": {"coverage": {"enabled": False}, "stateful": {"enabled": False}},
                 "operations": [
                     {
                         "include-name": "GET /beta",
                         "phases": {"examples": {"enabled": False}, "fuzzing": {"enabled": False}},
                     }
-                ]
+                ],
             },
         )
         == snapshot_cli

@@ -924,6 +924,36 @@ class TestLossAnalysis:
         assert payload_b64 in html
         assert "DOMPurify" in html
 
+    def test_html_reports_escape_plain_text_labels(self):
+        for viz in (_evals_visualization, vertexai_evals_visualization):
+            inference_html = viz.get_inference_html(
+                json.dumps([{"<img src=x onerror=alert(1)>": "val"}])
+            )
+            assert "<th>${escapeHtml(h)}</th>" in inference_html
+            assert "<th>${h}</th>" not in inference_html
+            assert (
+                '<div class="rubric-group-title">${escapeHtml(groupName)}</div>'
+                in inference_html
+            )
+            assert (
+                '<div class="rubric-group-title">${groupName}</div>'
+                not in inference_html
+            )
+
+            eval_html = viz.get_evaluation_html("{}")
+            assert "<td>${escapeHtml(m.metric_name || 'N/A')}</td>" in eval_html
+            assert "<td>${m.metric_name || 'N/A'}</td>" not in eval_html
+
+            comparison_html = viz.get_comparison_html("{}")
+            assert "<td>${escapeHtml(m.metric_name)}</td>" in comparison_html
+            assert "<td>${m.metric_name}</td>" not in comparison_html
+            assert "<h4>${escapeHtml(candidateName)}</h4>" in comparison_html
+            assert "<h4>${candidateName}</h4>" not in comparison_html
+            assert (
+                "<b>${escapeHtml(candidateNames ? candidateNames[i] :"
+                in comparison_html
+            )
+
     def test_extract_dataset_rows(self):
         dataset = common_types.EvaluationDataset(
             eval_cases=[
@@ -11931,13 +11961,14 @@ class TestCallWithRetry:
         assert fn.call_count == 5  # _MAX_RETRIES
         assert mock_sleep.call_count == 4
 
+    @pytest.mark.parametrize("status_code", [503, 529])
     @mock.patch("time.sleep", return_value=None)
-    def test_call_with_retry_retries_on_server_error(self, mock_sleep):
-        """Tests retry on 503 ServiceUnavailable (ServerError)."""
-        error_json = {"error": {"code": 503, "message": "unavailable"}}
+    def test_call_with_retry_retries_on_server_error(self, mock_sleep, status_code):
+        """Tests retry on retryable 5xx ServerError status codes."""
+        error_json = {"error": {"code": status_code, "message": "unavailable"}}
         fn = mock.Mock(
             side_effect=[
-                genai_errors.ServerError(code=503, response_json=error_json),
+                genai_errors.ServerError(code=status_code, response_json=error_json),
                 "success",
             ]
         )
@@ -11964,6 +11995,7 @@ class TestInferenceRetry:
         [
             (genai_errors.ClientError(code=429, response_json={}), True),
             (genai_errors.ServerError(code=503, response_json={}), True),
+            (genai_errors.ServerError(code=529, response_json={}), True),
             (genai_errors.ClientError(code=400, response_json={}), False),
             (genai_errors.ClientError(code=403, response_json={}), False),
             (genai_errors.ClientError(code=404, response_json={}), False),
@@ -12930,8 +12962,7 @@ class TestCreateEvaluationRunGeminiAgent:
         request_body = self._get_create_run_body()
         agent_run_config = self._agent_run_config(request_body)
         assert (
-            agent_run_config["geminiAgentConfig"]["gemini_agent"]
-            == _TEST_GEMINI_AGENT
+            agent_run_config["geminiAgentConfig"]["gemini_agent"] == _TEST_GEMINI_AGENT
         )
         assert "agentEngine" not in agent_run_config
         # agent_info.name overrides the default candidate name.
@@ -12996,8 +13027,7 @@ class TestCreateEvaluationRunGeminiAgent:
         request_body = self._get_create_run_body()
         agent_run_config = self._agent_run_config(request_body)
         assert (
-            agent_run_config["geminiAgentConfig"]["gemini_agent"]
-            == _TEST_GEMINI_AGENT
+            agent_run_config["geminiAgentConfig"]["gemini_agent"] == _TEST_GEMINI_AGENT
         )
         assert "agentEngine" not in agent_run_config
         # Default candidate name should match the constant.

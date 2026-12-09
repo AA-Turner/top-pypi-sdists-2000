@@ -198,6 +198,10 @@ def _flatten_any_llm_reasoning_value(value: Any) -> str:
         if flattened:
             return flattened
 
+    # Pydantic's default iterator would turn an empty field's name into reasoning text.
+    if isinstance(value, BaseModel) and type(value).__iter__ is BaseModel.__iter__:
+        return ""
+
     if isinstance(value, Iterable) and not isinstance(value, str | bytes):
         parts = [_flatten_any_llm_reasoning_value(item) for item in value]
         return "".join(part for part in parts if part)
@@ -437,7 +441,7 @@ class AnyLLMModel(Model):
             if getattr(response, "status", None) in {"failed", "incomplete"}:
                 raise response_terminal_failure_error(f"response.{response.status}", response)
 
-            if _debug.DONT_LOG_MODEL_DATA:
+            if _debug.DONT_LOG_MODEL_DATA or _debug.DONT_LOG_TOOL_DATA:
                 logger.debug("LLM responded")
             else:
                 logger.debug(
@@ -645,7 +649,7 @@ class AnyLLMModel(Model):
                 first_choice = response.choices[0]
                 message = first_choice.message
 
-            if _debug.DONT_LOG_MODEL_DATA:
+            if _debug.DONT_LOG_MODEL_DATA or _debug.DONT_LOG_TOOL_DATA:
                 logger.debug("Received model response")
             else:
                 if message is not None:
@@ -908,7 +912,7 @@ class AnyLLMModel(Model):
         record_generation_tools(span, tracing, converted_tools)
         parallel_tool_calls = model_settings.parallel_tool_calls if converted_tools else None
 
-        if _debug.DONT_LOG_MODEL_DATA:
+        if _debug.DONT_LOG_MODEL_DATA or _debug.DONT_LOG_TOOL_DATA:
             logger.debug("Calling LLM")
         else:
             logger.debug(

@@ -16,7 +16,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent.resolve()
-sys.path.insert(0, HERE.parent)
+# The import system skips sys.path entries that are not str, such as a Path.
+sys.path.insert(0, str(HERE.parent))
 
 # If extensions (or modules to document with autodoc) are in another directory,
 # add these directories to sys.path here. If the directory is relative to the
@@ -257,7 +258,7 @@ texinfo_documents = [
 
 
 # Example configuration for intersphinx: refer to the Python standard library.
-intersphinx_mapping = {"tornado": ("http://www.tornadoweb.org/en/stable/", None)}
+intersphinx_mapping = {"tornado": ("https://www.tornadoweb.org/en/stable/", None)}
 
 
 def setup(app):

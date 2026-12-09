@@ -325,6 +325,7 @@ from mlflow.utils.validation import (
     _validate_param,
     _validate_param_keys_unique,
     _validate_run_id,
+    _validate_scorer_destination_options,
     _validate_tag,
     _validate_trace_archival_location,
     _validate_trace_archival_retention_string,
@@ -3506,8 +3507,11 @@ class SqlAlchemyStore(
         Raises:
             MlflowException: If sample_rate is not a number, if sample_rate is outside
                 the range [0.0, 1.0], if filter_string is not a string, if the
-                filter_string syntax is invalid, if the scorer is not found, or if the
-                scorer does not use a gateway model. When online scoring runs custom scorers
+                filter_string syntax is invalid, if the scorer is not found, if the scorer's
+                options set where its LLM client sends requests (for example ``api_base`` in a
+                judge's ``inference_params``), or if the scorer does not use a gateway model.
+                These checks apply only when sample_rate is greater than zero, so a scorer can
+                always be turned off. When online scoring runs custom scorers
                 in job containers, a custom scorer is accepted instead, unless custom scorers
                 are disabled on the server, it has no source code, it is not a single custom
                 scorer (for example, an ensemble that includes one), or it requires
@@ -3550,6 +3554,17 @@ class SqlAlchemyStore(
             )
             if latest_version is not None and sample_rate > 0:
                 serialized_data = json.loads(latest_version.serialized_scorer)
+                # The register handler rejects these options, but versions stored before it did
+                # can still carry them, and online scoring skips such scorers. Disabling (a zero
+                # sample rate) is still allowed so such a scorer can be turned off.
+                try:
+                    _validate_scorer_destination_options(serialized_data, show_value=False)
+                except MlflowException as e:
+                    raise MlflowException(
+                        f"Scorer '{scorer_name}' cannot be used for automatic evaluation: "
+                        f"{e.message} Register a new version of the scorer without these options.",
+                        INVALID_PARAMETER_VALUE,
+                    ) from None
                 # Without job containers, a custom scorer gets the judge checks, so it keeps the
                 # "does not use a gateway model" error on servers that do not run custom scorers.
                 if (
@@ -6051,7 +6066,9 @@ class SqlAlchemyStore(
             if any(tid not in existing_traces for tid in all_trace_ids):
                 experiment = self.get_experiment(location)
                 for _attempt in range(_LOG_SPANS_MAX_TRACE_CREATE_RETRIES):
-                    pending = [tid for tid in all_trace_ids if tid not in existing_traces]
+                    # Insert in request_id order, matching Phase 1's lock order, so concurrent
+                    # calls creating the same new traces in a different order cannot deadlock.
+                    pending = sorted(tid for tid in all_trace_ids if tid not in existing_traces)
                     if not pending:
                         break
                     conflict = None
@@ -9112,21 +9129,18 @@ class SqlAlchemyStore(
             query = self._get_query(session, SqlIssue)
 
             if include_trace_count:
-                trace_count_label = func.count(func.distinct(SqlAssessments.trace_id)).label(
-                    "trace_count"
-                )
-                query = (
-                    query
-                    .add_columns(trace_count_label)
-                    .outerjoin(
-                        SqlAssessments,
-                        and_(
-                            SqlAssessments.name == SqlIssue.issue_id,
-                            SqlAssessments.assessment_type == "issue",
-                        ),
+                # A correlated subquery avoids GROUP BY, which SQL Server rejects unless every
+                # selected column is grouped (it ignores primary-key functional dependency).
+                trace_count_label = (
+                    select(func.count(func.distinct(SqlAssessments.trace_id)))
+                    .where(
+                        SqlAssessments.name == SqlIssue.issue_id,
+                        SqlAssessments.assessment_type == "issue",
                     )
-                    .group_by(SqlIssue.issue_id)
+                    .scalar_subquery()
+                    .label("trace_count")
                 )
+                query = query.add_columns(trace_count_label)
 
             if experiment_id is not None:
                 query = query.filter(SqlIssue.experiment_id == _parse_experiment_id(experiment_id))

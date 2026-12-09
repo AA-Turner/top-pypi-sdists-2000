@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import AsyncGenerator, Generator, Mapping
+from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -16,6 +16,7 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter
 from typing_extensions import TypedDict
 
 from ... import _model_errors, _utils
+from ..._file_input import files_outside_media_types
 from ..._http import DEFAULT_HTTP_TIMEOUT
 from ..._run_context import RunContext
 from ..._thinking_part import render_replayed_thinking
@@ -247,8 +248,9 @@ class GoogleInteractionsModel(Model[Client]):
     def profile(self) -> GoogleModelProfile:
         """The model profile.
 
-        On the Gemini API, `gemini-3.1-flash-image` gets the thinking levels that API enforces for it, as on
-        `GoogleModel`, unless the provider or the `profile=` argument sets `google_thinking_levels`.
+        On the Gemini API, `gemini-3.1-flash-image` and `gemini-nano-banana-2.1` get the thinking levels that API
+        enforces for them, as on `GoogleModel`, unless the provider or the `profile=` argument sets
+        `google_thinking_levels`.
         `ImageGenerationTool` is only supported when `supports_image_output` is true.
         """
         profile = GoogleModelProfile(**super().profile)
@@ -781,6 +783,11 @@ class GoogleInteractionsModel(Model[Client]):
             value['resolution'] = _CONTENT_RESOLUTION.validate_python(
                 video_resolution.value.removeprefix('MEDIA_RESOLUTION_').lower()
             )
+
+    def _tool_files_named_by_identifier(self, part: ToolReturnPart) -> Sequence[MultiModalContent]:
+        return files_outside_media_types(
+            part.files, self.profile.get('google_supported_mime_types_in_tool_returns', ())
+        )
 
     async def _map_tool_return(
         self, part: ToolReturnPart, context: _MapMessagesContext

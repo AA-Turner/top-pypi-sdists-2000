@@ -2694,6 +2694,44 @@ def test_negative_data_rejection_string_body_sent_as_text(ctx, response_factory,
 
 
 @pytest.mark.parametrize(
+    ("declared", "schema", "body", "reported"),
+    [
+        ("text/plain", {"type": "string", "maxLength": 3}, "abcdef", True),
+        ("text/plain", {"type": "string", "maxLength": 3}, 118, False),
+        ("text/plain", {"type": "string", "maxLength": 2}, 118, True),
+        ("text/plain", {"type": "integer", "maximum": 10}, "118", True),
+        ("text/plain", {"type": "integer"}, "118", False),
+        ("text/plain", {"type": "object", "required": ["id"]}, {}, False),
+        ("text/plain", {"type": "string", "enum": [b"\x00"]}, "abcdef", False),
+        ("application/json", {"type": "string", "maxLength": 3}, "abcdef", False),
+        ("application/octet-stream", {"type": "string", "maxLength": 3}, "abcdef", False),
+    ],
+    ids=[
+        "too-long",
+        "number-fits",
+        "number-too-long",
+        "integer-too-large",
+        "integer-text",
+        "object",
+        "yaml-binary-schema",
+        "undeclared-media-type",
+        "octet-stream",
+    ],
+)
+def test_negative_data_rejection_validates_body_sent_as_text(ctx, response_factory, declared, schema, body, reported):
+    operation = ctx.openapi.load_operation(
+        "POST /items",
+        {"requestBody": ctx.openapi.request_body(schema, media_type=declared)},
+    )
+    case = operation.Case(
+        body=body,
+        media_type="application/octet-stream" if declared == "application/octet-stream" else "text/plain",
+        _meta=build_metadata(body=GenerationMode.NEGATIVE, generation_modes=[GenerationMode.NEGATIVE]),
+    )
+    _assert_rejection(case, response_factory.requests(), reported=reported)
+
+
+@pytest.mark.parametrize(
     ("query", "headers", "expected"),
     [
         ({"flag": "true"}, None, True),
@@ -6440,6 +6478,32 @@ def test_positive_data_acceptance_skips_array_misread_by_splitting(
             positive_data_acceptance(check_context(), response, case)
     else:
         assert positive_data_acceptance(check_context(), response, case) is None
+
+
+@pytest.mark.parametrize(
+    ("location", "schema", "value"),
+    [
+        ("path", {"type": "string", "maxLength": 10}, "abc"),
+        ("header", {"type": "string", "maxLength": 10}, "abc"),
+        ("path", {"type": "array", "items": {"type": "string"}, "maxItems": 3}, "a,b"),
+        ("path", {"type": "array", "items": {"type": "boolean"}}, "1,0"),
+    ],
+    ids=["path-string", "header-string", "path-array", "path-boolean-array"],
+)
+def test_positive_data_acceptance_reports_rejection_for_referenced_parameter(
+    ctx, response_factory, location, schema, value
+):
+    path = "/items/{id}" if location == "path" else "/items"
+    operation = ctx.openapi.load_operation(
+        f"GET {path}",
+        {"parameters": [ctx.openapi.parameter(location, "id", {"$ref": "#/components/schemas/Id"})]},
+        # An alias of another component stays a reference into the bundle.
+        components={"schemas": {"Id": {"$ref": "#/components/schemas/Value"}, "Value": schema}},
+    )
+    container = "path_parameters" if location == "path" else "headers"
+    case = operation.Case(**{container: {"id": value}}, _meta=build_metadata())
+    with pytest.raises(RejectedPositiveData):
+        positive_data_acceptance(check_context(), _opaque_rejection(response_factory), case)
 
 
 # An implicit flow has no token endpoint, so no operation is a credential grant.

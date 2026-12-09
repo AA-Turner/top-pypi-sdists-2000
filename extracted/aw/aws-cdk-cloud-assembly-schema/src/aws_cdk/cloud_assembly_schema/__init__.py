@@ -653,7 +653,8 @@ class AssetManifest:
                         source=cloud_assembly_schema.FileSource(
                             executable=["executable"],
                             packaging=cloud_assembly_schema.FileAssetPackaging.FILE,
-                            path="path"
+                            path="path",
+                            symlinks=cloud_assembly_schema.FileAssetSymlinks.FOLLOW_ALL
                         ),
             
                         # the properties below are optional
@@ -5305,7 +5306,8 @@ class FileAsset:
                 source=cloud_assembly_schema.FileSource(
                     executable=["executable"],
                     packaging=cloud_assembly_schema.FileAssetPackaging.FILE,
-                    path="path"
+                    path="path",
+                    symlinks=cloud_assembly_schema.FileAssetSymlinks.FOLLOW_ALL
                 ),
             
                 # the properties below are optional
@@ -5495,6 +5497,24 @@ class FileAssetPackaging(enum.Enum):
     '''The given path is a directory, zip it and upload.'''
 
 
+@jsii.enum(jsii_type="@aws-cdk/cloud-assembly-schema.FileAssetSymlinks")
+class FileAssetSymlinks(enum.Enum):
+    '''Symlink following strategy for file assets.
+
+    In the future, if we ever decide that it's worth it to ZIP symlinks as-is (only for use
+    on instances or inside containers), we can add that here. Not implemented yet.
+    '''
+
+    FOLLOW_ALL = "FOLLOW_ALL"
+    '''Follow symlinks when processing the given path.
+
+    For asset bundles that are extracted into S3, symlinks must be followed because there is
+    otherwise no meaningful way to represent symlinks in S3.
+    '''
+    FOLLOW_INTERNAL_REJECT_EXTERNAL = "FOLLOW_INTERNAL_REJECT_EXTERNAL"
+    '''Follow symlinks that point inside the base directory, but throw if any symlinks pointing outside it are encountered.'''
+
+
 @jsii.data_type(
     jsii_type="@aws-cdk/cloud-assembly-schema.FileDestination",
     jsii_struct_bases=[AwsDestination],
@@ -5647,6 +5667,7 @@ class FileDestination(AwsDestination):
         "executable": "executable",
         "packaging": "packaging",
         "path": "path",
+        "symlinks": "symlinks",
     },
 )
 class FileSource:
@@ -5656,12 +5677,14 @@ class FileSource:
         executable: typing.Optional[typing.Sequence[builtins.str]] = None,
         packaging: typing.Optional["FileAssetPackaging"] = None,
         path: typing.Optional[builtins.str] = None,
+        symlinks: typing.Optional["FileAssetSymlinks"] = None,
     ) -> None:
         '''Describe the source of a file asset.
 
         :param executable: External command which will produce the file asset to upload. Default: - Exactly one of ``executable`` and ``path`` is required.
         :param packaging: Packaging method. Only allowed when ``path`` is specified. Default: FILE
         :param path: The filesystem object to upload. This path is relative to the asset manifest location. Default: - Exactly one of ``executable`` and ``path`` is required.
+        :param symlinks: How to handle symlinks when processing the given path. Only allowed when ``path`` is specified and ``packaging`` is set to ``ZIP_DIRECTORY``. Default: FOLLOW_ALL
 
         :exampleMetadata: fixture=_generated
 
@@ -5674,7 +5697,8 @@ class FileSource:
             file_source = cloud_assembly_schema.FileSource(
                 executable=["executable"],
                 packaging=cloud_assembly_schema.FileAssetPackaging.FILE,
-                path="path"
+                path="path",
+                symlinks=cloud_assembly_schema.FileAssetSymlinks.FOLLOW_ALL
             )
         '''
         if __debug__:
@@ -5682,6 +5706,7 @@ class FileSource:
             check_type(argname="argument executable", value=executable, expected_type=type_hints["executable"])
             check_type(argname="argument packaging", value=packaging, expected_type=type_hints["packaging"])
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
+            check_type(argname="argument symlinks", value=symlinks, expected_type=type_hints["symlinks"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
         if executable is not None:
             self._values["executable"] = executable
@@ -5689,6 +5714,8 @@ class FileSource:
             self._values["packaging"] = packaging
         if path is not None:
             self._values["path"] = path
+        if symlinks is not None:
+            self._values["symlinks"] = symlinks
 
     @builtins.property
     def executable(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -5720,6 +5747,17 @@ class FileSource:
         '''
         result = self._values.get("path")
         return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def symlinks(self) -> typing.Optional["FileAssetSymlinks"]:
+        '''How to handle symlinks when processing the given path.
+
+        Only allowed when ``path`` is specified and ``packaging`` is set to ``ZIP_DIRECTORY``.
+
+        :default: FOLLOW_ALL
+        '''
+        result = self._values.get("symlinks")
+        return typing.cast(typing.Optional["FileAssetSymlinks"], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -10422,6 +10460,7 @@ __all__ = [
     "FileAsset",
     "FileAssetMetadataEntry",
     "FileAssetPackaging",
+    "FileAssetSymlinks",
     "FileDestination",
     "FileSource",
     "Hooks",
@@ -10863,6 +10902,7 @@ def _typecheckingstub__2bc1844b341cb38ecb3363fa5e7a948caec3aaa09c66a4eb6c358132b
     executable: typing.Optional[typing.Sequence[builtins.str]] = None,
     packaging: typing.Optional[FileAssetPackaging] = None,
     path: typing.Optional[builtins.str] = None,
+    symlinks: typing.Optional[FileAssetSymlinks] = None,
 ) -> None:
     """Type checking stubs"""
     pass

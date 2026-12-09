@@ -17,8 +17,10 @@ from datadog_api_client.model_utils import (
 
 
 if TYPE_CHECKING:
+    from datadog_api_client.v2.model.feature_flag_bucketing_mode import FeatureFlagBucketingMode
     from datadog_api_client.v2.model.feature_flag_environment_list_item import FeatureFlagEnvironmentListItem
     from datadog_api_client.v2.model.feature_flag_staleness_details import FeatureFlagStalenessDetails
+    from datadog_api_client.v2.model.feature_flag_staleness_status_override import FeatureFlagStalenessStatusOverride
     from datadog_api_client.v2.model.value_type import ValueType
     from datadog_api_client.v2.model.variant import Variant
 
@@ -26,13 +28,18 @@ if TYPE_CHECKING:
 class FeatureFlagListItemAttributes(ModelNormal):
     @cached_property
     def openapi_types(_):
+        from datadog_api_client.v2.model.feature_flag_bucketing_mode import FeatureFlagBucketingMode
         from datadog_api_client.v2.model.feature_flag_environment_list_item import FeatureFlagEnvironmentListItem
         from datadog_api_client.v2.model.feature_flag_staleness_details import FeatureFlagStalenessDetails
+        from datadog_api_client.v2.model.feature_flag_staleness_status_override import (
+            FeatureFlagStalenessStatusOverride,
+        )
         from datadog_api_client.v2.model.value_type import ValueType
         from datadog_api_client.v2.model.variant import Variant
 
         return {
             "archived_at": (datetime, none_type),
+            "bucketing_mode": (FeatureFlagBucketingMode,),
             "created_at": (datetime,),
             "created_by": (UUID,),
             "description": (str,),
@@ -46,6 +53,7 @@ class FeatureFlagListItemAttributes(ModelNormal):
             "require_approval": (bool,),
             "staleness_details": (FeatureFlagStalenessDetails,),
             "staleness_status": (str,),
+            "staleness_status_override": (FeatureFlagStalenessStatusOverride,),
             "tags": ([str],),
             "updated_at": (datetime,),
             "value_type": (ValueType,),
@@ -54,6 +62,7 @@ class FeatureFlagListItemAttributes(ModelNormal):
 
     attribute_map = {
         "archived_at": "archived_at",
+        "bucketing_mode": "bucketing_mode",
         "created_at": "created_at",
         "created_by": "created_by",
         "description": "description",
@@ -67,6 +76,7 @@ class FeatureFlagListItemAttributes(ModelNormal):
         "require_approval": "require_approval",
         "staleness_details": "staleness_details",
         "staleness_status": "staleness_status",
+        "staleness_status_override": "staleness_status_override",
         "tags": "tags",
         "updated_at": "updated_at",
         "value_type": "value_type",
@@ -81,6 +91,7 @@ class FeatureFlagListItemAttributes(ModelNormal):
         value_type: ValueType,
         variants: List[Variant],
         archived_at: Union[datetime, none_type, UnsetType] = unset,
+        bucketing_mode: Union[FeatureFlagBucketingMode, UnsetType] = unset,
         created_at: Union[datetime, UnsetType] = unset,
         created_by: Union[UUID, UnsetType] = unset,
         distribution_channel: Union[str, UnsetType] = unset,
@@ -91,6 +102,7 @@ class FeatureFlagListItemAttributes(ModelNormal):
         require_approval: Union[bool, UnsetType] = unset,
         staleness_details: Union[FeatureFlagStalenessDetails, UnsetType] = unset,
         staleness_status: Union[str, UnsetType] = unset,
+        staleness_status_override: Union[FeatureFlagStalenessStatusOverride, UnsetType] = unset,
         tags: Union[List[str], UnsetType] = unset,
         updated_at: Union[datetime, UnsetType] = unset,
         **kwargs,
@@ -100,6 +112,9 @@ class FeatureFlagListItemAttributes(ModelNormal):
 
         :param archived_at: The timestamp when the feature flag was archived.
         :type archived_at: datetime, none_type, optional
+
+        :param bucketing_mode: How subjects are assigned to variants. ``DATADOG`` is the native scheme. ``EPPO`` reproduces the assignments that Eppo made for a flag migrated from Eppo, so its subjects keep their variants. Set when the flag is created and never changed.
+        :type bucketing_mode: FeatureFlagBucketingMode, optional
 
         :param created_at: The timestamp when the feature flag was created.
         :type created_at: datetime, optional
@@ -137,8 +152,11 @@ class FeatureFlagListItemAttributes(ModelNormal):
         :param staleness_details: The feature flag's current staleness state and suggested actions.
         :type staleness_details: FeatureFlagStalenessDetails, optional
 
-        :param staleness_status: Indicates the staleness status of the feature flag.
+        :param staleness_status: Legacy status retained for compatibility. This field is always ``ACTIVE`` ; use ``staleness_details.staleness_status`` for the computed status. **Deprecated**.
         :type staleness_status: str, optional
+
+        :param staleness_status_override: An explicit staleness status override. Omitted when no override is set.
+        :type staleness_status_override: FeatureFlagStalenessStatusOverride, optional
 
         :param tags: Tags associated with the feature flag.
         :type tags: [str], optional
@@ -154,6 +172,8 @@ class FeatureFlagListItemAttributes(ModelNormal):
         """
         if archived_at is not unset:
             kwargs["archived_at"] = archived_at
+        if bucketing_mode is not unset:
+            kwargs["bucketing_mode"] = bucketing_mode
         if created_at is not unset:
             kwargs["created_at"] = created_at
         if created_by is not unset:
@@ -174,6 +194,8 @@ class FeatureFlagListItemAttributes(ModelNormal):
             kwargs["staleness_details"] = staleness_details
         if staleness_status is not unset:
             kwargs["staleness_status"] = staleness_status
+        if staleness_status_override is not unset:
+            kwargs["staleness_status_override"] = staleness_status_override
         if tags is not unset:
             kwargs["tags"] = tags
         if updated_at is not unset:

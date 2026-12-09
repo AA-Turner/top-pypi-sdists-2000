@@ -780,8 +780,17 @@ class UnixLocalSandboxSession(BaseSandboxSession):
         workspace_root: Path,
     ) -> list[str]:
         command_parts = [str(part) for part in command]
+        has_shell_source = (
+            len(command_parts) >= 3
+            and Path(command_parts[0]).name in {"sh", "bash"}
+            and command_parts[1] in {"-c", "-lc"}
+        )
         rewritten = [command_parts[0]]
-        for part in command_parts[1:]:
+        for index, part in enumerate(command_parts[1:], start=1):
+            # Preserve the shell command-string operand as opaque source.
+            if has_shell_source and index == 2:
+                rewritten.append(part)
+                continue
             path_part = Path(part)
             if not path_part.is_absolute():
                 rewritten.append(part)
@@ -1006,7 +1015,7 @@ class UnixLocalSandboxSession(BaseSandboxSession):
         if len(command_parts) < 3 or command_parts[0] != "sh" or command_parts[1] != "-c":
             return cwd, command_parts
 
-        workspace_cd = f"cd {shlex.quote(str(workspace_root))} && {command_parts[2]}"
+        workspace_cd = f"cd {shlex.quote(str(workspace_root))} || exit; {command_parts[2]}"
         rewritten = [*command_parts]
         rewritten[2] = workspace_cd
         return "/", rewritten
@@ -1504,13 +1513,23 @@ class UnixLocalSandboxSession(BaseSandboxSession):
         root = Path(self.state.manifest.root)
 
         def _extract_workspace() -> None:
-            root.mkdir(parents=True, exist_ok=True)
-            with tarfile.open(fileobj=data, mode="r:*") as tar:
-                safe_extract_tarfile(
-                    tar,
-                    root=root,
-                    allow_external_symlink_targets=False,
-                )
+            # Resolve the application-selected root once, including stable root aliases,
+            # then bind its canonical directory without following replacement links.
+            authorized_root = root.resolve(strict=False)
+            files = _unix_local_file_ops._FileOps()
+            files.mkdir(authorized_root, parents=True)
+            with files.parent(authorized_root) as (parent_fd, name):
+                root_fd = os.open(name, _unix_local_file_ops._TRAVERSE_FLAGS, dir_fd=parent_fd)
+            try:
+                with tarfile.open(fileobj=data, mode="r:*") as tar:
+                    safe_extract_tarfile(
+                        tar,
+                        root=root,
+                        root_fd=root_fd,
+                        allow_external_symlink_targets=False,
+                    )
+            finally:
+                os.close(root_fd)
 
         try:
             await run_blocking_workspace_io(_extract_workspace)
@@ -1576,27 +1595,40 @@ class UnixLocalSandboxClient(BaseSandboxClient[UnixLocalSandboxClientOptions | N
         self._validate_manifest_for_create(manifest)
         # For local execution, runner-created sessions should always get a dedicated temp root
         # unless the caller explicitly chose a custom host path.
-        workspace_root_owned = False
-        if manifest.root == _DEFAULT_MANIFEST_ROOT:
-            workspace_dir = tempfile.mkdtemp(prefix=_DEFAULT_WORKSPACE_PREFIX)
-            workspace_root_owned = True
-            manifest = manifest.model_copy(update={"root": workspace_dir}, deep=True)
+        workspace_dir = None
+        workspace_stat = None
+        try:
+            if manifest.root == _DEFAULT_MANIFEST_ROOT:
+                workspace_dir = tempfile.mkdtemp(prefix=_DEFAULT_WORKSPACE_PREFIX)
+                with suppress(OSError):
+                    workspace_stat = os.lstat(workspace_dir)
+                manifest = manifest.model_copy(update={"root": workspace_dir}, deep=True)
 
-        session_id = uuid.uuid4()
-        snapshot_id = str(session_id)
-        snapshot_instance = resolve_snapshot(snapshot, snapshot_id)
-        state = UnixLocalSandboxSessionState(
-            session_id=session_id,
-            manifest=manifest,
-            snapshot=snapshot_instance,
-            workspace_root_owned=workspace_root_owned,
-            exposed_ports=resolved_options.exposed_ports,
-        )
-        inner = UnixLocalSandboxSession.from_state(state)
-        # Keep host inheritance policy under trusted runtime control. Session state and manifests
-        # must not be able to change it when a session is resumed by another client.
-        inner._host_environment_allowlist = self._host_environment_allowlist
-        return self._wrap_session(inner, instrumentation=self._instrumentation)
+            session_id = uuid.uuid4()
+            snapshot_id = str(session_id)
+            snapshot_instance = resolve_snapshot(snapshot, snapshot_id)
+            state = UnixLocalSandboxSessionState(
+                session_id=session_id,
+                manifest=manifest,
+                snapshot=snapshot_instance,
+                workspace_root_owned=workspace_dir is not None,
+                exposed_ports=resolved_options.exposed_ports,
+            )
+            inner = UnixLocalSandboxSession.from_state(state)
+            # Only the client controls host environment inheritance, even on resume.
+            inner._host_environment_allowlist = self._host_environment_allowlist
+            return self._wrap_session(inner, instrumentation=self._instrumentation)
+        except BaseException:
+            # An application callback can replace or populate the workspace during setup.
+            if workspace_dir is not None and workspace_stat is not None:
+                with suppress(OSError):
+                    current = os.lstat(workspace_dir)
+                    if (
+                        os.path.samestat(workspace_stat, current)
+                        and workspace_stat.st_ctime_ns == current.st_ctime_ns
+                    ):
+                        os.rmdir(workspace_dir)
+            raise
 
     async def delete(self, session: SandboxSession) -> SandboxSession:
         """Best-effort cleanup of the on-disk workspace directory."""

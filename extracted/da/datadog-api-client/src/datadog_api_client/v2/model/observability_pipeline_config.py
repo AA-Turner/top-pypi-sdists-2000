@@ -14,6 +14,9 @@ from datadog_api_client.model_utils import (
 
 
 if TYPE_CHECKING:
+    from datadog_api_client.v2.model.observability_pipeline_anomaly_detection import (
+        ObservabilityPipelineAnomalyDetection,
+    )
     from datadog_api_client.v2.model.observability_pipeline_config_destination_item import (
         ObservabilityPipelineConfigDestinationItem,
     )
@@ -45,6 +48,9 @@ if TYPE_CHECKING:
         ObservabilityPipelineAmazonSecurityLakeDestination,
     )
     from datadog_api_client.v2.model.azure_storage_destination import AzureStorageDestination
+    from datadog_api_client.v2.model.observability_pipeline_azure_data_explorer_destination import (
+        ObservabilityPipelineAzureDataExplorerDestination,
+    )
     from datadog_api_client.v2.model.observability_pipeline_clickhouse_destination import (
         ObservabilityPipelineClickhouseDestination,
     )
@@ -100,22 +106,31 @@ if TYPE_CHECKING:
     from datadog_api_client.v2.model.observability_pipeline_datadog_metrics_destination import (
         ObservabilityPipelineDatadogMetricsDestination,
     )
-    from datadog_api_client.v2.model.observability_pipeline_opentelemetry_metrics_destination import (
-        ObservabilityPipelineOpentelemetryMetricsDestination,
-    )
     from datadog_api_client.v2.model.observability_pipeline_prometheus_remote_write_destination import (
         ObservabilityPipelinePrometheusRemoteWriteDestination,
     )
     from datadog_api_client.v2.model.observability_pipeline_splunk_hec_metrics_destination import (
         ObservabilityPipelineSplunkHecMetricsDestination,
     )
+    from datadog_api_client.v2.model.observability_pipeline_opentelemetry_destination import (
+        ObservabilityPipelineOpentelemetryDestination,
+    )
+    from datadog_api_client.v2.model.observability_pipeline_datadog_traces_destination import (
+        ObservabilityPipelineDatadogTracesDestination,
+    )
     from datadog_api_client.v2.model.observability_pipeline_datadog_agent_source import (
         ObservabilityPipelineDatadogAgentSource,
+    )
+    from datadog_api_client.v2.model.observability_pipeline_opentelemetry_source import (
+        ObservabilityPipelineOpentelemetrySource,
     )
     from datadog_api_client.v2.model.observability_pipeline_amazon_data_firehose_source import (
         ObservabilityPipelineAmazonDataFirehoseSource,
     )
     from datadog_api_client.v2.model.observability_pipeline_amazon_s3_source import ObservabilityPipelineAmazonS3Source
+    from datadog_api_client.v2.model.observability_pipeline_crowd_strike_fdr_source import (
+        ObservabilityPipelineCrowdStrikeFdrSource,
+    )
     from datadog_api_client.v2.model.observability_pipeline_fluent_bit_source import (
         ObservabilityPipelineFluentBitSource,
     )
@@ -144,9 +159,6 @@ if TYPE_CHECKING:
     )
     from datadog_api_client.v2.model.observability_pipeline_syslog_ng_source import ObservabilityPipelineSyslogNgSource
     from datadog_api_client.v2.model.observability_pipeline_websocket_source import ObservabilityPipelineWebsocketSource
-    from datadog_api_client.v2.model.observability_pipeline_opentelemetry_source import (
-        ObservabilityPipelineOpentelemetrySource,
-    )
     from datadog_api_client.v2.model.observability_pipeline_prometheus_remote_write_source import (
         ObservabilityPipelinePrometheusRemoteWriteSource,
     )
@@ -155,6 +167,9 @@ if TYPE_CHECKING:
 class ObservabilityPipelineConfig(ModelNormal):
     @cached_property
     def openapi_types(_):
+        from datadog_api_client.v2.model.observability_pipeline_anomaly_detection import (
+            ObservabilityPipelineAnomalyDetection,
+        )
         from datadog_api_client.v2.model.observability_pipeline_config_destination_item import (
             ObservabilityPipelineConfigDestinationItem,
         )
@@ -169,7 +184,9 @@ class ObservabilityPipelineConfig(ModelNormal):
         )
 
         return {
+            "anomaly_detection": (ObservabilityPipelineAnomalyDetection,),
             "destinations": ([ObservabilityPipelineConfigDestinationItem],),
+            "end_to_end_acknowledgements": (bool,),
             "pipeline_type": (ObservabilityPipelineConfigPipelineType,),
             "processor_groups": ([ObservabilityPipelineConfigProcessorGroup],),
             "processors": ([ObservabilityPipelineConfigProcessorGroup],),
@@ -178,7 +195,9 @@ class ObservabilityPipelineConfig(ModelNormal):
         }
 
     attribute_map = {
+        "anomaly_detection": "anomaly_detection",
         "destinations": "destinations",
+        "end_to_end_acknowledgements": "end_to_end_acknowledgements",
         "pipeline_type": "pipeline_type",
         "processor_groups": "processor_groups",
         "processors": "processors",
@@ -198,6 +217,7 @@ class ObservabilityPipelineConfig(ModelNormal):
                 ObservabilityPipelineAmazonS3GenericDestination,
                 ObservabilityPipelineAmazonSecurityLakeDestination,
                 AzureStorageDestination,
+                ObservabilityPipelineAzureDataExplorerDestination,
                 ObservabilityPipelineClickhouseDestination,
                 ObservabilityPipelineCloudPremDestination,
                 ObservabilityPipelineCrowdStrikeNextGenSiemDestination,
@@ -217,17 +237,20 @@ class ObservabilityPipelineConfig(ModelNormal):
                 ObservabilityPipelineSyslogNgDestination,
                 ObservabilityPipelineDatabricksZerobusDestination,
                 ObservabilityPipelineDatadogMetricsDestination,
-                ObservabilityPipelineOpentelemetryMetricsDestination,
                 ObservabilityPipelinePrometheusRemoteWriteDestination,
                 ObservabilityPipelineSplunkHecMetricsDestination,
+                ObservabilityPipelineOpentelemetryDestination,
+                ObservabilityPipelineDatadogTracesDestination,
             ]
         ],
         sources: List[
             Union[
                 ObservabilityPipelineConfigSourceItem,
                 ObservabilityPipelineDatadogAgentSource,
+                ObservabilityPipelineOpentelemetrySource,
                 ObservabilityPipelineAmazonDataFirehoseSource,
                 ObservabilityPipelineAmazonS3Source,
+                ObservabilityPipelineCrowdStrikeFdrSource,
                 ObservabilityPipelineFluentBitSource,
                 ObservabilityPipelineFluentdSource,
                 ObservabilityPipelineGooglePubSubSource,
@@ -242,10 +265,11 @@ class ObservabilityPipelineConfig(ModelNormal):
                 ObservabilityPipelineSumoLogicSource,
                 ObservabilityPipelineSyslogNgSource,
                 ObservabilityPipelineWebsocketSource,
-                ObservabilityPipelineOpentelemetrySource,
                 ObservabilityPipelinePrometheusRemoteWriteSource,
             ]
         ],
+        anomaly_detection: Union[ObservabilityPipelineAnomalyDetection, UnsetType] = unset,
+        end_to_end_acknowledgements: Union[bool, UnsetType] = unset,
         pipeline_type: Union[ObservabilityPipelineConfigPipelineType, UnsetType] = unset,
         processor_groups: Union[List[ObservabilityPipelineConfigProcessorGroup], UnsetType] = unset,
         processors: Union[List[ObservabilityPipelineConfigProcessorGroup], UnsetType] = unset,
@@ -255,8 +279,16 @@ class ObservabilityPipelineConfig(ModelNormal):
         """
         Specifies the pipeline's configuration, including its sources, processors, and destinations.
 
+        :param anomaly_detection: Anomaly detection settings for the pipeline.
+            Only applies to ``logs`` pipelines. Requires Observability Pipelines Worker 2.25 or later.
+        :type anomaly_detection: ObservabilityPipelineAnomalyDetection, optional
+
         :param destinations: A list of destination components where processed logs are sent.
         :type destinations: [ObservabilityPipelineConfigDestinationItem]
+
+        :param end_to_end_acknowledgements: Set to ``true`` to enable end-to-end acknowledgments for the pipeline.
+            Requires Observability Pipelines Worker 2.14 or later.
+        :type end_to_end_acknowledgements: bool, optional
 
         :param pipeline_type: The type of data being ingested. Defaults to ``logs`` if not specified.
         :type pipeline_type: ObservabilityPipelineConfigPipelineType, optional
@@ -275,10 +307,14 @@ class ObservabilityPipelineConfig(ModelNormal):
         :param use_legacy_search_syntax: Set to ``true`` to continue using the legacy search syntax while migrating filter queries. After migrating all queries to the new syntax, set to ``false``.
             The legacy syntax is deprecated and will eventually be removed.
             Requires Observability Pipelines Worker 2.11 or later.
-            Only applies to ``logs`` pipelines. This field is ignored for ``metrics`` pipelines.
+            Only applies to ``logs`` pipelines. This field is ignored for ``metrics`` and ``traces`` pipelines.
             See `Upgrade Your Filter Queries to the New Search Syntax <https://docs.datadoghq.com/observability_pipelines/guide/upgrade_your_filter_queries_to_the_new_search_syntax/>`_ for more information.
         :type use_legacy_search_syntax: bool, optional
         """
+        if anomaly_detection is not unset:
+            kwargs["anomaly_detection"] = anomaly_detection
+        if end_to_end_acknowledgements is not unset:
+            kwargs["end_to_end_acknowledgements"] = end_to_end_acknowledgements
         if pipeline_type is not unset:
             kwargs["pipeline_type"] = pipeline_type
         if processor_groups is not unset:

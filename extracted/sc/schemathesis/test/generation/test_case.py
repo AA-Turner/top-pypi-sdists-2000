@@ -21,6 +21,7 @@ from hypothesis.vendor.pretty import pretty
 
 import schemathesis
 from schemathesis.checks import not_a_server_error
+from schemathesis.config import SchemathesisConfig
 from schemathesis.core import SCHEMATHESIS_TEST_CASE_HEADER
 from schemathesis.core.errors import IncorrectUsage, InvalidSchema
 from schemathesis.core.failures import Failure, FailureGroup
@@ -890,8 +891,8 @@ def echo_app(ctx):
 
 
 @pytest.mark.parametrize("arg", ["headers", "cookies"])
-def test_call_overrides(app_runner, echo_app, arg):
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(echo_app))
+def test_call_overrides(ctx, echo_app, arg):
+    schema = ctx.openapi.load_app_schema(echo_app)
     original = {"A": "X", "B": "X"}
     case = schema["/users"]["GET"].Case(headers=original, cookies=original, query=original)
     received = case.call(**{arg: {"B": "Y"}}).json()[arg]
@@ -899,9 +900,9 @@ def test_call_overrides(app_runner, echo_app, arg):
 
 
 @pytest.mark.parametrize("transport", ["requests", "wsgi"])
-def test_call_percent_encodes_non_latin1_cookies(app_runner, echo_app, transport):
+def test_call_percent_encodes_non_latin1_cookies(ctx, echo_app, transport):
     if transport == "requests":
-        schema = schemathesis.openapi.from_url(app_runner.openapi_url(echo_app))
+        schema = ctx.openapi.load_app_schema(echo_app)
     else:
         schema = schemathesis.openapi.from_wsgi("/openapi.json", echo_app)
     case = schema["/users"]["GET"].Case(cookies={"ascii": "a%b", "wide": "k,╯°□°%"})
@@ -942,25 +943,75 @@ def test_call_serializes_container_cookie_values(ctx, transport, schema, explode
 
 
 @pytest.mark.parametrize("transport", ["requests", "wsgi"])
-def test_call_sends_undeclared_container_cookies_as_json(app_runner, echo_app, transport):
+def test_call_sends_undeclared_container_cookies_as_json(ctx, echo_app, transport):
     if transport == "requests":
-        schema = schemathesis.openapi.from_url(app_runner.openapi_url(echo_app))
+        schema = ctx.openapi.load_app_schema(echo_app)
     else:
         schema = schemathesis.openapi.from_wsgi("/openapi.json", echo_app)
     case = schema["/users"]["GET"].Case(cookies={"obj": {"k": "v"}, "arr": ["x", 1]})
     assert case.call().json()["cookies"] == {"obj": "{%22k%22:%20%22v%22}", "arr": "[%22x%22%2C%201]"}
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"), [(True, "true"), (False, "false"), (42, "42")], ids=["true", "false", "integer"]
+)
+@pytest.mark.parametrize("transport", ["requests", "wsgi"])
+def test_configured_scalar_parameters_use_json_spelling(ctx, transport, value, expected):
+    app = ctx.openapi.make_flask_app(
+        {
+            "/items/{id}": {
+                "get": {
+                    "parameters": [
+                        {"name": "id", "in": "path", "required": True, "schema": {}},
+                        {"name": "flag", "in": "query", "required": True, "schema": {}},
+                        {"name": "X-Flag", "in": "header", "required": True, "schema": {}},
+                        {"name": "session", "in": "cookie", "required": True, "schema": {}},
+                    ],
+                }
+            }
+        }
+    )
+
+    @app.route("/items/<item_id>")
+    def items(item_id):
+        return flask.jsonify(
+            {
+                "path": item_id,
+                "query": flask.request.args["flag"],
+                "header": flask.request.headers["X-Flag"],
+                "cookie": flask.request.cookies["session"],
+            }
+        )
+
+    config = SchemathesisConfig.from_dict(
+        {
+            "parameters": {
+                "path.id": value,
+                "query.flag": value,
+                "header.X-Flag": value,
+                "cookie.session": value,
+            }
+        }
+    )
+    if transport == "requests":
+        loaded = ctx.openapi.load_app_schema(app, config=config)
+    else:
+        loaded = schemathesis.openapi.from_wsgi("/openapi.json", app, config=config)
+    operation = loaded["/items/{id}"]["GET"]
+    (case,) = generate_many(operation.as_strategy(), 1)
+    assert case.call().json() == {"path": expected, "query": expected, "header": expected, "cookie": expected}
+
+
 @pytest.mark.parametrize("with_config", [True, False])
-def test_call_verify_override(app_runner, echo_app, with_config):
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(echo_app))
+def test_call_verify_override(ctx, echo_app, with_config):
+    schema = ctx.openapi.load_app_schema(echo_app)
     if with_config:
         schema.config.tls_verify = "/tmp"
     assert schema["/users"]["GET"].Case().call(verify=False).verify is False
 
 
-def test_call_uses_configured_tls_verify(app_runner, echo_app):
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(echo_app))
+def test_call_uses_configured_tls_verify(ctx, echo_app):
+    schema = ctx.openapi.load_app_schema(echo_app)
     schema.config.tls_verify = False
     assert schema["/users"]["GET"].Case().call().verify is False
 
@@ -1006,8 +1057,8 @@ def test_call_prefers_configured_auth_over_netrc(ctx, monkeypatch, tmp_path, con
     ],
     ids=["timeout", "cert", "proxy"],
 )
-def test_call_uses_configured_transport_settings(app_runner, echo_app, setting, value, base_url, error, match):
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(echo_app))
+def test_call_uses_configured_transport_settings(ctx, echo_app, setting, value, base_url, error, match):
+    schema = ctx.openapi.load_app_schema(echo_app)
     setattr(schema.config, setting, value)
     with pytest.raises(error, match=match):
         schema["/users"]["GET"].Case(query={"delay": "0.2"}).call(base_url=base_url)
@@ -1024,8 +1075,8 @@ def test_call_cert_override(openapi_30, with_config):
 
 
 @pytest.mark.parametrize("with_config", [True, False])
-def test_call_timeout_override(app_runner, echo_app, with_config):
-    schema = schemathesis.openapi.from_url(app_runner.openapi_url(echo_app))
+def test_call_timeout_override(ctx, echo_app, with_config):
+    schema = ctx.openapi.load_app_schema(echo_app)
     if with_config:
         schema.config.request_timeout = 0.05
     case = schema["/users"]["GET"].Case(query={"delay": "0.2"})

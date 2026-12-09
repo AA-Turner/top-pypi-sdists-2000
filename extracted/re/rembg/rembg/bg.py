@@ -155,8 +155,13 @@ def putalpha_cutout(img: PILImage, mask: PILImage) -> PILImage:
         PILImage: A copy of the image with the alpha cutout applied.
     """
     # Work on a copy: remove() calls this once per mask on the same image, and
-    # putalpha() modifies the image in place.
-    cutout = img.copy()
+    # putalpha() modifies the image in place. Convert to RGBA like the other
+    # cutouts: on an "L" or "P" image putalpha() gives "LA" or "PA", which
+    # alpha_composite() rejects (and PNG cannot store "PA"). Pillow has no
+    # direct "La" to "RGBA" conversion, so "La" goes through "LA".
+    if img.mode == "La":
+        img = img.convert("LA")
+    cutout = img.convert("RGBA")
     cutout.putalpha(mask)
     return cutout
 
@@ -327,6 +332,13 @@ def remove(
     # Fix image orientation
     img = fix_image_orientation(img)
 
+    # Pillow converts 16 bit grayscale to 8 bit by clipping, not scaling, so
+    # anything above 255 of 65535 would turn white. Give the session and the
+    # cutouts the high byte instead, and keep the original for the no-mask case.
+    original = img
+    if img.mode in ("I;16", "I;16L", "I;16B", "I;16N"):
+        img = Image.fromarray((np.asarray(img) >> 8).astype(np.uint8))
+
     if session is None:
         session = new_session("bria-rmbg", *args, **kwargs)
 
@@ -384,7 +396,7 @@ def remove(
 
         cutouts.append(cutout)
 
-    cutout = img
+    cutout = original
     if len(cutouts) > 0:
         cutout = get_concat_v_multi(cutouts)
 

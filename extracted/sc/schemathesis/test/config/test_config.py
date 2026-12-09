@@ -623,6 +623,12 @@ def test_escaped_placeholder_is_resolved_once(monkeypatch):
     assert repr(config.projects.default.auth.wfc) == "WFCAuthConfig(path='${TEST_STRING_1}.yaml')"
 
 
+def test_env_substitution_in_wfc_peers(monkeypatch):
+    monkeypatch.setenv("TEST_STRING_1", "alice")
+    config = SchemathesisConfig.from_str("[auth.wfc]\npath = 'auth.yaml'\npeers = ['${TEST_STRING_1}', 'bob']")
+    assert config.projects.default.auth.wfc.peers == ["alice", "bob"]
+
+
 def test_wfc_path_override_preserves_configured_values():
     config = SchemathesisConfig.from_dict(
         {
@@ -642,6 +648,20 @@ def test_wfc_path_override_preserves_configured_values():
     assert config.projects.get_default().auth.wfc == WFCAuthConfig(
         path="override.json", user="alice", refresh_interval=60, peers=["alice", "bob"]
     )
+
+
+def test_phases_override_enables_phase_disabled_in_config():
+    config = SchemathesisConfig.from_dict({"phases": {"coverage": {"enabled": False}}})
+
+    config.projects.override.phases.update(phases=["examples", "coverage"])
+
+    phases = config.projects.get_default().phases
+    assert [phases.examples.enabled, phases.coverage.enabled, phases.fuzzing.enabled, phases.stateful.enabled] == [
+        True,
+        True,
+        False,
+        False,
+    ]
 
 
 def test_config_repr_omits_parameters_set_to_none():

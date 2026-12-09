@@ -26,7 +26,6 @@ from schemathesis.core.jsonschema import (
 from schemathesis.core.jsonschema.patterns import update_quantifier
 from schemathesis.core.jsonschema.types import JsonSchemaObject, as_object_schema
 from schemathesis.core.media_types import (
-    FORM_MEDIA_TYPES,
     iter_matching_media_type_strategies,
 )
 from schemathesis.core.parameters import (
@@ -43,7 +42,6 @@ from schemathesis.generation.coverage import GenerationSession
 from schemathesis.generation.dictionaries import leading_dictionary_values
 from schemathesis.generation.hypothesis import examples
 from schemathesis.generation.hypothesis._response_matching import find_matching_in_responses
-from schemathesis.generation.jsonschema.context import Alphabet
 from schemathesis.generation.meta import (
     CaseMetadata,
     ComponentInfo,
@@ -67,8 +65,8 @@ from schemathesis.specs.openapi.coverage._schema import (
 )
 from schemathesis.specs.openapi.coverage._wire import stringify_value
 from schemathesis.specs.openapi.error_feedback import apply_adjustments
-from schemathesis.specs.openapi.formats import cookie_alphabet, header_alphabet
-from schemathesis.specs.openapi.utils import declared_methods
+from schemathesis.specs.openapi.formats import alphabet_for
+from schemathesis.specs.openapi.utils import declared_methods, parameter_types
 from schemathesis.transport.prepare import prepare_path
 from schemathesis.transport.serialization import Binary, quote_generated
 
@@ -658,7 +656,7 @@ def _generate_multipart_body_from_custom_strategies(
 
     Returns None if the body doesn't have custom encoding strategies or isn't a form type.
     """
-    if body.media_type not in FORM_MEDIA_TYPES:
+    if not media_types.is_form(body.media_type):
         return None
 
     properties = body.form_properties
@@ -784,9 +782,6 @@ class CoverageRun:
     custom_formats: dict[str, SearchStrategy]
     validator_cls: type[jsonschema_rs.Validator]
     update_pattern: Callable[[str, int | None, int | None], str] | None
-    alphabet: Alphabet
-    header_alphabet: Alphabet
-    cookie_alphabet: Alphabet
     session: GenerationSession | None
     error_feedback: ErrorFeedbackStore | None
     responses: list[tuple[str, object]]
@@ -804,12 +799,6 @@ def _coverage_context(
     is_required: bool,
     media_type: tuple[str, str] | None = None,
 ) -> CoverageContext:
-    if location == ParameterLocation.COOKIE:
-        alphabet = run.cookie_alphabet
-    elif location == ParameterLocation.HEADER:
-        alphabet = run.header_alphabet
-    else:
-        alphabet = run.alphabet
     return CoverageContext(
         session=run.session,
         root_schema=schema,
@@ -820,7 +809,7 @@ def _coverage_context(
         custom_formats=run.custom_formats,
         validator_cls=run.validator_cls,
         update_pattern=run.update_pattern,
-        alphabet=alphabet,
+        alphabet=alphabet_for(location, run.generation_config),
         allow_extra_parameters=run.generation_config.allow_extra_parameters,
     )
 
@@ -844,7 +833,16 @@ def _first_positive_value(
     context = _coverage_context(
         run, schema, location, [GenerationMode.POSITIVE], is_required=is_required, media_type=media_type
     )
-    return next(cover_schema_iter(context, schema), None)
+    return next(_carried_values(context, cover_schema_iter(context, schema)), None)
+
+
+def _carried_values(
+    context: CoverageContext, values: Generator[GeneratedValue, None, None]
+) -> Generator[GeneratedValue, None, None]:
+    """Header values without characters the user excluded; other locations as they are."""
+    if context.location != ParameterLocation.HEADER:
+        return values
+    return (value for value in values if context.wire.representable(value.value))
 
 
 def _reject_malformed_definition(
@@ -922,19 +920,26 @@ def _seed_parameters(run: CoverageRun) -> None:
         pool_value = correlated.get((location, name))
         if pool_value is not None:
             schema = _with_captured_value_first(schema, pool_value, validator_cls)
-        gen = cover_schema_iter(
-            _coverage_context(
-                run,
-                schema,
-                location,
-                generation_modes,
-                is_required=parameter.is_required,
-                media_type=_json_media_type(parameter),
-            ),
+        context = _coverage_context(
+            run,
             schema,
+            location,
+            generation_modes,
+            is_required=parameter.is_required,
+            media_type=_json_media_type(parameter),
         )
+        gen = _carried_values(context, cover_schema_iter(context, schema))
         if parameter.wire_bounds:
             gen = _drop_negatives_the_schema_admits(gen, parameter.without_wire_bounds(schema), validator_cls)
+        if GenerationMode.POSITIVE not in generation_modes and not _is_content_type_header(location, name):
+            # Cases aimed at other parts of the request still need a valid value here.
+            positive = _first_positive_value(
+                run, schema, location, is_required=parameter.is_required, media_type=_json_media_type(parameter)
+            )
+            if positive is not None:
+                template.add_parameter(location, name, positive)
+                generators[(location, name)] = gen
+                continue
         value = next(gen, NOT_SET)
         # Pin the template's Content-Type to the body media type when CT is declared as an explicit
         # header parameter — otherwise body cases inherit a fuzzed CT (often empty) and ship bodies
@@ -1376,6 +1381,9 @@ def _duplicate_query(run: CoverageRun, generate_duplicate_query_parameters: bool
                 # Duplicate parameter semantics don't apply to querystring parameters;
                 # they use content-based serialization, not individual key-value pairs.
                 continue
+            if "array" in parameter_types(parameter.validation_schema):
+                # A repeated key is how an exploded array travels, so a repeated value is a valid array.
+                continue
             instant = Instant()
             # Could be absent if value schema can't be negated
             # I.e. contains just `default` value without any other keywords
@@ -1526,13 +1534,13 @@ def _container_combinations(run: CoverageRun) -> Generator[Case, None, None]:
                 for parameter in _parameter_set
                 if parameter.name in combination
             }
+            schema: dict[str, Any] = {"properties": properties, "additionalProperties": False}
             # A required parameter the template could not seed is absent from the combination; requiring it
             # anyway would describe a container nothing satisfies.
-            schema: dict[str, Any] = {
-                "properties": properties,
-                "required": [name for name in _required if name in properties],
-                "additionalProperties": False,
-            }
+            required_present = [name for name in _required if name in properties]
+            # Draft 4 rejects an empty `required` array.
+            if required_present:
+                schema["required"] = required_present
             # Each parameter keeps its bundled definitions next to itself, but their references point at
             # the document root - which is this schema, not the parameter it came from.
             bundle: dict[str, Any] = {}
@@ -1724,9 +1732,6 @@ def iter_coverage_cases(
         custom_formats=custom_formats,
         validator_cls=validator_cls,
         update_pattern=update_pattern,
-        alphabet=Alphabet(allow_x00=generation_config.allow_x00, codec=generation_config.codec),
-        header_alphabet=header_alphabet(generation_config),
-        cookie_alphabet=cookie_alphabet(generation_config),
         session=session,
         error_feedback=error_feedback,
         responses=responses,

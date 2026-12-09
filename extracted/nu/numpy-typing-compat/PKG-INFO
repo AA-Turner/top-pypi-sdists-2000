@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: numpy-typing-compat
-Version: 20260602.2.5
+Version: 20261209.2.6
 Summary: Static typing compatibility layer for older versions of NumPy
 Keywords: numpy,optype,typing,compatibility
 Author: Joren Hammudoglu
@@ -17,7 +17,7 @@ Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
 Classifier: Programming Language :: Python :: 3.15
 Classifier: Typing :: Typed
-Requires-Dist: numpy>=2.5rc1,<2.6
+Requires-Dist: numpy>=2.6rc1,<2.7
 Requires-Python: >=3.12
 Project-URL: Repository, https://github.com/jorenham/numpy-typing-compat
 Project-URL: Issues, https://github.com/jorenham/numpy-typing-compat/issues
@@ -120,6 +120,8 @@ The following low-level boolean version constants are available:
 | `NUMPY_GE_2_2` | `numpy >= 2.2` |
 | `NUMPY_GE_2_3` | `numpy >= 2.3` |
 | `NUMPY_GE_2_4` | `numpy >= 2.4` |
+| `NUMPY_GE_2_5` | `numpy >= 2.5` |
+| `NUMPY_GE_2_6` | `numpy >= 2.6` |
 
 Each constant is typed as `Literal[True]` or `Literal[False]` depending on your NumPy
 version, so that static type-checkers are able to understand the NumPy version being

@@ -2003,6 +2003,7 @@ class TestDuckDB(Validator):
                     "postgres": f"SELECT PERCENTILE_{suffix}(CAST(0.9 AS FLOAT)) "
                     "WITHIN GROUP (ORDER BY x ASC) FROM t",
                 },
+                write={"mysql": UnsupportedError},
             )
         self.validate_all(
             "SELECT QUANTILE_CONT(x, q) FROM t",
@@ -3221,6 +3222,12 @@ class TestDuckDB(Validator):
             "CAST({'a': 'b'} AS STRUCT(a TEXT))",
         )
 
+        self.validate_all(
+            "SELECT CAST('a' AS TEXT), CAST('b' AS TEXT), CAST('c' AS BLOB)",
+            read={
+                "tsql": "SELECT CAST('a' AS VARCHAR(MAX)), CAST('b' AS NVARCHAR(max)), CAST('c' AS VARBINARY(MAX))",
+            },
+        )
         self.validate_all(
             "CAST(x AS TIME)",
             read={

@@ -99,11 +99,8 @@ class AsyncSoftReadWriteLock(AsyncReadWriteBase[SoftReadWriteLock]):
         :param blocking: wait on contention, or ``None`` for the instance default
         :yields: while the lock is held
         """
-        await self.acquire_read(timeout, blocking=blocking)
-        try:
+        async with await self.acquire_read(timeout, blocking=blocking):
             yield
-        finally:
-            await self.release()
 
     async def acquire_read(
         self, timeout: float | None = None, *, blocking: bool | None = None
@@ -149,11 +146,8 @@ class AsyncSoftReadWriteLock(AsyncReadWriteBase[SoftReadWriteLock]):
         :param blocking: wait on contention, or ``None`` for the instance default
         :yields: while the lock is held
         """
-        await self.acquire_write(timeout, blocking=blocking)
-        try:
+        async with await self.acquire_write(timeout, blocking=blocking):
             yield
-        finally:
-            await self.release()
 
     async def acquire_write(
         self, timeout: float | None = None, *, blocking: bool | None = None
@@ -176,9 +170,11 @@ class AsyncSoftReadWriteLock(AsyncReadWriteBase[SoftReadWriteLock]):
     @override
     def _joinable(self, mode: Literal["read", "write"], /) -> bool:
         self._raise_if_unusable()
+        if not self._backend_holds():
+            return False
         if (compromise := self._lock.compromise) is not None:
             raise lost_hold_error(self.lock_file, mode, compromise)
-        return self._backend_holds()
+        return True
 
     @override
     def _reset_after_fork_in_child(self) -> None:  # pragma: forked child

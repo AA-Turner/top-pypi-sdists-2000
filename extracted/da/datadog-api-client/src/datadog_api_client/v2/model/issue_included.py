@@ -41,11 +41,19 @@ class IssueIncluded(ModelComposed):
         from datadog_api_client.v2.model.issue_case import IssueCase
         from datadog_api_client.v2.model.issue_user import IssueUser
         from datadog_api_client.v2.model.issue_team import IssueTeam
+        from datadog_api_client.v2.model.issue_pull_request import IssuePullRequest
+        from datadog_api_client.v2.model.issue_watch import IssueWatch
+        from datadog_api_client.v2.model.issue_sample import IssueSample
+        from datadog_api_client.v2.model.issue_state_change import IssueStateChange
 
         return {
             "oneOf": [
                 IssueCase,
                 IssueUser,
                 IssueTeam,
+                IssuePullRequest,
+                IssueWatch,
+                IssueSample,
+                IssueStateChange,
             ],
         }

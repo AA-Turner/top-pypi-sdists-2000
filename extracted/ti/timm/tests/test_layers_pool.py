@@ -12,6 +12,24 @@ if torch_backend is not None:
 torch_device = os.environ.get('TORCH_DEVICE', 'cpu')
 
 
+@pytest.mark.parametrize('kernel_size,stride', [(2, 1), (3, 1), (3, 2)])
+def test_avg_pool2d_same_excludes_padding(kernel_size, stride):
+    """SAME average pooling with count_include_pad=False averages over input pixels only."""
+    from timm.layers.padding import pad_same
+    from timm.layers.pool2d_same import AvgPool2dSame
+
+    pool = AvgPool2dSame(kernel_size, stride, count_include_pad=False)
+    x = torch.rand(2, 3, 6, 7, device=torch_device)
+
+    # Reference is the window sum divided by the number of input (non-padding) pixels in each window.
+    def _window_sum(t):
+        return torch.nn.functional.avg_pool2d(
+            pad_same(t, pool.kernel_size, pool.stride), pool.kernel_size, pool.stride, divisor_override=1)
+
+    expected = _window_sum(x) / _window_sum(torch.ones_like(x))
+    torch.testing.assert_close(pool(x), expected)
+
+
 @pytest.mark.parametrize('api', ['functional', 'module', 'factory'])
 @pytest.mark.parametrize('input_size,kernel_size,stride,dilation,padding', [
     ((5, 7), (3, 3), (2, 2), (1, 1), (1, 1, 1, 1)),
@@ -208,6 +226,40 @@ class TestAttentionPool:
         expected = pool.proj((attn @ v).transpose(1, 2).reshape(2, -1, 64))[:, 0]
 
         torch.testing.assert_close(pool(x), expected)
+
+    def test_attention_pool2d_token_matches_full_attention(self):
+        from copy import deepcopy
+        from timm.layers import AttentionPool2d, RotAttentionPool2d
+
+        fused_modes = (False, True) if hasattr(torch.nn.functional, 'scaled_dot_product_attention') else (False,)
+        for pool_cls in (AttentionPool2d, RotAttentionPool2d):
+            for qkv_separate in (False, True):
+                for fused_attn in fused_modes:
+                    pool = pool_cls(
+                        in_features=64, out_features=16, num_heads=4, qkv_separate=qkv_separate,
+                    ).to(torch_device).eval()
+                    pool.fused_attn = fused_attn
+                    reference = deepcopy(pool)
+                    reference.pool_type = ''
+                    tokens = []
+                    handle = reference.proj.register_forward_hook(
+                        lambda module, args, output: tokens.append(output[:, 0])
+                    )
+                    x = torch.randn(2, 64, 3, 5, device=torch_device, requires_grad=True)
+                    reference_x = x.detach().clone().requires_grad_()
+                    try:
+                        reference(reference_x)
+                    finally:
+                        handle.remove()
+                    expected = tokens[0]
+                    actual = pool(x)
+
+                    torch.testing.assert_close(actual, expected)
+                    actual.square().sum().backward()
+                    expected.square().sum().backward()
+                    torch.testing.assert_close(x.grad, reference_x.grad)
+                    for parameter, reference_parameter in zip(pool.parameters(), reference.parameters()):
+                        torch.testing.assert_close(parameter.grad, reference_parameter.grad)
 
     def test_rot_attention_pool2d_basic(self):
         from timm.layers import RotAttentionPool2d

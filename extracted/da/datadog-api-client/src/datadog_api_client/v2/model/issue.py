@@ -57,7 +57,9 @@ class Issue(ModelNormal):
         :param id: Issue identifier.
         :type id: str
 
-        :param relationships: Relationship between the issue and an assignee, case and/or teams.
+        :param relationships: Resources linked to the issue, such as its assignee, case, teams, pull requests, watches, samples, and
+            Bits AI investigation. The response omits a relationship the issue doesn't have, except ``samples`` , which is
+            empty when the issue has no curated samples.
         :type relationships: IssueRelationships, optional
 
         :param type: Type of the object.

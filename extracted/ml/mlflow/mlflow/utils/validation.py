@@ -14,6 +14,8 @@ import urllib.parse
 from fnmatch import fnmatch
 from typing import Any, Iterator
 
+import requests
+
 from mlflow.entities import Dataset, DatasetInput, InputTag, Param, RunTag
 from mlflow.entities.model_registry.prompt_version import PROMPT_TEXT_TAG_KEY
 from mlflow.entities.webhook import WebhookEvent
@@ -1182,20 +1184,57 @@ def _validate_gateway_api_base(url: str) -> None:
 # LiteLLM keyword arguments that choose where a request is sent. The LiteLLM provider spreads
 # a secret's ``auth_config`` into litellm kwargs, so each of these is as sensitive as
 # ``api_base``: ``base_url`` is litellm's alias for ``api_base``, ``model_list`` and
-# ``fallbacks`` carry per-deployment ``api_base`` values, and ``custom_llm_provider`` swaps
-# the provider and with it the default endpoint.
+# ``fallbacks`` carry per-deployment ``api_base`` values, ``custom_llm_provider`` swaps
+# the provider and with it the default endpoint, and the ``aws_*_endpoint`` options override
+# the AWS endpoints litellm would otherwise derive from the region. ``sagemaker_base_url``
+# replaces the whole SageMaker runtime URL, which litellm then SigV4-signs with the stored AWS
+# credentials. OAuth destinations such as ``gigachat_auth_url`` receive provider credentials and
+# must follow the same policy.
 GATEWAY_DESTINATION_KEYS = frozenset({
     "api_base",
     "base_url",
     "model_list",
     "fallbacks",
     "custom_llm_provider",
+    "aws_bedrock_runtime_endpoint",
+    "aws_sts_endpoint",
+    "sagemaker_base_url",
+    "gigachat_auth_url",
 })
 # ``api_base`` is the one validated way to choose the upstream, so the aliases are rejected in
 # ``auth_config`` and nothing egress-controlling may hide in the encrypted, unvalidated
 # ``secret_value`` map.
 _GATEWAY_AUTH_CONFIG_RESERVED_KEYS = GATEWAY_DESTINATION_KEYS - {"api_base"}
 _GATEWAY_SECRET_VALUE_RESERVED_KEYS = GATEWAY_DESTINATION_KEYS
+
+
+# Keys whose value becomes part of a provider's request host, such as
+# ``bedrock-runtime.{aws_region_name}.amazonaws.com``. The native providers and LiteLLM both build
+# hosts this way, so each value must be a bare region name.
+# ``vertex_ai_location`` is litellm's alias for ``vertex_location``.
+GATEWAY_REGION_KEYS = frozenset({"aws_region_name", "vertex_location", "vertex_ai_location"})
+
+
+def _validate_region_name(value: Any, field_name: str, *, show_value: bool = True) -> Any:
+    """Raise ``ValueError`` unless ``value`` is unset or a bare region name like ``us-east-1``."""
+    if value is None or value == "":
+        return value
+    if not (isinstance(value, str) and re.fullmatch(r"[a-z0-9-]+", value)):
+        got = f"; got {value!r}" if show_value else ""
+        raise ValueError(
+            f"{field_name} must contain only lowercase letters, digits, and hyphens{got}"
+        )
+    return value
+
+
+def _validate_gateway_region_keys(
+    config: dict[str, Any] | None, source: str, *, show_value: bool = True
+) -> None:
+    for key in sorted(GATEWAY_REGION_KEYS & set(config or {})):
+        try:
+            _validate_region_name(config[key], f"{source} {key!r}", show_value=show_value)
+        except ValueError as e:
+            raise MlflowException.invalid_parameter_value(str(e)) from None
 
 
 def _validate_gateway_secret_auth_config(
@@ -1215,6 +1254,7 @@ def _validate_gateway_secret_auth_config(
             "options choose where the gateway sends requests. Set the upstream with "
             "'api_base', which is validated."
         )
+    _validate_gateway_region_keys(normalized, "auth_config")
     api_base = normalized.get("api_base")
     if isinstance(api_base, str):
         api_base = api_base.strip()
@@ -1236,6 +1276,9 @@ def _validate_gateway_secret_value(secret_value: dict[str, Any] | None) -> None:
             "choose where the gateway sends requests. Set the upstream with 'api_base' in "
             "auth_config, where it is validated."
         )
+    # The LiteLLM provider merges secret_value into its kwargs too. Values aren't echoed, since
+    # they sit next to secrets.
+    _validate_gateway_region_keys(secret_value, "secret_value", show_value=False)
 
 
 def _find_destination_keys(value: Any) -> set[str]:
@@ -1256,6 +1299,28 @@ def _find_destination_keys(value: Any) -> set[str]:
     return set()
 
 
+def _iter_region_key_values(value: Any) -> Iterator[tuple[str, Any]]:
+    """Yield ``(key, value)`` for every region key nested anywhere in ``value``.
+
+    Like ``_find_destination_keys``, this also reads the two-item pairs ``dict()`` accepts.
+    """
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            if key in GATEWAY_REGION_KEYS:
+                yield key, nested
+            yield from _iter_region_key_values(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            if (
+                isinstance(nested, list)
+                and len(nested) == 2
+                and isinstance(nested[0], str)
+                and nested[0] in GATEWAY_REGION_KEYS
+            ):
+                yield nested[0], nested[1]
+            yield from _iter_region_key_values(nested)
+
+
 def _iter_third_party_scorer_data(value: Any) -> Iterator[dict[str, Any]]:
     """Yield every ``third_party_scorer_data`` mapping nested anywhere in a serialized scorer.
 
@@ -1274,7 +1339,9 @@ def _iter_third_party_scorer_data(value: Any) -> Iterator[dict[str, Any]]:
             yield from _iter_third_party_scorer_data(nested)
 
 
-def _validate_third_party_scorer_data(serialized_scorer: dict[str, Any]) -> None:
+def _validate_third_party_scorer_data(
+    serialized_scorer: dict[str, Any], *, show_value: bool = True
+) -> None:
     """Reject third-party scorer ``kwargs`` that would steer the judge's outbound requests.
 
     ``third_party_scorer_data`` is rebuilt by reflective instantiation and its ``kwargs`` reach
@@ -1282,7 +1349,9 @@ def _validate_third_party_scorer_data(serialized_scorer: dict[str, Any]) -> None
     every ``litellm.completion()`` call, so ``api_base`` and its aliases let a caller pick the
     host the server connects to. The server is the trust boundary for these payloads, so the
     gateway destination keys are rejected here at any nesting depth (``completion_kwargs``,
-    ``model_kwargs``, ...) and inside any wrapping scorer.
+    ``model_kwargs``, ...) and inside any wrapping scorer. Providers build request hosts from
+    the region keys, so those must be bare region names at any nesting depth too.
+    ``show_value=False`` leaves a rejected region value out of the error message.
     """
     for data in _iter_third_party_scorer_data(serialized_scorer):
         kwargs = data.get("kwargs")
@@ -1299,6 +1368,78 @@ def _validate_third_party_scorer_data(serialized_scorer: dict[str, Any]) -> None
                 "the judge endpoint on the server instead, for example through a gateway "
                 "endpoint ('gateway:/<name>') or the provider's environment variables."
             )
+        for key, value in _iter_region_key_values(kwargs):
+            try:
+                _validate_region_name(
+                    value, f"third_party_scorer_data.kwargs {key!r}", show_value=show_value
+                )
+            except ValueError as e:
+                raise MlflowException.invalid_parameter_value(str(e)) from None
+
+
+# Serialized judges whose data carries ``inference_params``: ``InstructionsJudge`` (``make_judge``)
+# and the built-in scorers.
+_JUDGE_PYDANTIC_DATA_FIELDS = ("instructions_judge_pydantic_data", "builtin_scorer_pydantic_data")
+
+
+def _iter_judge_pydantic_data(value: Any) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Yield ``(field, data)`` for every judge's data nested anywhere in a serialized scorer.
+
+    Like ``_iter_third_party_scorer_data``, this reaches judges wrapped by ensembles and MemAlign.
+    """
+    if isinstance(value, dict):
+        for field in _JUDGE_PYDANTIC_DATA_FIELDS:
+            data = value.get(field)
+            if isinstance(data, dict):
+                yield field, data
+        for nested in value.values():
+            yield from _iter_judge_pydantic_data(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            yield from _iter_judge_pydantic_data(nested)
+
+
+def _validate_judge_inference_params(
+    serialized_scorer: dict[str, Any], *, show_value: bool = True
+) -> None:
+    """Reject judge ``inference_params`` that set where the judge's requests are sent.
+
+    The LiteLLM judge adapter merges ``inference_params`` into the ``litellm.completion()``
+    kwargs last, so they would take precedence over the endpoint the server configured. The
+    judge endpoint is configured on the server, so the gateway destination keys rejected for
+    third-party scorer kwargs are rejected here too, at any nesting depth and inside any
+    wrapping scorer. Providers build request hosts from the region keys, so those must be bare
+    region names. ``show_value=False`` leaves a rejected region value out of the error message.
+    """
+    for field, data in _iter_judge_pydantic_data(serialized_scorer):
+        params = data.get("inference_params")
+        # The adapter applies these with `dict.update`, which also accepts a list of key/value
+        # pairs, so only a mapping (or null) is a valid shape.
+        if params is not None and not isinstance(params, dict):
+            raise MlflowException.invalid_parameter_value(
+                f"{field}.inference_params must be a JSON object, got {type(params).__name__}."
+            )
+        if found := sorted(_find_destination_keys(params)):
+            raise MlflowException.invalid_parameter_value(
+                f"{field}.inference_params must not contain {', '.join(map(repr, found))}: "
+                "these options choose where the judge's LLM client sends requests. Configure "
+                "the judge endpoint on the server instead, for example through a gateway "
+                "endpoint ('gateway:/<name>') or the provider's environment variables."
+            )
+        _validate_gateway_region_keys(params, f"{field}.inference_params", show_value=show_value)
+
+
+def _validate_scorer_destination_options(
+    serialized_scorer: Any, *, show_value: bool = True
+) -> None:
+    """Reject a serialized scorer whose options set where its LLM client sends requests.
+
+    Runs the third-party scorer ``kwargs`` and judge ``inference_params`` checks. Pass
+    ``show_value=False`` when checking a stored scorer whose error is logged, so that rejected
+    stored values stay out of the server logs.
+    """
+    _validate_third_party_scorer_data(serialized_scorer, show_value=show_value)
+    _validate_judge_inference_params(serialized_scorer, show_value=show_value)
 
 
 def _validate_icon_url(url: str) -> None:
@@ -1462,14 +1603,35 @@ def _validate_webhook_url(url: str) -> None:
             f"Allowed schemes are: {', '.join(schemes)}."
         )
 
-    hostname = parsed_url.hostname
-    if not hostname:
+    # urllib3 (used by requests for delivery) ends the authority at a backslash while
+    # urllib.parse does not, so the two would disagree on which host the URL targets.
+    if "\\" in parsed_url.netloc:
+        raise MlflowException.invalid_parameter_value(
+            f"Webhook URL must not contain a backslash in its network location: {url!r}"
+        )
+
+    if not parsed_url.hostname:
         raise MlflowException.invalid_parameter_value(
             f"Webhook URL must include a hostname: {url!r}"
         )
 
+    delivery_hostname = _get_webhook_delivery_hostname(url)
     if not _MLFLOW_WEBHOOK_ALLOW_PRIVATE_IPS.get():
-        _validate_hostname_resolves_to_public_ips(hostname, "Webhook URL")
+        _validate_hostname_resolves_to_public_ips(delivery_hostname, "Webhook URL")
+
+
+def _get_webhook_delivery_hostname(url: str) -> str | None:
+    # Webhooks are delivered with requests, which normalizes the host before connecting
+    # (e.g. IDNA 2008 encoding and percent-encoding), so the name it resolves can differ
+    # from `urllib.parse.urlparse(url).hostname`. Validate the name requests will use.
+    prepared = requests.PreparedRequest()
+    # Malformed URLs can surface as a plain ValueError from urllib3 rather than a
+    # RequestException; report both as invalid input instead of a server error.
+    try:
+        prepared.prepare_url(url, None)
+        return urllib.parse.urlparse(prepared.url).hostname
+    except (requests.exceptions.RequestException, ValueError) as e:
+        raise MlflowException.invalid_parameter_value(f"Invalid webhook URL {url!r}: {e!r}") from e
 
 
 def _validate_webhook_events(events: list[WebhookEvent]) -> None:

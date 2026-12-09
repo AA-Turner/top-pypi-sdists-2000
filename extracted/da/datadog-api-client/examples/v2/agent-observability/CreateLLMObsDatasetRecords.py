@@ -11,7 +11,7 @@ from datadog_api_client.v2.model.llm_obs_dataset_records_data_attributes_request
 )
 from datadog_api_client.v2.model.llm_obs_dataset_records_data_request import LLMObsDatasetRecordsDataRequest
 from datadog_api_client.v2.model.llm_obs_dataset_records_request import LLMObsDatasetRecordsRequest
-from datadog_api_client.v2.model.llm_obs_record_type import LLMObsRecordType
+from datadog_api_client.v2.model.llm_obs_dataset_type import LLMObsDatasetType
 
 body = LLMObsDatasetRecordsRequest(
     data=LLMObsDatasetRecordsDataRequest(
@@ -23,13 +23,12 @@ body = LLMObsDatasetRecordsRequest(
                 ),
             ],
         ),
-        type=LLMObsRecordType.RECORDS,
+        type=LLMObsDatasetType.DATASETS,
     ),
 )
 
 configuration = Configuration()
 configuration.access_token = environ["DD_BEARER_TOKEN"]
-configuration.unstable_operations["create_llm_obs_dataset_records"] = True
 with ApiClient(configuration) as api_client:
     api_instance = AgentObservabilityApi(api_client)
     response = api_instance.create_llm_obs_dataset_records(project_id="project_id", dataset_id="dataset_id", body=body)

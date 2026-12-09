@@ -9,7 +9,6 @@ from typing import Any, Dict, List, Union
 from datadog_api_client.api_client import ApiClient, Endpoint as _Endpoint
 from datadog_api_client.configuration import Configuration
 from datadog_api_client.model_utils import (
-    datetime,
     set_attribute_from_path,
     get_attribute_from_path,
     UnsetType,
@@ -19,6 +18,8 @@ from datadog_api_client.model_utils import (
 from datadog_api_client.v2.model.rum_analytics_aggregate_response import RUMAnalyticsAggregateResponse
 from datadog_api_client.v2.model.rum_aggregate_request import RUMAggregateRequest
 from datadog_api_client.v2.model.rum_applications_response import RUMApplicationsResponse
+from datadog_api_client.v2.model.rum_event_processing_state import RUMEventProcessingState
+from datadog_api_client.v2.model.rum_product_analytics_retention_state import RUMProductAnalyticsRetentionState
 from datadog_api_client.v2.model.rum_application_response import RUMApplicationResponse
 from datadog_api_client.v2.model.rum_application_create_request import RUMApplicationCreateRequest
 from datadog_api_client.v2.model.rum_application_update_request import RUMApplicationUpdateRequest
@@ -28,6 +29,7 @@ from datadog_api_client.v2.model.rum_event import RUMEvent
 from datadog_api_client.v2.model.rum_search_events_request import RUMSearchEventsRequest
 from datadog_api_client.v2.model.sourcemaps_response import SourcemapsResponse
 from datadog_api_client.v2.model.sourcemap_map_kind import SourcemapMapKind
+from datadog_api_client.v2.model.sourcemap_symbol_type import SourcemapSymbolType
 from datadog_api_client.v2.model.sourcemap_file_response import SourcemapFileResponse
 from datadog_api_client.v2.model.list_sourcemaps_response import ListSourcemapsResponse
 from datadog_api_client.v2.model.sourcemap_search_by import SourcemapSearchBy
@@ -97,6 +99,7 @@ class RUMApi:
             params_map={
                 "id": {
                     "required": True,
+                    "validation": {},
                     "openapi_types": (str,),
                     "attribute": "id",
                     "location": "path",
@@ -122,6 +125,11 @@ class RUMApi:
                     "required": True,
                     "openapi_types": (SourcemapMapKind,),
                     "attribute": "mapkind",
+                    "location": "query",
+                },
+                "symbol_type": {
+                    "openapi_types": (SourcemapSymbolType,),
+                    "attribute": "symbol_type",
                     "location": "query",
                 },
                 "dry_run": {
@@ -252,6 +260,7 @@ class RUMApi:
             params_map={
                 "id": {
                     "required": True,
+                    "validation": {},
                     "openapi_types": (str,),
                     "attribute": "id",
                     "location": "path",
@@ -272,7 +281,38 @@ class RUMApi:
                 "http_method": "GET",
                 "version": "v2",
             },
-            params_map={},
+            params_map={
+                "filter_rum_enabled": {
+                    "openapi_types": (bool,),
+                    "attribute": "filter[rum_enabled]",
+                    "location": "query",
+                },
+                "filter_product_analytics_enabled": {
+                    "openapi_types": (bool,),
+                    "attribute": "filter[product_analytics_enabled]",
+                    "location": "query",
+                },
+                "filter_error_focused_mode_enabled": {
+                    "openapi_types": (bool,),
+                    "attribute": "filter[error_focused_mode_enabled]",
+                    "location": "query",
+                },
+                "filter_remote_config_enabled": {
+                    "openapi_types": (bool,),
+                    "attribute": "filter[remote_config_enabled]",
+                    "location": "query",
+                },
+                "filter_rum_event_processing_state": {
+                    "openapi_types": (RUMEventProcessingState,),
+                    "attribute": "filter[rum_event_processing_state]",
+                    "location": "query",
+                },
+                "filter_product_analytics_retention_state": {
+                    "openapi_types": (RUMProductAnalyticsRetentionState,),
+                    "attribute": "filter[product_analytics_retention_state]",
+                    "location": "query",
+                },
+            },
             headers_map={
                 "accept": ["application/json"],
             },
@@ -309,20 +349,22 @@ class RUMApi:
                 "version": "v2",
             },
             params_map={
+                "debug_id": {
+                    "openapi_types": (UUID,),
+                    "attribute": "debug_id",
+                    "location": "query",
+                },
                 "filename": {
-                    "required": True,
                     "openapi_types": (str,),
                     "attribute": "filename",
                     "location": "query",
                 },
                 "service": {
-                    "required": True,
                     "openapi_types": (str,),
                     "attribute": "service",
                     "location": "query",
                 },
                 "version": {
-                    "required": True,
                     "openapi_types": (str,),
                     "attribute": "version",
                     "location": "query",
@@ -350,12 +392,12 @@ class RUMApi:
                     "location": "query",
                 },
                 "filter_from": {
-                    "openapi_types": (datetime,),
+                    "openapi_types": (str,),
                     "attribute": "filter[from]",
                     "location": "query",
                 },
                 "filter_to": {
-                    "openapi_types": (datetime,),
+                    "openapi_types": (str,),
                     "attribute": "filter[to]",
                     "location": "query",
                 },
@@ -402,6 +444,11 @@ class RUMApi:
                 "mapkind": {
                     "openapi_types": (SourcemapMapKind,),
                     "attribute": "mapkind",
+                    "location": "query",
+                },
+                "symbol_type": {
+                    "openapi_types": (SourcemapSymbolType,),
+                    "attribute": "symbol_type",
                     "location": "query",
                 },
                 "page_after": {
@@ -549,6 +596,11 @@ class RUMApi:
                     "required": True,
                     "openapi_types": (SourcemapMapKind,),
                     "attribute": "mapkind",
+                    "location": "query",
+                },
+                "symbol_type": {
+                    "openapi_types": (SourcemapSymbolType,),
+                    "attribute": "symbol_type",
                     "location": "query",
                 },
                 "dry_run": {
@@ -699,6 +751,7 @@ class RUMApi:
             params_map={
                 "id": {
                     "required": True,
+                    "validation": {},
                     "openapi_types": (str,),
                     "attribute": "id",
                     "location": "path",
@@ -719,7 +772,9 @@ class RUMApi:
     ) -> RUMAnalyticsAggregateResponse:
         """Aggregate RUM events.
 
-        The API endpoint to aggregate RUM events into buckets of computed metrics and timeseries.
+        Aggregate RUM events into buckets of computed metrics and timeseries. Use this endpoint for counts, percentiles, top-N breakdowns, and timeseries. To read individual events, use ``SearchRUMEvents`` or ``ListRUMEvents``.
+
+        ``filter`` selects the events with the `RUM search syntax <https://docs.datadoghq.com/real_user_monitoring/explorer/search_syntax/>`_ and a time range ( ``from`` and ``to`` accept date math such as ``now-15m`` , ISO 8601 dates, and timestamps in milliseconds). Each ``compute`` rule produces one value ( ``type: total`` ) or one list of time points ( ``type: timeseries`` ) per bucket, keyed ``c0`` , ``c1`` , and so on, in the response. Each ``group_by`` rule splits the events into buckets by a facet, returned in ``by``. Use ``histogram`` on a numeric facet to bucket it by ranges.
 
         :type body: RUMAggregateRequest
         :rtype: RUMAnalyticsAggregateResponse
@@ -735,7 +790,9 @@ class RUMApi:
     ) -> RUMApplicationResponse:
         """Create a new RUM application.
 
-        Create a new RUM application in your organization.
+        Create a RUM application in your organization.
+        The application ID is generated by Datadog and returned in ``data.attributes.application_id``. A client token is created with the application and returned in ``data.attributes.client_token``. Use both to initialize the RUM SDK.
+        The application is created with the default retention filters unless ``create_default_retention_filters`` is ``false``.
 
         :type body: RUMApplicationCreateRequest
         :rtype: RUMApplicationResponse
@@ -752,8 +809,10 @@ class RUMApi:
         """Delete a RUM application.
 
         Delete an existing RUM application in your organization.
+        The application is disabled and its client token is revoked, so the RUM SDK stops sending events for it. The application cannot be re-enabled through the API, and its application ID cannot be reused.
+        Deleting an application with Product Analytics enabled requires the ``product_analytics_apps_write`` permission.
 
-        :param id: RUM application ID.
+        :param id: ID of the RUM application, returned as ``application_id`` by ``GetRUMApplications`` and ``CreateRUMApplication``.
         :type id: str
         :rtype: None
         """
@@ -767,6 +826,7 @@ class RUMApi:
         mapkind: SourcemapMapKind,
         dry_run: bool,
         *,
+        symbol_type: Union[SourcemapSymbolType, UnsetType] = unset,
         filter_service: Union[List[str], UnsetType] = unset,
         filter_version: Union[List[str], UnsetType] = unset,
         filter_variant: Union[List[str], UnsetType] = unset,
@@ -793,23 +853,31 @@ class RUMApi:
         performing the actual deletion.
 
         :param mapkind: The type of source map. Valid values are ``js`` , ``jvm`` , ``ios`` ,
-            ``react`` , ``flutter`` , ``elf`` , ``ndk`` , ``il2cpp``.
+            ``react`` , ``flutter`` , ``elf`` , ``ndk`` , ``il2cpp`` , ``wasm`` , ``portable_pdb``.
         :type mapkind: SourcemapMapKind
         :param dry_run: When set to ``true`` , returns the source maps that would be deleted
             without performing the actual deletion. When set to ``false`` ,
             performs the deletion.
         :type dry_run: bool
+        :param symbol_type: WASM symbol representation. Only supported for ``mapkind=wasm``.
+            Defaults to ``dwarf`` , which requires ``filter[build_id]``. ``sourcemap``
+            requires ``filter[service]`` and ``filter[version]``.
+        :type symbol_type: SourcemapSymbolType, optional
         :param filter_service: Filter by service names (multiple values allowed). Required for
-            ``js`` , ``jvm`` , ``react`` , and ``flutter`` map kinds.
+            ``js`` , ``jvm`` , ``react`` , and ``flutter`` map kinds, and for ``wasm`` with
+            ``symbol_type=sourcemap``.
         :type filter_service: [str], optional
         :param filter_version: Filter by version values (multiple values allowed, maximum 10).
-            Required for ``js`` , ``jvm`` , ``react`` , and ``flutter`` map kinds.
+            Required for ``js`` , ``jvm`` , ``react`` , and ``flutter`` map kinds, and for
+            ``wasm`` with ``symbol_type=sourcemap``.
         :type filter_version: [str], optional
         :param filter_variant: Filter by variant values (multiple values allowed). Supported for ``jvm``.
         :type filter_variant: [str], optional
         :param filter_id: Filter by source map ID values (multiple values allowed). Supported for all map kinds.
         :type filter_id: [str], optional
-        :param filter_build_id: Filter by build ID values (multiple values allowed). Supported for ``jvm`` , ``ndk`` , and ``il2cpp``.
+        :param filter_build_id: Filter by build ID values (multiple values allowed). Supported for ``jvm`` ,
+            ``ndk`` , ``il2cpp`` , ``wasm`` , and ``portable_pdb``. Required for ``wasm`` with
+            ``symbol_type=dwarf``.
         :type filter_build_id: [str], optional
         :param filter_uuid: Filter by UUID values (multiple values allowed). Supported for ``ios``.
         :type filter_uuid: [str], optional
@@ -828,7 +896,7 @@ class RUMApi:
         :type filter_origin: [str], optional
         :param filter_origin_version: Filter by origin version values (multiple values allowed). Supported for ``elf``.
         :type filter_origin_version: [str], optional
-        :param filter_filename: Filter by filename (single value). Supported for ``js`` , ``elf`` , and ``ndk``.
+        :param filter_filename: Filter by filename (single value). Supported for ``js`` , ``elf`` , ``ndk`` , ``wasm`` , and ``portable_pdb``.
         :type filter_filename: str, optional
         :param filter_debug_id: Filter by debug ID (single value). Supported for ``react``.
         :type filter_debug_id: str, optional
@@ -842,6 +910,9 @@ class RUMApi:
         """
         kwargs: Dict[str, Any] = {}
         kwargs["mapkind"] = mapkind
+
+        if symbol_type is not unset:
+            kwargs["symbol_type"] = symbol_type
 
         kwargs["dry_run"] = dry_run
 
@@ -907,9 +978,10 @@ class RUMApi:
     ) -> RUMApplicationResponse:
         """Get a RUM application.
 
-        Get the RUM application with given ID in your organization.
+        Get the RUM application with the given ID in your organization.
+        Unlike ``GetRUMApplications`` , the response includes the ``client_token`` used to initialize the RUM SDK.
 
-        :param id: RUM application ID.
+        :param id: ID of the RUM application, returned as ``application_id`` by ``GetRUMApplications`` and ``CreateRUMApplication``.
         :type id: str
         :rtype: RUMApplicationResponse
         """
@@ -920,14 +992,53 @@ class RUMApi:
 
     def get_rum_applications(
         self,
+        *,
+        filter_rum_enabled: Union[bool, UnsetType] = unset,
+        filter_product_analytics_enabled: Union[bool, UnsetType] = unset,
+        filter_error_focused_mode_enabled: Union[bool, UnsetType] = unset,
+        filter_remote_config_enabled: Union[bool, UnsetType] = unset,
+        filter_rum_event_processing_state: Union[RUMEventProcessingState, UnsetType] = unset,
+        filter_product_analytics_retention_state: Union[RUMProductAnalyticsRetentionState, UnsetType] = unset,
     ) -> RUMApplicationsResponse:
         """List all the RUM applications.
 
-        List all the RUM applications in your organization.
+        List the enabled RUM applications of your organization. Applications deleted with ``DeleteRUMApplication`` are not returned.
+        The response is not paginated and does not include the ``client_token``. Use ``GetRUMApplication`` to retrieve it.
+        Use the ``application_id`` of an item as the ``id`` path parameter of the other application operations, and as ``@application.id`` in RUM event queries.
 
+        :param filter_rum_enabled: Only return applications for which RUM event processing is enabled ( ``true`` ) or not ( ``false`` ).
+        :type filter_rum_enabled: bool, optional
+        :param filter_product_analytics_enabled: Only return applications for which Product Analytics is enabled ( ``true`` ) or not ( ``false`` ).
+        :type filter_product_analytics_enabled: bool, optional
+        :param filter_error_focused_mode_enabled: Only return applications that run in error-focused mode ( ``true`` ) or not ( ``false`` ).
+        :type filter_error_focused_mode_enabled: bool, optional
+        :param filter_remote_config_enabled: Only return applications that have an SDK remote configuration ( ``true`` ) or not ( ``false`` ).
+        :type filter_remote_config_enabled: bool, optional
+        :param filter_rum_event_processing_state: Only return applications with this RUM event processing state.
+        :type filter_rum_event_processing_state: RUMEventProcessingState, optional
+        :param filter_product_analytics_retention_state: Only return applications with this Product Analytics retention state.
+        :type filter_product_analytics_retention_state: RUMProductAnalyticsRetentionState, optional
         :rtype: RUMApplicationsResponse
         """
         kwargs: Dict[str, Any] = {}
+        if filter_rum_enabled is not unset:
+            kwargs["filter_rum_enabled"] = filter_rum_enabled
+
+        if filter_product_analytics_enabled is not unset:
+            kwargs["filter_product_analytics_enabled"] = filter_product_analytics_enabled
+
+        if filter_error_focused_mode_enabled is not unset:
+            kwargs["filter_error_focused_mode_enabled"] = filter_error_focused_mode_enabled
+
+        if filter_remote_config_enabled is not unset:
+            kwargs["filter_remote_config_enabled"] = filter_remote_config_enabled
+
+        if filter_rum_event_processing_state is not unset:
+            kwargs["filter_rum_event_processing_state"] = filter_rum_event_processing_state
+
+        if filter_product_analytics_retention_state is not unset:
+            kwargs["filter_product_analytics_retention_state"] = filter_product_analytics_retention_state
+
         return self._get_rum_applications_endpoint.call_with_http_info(**kwargs)
 
     def get_service_repository_info(
@@ -936,7 +1047,8 @@ class RUMApi:
     ) -> ServiceRepositoryInfoResponse:
         """Get service repository information.
 
-        Returns the repository URL and commit SHA associated with a given service and version.
+        Returns the repository URL and commit SHA associated with a debug ID or a given service and version.
+        Provide either ``debug_id`` , or both ``service`` and ``version``. When ``debug_id`` is set, it takes precedence.
 
         :type body: ServiceRepositoryInfoRequest
         :rtype: ServiceRepositoryInfoResponse
@@ -948,29 +1060,71 @@ class RUMApi:
 
     def get_sourcemaps(
         self,
-        filename: str,
-        service: str,
-        version: str,
+        *,
+        debug_id: Union[UUID, UnsetType] = unset,
+        filename: Union[str, UnsetType] = unset,
+        service: Union[str, UnsetType] = unset,
+        version: Union[str, UnsetType] = unset,
     ) -> SourcemapFileResponse:
         """Get a JavaScript source map.
 
-        Retrieves the content of a specific JavaScript source map file by its
-        filename, service name, and version.
+        Retrieves the content of a specific JavaScript source map file. Provide either
+        ``debug_id`` with a UUID, or all three of ``filename`` , ``service`` , and ``version``.
+        When ``debug_id`` is provided, filename, service, and version are not required
+        and are ignored.
 
-        :param filename: The path to the source map file.
-        :type filename: str
-        :param service: The service name associated with the source map.
-        :type service: str
-        :param version: The version of the service associated with the source map.
-        :type version: str
+        **Examples:** the following commands use the US1 API host. Replace the host
+        with the API host for your site, and the filename, service, version, and
+        debug ID with values from your organization. Use ``--get`` so curl sends the
+        parameters in the query string.
+
+        **1. Retrieve a source map by debug ID**
+
+        Provide ``debug_id`` with a UUID. No filename, service, or version is required.
+
+        .. code-block:: bash
+
+           curl -sS --get "https://api.datadoghq.com/api/v2/sourcemaps" \
+             -H "Accept: application/json" \
+             -H "Authorization: Bearer ${DD_BEARER_TOKEN}" \
+             --data-urlencode "debug_id=00000000-0000-4000-8000-000000000001"
+
+        **2. Retrieve a source map by service and version**
+
+        Provide ``filename`` together with ``service`` and ``version``.
+
+        .. code-block:: bash
+
+           curl -sS --get "https://api.datadoghq.com/api/v2/sourcemaps" \
+             -H "Accept: application/json" \
+             -H "Authorization: Bearer ${DD_BEARER_TOKEN}" \
+             --data-urlencode "filename=js/bundle.min.js.map" \
+             --data-urlencode "service=my-web-service" \
+             --data-urlencode "version=1.0.0"
+
+        :param debug_id: The debug ID of the JavaScript source map, in UUID format. When provided,
+            filename, service, and version are not required and are ignored.
+        :type debug_id: UUID, optional
+        :param filename: The path to the source map file. Required when ``debug_id`` is omitted.
+        :type filename: str, optional
+        :param service: The service name associated with the source map. Required when ``debug_id`` is omitted.
+        :type service: str, optional
+        :param version: The version of the service associated with the source map. Required when ``debug_id`` is omitted.
+        :type version: str, optional
         :rtype: SourcemapFileResponse
         """
         kwargs: Dict[str, Any] = {}
-        kwargs["filename"] = filename
+        if debug_id is not unset:
+            kwargs["debug_id"] = debug_id
 
-        kwargs["service"] = service
+        if filename is not unset:
+            kwargs["filename"] = filename
 
-        kwargs["version"] = version
+        if service is not unset:
+            kwargs["service"] = service
+
+        if version is not unset:
+            kwargs["version"] = version
 
         return self._get_sourcemaps_endpoint.call_with_http_info(**kwargs)
 
@@ -978,30 +1132,31 @@ class RUMApi:
         self,
         *,
         filter_query: Union[str, UnsetType] = unset,
-        filter_from: Union[datetime, UnsetType] = unset,
-        filter_to: Union[datetime, UnsetType] = unset,
+        filter_from: Union[str, UnsetType] = unset,
+        filter_to: Union[str, UnsetType] = unset,
         sort: Union[RUMSort, UnsetType] = unset,
         page_cursor: Union[str, UnsetType] = unset,
         page_limit: Union[int, UnsetType] = unset,
     ) -> RUMEventsResponse:
         """Get a list of RUM events.
 
-        List endpoint returns events that match a RUM search query.
-        `Results are paginated <https://docs.datadoghq.com/logs/guide/collect-multiple-logs-with-pagination>`_.
+        Returns the RUM events that match a RUM search query within a time range. Use this endpoint to see your latest RUM events with a simple query. For long filters, use ``SearchRUMEvents``. To compute counts, percentiles, or timeseries, use ``AggregateRUMEvents``.
 
-        Use this endpoint to see your latest RUM events.
+        The query follows the `RUM search syntax <https://docs.datadoghq.com/real_user_monitoring/explorer/search_syntax/>`_. Without ``filter[from]`` and ``filter[to]`` , the endpoint searches the last 15 minutes.
 
-        :param filter_query: Search query following RUM syntax.
+        `Results are paginated <https://docs.datadoghq.com/logs/guide/collect-multiple-logs-with-pagination>`_ : ``page[limit]`` is at most 1000 (default 10). When more results are available, the response contains ``meta.page.after`` and ``links.next``. Request ``links.next`` , or send ``meta.page.after`` as ``page[cursor]`` with the same other parameters, and repeat until they are absent.
+
+        :param filter_query: Search query following the `RUM search syntax <https://docs.datadoghq.com/real_user_monitoring/explorer/search_syntax/>`_. Defaults to ``*``.
         :type filter_query: str, optional
-        :param filter_from: Minimum timestamp for requested events.
-        :type filter_from: datetime, optional
-        :param filter_to: Maximum timestamp for requested events.
-        :type filter_to: datetime, optional
-        :param sort: Order of events in results.
+        :param filter_from: Minimum time for requested events, inclusive. Accepts date math (for example ``now-15m`` ), an ISO 8601 date, or a timestamp in milliseconds. Defaults to ``now-15m``.
+        :type filter_from: str, optional
+        :param filter_to: Maximum time for requested events. Accepts the same formats as ``filter[from]``. Defaults to ``now``.
+        :type filter_to: str, optional
+        :param sort: Order of events in results, by event timestamp.
         :type sort: RUMSort, optional
-        :param page_cursor: List following results with a cursor provided in the previous query.
+        :param page_cursor: Cursor to get the next page of results, taken from ``meta.page.after`` or ``links.next`` of the previous response. Use it with the same other parameters.
         :type page_cursor: str, optional
-        :param page_limit: Maximum number of events in the response.
+        :param page_limit: Maximum number of events in the response. Between 1 and 1000.
         :type page_limit: int, optional
         :rtype: RUMEventsResponse
         """
@@ -1030,8 +1185,8 @@ class RUMApi:
         self,
         *,
         filter_query: Union[str, UnsetType] = unset,
-        filter_from: Union[datetime, UnsetType] = unset,
-        filter_to: Union[datetime, UnsetType] = unset,
+        filter_from: Union[str, UnsetType] = unset,
+        filter_to: Union[str, UnsetType] = unset,
         sort: Union[RUMSort, UnsetType] = unset,
         page_cursor: Union[str, UnsetType] = unset,
         page_limit: Union[int, UnsetType] = unset,
@@ -1040,17 +1195,17 @@ class RUMApi:
 
         Provide a paginated version of :meth:`list_rum_events`, returning all items.
 
-        :param filter_query: Search query following RUM syntax.
+        :param filter_query: Search query following the `RUM search syntax <https://docs.datadoghq.com/real_user_monitoring/explorer/search_syntax/>`_. Defaults to ``*``.
         :type filter_query: str, optional
-        :param filter_from: Minimum timestamp for requested events.
-        :type filter_from: datetime, optional
-        :param filter_to: Maximum timestamp for requested events.
-        :type filter_to: datetime, optional
-        :param sort: Order of events in results.
+        :param filter_from: Minimum time for requested events, inclusive. Accepts date math (for example ``now-15m`` ), an ISO 8601 date, or a timestamp in milliseconds. Defaults to ``now-15m``.
+        :type filter_from: str, optional
+        :param filter_to: Maximum time for requested events. Accepts the same formats as ``filter[from]``. Defaults to ``now``.
+        :type filter_to: str, optional
+        :param sort: Order of events in results, by event timestamp.
         :type sort: RUMSort, optional
-        :param page_cursor: List following results with a cursor provided in the previous query.
+        :param page_cursor: Cursor to get the next page of results, taken from ``meta.page.after`` or ``links.next`` of the previous response. Use it with the same other parameters.
         :type page_cursor: str, optional
-        :param page_limit: Maximum number of events in the response.
+        :param page_limit: Maximum number of events in the response. Between 1 and 1000.
         :type page_limit: int, optional
 
         :return: A generator of paginated results.
@@ -1093,6 +1248,7 @@ class RUMApi:
         *,
         search_by: Union[SourcemapSearchBy, UnsetType] = unset,
         mapkind: Union[SourcemapMapKind, UnsetType] = unset,
+        symbol_type: Union[SourcemapSymbolType, UnsetType] = unset,
         page_after: Union[str, UnsetType] = unset,
         page_size: Union[int, UnsetType] = unset,
         page_number: Union[int, UnsetType] = unset,
@@ -1207,6 +1363,10 @@ class RUMApi:
         :type search_by: SourcemapSearchBy, optional
         :param mapkind: The type of source map. Defaults to ``js``.
         :type mapkind: SourcemapMapKind, optional
+        :param symbol_type: WASM symbol representation. Only supported for ``mapkind=wasm``.
+            Defaults to ``dwarf`` , which requires ``filter[build_id]``. ``sourcemap``
+            requires ``filter[service]`` and ``filter[version]``.
+        :type symbol_type: SourcemapSymbolType, optional
         :param page_after: Cursor for the next page of a JavaScript listing. Use the value from
             ``meta.page.next_cursor`` and keep the same search mode and filters.
             Omit on the first request. Not supported for other map kinds or for
@@ -1219,18 +1379,22 @@ class RUMApi:
             default to page 1 when pagination parameters are omitted.
         :type page_number: int, optional
         :param filter_service: Filter by service names (multiple values allowed). Required for
-            ``jvm`` , ``react`` , and ``flutter`` map kinds. Also required for ``js`` unless
+            ``jvm`` , ``react`` , and ``flutter`` map kinds, and for ``wasm`` with
+            ``symbol_type=sourcemap``. Also required for ``js`` unless
             searching by ``filter[debug_id]`` or browsing with ``search_by=debug_id``.
         :type filter_service: [str], optional
         :param filter_version: Filter by version values (multiple values allowed). Required for
-            ``jvm`` , ``react`` , and ``flutter`` map kinds. Also required for ``js`` unless
+            ``jvm`` , ``react`` , and ``flutter`` map kinds, and for ``wasm`` with
+            ``symbol_type=sourcemap``. Also required for ``js`` unless
             searching by ``filter[debug_id]`` or browsing with ``search_by=debug_id``.
         :type filter_version: [str], optional
         :param filter_variant: Filter by variant values (multiple values allowed). Supported for ``jvm``.
         :type filter_variant: [str], optional
         :param filter_id: Filter by source map ID values (multiple values allowed). Supported for all map kinds.
         :type filter_id: [str], optional
-        :param filter_build_id: Filter by build ID values (multiple values allowed). Supported for ``jvm`` , ``ndk`` , and ``il2cpp``.
+        :param filter_build_id: Filter by build ID values (multiple values allowed). Supported for ``jvm`` ,
+            ``ndk`` , ``il2cpp`` , ``wasm`` , and ``portable_pdb``. Required for ``wasm`` with
+            ``symbol_type=dwarf``.
         :type filter_build_id: [str], optional
         :param filter_uuid: Filter by UUID values (multiple values allowed). Supported for ``ios``.
         :type filter_uuid: [str], optional
@@ -1249,7 +1413,7 @@ class RUMApi:
         :type filter_origin: [str], optional
         :param filter_origin_version: Filter by origin version values (multiple values allowed). Supported for ``elf``.
         :type filter_origin_version: [str], optional
-        :param filter_filename: Filter by filename (single value). Supported for ``js`` , ``elf`` , and ``ndk``.
+        :param filter_filename: Filter by filename (single value). Supported for ``js`` , ``elf`` , ``ndk`` , ``wasm`` , and ``portable_pdb``.
         :type filter_filename: str, optional
         :param filter_debug_id: Filter by a single debug ID in UUID format. Supported for ``js`` and ``react``.
             For ``js`` , the lookup returns at most one result and does not require
@@ -1269,6 +1433,9 @@ class RUMApi:
 
         if mapkind is not unset:
             kwargs["mapkind"] = mapkind
+
+        if symbol_type is not unset:
+            kwargs["symbol_type"] = symbol_type
 
         if page_after is not unset:
             kwargs["page_after"] = page_after
@@ -1340,6 +1507,7 @@ class RUMApi:
         mapkind: SourcemapMapKind,
         dry_run: bool,
         *,
+        symbol_type: Union[SourcemapSymbolType, UnsetType] = unset,
         filter_service: Union[List[str], UnsetType] = unset,
         filter_version: Union[List[str], UnsetType] = unset,
         filter_variant: Union[List[str], UnsetType] = unset,
@@ -1366,23 +1534,31 @@ class RUMApi:
         restored without performing the actual restoration.
 
         :param mapkind: The type of source map. Valid values are ``js`` , ``jvm`` , ``ios`` ,
-            ``react`` , ``flutter`` , ``elf`` , ``ndk`` , ``il2cpp``.
+            ``react`` , ``flutter`` , ``elf`` , ``ndk`` , ``il2cpp`` , ``wasm`` , ``portable_pdb``.
         :type mapkind: SourcemapMapKind
         :param dry_run: When set to ``true`` , returns the source maps that would be restored
             without performing the actual restoration. When set to ``false`` ,
             performs the restoration.
         :type dry_run: bool
+        :param symbol_type: WASM symbol representation. Only supported for ``mapkind=wasm``.
+            Defaults to ``dwarf`` , which requires ``filter[build_id]``. ``sourcemap``
+            requires ``filter[service]`` and ``filter[version]``.
+        :type symbol_type: SourcemapSymbolType, optional
         :param filter_service: Filter by service names (multiple values allowed). Required for
-            ``js`` , ``jvm`` , ``react`` , and ``flutter`` map kinds.
+            ``js`` , ``jvm`` , ``react`` , and ``flutter`` map kinds, and for ``wasm`` with
+            ``symbol_type=sourcemap``.
         :type filter_service: [str], optional
         :param filter_version: Filter by version values (multiple values allowed, maximum 10).
-            Required for ``js`` , ``jvm`` , ``react`` , and ``flutter`` map kinds.
+            Required for ``js`` , ``jvm`` , ``react`` , and ``flutter`` map kinds, and for
+            ``wasm`` with ``symbol_type=sourcemap``.
         :type filter_version: [str], optional
         :param filter_variant: Filter by variant values (multiple values allowed). Supported for ``jvm``.
         :type filter_variant: [str], optional
         :param filter_id: Filter by source map ID values (multiple values allowed). Supported for all map kinds.
         :type filter_id: [str], optional
-        :param filter_build_id: Filter by build ID values (multiple values allowed). Supported for ``jvm`` , ``ndk`` , and ``il2cpp``.
+        :param filter_build_id: Filter by build ID values (multiple values allowed). Supported for ``jvm`` ,
+            ``ndk`` , ``il2cpp`` , ``wasm`` , and ``portable_pdb``. Required for ``wasm`` with
+            ``symbol_type=dwarf``.
         :type filter_build_id: [str], optional
         :param filter_uuid: Filter by UUID values (multiple values allowed). Supported for ``ios``.
         :type filter_uuid: [str], optional
@@ -1401,7 +1577,7 @@ class RUMApi:
         :type filter_origin: [str], optional
         :param filter_origin_version: Filter by origin version values (multiple values allowed). Supported for ``elf``.
         :type filter_origin_version: [str], optional
-        :param filter_filename: Filter by filename (single value). Supported for ``js`` , ``elf`` , and ``ndk``.
+        :param filter_filename: Filter by filename (single value). Supported for ``js`` , ``elf`` , ``ndk`` , ``wasm`` , and ``portable_pdb``.
         :type filter_filename: str, optional
         :param filter_debug_id: Filter by debug ID (single value). Supported for ``react``.
         :type filter_debug_id: str, optional
@@ -1415,6 +1591,9 @@ class RUMApi:
         """
         kwargs: Dict[str, Any] = {}
         kwargs["mapkind"] = mapkind
+
+        if symbol_type is not unset:
+            kwargs["symbol_type"] = symbol_type
 
         kwargs["dry_run"] = dry_run
 
@@ -1480,10 +1659,11 @@ class RUMApi:
     ) -> RUMEventsResponse:
         """Search RUM events.
 
-        List endpoint returns RUM events that match a RUM search query.
-        `Results are paginated <https://docs.datadoghq.com/logs/guide/collect-multiple-logs-with-pagination>`_.
+        Returns the RUM events that match a RUM search query within a time range, as a list of individual events. Use this endpoint when the filter is too long for a query string, or to set ``options``. To compute counts, percentiles, or timeseries instead of reading events, use ``AggregateRUMEvents``.
 
-        Use this endpoint to build complex RUM events filtering and search.
+        The query follows the `RUM search syntax <https://docs.datadoghq.com/real_user_monitoring/explorer/search_syntax/>`_. ``filter.from`` and ``filter.to`` accept date math ( ``now-15m`` ), ISO 8601 dates, and timestamps in milliseconds.
+
+        `Results are paginated <https://docs.datadoghq.com/logs/guide/collect-multiple-logs-with-pagination>`_ : ``page.limit`` is at most 1000 (default 10). When more results are available, the response contains ``meta.page.after``. Send it as ``page.cursor`` , with the same ``filter`` and ``sort`` , to get the next page, and repeat until ``meta.page.after`` is absent.
 
         :type body: RUMSearchEventsRequest
         :rtype: RUMEventsResponse
@@ -1529,9 +1709,10 @@ class RUMApi:
     ) -> RUMApplicationResponse:
         """Update a RUM application.
 
-        Update the RUM application with given ID in your organization.
+        Update the RUM application with the given ID in your organization.
+        This is a partial update: only the attributes present in the request are changed. ``data.id`` must match the ``id`` path parameter.
 
-        :param id: RUM application ID.
+        :param id: ID of the RUM application, returned as ``application_id`` by ``GetRUMApplications`` and ``CreateRUMApplication``.
         :type id: str
         :type body: RUMApplicationUpdateRequest
         :rtype: RUMApplicationResponse
