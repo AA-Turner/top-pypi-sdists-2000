@@ -13,6 +13,8 @@ from filelock._soft._records import (
     _MAX_LOCK_FILE_SIZE,
 )
 from tests.capability_marks import (
+    NEEDS_FILE_MODE,
+    NEEDS_FOREIGN_STICKY_TMP,
     NEEDS_POSIX_SIGNALS,
     NEEDS_STALE_RECLAIM,
 )
@@ -34,6 +36,7 @@ from tests.soft.exclusive.recovery_helpers import (
     assert_times_out,
     holder_record,
     recovery_name,
+    unquoted_holder_timeout,
 )
 
 
@@ -111,6 +114,69 @@ def test_timeout_escapes_a_holder_hostname_outside_the_grammar(
     with pytest.raises(Timeout) as caught:
         lock_type(lock_path, timeout=0).acquire()
     assert f"held by pid {DEAD_PID} on other?1b[2K?1b[1A?7fhost, which this host cannot" in str(caught.value)
+
+
+@pytest.mark.requires_hard_links  # pragma: needs hard-link
+@pytest.mark.parametrize(
+    "lock_type", [pytest.param(SoftFileLock, id="soft"), pytest.param(MarkerSoftFileLock, id="marker")]
+)
+def test_timeout_leaves_out_a_hard_linked_marker(
+    tmp_path: Path, lock_path: Path, lock_type: type[SoftFileLock]
+) -> None:
+    (private := tmp_path / "private.dat").write_text("123456\nSECRET\n", encoding="ascii")
+    lock_path.hardlink_to(private)
+    with pytest.raises(Timeout) as caught:
+        lock_type(lock_path, timeout=0).acquire()
+    assert str(caught.value) == f"The file lock '{lock_path}' could not be acquired."
+
+
+_OTHER_HOST_HOLDERS: Final[pytest.MarkDecorator] = pytest.mark.parametrize(
+    ("lock_type", "record"),
+    [
+        pytest.param(SoftFileLock, "123456\nSECRET-LINE\n", id="soft"),
+        pytest.param(SoftFileLock, f"123456\n{HOST}SECRET-LINE\n", id="soft-this-host-prefix"),
+        pytest.param(MarkerSoftFileLock, "filelock/2\npid=123456\nhost=SECRET-LINE\nmode=exclusive\n", id="marker"),
+    ],
+)
+
+
+@NEEDS_FILE_MODE
+@pytest.mark.parametrize(
+    "mode", [pytest.param(0o777, id="shared"), pytest.param(0o1777, id="sticky"), pytest.param(0o770, id="group")]
+)
+@_OTHER_HOST_HOLDERS
+def test_timeout_leaves_out_a_holder_on_another_host_where_other_accounts_can_write(  # pragma: needs file-mode
+    tmp_path: Path, lock_type: type[SoftFileLock], record: str, mode: int
+) -> None:
+    (directory := tmp_path / "shared").mkdir()
+    directory.chmod(mode)
+    (lock_path := directory / "test.lock").write_text(record, encoding="ascii")
+    with pytest.raises(Timeout) as caught:
+        lock_type(lock_path, timeout=0).acquire()
+    assert str(caught.value) == unquoted_holder_timeout(lock_path)
+
+
+@NEEDS_FOREIGN_STICKY_TMP
+@pytest.mark.usefixtures("directories_of_another_account")
+@_OTHER_HOST_HOLDERS
+def test_timeout_leaves_out_a_holder_on_another_host_in_a_directory_of_another_account(
+    lock_path: Path, lock_type: type[SoftFileLock], record: str
+) -> None:  # pragma: needs foreign-sticky-tmp
+    lock_path.write_text(record, encoding="ascii")
+    with pytest.raises(Timeout) as caught:
+        lock_type(lock_path, timeout=0).acquire()
+    assert str(caught.value) == unquoted_holder_timeout(lock_path)
+
+
+@NEEDS_FOREIGN_STICKY_TMP
+@_OTHER_HOST_HOLDERS
+def test_timeout_leaves_out_a_holder_on_another_host_in_shared_tmp(
+    lock_path_in_shared_tmp: Path, lock_type: type[SoftFileLock], record: str
+) -> None:  # pragma: needs foreign-sticky-tmp
+    lock_path_in_shared_tmp.write_text(record, encoding="ascii")
+    with pytest.raises(Timeout) as caught:
+        lock_type(lock_path_in_shared_tmp, timeout=0).acquire()
+    assert str(caught.value) == unquoted_holder_timeout(lock_path_in_shared_tmp)
 
 
 def test_timeout_leaves_out_a_holder_on_this_host(lock_path: Path) -> None:

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pylint
-Version: 4.1.5
+Version: 4.2.0
 Summary: python code static checker
 Author-email: Python Code Quality Authority <code-quality@python.org>
 License-Expression: GPL-2.0-or-later
@@ -18,7 +18,6 @@ Classifier: Intended Audience :: Developers
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3 :: Only
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
@@ -30,21 +29,18 @@ Classifier: Topic :: Software Development :: Debuggers
 Classifier: Topic :: Software Development :: Quality Assurance
 Classifier: Topic :: Software Development :: Testing
 Classifier: Typing :: Typed
-Requires-Python: >=3.10.0
+Requires-Python: >=3.11.0
 Description-Content-Type: text/x-rst
 License-File: LICENSE
 License-File: CONTRIBUTORS.txt
-Requires-Dist: astroid<=4.4,>=4.3.4
+Requires-Dist: astroid<=4.5,>=4.4.1
 Requires-Dist: colorama>=0.4.5; sys_platform == "win32"
-Requires-Dist: dill>=0.2; python_version < "3.11"
-Requires-Dist: dill>=0.3.6; python_version >= "3.11"
+Requires-Dist: dill>=0.3.6
 Requires-Dist: dill>=0.3.7; python_version >= "3.12"
 Requires-Dist: isort!=5.13,<10,>=5
 Requires-Dist: mccabe<0.8,>=0.6
 Requires-Dist: platformdirs>=2.2
-Requires-Dist: tomli>=1.1; python_version < "3.11"
 Requires-Dist: tomlkit>=0.10.1
-Requires-Dist: typing-extensions>=3.10; python_version < "3.10"
 Provides-Extra: spelling
 Requires-Dist: pyenchant~=3.2; extra == "spelling"
 Provides-Extra: testutils
@@ -98,7 +94,7 @@ What is Pylint?
 ---------------
 
 Pylint is a `static code analyser`_ for Python 2 or 3. The latest version supports Python
-3.10.0 and above.
+3.11.0 and above.
 
 .. _`static code analyser`: https://en.wikipedia.org/wiki/Static_code_analysis
 

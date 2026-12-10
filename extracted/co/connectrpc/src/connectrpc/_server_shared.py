@@ -1,12 +1,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, TypeVar
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from urllib.parse import parse_qs
+
+from protobuf.wkt.google.protobuf.descriptor_pb import MethodOptions
+
+from ._protocol import HTTPError
+from .code import Code
+from .errors import ConnectError
+from .method import IdempotencyLevel, MethodInfo, StreamType
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
-    from .method import MethodInfo
+    from protobuf import DescMethod
+
     from .request import RequestContext
 
 REQ = TypeVar("REQ")
@@ -139,3 +149,79 @@ class EndpointServerStreamSync(EndpointSync[REQ, RES]):
 @dataclass(kw_only=True, frozen=True, slots=True)
 class EndpointBidiStreamSync(EndpointSync[REQ, RES]):
     function: Callable[[Iterator[REQ], RequestContext[REQ, RES]], Iterator[RES]]
+
+
+def check_deadline(ctx: RequestContext) -> None:
+    """Raise deadline_exceeded if the request's deadline has already passed."""
+    if (timeout_ms := ctx.timeout_ms) is not None and timeout_ms <= 0:
+        raise ConnectError(Code.DEADLINE_EXCEEDED, "Request timed out")
+
+
+def method_url(method: DescMethod) -> str:
+    return f"/{method.parent.type_name}/{method.name}"
+
+
+def method_info(method: DescMethod) -> MethodInfo[Any, Any]:
+    """Return the MethodInfo for a method descriptor."""
+    return MethodInfo(
+        name=method.name,
+        service_name=method.parent.type_name,
+        input=method.input.type,
+        output=method.output.type,
+        idempotency_level=_idempotency_level(method),
+        stream_type=_stream_type(method),
+    )
+
+
+def _idempotency_level(method: DescMethod) -> IdempotencyLevel:
+    match method.idempotency:
+        case MethodOptions.IdempotencyLevel.NO_SIDE_EFFECTS:
+            return IdempotencyLevel.NO_SIDE_EFFECTS
+        case MethodOptions.IdempotencyLevel.IDEMPOTENT:
+            return IdempotencyLevel.IDEMPOTENT
+        case _:
+            return IdempotencyLevel.UNKNOWN
+
+
+def _stream_type(method: DescMethod) -> StreamType:
+    match method.method_kind:
+        case "unary":
+            return StreamType.UNARY
+        case "client_streaming":
+            return StreamType.CLIENT_STREAM
+        case "server_streaming":
+            return StreamType.SERVER_STREAM
+        case "bidi_streaming":
+            return StreamType.BIDI_STREAM
+
+
+def decode_header(value: bytes) -> str:
+    """Decode a request header name or value as UTF-8.
+
+    Raises:
+        HTTPError: The bytes are not valid UTF-8.
+
+    """
+    try:
+        return value.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise HTTPError(HTTPStatus.BAD_REQUEST, []) from e
+
+
+def parse_query(query: bytes) -> dict[str, list[str]]:
+    """Parse a GET request's query string, whose bytes must be UTF-8.
+
+    The protocol only permits UTF-8 in a message sent without base64.
+
+    Raises:
+        ConnectError: The query string, or a percent-encoded value in it, is not
+            valid UTF-8.
+
+    """
+    try:
+        return parse_qs(query.decode("utf-8"), keep_blank_values=True, errors="strict")
+    except UnicodeDecodeError as e:
+        raise ConnectError(
+            Code.INVALID_ARGUMENT,
+            "query string is not valid UTF-8; binary messages require base64=1",
+        ) from e

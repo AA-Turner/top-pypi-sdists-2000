@@ -21,7 +21,7 @@ use uv_cache::{ArchiveFileId, ArchiveId, Cache, CacheBucket, CacheEntry, WheelCa
 use uv_cache_info::{CacheInfo, Timestamp};
 use uv_client::{
     CacheControl, CachedClientError, Connectivity, DataWithCachePolicy,
-    ErrorKind as ClientErrorKind, RegistryClient, RequestBuilder, RetryState,
+    ErrorKind as ClientErrorKind, ProblemDetails, RegistryClient, RequestBuilder, RetryState,
 };
 use uv_distribution_filename::WheelFilename;
 use uv_distribution_types::{
@@ -33,7 +33,7 @@ use uv_distribution_types::{
 use uv_extract::dirhash::{DirectoryDigest, HashedFile};
 use uv_extract::hash::Hasher;
 use uv_fs::{LockedFile, write_atomic};
-use uv_git::{Fetch, GIT_LFS, GitError};
+use uv_git::Fetch;
 use uv_metadata::read_archive_wheel_variant;
 use uv_normalize::PackageName;
 use uv_pep440::Version;
@@ -586,17 +586,9 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
             )
             .await?;
 
-        if wheel.git.lfs().enabled() && !fetch.lfs_ready() {
-            let error = if GIT_LFS.is_err() {
-                GitError::GitLfsNotFound
-            } else {
-                GitError::GitLfsNotConfigured
-            };
-            return Err(Error::MissingWheelGitLfsArtifacts(
-                wheel.url.to_url(),
-                error,
-            ));
-        }
+        fetch
+            .check_lfs()
+            .map_err(|error| Error::MissingWheelGitLfsArtifacts(wheel.url.to_url(), error))?;
 
         Ok(fetch)
     }
@@ -1380,7 +1372,17 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                 debug!("Range not satisfiable while resuming `{url}`; abandoning resumed download");
                 return Err(err);
             }
-            resumed_response.error_for_status_ref()?;
+            if let Err(status_error) = resumed_response.error_for_status_ref() {
+                let problem_details = ProblemDetails::try_from_response(resumed_response).await;
+                return Err(Error::Client(
+                    ClientErrorKind::from_reqwest_with_problem_details(
+                        url.clone(),
+                        status_error,
+                        problem_details,
+                    )
+                    .into(),
+                ));
+            }
 
             response_kind = if resumed_response.status() == reqwest::StatusCode::PARTIAL_CONTENT {
                 let Some(range) = content_range(&resumed_response, offset, download_size) else {

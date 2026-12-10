@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: std-uritemplate
-Version: 2.0.13
+Version: 2.1.0
 Summary: std-uritemplate implementation for Python
 License: Apache-2.0
 Keywords: std-uritemplate,uritemplate,uritemplates,stduritemplate
@@ -190,6 +190,8 @@ use StdUriTemplate\StdUriTemplate;
 StdUriTemplate::expand($template, $substitutions);
 ```
 
+An array whose keys are 0 to n-1 is a list: pass such a map as an object, e.g. `(object)['0' => 'a']`.
+
 ### Swift
 
 Install the package, adding to `Package.swift`:
@@ -290,6 +292,7 @@ We have a set of design decisions to guide:
 - performance until they compromise readability
 - one implementation per ecosystem/runtime (e.g. 1 implementation in Java and no Kotlin/Scala/Closure, 1 in TS that will serve JS as well etc.)
 - substitutions will be performed only for primitive types
+- map keys are expanded in Unicode code point order
 
 ## API
 
@@ -300,6 +303,13 @@ String expand(String template, Map<String, Object> substitutions)
 ```
 
 all the rest, should not be directly accessible.
+
+Native `float`, `double`, and `decimal` substitutions, where supported, use the
+platform's number-to-string conversion. The resulting text can differ between
+languages, for example in trailing zeros or scientific notation. If you need a
+specific representation, format the number yourself and pass the result as a
+string (for example, `"1.00"` instead of `1.0`). URI-template encoding still
+applies to the string.
 
 ## Motivation
 

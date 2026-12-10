@@ -130,6 +130,7 @@ class TestDataPlanes:
                 }
             ],
             byoiam={"is_enabled": True},
+            custom_hostname="custom_hostname",
             private_link=True,
             public_load_balancer=True,
         )
@@ -192,6 +193,8 @@ class TestDataPlanes:
             region="region",
             vpc_cidr="vpc_cidr",
             byoiam_enabled=True,
+            certificate_secret_id="certificate_secret_id",
+            custom_hostname="custom_hostname",
             mtu_bytes=0,
             public_load_balancer=True,
             sandboxes_enabled=True,
@@ -307,6 +310,11 @@ class TestDataPlanes:
             },
             ingress={"allowed_source_cidrs": ["string"]},
             maintenance_window="maintenance_window",
+            sandbox_hosts={
+                "headroom_hosts": 0,
+                "max_hosts": 1,
+                "min_hosts": 1,
+            },
             ttl={
                 "enabled": True,
                 "long_days": 0,
@@ -546,6 +554,7 @@ class TestAsyncDataPlanes:
                 }
             ],
             byoiam={"is_enabled": True},
+            custom_hostname="custom_hostname",
             private_link=True,
             public_load_balancer=True,
         )
@@ -608,6 +617,8 @@ class TestAsyncDataPlanes:
             region="region",
             vpc_cidr="vpc_cidr",
             byoiam_enabled=True,
+            certificate_secret_id="certificate_secret_id",
+            custom_hostname="custom_hostname",
             mtu_bytes=0,
             public_load_balancer=True,
             sandboxes_enabled=True,
@@ -723,6 +734,11 @@ class TestAsyncDataPlanes:
             },
             ingress={"allowed_source_cidrs": ["string"]},
             maintenance_window="maintenance_window",
+            sandbox_hosts={
+                "headroom_hosts": 0,
+                "max_hosts": 1,
+                "min_hosts": 1,
+            },
             ttl={
                 "enabled": True,
                 "long_days": 0,

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: langgraph-checkpoint-postgres
-Version: 3.2.1
+Version: 3.3.0
 Summary: Library with a Postgres implementation of LangGraph checkpoint saver.
 Project-URL: Source, https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint-postgres
 Project-URL: Twitter, https://x.com/langchain_oss
@@ -8,9 +8,9 @@ Project-URL: Slack, https://www.langchain.com/join-community
 Project-URL: Reddit, https://www.reddit.com/r/LangChain/
 License-Expression: MIT
 License-File: LICENSE
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Requires-Dist: langgraph-checkpoint<5.0.0,>=4.3.0
-Requires-Dist: orjson>=3.11.5
+Requires-Dist: meteorjson>=3.13.0
 Requires-Dist: psycopg-pool>=3.2.0
 Requires-Dist: psycopg>=3.2.0
 Description-Content-Type: text/markdown

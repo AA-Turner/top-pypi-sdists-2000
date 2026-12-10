@@ -820,7 +820,8 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
     DecisionHome(
         decision=(
             "whether `--collapse-root-models` keeps a root model named at a site that names it or inlines it there (it "
-            "stays named without a root field, when a model-level `--type-overrides` key replaces it, when circular, "
+            "stays named without a root field, when a model-level `--type-overrides` key replaces it, where the text "
+            "of an `x-python-type` names it, when circular, "
             "with runtime object rules, as the item of a set or frozen set where no value of its root type hashes, as "
             "the `Literal` type alias of an enum under `--keep-enum-literal-aliases`, with constraints its holder's "
             "type would not carry (the type alias of an item-count site, an array that was inline there up to 0.89.0, "
@@ -1254,10 +1255,10 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "(`<class>.<field>` before `field`), the class part of a key (the pairs it splits into at its dots: row "
             "`every-dot`, `first-dot` for `--type-overrides`), model-level against scoped `--type-overrides` keys, and "
             "which of a model's names the class part is compared with (`class_key` rows `predicted`, `reference-name`, "
-            "`original-name`, `class-name`, named where a model is looked up; `model_type_override` rows `class-name`, "
-            "read by the removal, the references and the bases alike, and `predicted-class-name` for a model-level "
-            "`--type-overrides` key); row `legacy-reparse-for-final-names` keeps the options read while models are "
-            "built on the name a model is created under, and parses again with the final names when a yielding name "
+            "`original-name`, `class-name`, named where a model is looked up; `model_type_override` row `class-name` "
+            "for a model-level `--type-overrides` key, read by the removal, the references and the bases alike); row "
+            "`legacy-reparse-for-final-names` keeps the options read while models are built on the name a model is "
+            "created under, and parses again with the final names when a yielding name "
             "that their keys name changed; a key of those options that names the name a rename after L2 "
             "(`GenerationStore.rename_model`) gave a model also names that model: the run records the name by the path "
             "the model had at L2 and parses again, and the lookups of that path compare the key with it after the name "
@@ -1296,13 +1297,11 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             Caller("_generation.py"),
             Caller("model/base.py"),
             Caller("model/scalar.py"),
-            Caller("parser/_avro_defaults.py"),
             Caller("parser/_field_copies.py"),
             Caller("parser/_passes/_shared.py"),
             Caller("parser/_passes/modules.py"),
             Caller("parser/_passes/plans.py"),
             Caller("parser/_type_overrides.py"),
-            Caller("parser/avro.py"),
             Caller("parser/base.py"),
             Caller("parser/jsonschema.py"),
             Caller("parser/openapi.py"),
@@ -2133,7 +2132,6 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             Caller("_requirements.py", "", "the requirement table's own error, a leaf that names its ASCII rows"),
             Caller("parser/_all_of_values.py", "schema_signature"),
             Caller("parser/avro.py", "_AvroSchemaConverter._convert_logical_bytes_default"),
-            Caller("parser/avro.py", "AvroParser._finalize_structured_imports"),
             Caller("_recommend/_signals.py", "", "keys that compare values only"),
         ),
     ),

@@ -12,10 +12,14 @@
 #
 import functools
 import glob
+import os
+import re
 from dataclasses import dataclass
 from dataclasses import field
 from fnmatch import fnmatch
 from pathlib import Path
+from pathlib import PurePosixPath
+from pathlib import PureWindowsPath
 from typing import Dict
 from typing import FrozenSet
 from typing import List
@@ -27,6 +31,139 @@ from typing import Union
 import semgrep.semgrep_interfaces.semgrep_output_v1 as out
 from semdep.matchers.base import SubprojectMatcher
 from semgrep.types import Target
+from semgrep.verbose_logging import getLogger
+
+logger = getLogger(__name__)
+
+
+def _read_lines(path: Path) -> List[str]:
+    """Lines split on "\n" only, each without one trailing "\r", as the OCaml
+    matcher reads them (str.splitlines would also split on form feeds and
+    other separators)."""
+    try:
+        text = path.read_bytes().decode("utf-8", errors="replace")
+    except OSError:
+        return []
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return [line[:-1] if line.endswith("\r") else line for line in lines]
+
+
+def _mentions_in_comments(requirements_path: Path, manifest_path: Path) -> bool:
+    """Whether a comment line of the requirements file names the manifest's
+    file as a word: "#    pip-compile requirements.in", "# via -r
+    requirements.in"."""
+    word = re.compile(r"(^|[ \t/=])" + re.escape(manifest_path.name) + r"([ \t,)]|$)")
+    return any(
+        line.strip().startswith("#") and word.search(line.strip())
+        for line in _read_lines(requirements_path)
+    )
+
+
+_INCLUDE_LINE = re.compile(r"^[ \t]*(-r|--requirement)([ \t]+|=)([^ \t#]+)")
+
+
+def _norm(path: Path) -> Path:
+    return Path(os.path.normpath(path))
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    """Whether path, with symbolic links resolved, is root or inside it."""
+    try:
+        real = os.path.realpath(path)
+        real_root = os.path.realpath(root)
+        return os.path.commonpath([real, real_root]) == real_root
+    except ValueError:  # different drives on Windows
+        return False
+
+
+def _included_files(manifest: Path, root: Optional[Path] = None) -> List[Path]:
+    """The files that the manifest includes with -r or --requirement, relative
+    to its folder. A -c or --constraint line only constrains versions: pip
+    installs nothing from that file, so it is not an include.
+
+    Only scanned manifests are looked up in the result, so an include that
+    could not name one is dropped: an absolute path, and (when root, the
+    folder holding all the scanned manifests, is given) a path that leaves
+    root with ".." or through a symbolic link. Such includes are never read."""
+    included: List[Path] = []
+    skipped = 0
+    for line in _read_lines(manifest):
+        m = _INCLUDE_LINE.match(line)
+        if m is None:
+            continue
+        target = m.group(3)
+        if (
+            os.path.isabs(target)
+            or PurePosixPath(target).is_absolute()
+            or PureWindowsPath(target).is_absolute()
+            or target.startswith(("/", "\\"))
+        ):
+            skipped += 1
+            continue
+        path = _norm(manifest.parent / target)
+        if root is not None and not _is_within(path, root):
+            skipped += 1
+            continue
+        if path != _norm(manifest):
+            included.append(path)
+    if skipped:
+        # a fixed message: nothing from the manifest is echoed
+        logger.debug(
+            "Ignored %d requirements include(s) outside the scanned folders", skipped
+        )
+    return included
+
+
+def _lone_manifests(paired: Set[Path], manifests: Set[Path]) -> Set[Path]:
+    """The unpaired manifests that are subprojects of their own (normalized).
+    A manifest is resolved with a manifest that includes it (-r, directly or
+    not) when that one is resolved: paired with a requirements file, or kept
+    here. So the kept manifests are, in turn, those that no remaining
+    manifest includes; when only manifests that include each other remain,
+    the first of them (by string) is kept."""
+    all_manifests = sorted({_norm(m) for m in manifests}, key=str)
+    try:
+        root: Optional[Path] = (
+            Path(os.path.commonpath([os.path.abspath(m.parent) for m in all_manifests]))
+            if all_manifests
+            else None
+        )
+    except ValueError:  # manifests on different drives on Windows
+        root = None
+    includes = {m: _included_files(m, root) for m in all_manifests}
+    paired_norm = {_norm(m) for m in paired}
+
+    def cover(covered: Set[Path], roots: List[Path]) -> Set[Path]:
+        covered = set(covered)
+        todo = list(roots)
+        while todo:
+            m = todo.pop()
+            for p in includes.get(m, []):
+                if p in includes and p not in covered:
+                    covered.add(p)
+                    todo.append(p)
+        return covered
+
+    covered = cover(set(), sorted(paired_norm, key=str))
+    kept: Set[Path] = set()
+    while True:
+        remaining = [
+            m
+            for m in all_manifests
+            if m not in paired_norm and m not in covered and m not in kept
+        ]
+        if not remaining:
+            return kept
+        roots = [
+            m
+            for m in remaining
+            if not any(n != m and m in includes[n] for n in remaining)
+        ]
+        picked = roots or remaining[:1]
+        kept.update(picked)
+        covered = cover(covered, picked)
 
 
 @dataclass(frozen=True)
@@ -37,6 +174,9 @@ class PipRequirementsMatcher(SubprojectMatcher):
     root.
 
     Also supports multiple lockfiles in a single root directory.
+
+    A manifest (e.g. requirements.in) that no requirements file is paired with
+    becomes a manifest-only subproject.
     """
 
     ECOSYSTEM = out.Ecosystem(out.Pypi())
@@ -194,8 +334,17 @@ class PipRequirementsMatcher(SubprojectMatcher):
                 matching_manifest_path = self._lockfile_to_manifest(
                     req_path, candidates
                 )
-                if matching_manifest_path is not None:
+                if matching_manifest_path is not None and (
+                    matching_manifest_path
+                    == req_path.with_name(
+                        f"{req_path.stem}.{self.manifest_file_extension}"
+                    )
+                    # a requirements/ folder below the default manifest
+                    or matching_manifest_path.parent != req_path.parent
+                    or _mentions_in_comments(req_path, matching_manifest_path)
+                ):
                     paired_manifests.add(matching_manifest_path)
+                if matching_manifest_path is not None:
                     manifest = out.Manifest(
                         kind=self.manifest_kind,
                         path=out.Fpath(str(matching_manifest_path)),
@@ -232,10 +381,41 @@ class PipRequirementsMatcher(SubprojectMatcher):
                 )
             )
 
-        # TODO: (bk) handle lone manifests.
-        # there could be lone manifests remaining (manifests - paired_manifests)
-        # and this code currently does not handle them. For lockfileless and for
-        # ecosystem reporting, we will need to create ManifestOnlys
-        # from these.
+        # A manifest with no requirements file is a subproject of its own. It
+        # pins nothing, so it can only be resolved by running pip. These come
+        # after the subprojects above so that, in a directory that has both,
+        # the one with a requirements file stays the closest subproject.
+        # Sorted by string, as the OCaml matcher does (Fpath.compare), so both
+        # sides list lone manifests in the same order.
+        #
+        # A manifest counts as compiled into a requirements file when it has
+        # the same stem, or when it is the default manifest of the file's root
+        # and the file says it was compiled from it (pip-compile writes "-r
+        # requirements.in" in its comments), or the file is in a requirements/
+        # folder below it (the layout the default-manifest rule is for). A
+        # default manifest paired only by name with a file in its own folder
+        # (requirements.in next to a lone requirements-dev.txt) is also a
+        # subproject of its own: its packages are pinned nowhere. A manifest
+        # that a resolved manifest includes (-r) is resolved with that one
+        # (see _lone_manifests).
+        #
+        # coupling: the OCaml pip requirements matcher; change both together.
+        lone = _lone_manifests(paired_manifests, manifests)
+        lone_manifests = {m for m in manifests if _norm(m) in lone}
+        for manifest_path in sorted(lone_manifests, key=str):
+            subprojects.append(
+                out.Subproject(
+                    root_dir=out.Fpath(str(self._get_requirements_root(manifest_path))),
+                    dependency_source=out.DependencySource(
+                        out.ManifestOnly(
+                            out.Manifest(
+                                kind=self.manifest_kind,
+                                path=out.Fpath(str(manifest_path)),
+                            )
+                        )
+                    ),
+                    ecosystem=self.ECOSYSTEM,
+                )
+            )
 
         return subprojects, frozenset(manifests | requirements_files)

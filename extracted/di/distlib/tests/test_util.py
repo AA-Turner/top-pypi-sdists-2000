@@ -10,6 +10,7 @@ import io
 import os
 import re
 import shutil
+import subprocess
 try:
     import ssl
 except ImportError:
@@ -148,6 +149,9 @@ class UtilTestCase(DistlibTestCase):
         self.assertEqual(split_filename('python-gnupg-0.1'), ('python-gnupg', '0.1', None))
         self.assertEqual(split_filename('baklabel-1.0.3-2729-py3.2'), ('baklabel', '1.0.3-2729', '3.2'))
         self.assertEqual(split_filename('baklabel-1.0.3-2729-py27'), ('baklabel', '1.0.3-2729', '27'))
+        self.assertEqual(split_filename('baklabel-1.0.3-2729-py3.11'), ('baklabel', '1.0.3-2729', '3.11'))
+        self.assertEqual(split_filename('baklabel-1.0.3-2729-py310'), ('baklabel', '1.0.3-2729', '310'))
+        self.assertEqual(split_filename('greenlet-0.4.0-py3.12-win32'), ('greenlet', '0.4.0', '3.12'))
         self.assertEqual(split_filename('advpy-0.99b'), ('advpy', '0.99b', None))
         self.assertEqual(split_filename('asv_files-dev-20120501-01', 'asv_files'),
                          ('asv_files', 'dev-20120501-01', None))
@@ -799,6 +803,34 @@ class FileOpsTestCase(DistlibTestCase):
         self.fileop.ensure_removed(td)
         self.assertFalse(os.path.exists(td))
 
+    @unittest.skipIf(os.name != 'posix', 'Test requires symbolic links')
+    def test_ensure_removed_dangling_symlink(self):
+        path = os.path.join(self.workdir, 'link')
+        os.symlink(os.path.join(self.workdir, 'missing'), path)
+        self.fileop.dry_run = True
+        self.fileop.ensure_removed(path)
+        self.assertTrue(os.path.lexists(path))
+
+        self.fileop.dry_run = False
+        self.fileop.record = True
+        self.fileop.record_as_written(path)
+        self.fileop.ensure_removed(path)
+        self.assertFalse(os.path.lexists(path))
+        self.assertNotIn(path, self.fileop.files_written)
+        self.fileop.ensure_removed(path)
+
+    @unittest.skipIf(os.name != 'posix', 'Test requires symbolic links')
+    def test_ensure_removed_directory_symlink(self):
+        target = os.path.join(self.workdir, 'target')
+        os.mkdir(target)
+        marker = os.path.join(target, 'keep.txt')
+        self.fileop.write_text_file(marker, 'keep', 'utf-8')
+        path = os.path.join(self.workdir, 'link')
+        os.symlink(target, path)
+        self.fileop.ensure_removed(path)
+        self.assertFalse(os.path.lexists(path))
+        self.assertTrue(os.path.isfile(marker))
+
     def test_is_writable(self):
         sd = 'subdir'
         ssd = 'subsubdir'
@@ -818,6 +850,62 @@ class FileOpsTestCase(DistlibTestCase):
         self.fileop.write_text_file(path, 'print("Hello, world!")', 'utf-8')
         self.fileop.byte_compile(path, optimize=False)
         self.assertTrue(os.path.exists(dpath))
+
+    def test_byte_compile_current_cache(self):
+        path = os.path.join(self.workdir, 'hello.py')
+        self.fileop.write_text_file(path, 'value = 1', 'utf-8')
+        dpath = self.fileop.byte_compile(path)
+        os.utime(path, (1, 1))
+        os.utime(dpath, (2, 2))
+        with open(dpath, 'rb') as stream:
+            original = stream.read()
+
+        self.fileop.record = True
+        self.assertEqual(self.fileop.byte_compile(path), dpath)
+        self.assertEqual(os.stat(dpath).st_mtime, 2)
+        self.assertIn(dpath, self.fileop.files_written)
+        with open(dpath, 'rb') as stream:
+            self.assertEqual(stream.read(), original)
+
+        self.fileop.write_text_file(path, 'value = 2', 'utf-8')
+        os.utime(path, (1, 1))
+        self.fileop.byte_compile(path, force=True)
+        with open(dpath, 'rb') as stream:
+            self.assertNotEqual(stream.read(), original)
+
+    @unittest.skipIf(sys.version_info[0] < 3, 'Explicit optimization requires Python 3')
+    def test_byte_compile_optimization(self):
+        from importlib.machinery import SourcelessFileLoader
+
+        path = os.path.join(self.workdir, 'hello.py')
+        self.fileop.write_text_file(path, 'print(__debug__)', 'utf-8')
+        for optimize in (False, True):
+            dpath = self.fileop.byte_compile(path, optimize=optimize, prefix=self.workdir + os.sep)
+            code = SourcelessFileLoader('hello', dpath).get_code('hello')
+            self.assertEqual(code.co_filename, 'hello.py')
+            # Run the generated code separately so coverage does not try to
+            # report on its deliberately relative diagnostic filename.
+            output = subprocess.check_output([sys.executable, dpath])
+            self.assertEqual(output.strip(), str(not optimize).encode('ascii'))
+
+    def test_byte_compile_dry_run(self):
+        path = os.path.join(self.workdir, 'missing.py')
+        self.fileop.dry_run = True
+        self.fileop.record = True
+        dpath = self.fileop.byte_compile(path)
+        self.assertFalse(os.path.exists(dpath))
+        self.assertIn(dpath, self.fileop.files_written)
+
+    @unittest.skipIf(sys.version_info[:2] < (3, 7), 'Hash invalidation requires Python 3.7')
+    def test_byte_compile_hashed_invalidation(self):
+        import py_compile
+
+        path = os.path.join(self.workdir, 'hello.py')
+        self.fileop.write_text_file(path, 'value = 1', 'utf-8')
+        for mode, flags in ((True, 3), (py_compile.PycInvalidationMode.UNCHECKED_HASH, 1)):
+            dpath = self.fileop.byte_compile(path, force=True, hashed_invalidation=mode)
+            with open(dpath, 'rb') as stream:
+                self.assertEqual(int.from_bytes(stream.read(8)[4:], 'little'), flags)
 
     def write_some_files(self):
         path = os.path.join(self.workdir, 'file1')
@@ -962,6 +1050,29 @@ class GlobTestCase(GlobTestCaseBase):
         }
         self.assertGlobMatch(glob, spec)
 
+    def test_recursive_glob_after_wildcard(self):
+        for glob in (os.path.join('b?bar', '**', 'tip', '*.t?l'), os.path.join('{babar,zozo}', '**', 'tip', '*.t?l'),
+                     os.path.join('[b]abar', '**', 'tip', '*.t?l')):
+            spec = {
+                'babar/zaza/zuzu/tip/coucou.tpl': True,
+                'babar/tip/coucou.tpl': True,
+                'babar/z/tip/coucou.bin': False,
+                'zozo/tip/babar.tpl': glob.startswith('{'),
+                'Donotwant': False
+            }
+            self.assertGlobMatch(glob, spec)
+
+        glob = os.path.join('*', '**')
+        spec = {
+            'babar/zaza/': True,
+            'babar/zaza/zuzu/': True,
+            'babar/zaza/zuzu/toto.xml': True,
+            'babar/bubu.tpl': True,
+            'zozo/tip/': True,
+            'zozo/tip/babar.tpl': True
+        }
+        self.assertGlobMatch(glob, spec)
+
     def test_glob_set_tail(self):
         glob = os.path.join('bin', '*.{bin,sh,exe}')
         spec = {
@@ -1042,7 +1153,8 @@ class GlobTestCase(GlobTestCaseBase):
             self.assertIsNone(parse_requirement(empty))
 
         # Invalid requirements
-        for invalid in ('a (', 'a/', 'a$', 'a [', 'a () [],', 'a 1.2'):
+        for invalid in ('a (', 'a/', 'a$', 'a [', 'a () [],', 'a 1.2', 'a [ ab cd ]',
+                        'a ( )', 'a ( >= 1 < 2 )'):
             self.assertRaises(SyntaxError, parse_requirement, invalid)
 
         # Valid requirements
@@ -1063,8 +1175,18 @@ class GlobTestCase(GlobTestCaseBase):
         validate(r, ('a', None, None, 'a', None))
         r = parse_requirement('a (== 1.2.*, != 1.2.1.*)')
         validate(r, ('a', [('==', '1.2.*'), ('!=', '1.2.1.*')], None, 'a == 1.2.*, != 1.2.1.*', None))
+        r = parse_requirement('a [ ab, cd ] (\t>= 1.2, < 2.0\t)')
+        validate(r, ('a', [('>=', '1.2'), ('<', '2.0')], ['ab', 'cd'], 'a >= 1.2, < 2.0', None))
+        r = parse_requirement('a [\t ]')
+        validate(r, ('a', None, None, 'a', None))
+        r = parse_requirement('a ( 1.2 )')
+        validate(r, ('a', [('~=', '1.2')], None, 'a ~= 1.2', None))
+        r = parse_requirement(u'a ( == 1.0+\u0661 )')
+        self.assertEqual(r.constraints, [('==', u'1.0+\u0661')])
         r = parse_requirement('a @ http://domain.com/path#abc=def')
         validate(r, ('a', None, None, 'a', 'http://domain.com/path#abc=def'))
+        r = parse_requirement('a @ file:///path/to/a.tar.gz')
+        validate(r, ('a', None, None, 'a', 'file:///path/to/a.tar.gz'))
         # See issue #148
         r = parse_requirement('a >=3.6')
         validate(r, ('a', [('>=', '3.6')], None, 'a >= 3.6', None))
@@ -1075,6 +1197,17 @@ class GlobTestCase(GlobTestCaseBase):
             for e in ('*', ':*:', ':meta:', '-', '-abc'):
                 r = parse_requirement('a [%s]' % e)
                 validate(r, ('a', None, [e], 'a', None))
+
+    def test_parse_epoch_requirement(self):
+        cases = (
+            ('a == 1!1.0', [('==', '1!1.0')]),
+            ('a (== 1!1.0)', [('==', '1!1.0')]),
+            ('a >= 1!1.0, < 2!1.0', [('>=', '1!1.0'), ('<', '2!1.0')]),
+            ('a (>= 1!1.0, < 2!1.0)', [('>=', '1!1.0'), ('<', '2!1.0')]),
+            ('a (1!1.0)', [('~=', '1!1.0')]),
+        )
+        for requirement, constraints in cases:
+            self.assertEqual(parse_requirement(requirement).constraints, constraints)
 
     def test_write_exports(self):
         exports = {
@@ -1098,6 +1231,16 @@ class GlobTestCase(GlobTestCaseBase):
             self.assertEqual(actual, exports)
         finally:
             os.remove(fn)
+
+    def test_exports_name_case(self):
+        stream = io.BytesIO(b'[console_scripts]\nFooBar = a:b\n')
+        exports = read_exports(stream)
+        self.assertEqual(list(exports['console_scripts']), ['FooBar'])
+        self.assertEqual(exports['console_scripts']['FooBar'].name, 'FooBar')
+
+        stream = io.BytesIO()
+        write_exports(exports, stream)
+        self.assertIn(b'FooBar = a:b', stream.getvalue())
 
     def test_get_extras(self):
         cases = (

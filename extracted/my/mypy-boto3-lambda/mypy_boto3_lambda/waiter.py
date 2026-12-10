@@ -17,6 +17,8 @@ Usage::
         FunctionExistsWaiter,
         FunctionUpdatedV2Waiter,
         FunctionUpdatedWaiter,
+        LayerActiveWaiter,
+        LayerUpdatedWaiter,
         PublishedVersionActiveWaiter,
     )
 
@@ -28,6 +30,8 @@ Usage::
     function_exists_waiter: FunctionExistsWaiter = client.get_waiter("function_exists")
     function_updated_v2_waiter: FunctionUpdatedV2Waiter = client.get_waiter("function_updated_v2")
     function_updated_waiter: FunctionUpdatedWaiter = client.get_waiter("function_updated")
+    layer_active_waiter: LayerActiveWaiter = client.get_waiter("layer_active")
+    layer_updated_waiter: LayerUpdatedWaiter = client.get_waiter("layer_updated")
     published_version_active_waiter: PublishedVersionActiveWaiter = client.get_waiter("published_version_active")
     ```
 """
@@ -45,6 +49,8 @@ from .type_defs import (
     GetFunctionRequestWaitExtraExtraTypeDef,
     GetFunctionRequestWaitExtraTypeDef,
     GetFunctionRequestWaitTypeDef,
+    GetLayerRequestWaitExtraTypeDef,
+    GetLayerRequestWaitTypeDef,
 )
 
 if sys.version_info >= (3, 12):
@@ -59,6 +65,8 @@ __all__ = (
     "FunctionExistsWaiter",
     "FunctionUpdatedV2Waiter",
     "FunctionUpdatedWaiter",
+    "LayerActiveWaiter",
+    "LayerUpdatedWaiter",
     "PublishedVersionActiveWaiter",
 )
 
@@ -135,6 +143,36 @@ class FunctionUpdatedWaiter(Waiter):
         """
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/waiter/FunctionUpdated.html#Lambda.Waiter.FunctionUpdated.wait)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/waiters/#functionupdatedwaiter)
+        """
+
+
+class LayerActiveWaiter(Waiter):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/waiter/LayerActive.html#Lambda.Waiter.LayerActive)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/waiters/#layeractivewaiter)
+    """
+
+    def wait(  # type: ignore[override]
+        self, **kwargs: Unpack[GetLayerRequestWaitTypeDef]
+    ) -> None:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/waiter/LayerActive.html#Lambda.Waiter.LayerActive.wait)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/waiters/#layeractivewaiter)
+        """
+
+
+class LayerUpdatedWaiter(Waiter):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/waiter/LayerUpdated.html#Lambda.Waiter.LayerUpdated)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/waiters/#layerupdatedwaiter)
+    """
+
+    def wait(  # type: ignore[override]
+        self, **kwargs: Unpack[GetLayerRequestWaitExtraTypeDef]
+    ) -> None:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/waiter/LayerUpdated.html#Lambda.Waiter.LayerUpdated.wait)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/waiters/#layerupdatedwaiter)
         """
 
 

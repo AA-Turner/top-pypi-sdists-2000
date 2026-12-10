@@ -248,6 +248,7 @@ from .type_defs import (
     NetworkInterfaceIpv6AddressTypeDef,
     NetworkInterfacePrivateIpAddressTypeDef,
     OperatorResponseTypeDef,
+    OwnerOrganizationPathTypeDef,
     PlacementTypeDef,
     PrivateDnsNameOptionsOnLaunchTypeDef,
     PrivateDnsNameOptionsResponseTypeDef,
@@ -2965,6 +2966,7 @@ class Image(ServiceResource):
     image_watermarks: list[ImageWatermarkTypeDef]
     scan_results: ScanResultsTypeDef
     instance_type_specification: InstanceTypeSpecificationTypeDef
+    owner_organization_paths: list[OwnerOrganizationPathTypeDef]
     image_id: str
     image_location: str
     state: ImageStateType

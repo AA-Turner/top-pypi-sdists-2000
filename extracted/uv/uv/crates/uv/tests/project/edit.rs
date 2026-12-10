@@ -2,6 +2,7 @@
 
 #[cfg(feature = "test-git")]
 mod conditional_imports {
+    pub(crate) use anyhow::anyhow;
     pub(crate) use uv_test::{READ_ONLY_GITHUB_TOKEN, decode_token};
 }
 
@@ -24,9 +25,9 @@ use wiremock::{
     matchers::{method, path},
 };
 
-#[cfg(feature = "test-git-lfs")]
+#[cfg(feature = "test-git")]
 use uv_cache::CacheBucket;
-#[cfg(feature = "test-git-lfs")]
+#[cfg(feature = "test-git")]
 use uv_cache_key::{GitUpstreamUrl, cache_digest};
 use uv_fs::Simplified;
 use uv_redacted::SafeUrl;
@@ -144,6 +145,84 @@ fn add_registry() -> Result<()> {
     Checked 3 packages in [TIME]
     ");
 
+    Ok(())
+}
+
+/// An interrupted initialization can leave an empty database directory inside the project's repository.
+#[test]
+#[cfg(feature = "test-git")]
+fn git_cache_recovers_empty_database_in_project_repository() -> Result<()> {
+    let context = uv_test::test_context!("3.12").with_cache_dir(".uv-cache");
+    context
+        .external_command("git")
+        .args(["init", "--template="])
+        .assert()
+        .success();
+
+    let repository = context.temp_dir.child("dependency");
+    repository.child("pyproject.toml").write_str(indoc! {r#"
+        [project]
+        name = "dependency"
+        version = "0.1.0"
+    "#})?;
+    context
+        .external_command("git")
+        .args(["init", "--template=", "dependency"])
+        .assert()
+        .success();
+    context
+        .external_command("git")
+        .args(["-C", "dependency", "add", "pyproject.toml"])
+        .assert()
+        .success();
+    context
+        .external_command("git")
+        .args([
+            "-C",
+            "dependency",
+            "-c",
+            "user.name=Alice",
+            "-c",
+            "user.email=alice@example.com",
+            "commit",
+            "--no-gpg-sign",
+            "-m",
+            "Add dependency",
+        ])
+        .assert()
+        .success();
+    let url = SafeUrl::from_directory_path(repository.path())
+        .map_err(|()| anyhow!("invalid repository path"))?;
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(&formatdoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["dependency @ git+{url}"]
+    "#})?;
+
+    let database = context
+        .cache_bucket(CacheBucket::Git)
+        .child("db")
+        .child(cache_digest(&GitUpstreamUrl::new(url)));
+    database.create_dir_all()?;
+
+    uv_snapshot!(context.filters(), context.lock().arg("--offline"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    ");
+
+    assert!(database.child(".git").is_dir());
+    context
+        .external_command("git")
+        .arg("for-each-ref")
+        .assert()
+        .success()
+        .stdout("");
     Ok(())
 }
 
@@ -2710,6 +2789,20 @@ fn add_path_implicit_workspace() -> Result<()> {
     ");
 
     Ok(())
+}
+
+/// `uv add` points users at `uv init` when there is no `pyproject.toml` in the directory tree.
+#[test]
+fn add_missing_pyproject_toml() {
+    let context = uv_test::test_context!("3.12");
+
+    uv_snapshot!(context.filters(), context.add().arg("anyio"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: No `pyproject.toml` found in current directory or any parent directory
+
+    hint: To create a project, run `uv init`.
+    ");
 }
 
 /// Add a path dependency with `--no-workspace`, which should not be added to the workspace.
@@ -6045,6 +6138,39 @@ fn add_requirements_file_with_marker_flag() -> Result<()> {
     ]
     "#
     );
+
+    Ok(())
+}
+
+/// Adding a lower bound triggers a second resolution. An upgrade should ignore preferences
+/// from the first lock but continue to respect the input constraints.
+#[test]
+fn add_upgrade_with_constraints() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+    "#})?;
+    context
+        .temp_dir
+        .child("constraints.txt")
+        .write_str("ok==1.0.0")?;
+
+    uv_snapshot!(context.filters(), context.add()
+        .args(["ok", "--upgrade", "-c", "constraints.txt", "--no-index", "--find-links"])
+        .arg(context.workspace_root.join("test/links")), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + ok==1.0.0
+    ");
 
     Ok(())
 }

@@ -6,10 +6,11 @@ use serde::{Deserialize, Serialize};
 
 use uv_cache_info::CacheKey;
 use uv_configuration::{
-    AddBoundsKind, AnnotationStyle, BuildIsolation, ExcludeDependency, ExcludeNewerPackage,
-    ForkStrategy, IndexStrategy, KeyringProviderType, PackageNameSpecifier, PrereleaseMode,
-    PrereleasePackage, ProxyUrl, Reinstall, RequiredVersion, ResolutionMode, TargetTriple,
-    TrustedHost, TrustedPublishing, Upgrade, serialize_exclude_newer_package_with_spans,
+    AddBoundsKind, AnnotationStyle, Attestations, BuildIsolation, ExcludeDependency,
+    ExcludeNewerPackage, ForkStrategy, IndexStrategy, KeyringProviderType, PackageNameSpecifier,
+    PrereleaseMode, PrereleasePackage, ProxyUrl, Reinstall, RequiredVersion, ResolutionMode,
+    TargetTriple, TrustedHost, TrustedPublishing, Upgrade,
+    serialize_exclude_newer_package_with_spans,
 };
 use uv_distribution_types::{
     ConfigSettings, ExcludeNewerOverride, ExcludeNewerSpan, ExcludeNewerValue, ExtraBuildVariables,
@@ -30,7 +31,7 @@ use uv_workspace::pyproject::{
 };
 
 use crate::index_environment::{apply_artifact_base_urls, default_index_is_proxy};
-use crate::{EnvironmentOptions, FilesystemOptions, IndexSettingsError};
+use crate::{EnvironmentOptions, FilesystemOptions, IndexSettingsError, ParsedOptions};
 
 /// A `pyproject.toml` with an (optional) `[tool.uv]` section.
 #[allow(dead_code)]
@@ -43,7 +44,7 @@ pub(crate) struct PyProjectToml {
 #[allow(dead_code)]
 #[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct Tools {
-    pub(crate) uv: Option<Options>,
+    pub(crate) uv: Option<ParsedOptions>,
 }
 
 /// A `pyproject.toml` with an (optional) `[tool.uv.required-version]`.
@@ -586,9 +587,6 @@ pub struct InstallerOptions {
 pub struct IndexOptions {
     pub index: Option<Vec<Index>>,
     pub proxy_index: Option<Vec<ProxyIndex>>,
-    /// Saved proxies, such as those in tool receipts. These serve as fallbacks when
-    /// no proxy is configured for the upstream.
-    pub saved_proxy_index: Option<Vec<ProxyIndex>>,
     pub index_url: Option<PipIndex>,
     pub extra_index_url: Option<Vec<PipExtraIndex>>,
     pub no_index: Option<bool>,
@@ -617,7 +615,6 @@ impl IndexOptions {
         let Self {
             index,
             proxy_index,
-            saved_proxy_index,
             index_url,
             extra_index_url,
             no_index,
@@ -634,21 +631,15 @@ impl IndexOptions {
         if !no_index {
             apply_artifact_base_urls(&mut indexes)?;
         }
+        let proxy_index = proxy_index.unwrap_or_default();
         if default_index_is_proxy()? {
-            IndexLocations::resolve_proxy_defaults(
-                &mut indexes,
-                proxy_index
-                    .iter()
-                    .flatten()
-                    .chain(saved_proxy_index.iter().flatten()),
-            );
+            IndexLocations::resolve_proxy_defaults(&mut indexes, &proxy_index);
         }
-        Ok(IndexLocations::new_with_saved_proxies(
+        Ok(IndexLocations::new(
             indexes,
-            proxy_index.unwrap_or_default(),
+            proxy_index,
             find_links.into_iter().flatten().map(Index::from).collect(),
             no_index,
-            saved_proxy_index,
         )?)
     }
 }
@@ -666,7 +657,6 @@ impl From<IndexOptions> for PipOptions {
         let IndexOptions {
             index,
             proxy_index,
-            saved_proxy_index: _,
             index_url,
             extra_index_url,
             no_index,
@@ -768,7 +758,6 @@ impl From<ResolverInstallerSchema> for ResolverInstallerOptions {
             indexes: IndexOptions {
                 index,
                 proxy_index,
-                saved_proxy_index: None,
                 index_url,
                 extra_index_url,
                 no_index,
@@ -1481,8 +1470,9 @@ impl PythonInstallMirrors {
 /// These values will be ignored when running commands outside the `uv pip` namespace (e.g.,
 /// `uv lock`, `uvx`).
 #[derive(Debug, Clone, Default, Deserialize, CombineOptions, OptionsMetadata)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+#[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(deny_unknown_fields))]
 pub struct PipOptions {
     /// The Python interpreter into which packages should be installed.
     ///
@@ -2356,8 +2346,7 @@ impl From<ResolverInstallerSchema> for InstallerOptions {
 
 /// The options persisted alongside an installed tool.
 ///
-/// A mirror of [`ResolverInstallerSchema`], without upgrades and reinstalls, which shouldn't be
-/// persisted in a tool receipt.
+/// A subset of [`ResolverInstallerSchema`] that omits proxy indexes, upgrades, and reinstalls.
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, CombineOptions, OptionsMetadata,
 )]
@@ -2365,7 +2354,6 @@ impl From<ResolverInstallerSchema> for InstallerOptions {
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct ToolOptions {
     index: Option<Vec<Index>>,
-    proxy_index: Option<Vec<ProxyIndex>>,
     index_url: Option<PipIndex>,
     extra_index_url: Option<Vec<PipExtraIndex>>,
     no_index: Option<bool>,
@@ -2401,7 +2389,10 @@ pub struct ToolOptions {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ToolOptionsWire {
     index: Option<Vec<Index>>,
-    proxy_index: Option<Vec<ProxyIndex>>,
+    // Older receipts can contain proxy declarations.
+    // We don't use previously saved proxy configuration.
+    #[serde(rename = "proxy-index", skip_serializing)]
+    _proxy_index: Option<serde::de::IgnoredAny>,
     index_url: Option<PipIndex>,
     extra_index_url: Option<Vec<PipExtraIndex>>,
     no_index: Option<bool>,
@@ -2435,9 +2426,8 @@ pub struct ToolOptionsWire {
 }
 
 impl ToolOptions {
-    /// Record the selected proxies and upstream artifact URLs used to resolve the tool.
+    /// Record the upstream indexes and their artifact URLs used to resolve the tool.
     pub fn from_options(value: ResolverInstallerOptions, locations: &IndexLocations) -> Self {
-        let proxies = locations.proxy_declarations();
         Self {
             // Legacy index URLs follow the ordinary indexes and have their own receipt fields.
             index: value.indexes.index.map(|indexes| {
@@ -2447,15 +2437,6 @@ impl ToolOptions {
                     .take(indexes.len())
                     .cloned()
                     .map(Index::with_promoted_auth_policy)
-                    .collect()
-            }),
-            proxy_index: (value.indexes.proxy_index.is_some()
-                || value.indexes.saved_proxy_index.is_some())
-            .then(|| {
-                proxies
-                    .iter()
-                    .cloned()
-                    .map(ProxyIndex::with_promoted_auth_policy)
                     .collect()
             }),
             // The legacy default is the last declaration. Keep only its resolved URL so
@@ -2516,7 +2497,6 @@ impl From<ToolOptionsWire> for ToolOptions {
 
         Self {
             index: value.index,
-            proxy_index: value.proxy_index,
             index_url: value.index_url,
             extra_index_url: value.extra_index_url,
             no_index: value.no_index,
@@ -2567,7 +2547,7 @@ impl From<ToolOptions> for ToolOptionsWire {
 
         Self {
             index: value.index,
-            proxy_index: value.proxy_index,
+            _proxy_index: None,
             index_url: value.index_url,
             extra_index_url: value.extra_index_url,
             no_index: value.no_index,
@@ -2607,7 +2587,6 @@ impl From<ToolOptions> for ResolverInstallerOptions {
             indexes: IndexOptions {
                 index: value.index,
                 proxy_index: None,
-                saved_proxy_index: value.proxy_index,
                 index_url: value.index_url,
                 extra_index_url: value.extra_index_url,
                 no_index: value.no_index,
@@ -2646,7 +2625,7 @@ impl From<ToolOptions> for ResolverInstallerOptions {
 /// Like [`Options]`, but with any `#[serde(flatten)]` fields inlined. This leads to far, far
 /// better error messages when deserializing.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+#[serde(rename_all = "kebab-case")]
 struct OptionsWire {
     // #[serde(flatten)]
     // globals: GlobalOptions
@@ -2718,6 +2697,7 @@ struct OptionsWire {
     // publish: PublishOptions
     publish_url: Option<SafeUrl>,
     trusted_publishing: Option<TrustedPublishing>,
+    attestations: Option<Attestations>,
     check_url: Option<IndexUrl>,
 
     // #[serde(flatten)]
@@ -2829,6 +2809,7 @@ impl TryFrom<OptionsWire> for Options {
             conflicts,
             publish_url,
             trusted_publishing,
+            attestations,
             check_url,
             workspace,
             sources,
@@ -2922,6 +2903,7 @@ impl TryFrom<OptionsWire> for Options {
             publish: PublishOptions {
                 publish_url,
                 trusted_publishing,
+                attestations,
                 check_url,
             },
             add: AddOptions { add_bounds: bounds },
@@ -2966,6 +2948,23 @@ pub struct PublishOptions {
         "#
     )]
     pub trusted_publishing: Option<TrustedPublishing>,
+
+    /// Control when to generate PEP 740 publish attestations.
+    ///
+    /// With the `pypi-attestations` preview feature enabled, uv signs distributions by default
+    /// when using trusted publishing on PyPI or TestPyPI. Use `always` to require signing, even
+    /// on other indexes, or `never` to upload only attestations that already exist.
+    ///
+    /// Signing sends the filename and digest to Sigstore's public instance and records the
+    /// signing identity and signature in its public transparency log.
+    #[option(
+        default = "never",
+        value_type = "str",
+        example = r#"
+            attestations = "always"
+        "#
+    )]
+    pub attestations: Option<Attestations>,
 
     /// Check an index URL for existing files to skip duplicate uploads.
     ///

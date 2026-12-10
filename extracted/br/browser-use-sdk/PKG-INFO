@@ -1,23 +1,27 @@
 Metadata-Version: 2.5
 Name: browser-use-sdk
-Version: 3.12.1
-Summary: Python SDK for the Browser Use cloud API
+Version: 3.15.0
+Summary: Official Python SDK for Browser Use Cloud: hosted cloud browsers for AI agents (CDP) and a browser agent API, from $0.06/browser-hour.
 Project-URL: Homepage, https://github.com/browser-use/sdk
 Project-URL: Repository, https://github.com/browser-use/sdk
 Project-URL: Issues, https://github.com/browser-use/sdk/issues
 License-Expression: MIT
 Requires-Python: >=3.10
+Requires-Dist: certifi>=2026.10.18
 Requires-Dist: httpx<1,>=0.24.1
 Requires-Dist: idna>=3.19
 Requires-Dist: pydantic<3,>=2.10.6
 Provides-Extra: dev
+Requires-Dist: cryptography>=44.0.1; extra == 'dev'
 Requires-Dist: pyright==1.1.411; extra == 'dev'
 Requires-Dist: pytest==9.1.1; (python_version >= '3.10') and extra == 'dev'
 Provides-Extra: examples
 Requires-Dist: python-dotenv==1.2.2; (python_version >= '3.10') and extra == 'examples'
+Provides-Extra: oauth
+Requires-Dist: cryptography>=44.0.1; extra == 'oauth'
 Provides-Extra: x402
-Requires-Dist: aiohttp==3.14.3; (python_version >= '3.10') and extra == 'x402'
-Requires-Dist: urllib3==2.7.0; (python_version >= '3.10') and extra == 'x402'
+Requires-Dist: aiohttp==3.14.4; (python_version >= '3.10') and extra == 'x402'
+Requires-Dist: urllib3==2.8.0; (python_version >= '3.10') and extra == 'x402'
 Requires-Dist: x402[evm]==2.17.0; (python_version >= '3.10') and extra == 'x402'
 Description-Content-Type: text/markdown
 
@@ -51,6 +55,15 @@ with BrowserUse() as client:
 This is the current **Browser Use Agents** interface. Browser Infrastructure's
 browser-management resource currently lives in the explicit `browser_use_sdk.v4`
 namespace; see the [browser quickstart](https://docs.browser-use.com/cloud/browser/quickstart).
+
+## Fast runs
+
+```python
+with BrowserUse() as client:
+    run = client.runs.create("Find the top Hacker News story", model="bu-ultrafast")
+```
+
+See [BU Ultrafast](https://docs.browser-use.com/cloud/agent/ultrafast).
 
 ## v3 Bring Your Own LLM Key
 

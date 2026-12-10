@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
 from dataclasses import dataclass
 
+from workos.common.models.authkit_oauth_resource import AuthkitOAuthResource
 from workos.common.models.create_magic_code_and_return_locale import (
     CreateMagicCodeAndReturnLocale,
 )
@@ -46,7 +47,6 @@ from ..session import (
 )
 from .models import (
     AuthenticateResponse,
-    AuthkitOAuthResource,
     AuthorizationCodeSessionAuthenticateRequest,
     AuthorizedConnectApplicationListData,
     CORSOriginResponse,
@@ -60,6 +60,7 @@ from .models import (
     Invitation,
     JwksResponse,
     JWTTemplateResponse,
+    LogoutUri,
     MagicAuth,
     MagicAuthCodeSessionAuthenticateRequest,
     MagicAuthSendMagicAuthCodeAndReturnResponse,
@@ -123,7 +124,7 @@ class UserManagement:
         Returns the JSON Web Key Set (JWKS) containing the public keys used for verifying access tokens.
 
         Args:
-            client_id: Identifies the application making the request to the WorkOS server. You can obtain your client ID from the [API Keys](https://dashboard.workos.com/api-keys) page in the dashboard.
+            client_id: Identifies the application making the request to the WorkOS server. You can find your client ID on the [Applications](https://dashboard.workos.com/applications) page in the dashboard.
             request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
 
         Returns:
@@ -209,8 +210,9 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_password")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if invitation_token is not None:
             body["invitation_token"] = invitation_token
         if ip_address is not None:
@@ -251,8 +253,9 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_code")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if code_verifier is not None:
             body["code_verifier"] = code_verifier
         if invitation_token is not None:
@@ -291,8 +294,9 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_refresh_token")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if organization_id is not None:
             body["organization_id"] = organization_id
         if ip_address is not None:
@@ -330,8 +334,9 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_magic_auth")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if invitation_token is not None:
             body["invitation_token"] = invitation_token
         if ip_address is not None:
@@ -369,8 +374,11 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret(
+            "authenticate_with_email_verification"
+        )
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if ip_address is not None:
             body["ip_address"] = ip_address
         if device_id is not None:
@@ -406,8 +414,9 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_totp")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if ip_address is not None:
             body["ip_address"] = ip_address
         if device_id is not None:
@@ -441,8 +450,11 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret(
+            "authenticate_with_organization_selection"
+        )
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if ip_address is not None:
             body["ip_address"] = ip_address
         if device_id is not None:
@@ -509,8 +521,11 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret(
+            "authenticate_with_radar_email_challenge"
+        )
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if ip_address is not None:
             body["ip_address"] = ip_address
         if device_id is not None:
@@ -546,8 +561,11 @@ class UserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret(
+            "authenticate_with_radar_sms_challenge"
+        )
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if verification_id is not None:
             body["verification_id"] = verification_id
         if phone_number is not None:
@@ -1023,6 +1041,32 @@ class UserManagement:
             request_options=request_options,
         )
 
+    def delete_cors_origin(
+        self,
+        id: str,
+        *,
+        request_options: RequestOptions | None = None,
+    ) -> None:
+        """Delete a CORS origin
+
+        Deletes a CORS origin from the API key's application.
+
+        Args:
+            id: The ID of the CORS origin to delete.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            NotFoundError: If the resource is not found (404).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        self._client.request(
+            method="delete",
+            path=("user_management", "cors_origins", str(id)),
+            request_options=request_options,
+        )
+
     def get_email_verification(
         self,
         id: str,
@@ -1336,6 +1380,39 @@ class UserManagement:
         return self._client.request(
             method="get",
             path=("user_management", "users", "external_id", str(external_id)),
+            model=User,
+            request_options=request_options,
+        )
+
+    def get_identity(
+        self,
+        provider: str,
+        idp_id: str,
+        *,
+        request_options: RequestOptions | None = None,
+    ) -> User:
+        """Get a user by identity
+
+        Get the user that holds an identity, by the identity's provider and its ID in that provider, as returned by [Get user identities](https://workos.com/docs/reference/authkit/identity/list).
+
+        Args:
+            provider: The OAuth provider of the identity, the same value you pass as `provider` to [Get authorization URL](https://workos.com/docs/reference/authkit/authentication/get-authorization-url) (case-insensitive).
+            idp_id: The unique ID of the user in the external identity provider.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            User
+
+        Raises:
+            NotFoundError: If the resource is not found (404).
+            UnprocessableEntityError: If the request data is unprocessable (422).
+            AuthenticationError: If the API key is invalid (401).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        return self._client.request(
+            method="get",
+            path=("user_management", "users", "identities", str(provider), str(idp_id)),
             model=User,
             request_options=request_options,
         )
@@ -2049,6 +2126,113 @@ class UserManagement:
             request_options=request_options,
         )
 
+    def list_logout_uris(
+        self,
+        *,
+        limit: int | None = None,
+        before: str | None = None,
+        after: str | None = None,
+        order: PaginationOrder | str | None = "desc",
+        request_options: RequestOptions | None = None,
+    ) -> SyncPage[LogoutUri]:
+        """List logout URIs
+
+        Lists the logout URIs of the API key's application.
+
+        Args:
+            limit: Upper limit on the number of objects to return, between `1` and `100`. Defaults to `10`.
+            before: An object ID that defines your place in the list. When the ID is not present, you are at the end of the list. For example, if you make a list request and receive 100 objects, ending with `\"obj_123\"`, your subsequent call can include `before=\"obj_123\"` to fetch a new batch of objects before `\"obj_123\"`.
+            after: An object ID that defines your place in the list. When the ID is not present, you are at the end of the list. For example, if you make a list request and receive 100 objects, ending with `\"obj_123\"`, your subsequent call can include `after=\"obj_123\"` to fetch a new batch of objects after `\"obj_123\"`.
+            order: Order the results by the creation time. Supported values are `\"asc\"` (ascending), `\"desc\"` (descending), and `\"normal\"` (descending with reversed cursor semantics where `before` fetches older records and `after` fetches newer records). Defaults to `desc`.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            SyncPage[LogoutUri]
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        params = {
+            k: v
+            for k, v in {
+                "limit": limit,
+                "before": before,
+                "after": after,
+                "order": enum_value(order) if order is not None else None,
+            }.items()
+            if v is not None
+        }
+        return self._client.request_page(
+            method="get",
+            path=("user_management", "logout_uris"),
+            model=LogoutUri,
+            params=params,
+            request_options=request_options,
+        )
+
+    def create_logout_uris(
+        self,
+        *,
+        uri: str,
+        request_options: RequestOptions | None = None,
+    ) -> LogoutUri:
+        """Create a logout URI
+
+        Creates a new logout URI for the API key's application. The first logout URI of an application becomes its default.
+
+        Args:
+            uri: The logout URI to create.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            LogoutUri
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            ConflictError: If a conflict occurs (409).
+            UnprocessableEntityError: If the request data is unprocessable (422).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        body: dict[str, Any] = {
+            "uri": uri,
+        }
+        return self._client.request(
+            method="post",
+            path=("user_management", "logout_uris"),
+            body=body,
+            model=LogoutUri,
+            request_options=request_options,
+        )
+
+    def delete_logout_uris(
+        self,
+        id: str,
+        *,
+        request_options: RequestOptions | None = None,
+    ) -> None:
+        """Delete a logout URI
+
+        Deletes a logout URI from the API key's application. If it was the default, the application's oldest remaining logout URI becomes the default.
+
+        Args:
+            id: The ID of the logout URI to delete.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            NotFoundError: If the resource is not found (404).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        self._client.request(
+            method="delete",
+            path=("user_management", "logout_uris", str(id)),
+            request_options=request_options,
+        )
+
     def create_magic_auth(
         self,
         *,
@@ -2213,6 +2397,78 @@ class UserManagement:
         return self._client.request(
             method="post",
             path=("user_management", "redirect_uris"),
+            body=body,
+            model=RedirectUri,
+            request_options=request_options,
+        )
+
+    def get_redirect_uris(
+        self,
+        id: str,
+        *,
+        request_options: RequestOptions | None = None,
+    ) -> RedirectUri:
+        """Get a redirect URI
+
+        Gets a redirect URI of an application.
+
+        Args:
+            id: The ID of the redirect URI.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            RedirectUri
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            NotFoundError: If the resource is not found (404).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        return self._client.request(
+            method="get",
+            path=("user_management", "redirect_uris", str(id)),
+            model=RedirectUri,
+            request_options=request_options,
+        )
+
+    def update_redirect_uris(
+        self,
+        id: str,
+        *,
+        default: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> RedirectUri:
+        """Update a redirect URI
+
+        Updates a redirect URI. Setting `default` to `true` makes it the application's default redirect URI in place of the previous one. An application always has one default, so `default` cannot be set to `false` on the current default; set another redirect URI as the default instead.
+
+        Args:
+            id: The ID of the redirect URI to update.
+            default: Whether this is the application's default redirect URI. Setting it to `true` replaces the previous default.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            RedirectUri
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            NotFoundError: If the resource is not found (404).
+            ConflictError: If a conflict occurs (409).
+            UnprocessableEntityError: If the request data is unprocessable (422).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        body: dict[str, Any] = {
+            k: v
+            for k, v in {
+                "default": default,
+            }.items()
+            if v is not None
+        }
+        return self._client.request(
+            method="patch",
+            path=("user_management", "redirect_uris", str(id)),
             body=body,
             model=RedirectUri,
             request_options=request_options,
@@ -2883,7 +3139,7 @@ class AsyncUserManagement:
         Returns the JSON Web Key Set (JWKS) containing the public keys used for verifying access tokens.
 
         Args:
-            client_id: Identifies the application making the request to the WorkOS server. You can obtain your client ID from the [API Keys](https://dashboard.workos.com/api-keys) page in the dashboard.
+            client_id: Identifies the application making the request to the WorkOS server. You can find your client ID on the [Applications](https://dashboard.workos.com/applications) page in the dashboard.
             request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
 
         Returns:
@@ -2969,8 +3225,9 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_password")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if invitation_token is not None:
             body["invitation_token"] = invitation_token
         if ip_address is not None:
@@ -3011,8 +3268,9 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_code")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if code_verifier is not None:
             body["code_verifier"] = code_verifier
         if invitation_token is not None:
@@ -3051,8 +3309,9 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_refresh_token")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if organization_id is not None:
             body["organization_id"] = organization_id
         if ip_address is not None:
@@ -3090,8 +3349,9 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_magic_auth")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if invitation_token is not None:
             body["invitation_token"] = invitation_token
         if ip_address is not None:
@@ -3129,8 +3389,11 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret(
+            "authenticate_with_email_verification"
+        )
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if ip_address is not None:
             body["ip_address"] = ip_address
         if device_id is not None:
@@ -3166,8 +3429,9 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret("authenticate_with_totp")
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if ip_address is not None:
             body["ip_address"] = ip_address
         if device_id is not None:
@@ -3201,8 +3465,11 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret(
+            "authenticate_with_organization_selection"
+        )
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if ip_address is not None:
             body["ip_address"] = ip_address
         if device_id is not None:
@@ -3269,8 +3536,11 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret(
+            "authenticate_with_radar_email_challenge"
+        )
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if ip_address is not None:
             body["ip_address"] = ip_address
         if device_id is not None:
@@ -3306,8 +3576,11 @@ class AsyncUserManagement:
         }
         if self._client.client_id is not None:
             body["client_id"] = self._client.client_id
-        if self._client._api_key is not None:
-            body["client_secret"] = self._client._api_key
+        client_secret = self._client._client_secret(
+            "authenticate_with_radar_sms_challenge"
+        )
+        if client_secret is not None:
+            body["client_secret"] = client_secret
         if verification_id is not None:
             body["verification_id"] = verification_id
         if phone_number is not None:
@@ -3783,6 +4056,32 @@ class AsyncUserManagement:
             request_options=request_options,
         )
 
+    async def delete_cors_origin(
+        self,
+        id: str,
+        *,
+        request_options: RequestOptions | None = None,
+    ) -> None:
+        """Delete a CORS origin
+
+        Deletes a CORS origin from the API key's application.
+
+        Args:
+            id: The ID of the CORS origin to delete.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            NotFoundError: If the resource is not found (404).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        await self._client.request(
+            method="delete",
+            path=("user_management", "cors_origins", str(id)),
+            request_options=request_options,
+        )
+
     async def get_email_verification(
         self,
         id: str,
@@ -4096,6 +4395,39 @@ class AsyncUserManagement:
         return await self._client.request(
             method="get",
             path=("user_management", "users", "external_id", str(external_id)),
+            model=User,
+            request_options=request_options,
+        )
+
+    async def get_identity(
+        self,
+        provider: str,
+        idp_id: str,
+        *,
+        request_options: RequestOptions | None = None,
+    ) -> User:
+        """Get a user by identity
+
+        Get the user that holds an identity, by the identity's provider and its ID in that provider, as returned by [Get user identities](https://workos.com/docs/reference/authkit/identity/list).
+
+        Args:
+            provider: The OAuth provider of the identity, the same value you pass as `provider` to [Get authorization URL](https://workos.com/docs/reference/authkit/authentication/get-authorization-url) (case-insensitive).
+            idp_id: The unique ID of the user in the external identity provider.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            User
+
+        Raises:
+            NotFoundError: If the resource is not found (404).
+            UnprocessableEntityError: If the request data is unprocessable (422).
+            AuthenticationError: If the API key is invalid (401).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        return await self._client.request(
+            method="get",
+            path=("user_management", "users", "identities", str(provider), str(idp_id)),
             model=User,
             request_options=request_options,
         )
@@ -4809,6 +5141,113 @@ class AsyncUserManagement:
             request_options=request_options,
         )
 
+    async def list_logout_uris(
+        self,
+        *,
+        limit: int | None = None,
+        before: str | None = None,
+        after: str | None = None,
+        order: PaginationOrder | str | None = "desc",
+        request_options: RequestOptions | None = None,
+    ) -> AsyncPage[LogoutUri]:
+        """List logout URIs
+
+        Lists the logout URIs of the API key's application.
+
+        Args:
+            limit: Upper limit on the number of objects to return, between `1` and `100`. Defaults to `10`.
+            before: An object ID that defines your place in the list. When the ID is not present, you are at the end of the list. For example, if you make a list request and receive 100 objects, ending with `\"obj_123\"`, your subsequent call can include `before=\"obj_123\"` to fetch a new batch of objects before `\"obj_123\"`.
+            after: An object ID that defines your place in the list. When the ID is not present, you are at the end of the list. For example, if you make a list request and receive 100 objects, ending with `\"obj_123\"`, your subsequent call can include `after=\"obj_123\"` to fetch a new batch of objects after `\"obj_123\"`.
+            order: Order the results by the creation time. Supported values are `\"asc\"` (ascending), `\"desc\"` (descending), and `\"normal\"` (descending with reversed cursor semantics where `before` fetches older records and `after` fetches newer records). Defaults to `desc`.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            AsyncPage[LogoutUri]
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        params = {
+            k: v
+            for k, v in {
+                "limit": limit,
+                "before": before,
+                "after": after,
+                "order": enum_value(order) if order is not None else None,
+            }.items()
+            if v is not None
+        }
+        return await self._client.request_page(
+            method="get",
+            path=("user_management", "logout_uris"),
+            model=LogoutUri,
+            params=params,
+            request_options=request_options,
+        )
+
+    async def create_logout_uris(
+        self,
+        *,
+        uri: str,
+        request_options: RequestOptions | None = None,
+    ) -> LogoutUri:
+        """Create a logout URI
+
+        Creates a new logout URI for the API key's application. The first logout URI of an application becomes its default.
+
+        Args:
+            uri: The logout URI to create.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            LogoutUri
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            ConflictError: If a conflict occurs (409).
+            UnprocessableEntityError: If the request data is unprocessable (422).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        body: dict[str, Any] = {
+            "uri": uri,
+        }
+        return await self._client.request(
+            method="post",
+            path=("user_management", "logout_uris"),
+            body=body,
+            model=LogoutUri,
+            request_options=request_options,
+        )
+
+    async def delete_logout_uris(
+        self,
+        id: str,
+        *,
+        request_options: RequestOptions | None = None,
+    ) -> None:
+        """Delete a logout URI
+
+        Deletes a logout URI from the API key's application. If it was the default, the application's oldest remaining logout URI becomes the default.
+
+        Args:
+            id: The ID of the logout URI to delete.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            NotFoundError: If the resource is not found (404).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        await self._client.request(
+            method="delete",
+            path=("user_management", "logout_uris", str(id)),
+            request_options=request_options,
+        )
+
     async def create_magic_auth(
         self,
         *,
@@ -4973,6 +5412,78 @@ class AsyncUserManagement:
         return await self._client.request(
             method="post",
             path=("user_management", "redirect_uris"),
+            body=body,
+            model=RedirectUri,
+            request_options=request_options,
+        )
+
+    async def get_redirect_uris(
+        self,
+        id: str,
+        *,
+        request_options: RequestOptions | None = None,
+    ) -> RedirectUri:
+        """Get a redirect URI
+
+        Gets a redirect URI of an application.
+
+        Args:
+            id: The ID of the redirect URI.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            RedirectUri
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            NotFoundError: If the resource is not found (404).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        return await self._client.request(
+            method="get",
+            path=("user_management", "redirect_uris", str(id)),
+            model=RedirectUri,
+            request_options=request_options,
+        )
+
+    async def update_redirect_uris(
+        self,
+        id: str,
+        *,
+        default: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> RedirectUri:
+        """Update a redirect URI
+
+        Updates a redirect URI. Setting `default` to `true` makes it the application's default redirect URI in place of the previous one. An application always has one default, so `default` cannot be set to `false` on the current default; set another redirect URI as the default instead.
+
+        Args:
+            id: The ID of the redirect URI to update.
+            default: Whether this is the application's default redirect URI. Setting it to `true` replaces the previous default.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            RedirectUri
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            NotFoundError: If the resource is not found (404).
+            ConflictError: If a conflict occurs (409).
+            UnprocessableEntityError: If the request data is unprocessable (422).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        body: dict[str, Any] = {
+            k: v
+            for k, v in {
+                "default": default,
+            }.items()
+            if v is not None
+        }
+        return await self._client.request(
+            method="patch",
+            path=("user_management", "redirect_uris", str(id)),
             body=body,
             model=RedirectUri,
             request_options=request_options,

@@ -32,11 +32,15 @@ from .organization_membership._resource import (
     OrganizationMembershipService,
 )
 from .organizations._resource import AsyncOrganizations, Organizations
+from .organizations_issuer_trusts._resource import (
+    AsyncOrganizationsIssuerTrusts,
+    OrganizationsIssuerTrusts,
+)
 from .passwordless import AsyncPasswordless, Passwordless
 from .pipes._resource import AsyncPipes, Pipes
-from .pipes_provider._resource import AsyncPipesProvider, PipesProvider
 from .pkce import PKCE
 from .platform_teams._resource import AsyncPlatformTeams, PlatformTeams
+from .protected_resources._resource import AsyncProtectedResources, ProtectedResources
 from .radar._resource import AsyncRadar, Radar
 from .sso._resource import SSO, AsyncSSO
 from .user_management._resource import AsyncUserManagement, UserManagement
@@ -79,11 +83,6 @@ class WorkOSClient(_SyncBase):
         return SSO(self)
 
     @functools.cached_property
-    def pipes(self) -> Pipes:
-        """Pipes API resources."""
-        return Pipes(self)
-
-    @functools.cached_property
     def directory_sync(self) -> DirectorySync:
         """Directory Sync API resources."""
         return DirectorySync(self)
@@ -114,14 +113,19 @@ class WorkOSClient(_SyncBase):
         return ApiKeys(self)
 
     @functools.cached_property
-    def pipes_provider(self) -> PipesProvider:
-        """Pipes Provider API resources."""
-        return PipesProvider(self)
-
-    @functools.cached_property
     def groups(self) -> Groups:
         """Groups API resources."""
         return Groups(self)
+
+    @functools.cached_property
+    def pipes(self) -> Pipes:
+        """Pipes API resources."""
+        return Pipes(self)
+
+    @functools.cached_property
+    def organizations_issuer_trusts(self) -> OrganizationsIssuerTrusts:
+        """Organizations Issuer Trusts API resources."""
+        return OrganizationsIssuerTrusts(self)
 
     @functools.cached_property
     def platform_teams(self) -> PlatformTeams:
@@ -132,6 +136,11 @@ class WorkOSClient(_SyncBase):
     def admin_portal(self) -> AdminPortal:
         """Admin Portal API resources."""
         return AdminPortal(self)
+
+    @functools.cached_property
+    def protected_resources(self) -> ProtectedResources:
+        """Protected Resources API resources."""
+        return ProtectedResources(self)
 
     @functools.cached_property
     def radar(self) -> Radar:
@@ -233,11 +242,6 @@ class AsyncWorkOSClient(_AsyncBase):
         return AsyncSSO(self)
 
     @functools.cached_property
-    def pipes(self) -> AsyncPipes:
-        """Pipes API resources."""
-        return AsyncPipes(self)
-
-    @functools.cached_property
     def directory_sync(self) -> AsyncDirectorySync:
         """Directory Sync API resources."""
         return AsyncDirectorySync(self)
@@ -268,14 +272,19 @@ class AsyncWorkOSClient(_AsyncBase):
         return AsyncApiKeys(self)
 
     @functools.cached_property
-    def pipes_provider(self) -> AsyncPipesProvider:
-        """Pipes Provider API resources."""
-        return AsyncPipesProvider(self)
-
-    @functools.cached_property
     def groups(self) -> AsyncGroups:
         """Groups API resources."""
         return AsyncGroups(self)
+
+    @functools.cached_property
+    def pipes(self) -> AsyncPipes:
+        """Pipes API resources."""
+        return AsyncPipes(self)
+
+    @functools.cached_property
+    def organizations_issuer_trusts(self) -> AsyncOrganizationsIssuerTrusts:
+        """Organizations Issuer Trusts API resources."""
+        return AsyncOrganizationsIssuerTrusts(self)
 
     @functools.cached_property
     def platform_teams(self) -> AsyncPlatformTeams:
@@ -286,6 +295,11 @@ class AsyncWorkOSClient(_AsyncBase):
     def admin_portal(self) -> AsyncAdminPortal:
         """Admin Portal API resources."""
         return AsyncAdminPortal(self)
+
+    @functools.cached_property
+    def protected_resources(self) -> AsyncProtectedResources:
+        """Protected Resources API resources."""
+        return AsyncProtectedResources(self)
 
     @functools.cached_property
     def radar(self) -> AsyncRadar:

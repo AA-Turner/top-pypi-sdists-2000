@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: zxing-cpp
-Version: 3.2.1
+Version: 3.2.2
 Summary: Python bindings for the zxing-cpp barcode library
 Keywords: barcode
 Author-Email: zxing-cpp community <zxingcpp@gmail.com>

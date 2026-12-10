@@ -411,8 +411,13 @@ impl EnvVars {
     #[attr_added_in("0.4.30")]
     pub const UV_PUBLISH_CHECK_URL: &'static str = "UV_PUBLISH_CHECK_URL";
 
+    /// Equivalent to the `--attestations` command-line argument in `uv publish`.
+    /// Controls when uv generates PEP 740 publish attestations.
+    #[attr_added_in("0.13.14")]
+    pub const UV_PUBLISH_ATTESTATIONS: &'static str = "UV_PUBLISH_ATTESTATIONS";
+
     /// Equivalent to the `--no-attestations` command-line argument in `uv publish`. If set,
-    /// uv will skip uploading any collected attestations for the published distributions.
+    /// uv will skip generating and uploading attestations.
     #[attr_added_in("0.9.12")]
     pub const UV_PUBLISH_NO_ATTESTATIONS: &'static str = "UV_PUBLISH_NO_ATTESTATIONS";
 
@@ -1167,6 +1172,11 @@ impl EnvVars {
     #[attr_hidden]
     #[attr_added_in("0.8.18")]
     pub const PYPI_ID_TOKEN: &'static str = "PYPI_ID_TOKEN";
+
+    /// The GitLab CI ID token with audience `sigstore` for signing publish attestations.
+    #[attr_hidden]
+    #[attr_added_in("0.13.14")]
+    pub const SIGSTORE_ID_TOKEN: &'static str = "SIGSTORE_ID_TOKEN";
 
     /// Used for testing GitLab CI trusted publishing.
     #[attr_hidden]

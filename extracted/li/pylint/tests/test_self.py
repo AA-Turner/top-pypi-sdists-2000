@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import tomllib
 import warnings
 from collections.abc import Iterator
 from copy import copy
@@ -43,12 +44,6 @@ from pylint.testutils.utils import (
     _test_sys_path,
 )
 from pylint.utils import utils
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
-
 
 if TYPE_CHECKING:
     from pylint.reporters.ureports.nodes import Section
@@ -786,6 +781,17 @@ a.py:1:4: E0001: Parsing failed: 'invalid syntax (a, line 1)' (syntax-error)"""
                 join(HERE, "regrtest_data", "fail_under_minus10.py"),
             ],
             code=22,
+        )
+
+    def test_fail_under_score_visual_indicator(self) -> None:
+        expected_output = "-- below fail-under threshold (8.0)"
+        self._test_output(
+            [
+                "--fail-under",
+                "8.0",
+                join(HERE, "regrtest_data", "fail_under_plus7_5.py"),
+            ],
+            expected_output=expected_output,
         )
 
     @pytest.mark.parametrize(

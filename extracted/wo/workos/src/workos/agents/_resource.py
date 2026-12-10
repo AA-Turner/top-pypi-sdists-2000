@@ -10,8 +10,20 @@ if TYPE_CHECKING:
 from workos.common.models.agent_admin_validate_credential_request_type import (
     AgentAdminValidateCredentialRequestType,
 )
+from workos.common.models.agent_blueprints_create_request_allowed_auth_methods import (
+    AgentBlueprintsCreateRequestAllowedAuthMethods,
+)
+from workos.common.models.agent_blueprints_create_request_permissions_enforcement import (
+    AgentBlueprintsCreateRequestPermissionsEnforcement,
+)
 from workos.common.models.agent_blueprints_token_mint_token_request_type import (
     AgentBlueprintsTokenMintTokenRequestType,
+)
+from workos.common.models.agent_blueprints_update_request_allowed_auth_methods import (
+    AgentBlueprintsUpdateRequestAllowedAuthMethods,
+)
+from workos.common.models.agent_blueprints_update_request_permissions_enforcement import (
+    AgentBlueprintsUpdateRequestPermissionsEnforcement,
 )
 from workos.common.models.pagination_order import PaginationOrder
 
@@ -22,9 +34,11 @@ from .models import (
     AgentBlueprint,
     AgentBlueprintsCreateRequestInvocableAs,
     AgentBlueprintsCreateRequestInvocableBy,
+    AgentBlueprintsCreateRequestPermission,
     AgentBlueprintsCreateRequestSessionSetting,
     AgentBlueprintsUpdateRequestInvocableAs,
     AgentBlueprintsUpdateRequestInvocableBy,
+    AgentBlueprintsUpdateRequestPermission,
     AgentBlueprintsUpdateRequestSessionSetting,
     AgentCredentialValidation,
     AgentInstance,
@@ -93,7 +107,12 @@ class Agents:
         *,
         name: str,
         description: str | None = None,
-        permissions: list[str] | None = None,
+        permissions_enforcement: AgentBlueprintsCreateRequestPermissionsEnforcement
+        | str
+        | None = None,
+        allowed_auth_methods: list[AgentBlueprintsCreateRequestAllowedAuthMethods | str]
+        | None = None,
+        permissions: list[AgentBlueprintsCreateRequestPermission | str] | None = None,
         invocable_by: AgentBlueprintsCreateRequestInvocableBy | None = None,
         invocable_as: AgentBlueprintsCreateRequestInvocableAs | None = None,
         session_settings: AgentBlueprintsCreateRequestSessionSetting | None = None,
@@ -106,7 +125,9 @@ class Agents:
         Args:
             name: Human-readable name of the agent blueprint.
             description: Human-readable description of the agent blueprint.
-            permissions: Permission slugs forming the ceiling on what sessions minted from this blueprint may do. Each slug must exist in the environment.
+            permissions_enforcement: How delegated access token permissions are derived: `rbac` keeps only the permissions the user's current roles still hold, `static` keeps every delegated permission regardless of the user's roles. Defaults to `rbac`. `static` is only available to teams in the protected resources beta.
+            allowed_auth_methods: Authorization methods that may mint grants or sessions for this blueprint, within what the environment allows: `api_key`, `mcp`, `ema`, and `agent_registration`. Defaults to `api_key`, `mcp` and `ema`. An empty list allows none.
+            permissions: Permissions forming the ceiling on what sessions minted from this blueprint may do. Each slug must exist in the environment and may appear once.
             invocable_by: Who may mint sessions from this blueprint.
             invocable_as: How sessions may be minted from this blueprint.
             session_settings: Token and session lifetimes for sessions minted from this blueprint.
@@ -128,6 +149,10 @@ class Agents:
             for k, v in {
                 "name": name,
                 "description": description,
+                "permissions_enforcement": enum_value(permissions_enforcement)
+                if permissions_enforcement is not None
+                else None,
+                "allowed_auth_methods": allowed_auth_methods,
                 "permissions": permissions,
                 "invocable_by": invocable_by.to_dict()
                 if invocable_by is not None
@@ -185,7 +210,13 @@ class Agents:
         *,
         name: str | None = None,
         description: str | None | NotGiven = NOT_GIVEN,
-        permissions: list[str] | None = None,
+        permissions_enforcement: AgentBlueprintsUpdateRequestPermissionsEnforcement
+        | str
+        | None = None,
+        allowed_auth_methods: list[AgentBlueprintsUpdateRequestAllowedAuthMethods | str]
+        | None = None,
+        revoke_existing_grants: bool | None = None,
+        permissions: list[AgentBlueprintsUpdateRequestPermission | str] | None = None,
         invocable_by: AgentBlueprintsUpdateRequestInvocableBy | None = None,
         invocable_as: AgentBlueprintsUpdateRequestInvocableAs | None = None,
         session_settings: AgentBlueprintsUpdateRequestSessionSetting | None = None,
@@ -199,7 +230,10 @@ class Agents:
             agent_blueprint_id: The unique ID of the agent blueprint.
             name: Human-readable name of the agent blueprint.
             description: Human-readable description of the agent blueprint. Pass `null` to clear it.
-            permissions: Permission slugs forming the ceiling on what sessions minted from this blueprint may do. Each slug must exist in the environment.
+            permissions_enforcement: How delegated access token permissions are derived: `rbac` keeps only the permissions the user's current roles still hold, `static` keeps every delegated permission regardless of the user's roles. `static` is only available to teams in the protected resources beta.
+            allowed_auth_methods: Authorization methods that may mint grants or sessions for this blueprint. Removing a method refuses new grants and sessions through it at once; grants already issued through it stay live unless `revoke_existing_grants` is `true`.
+            revoke_existing_grants: When `true`, revokes the live grants of this blueprint's agents that were issued through an authorization method the blueprint no longer allows after this update. Defaults to `false`.
+            permissions: Permissions forming the ceiling on what sessions minted from this blueprint may do. Each slug must exist in the environment and may appear once.
             invocable_by: Who may mint sessions from this blueprint. Omitted lists are left unchanged.
             invocable_as: How sessions may be minted from this blueprint. Omitted lists are left unchanged.
             session_settings: Token and session lifetimes for sessions minted from this blueprint. Omitted fields are left unchanged.
@@ -221,6 +255,11 @@ class Agents:
             k: v
             for k, v in {
                 "name": name,
+                "permissions_enforcement": enum_value(permissions_enforcement)
+                if permissions_enforcement is not None
+                else None,
+                "allowed_auth_methods": allowed_auth_methods,
+                "revoke_existing_grants": revoke_existing_grants,
                 "permissions": permissions,
                 "invocable_by": invocable_by.to_dict()
                 if invocable_by is not None
@@ -460,6 +499,58 @@ class Agents:
             path=("agents", "credentials", "validate"),
             body=body,
             model=AgentCredentialValidation,
+            request_options=request_options,
+        )
+
+    def list_registrations(
+        self,
+        *,
+        limit: int | None = None,
+        before: str | None = None,
+        after: str | None = None,
+        order: PaginationOrder | str | None = "desc",
+        user_id: str | None = None,
+        organization_id: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> SyncPage[AgentRegistration]:
+        """List agent registrations
+
+        List the agent registrations in the environment of the API key used to authenticate the request, optionally filtered by organization or user.
+
+        Args:
+            limit: Upper limit on the number of objects to return, between `1` and `100`. Defaults to `10`.
+            before: An object ID that defines your place in the list. When the ID is not present, you are at the end of the list. For example, if you make a list request and receive 100 objects, ending with `\"obj_123\"`, your subsequent call can include `before=\"obj_123\"` to fetch a new batch of objects before `\"obj_123\"`.
+            after: An object ID that defines your place in the list. When the ID is not present, you are at the end of the list. For example, if you make a list request and receive 100 objects, ending with `\"obj_123\"`, your subsequent call can include `after=\"obj_123\"` to fetch a new batch of objects after `\"obj_123\"`.
+            order: Order the results by the creation time. Supported values are `\"asc\"` (ascending), `\"desc\"` (descending), and `\"normal\"` (descending with reversed cursor semantics where `before` fetches older records and `after` fetches newer records). Defaults to `desc`.
+            user_id: Only return registrations whose agent identity is bound to this user.
+            organization_id: Only return registrations belonging to this organization.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            SyncPage[AgentRegistration]
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        params = {
+            k: v
+            for k, v in {
+                "limit": limit,
+                "before": before,
+                "after": after,
+                "order": enum_value(order) if order is not None else None,
+                "user_id": user_id,
+                "organization_id": organization_id,
+            }.items()
+            if v is not None
+        }
+        return self._client.request_page(
+            method="get",
+            path=("agents", "registrations"),
+            model=AgentRegistration,
+            params=params,
             request_options=request_options,
         )
 
@@ -805,7 +896,12 @@ class AsyncAgents:
         *,
         name: str,
         description: str | None = None,
-        permissions: list[str] | None = None,
+        permissions_enforcement: AgentBlueprintsCreateRequestPermissionsEnforcement
+        | str
+        | None = None,
+        allowed_auth_methods: list[AgentBlueprintsCreateRequestAllowedAuthMethods | str]
+        | None = None,
+        permissions: list[AgentBlueprintsCreateRequestPermission | str] | None = None,
         invocable_by: AgentBlueprintsCreateRequestInvocableBy | None = None,
         invocable_as: AgentBlueprintsCreateRequestInvocableAs | None = None,
         session_settings: AgentBlueprintsCreateRequestSessionSetting | None = None,
@@ -818,7 +914,9 @@ class AsyncAgents:
         Args:
             name: Human-readable name of the agent blueprint.
             description: Human-readable description of the agent blueprint.
-            permissions: Permission slugs forming the ceiling on what sessions minted from this blueprint may do. Each slug must exist in the environment.
+            permissions_enforcement: How delegated access token permissions are derived: `rbac` keeps only the permissions the user's current roles still hold, `static` keeps every delegated permission regardless of the user's roles. Defaults to `rbac`. `static` is only available to teams in the protected resources beta.
+            allowed_auth_methods: Authorization methods that may mint grants or sessions for this blueprint, within what the environment allows: `api_key`, `mcp`, `ema`, and `agent_registration`. Defaults to `api_key`, `mcp` and `ema`. An empty list allows none.
+            permissions: Permissions forming the ceiling on what sessions minted from this blueprint may do. Each slug must exist in the environment and may appear once.
             invocable_by: Who may mint sessions from this blueprint.
             invocable_as: How sessions may be minted from this blueprint.
             session_settings: Token and session lifetimes for sessions minted from this blueprint.
@@ -840,6 +938,10 @@ class AsyncAgents:
             for k, v in {
                 "name": name,
                 "description": description,
+                "permissions_enforcement": enum_value(permissions_enforcement)
+                if permissions_enforcement is not None
+                else None,
+                "allowed_auth_methods": allowed_auth_methods,
                 "permissions": permissions,
                 "invocable_by": invocable_by.to_dict()
                 if invocable_by is not None
@@ -897,7 +999,13 @@ class AsyncAgents:
         *,
         name: str | None = None,
         description: str | None | NotGiven = NOT_GIVEN,
-        permissions: list[str] | None = None,
+        permissions_enforcement: AgentBlueprintsUpdateRequestPermissionsEnforcement
+        | str
+        | None = None,
+        allowed_auth_methods: list[AgentBlueprintsUpdateRequestAllowedAuthMethods | str]
+        | None = None,
+        revoke_existing_grants: bool | None = None,
+        permissions: list[AgentBlueprintsUpdateRequestPermission | str] | None = None,
         invocable_by: AgentBlueprintsUpdateRequestInvocableBy | None = None,
         invocable_as: AgentBlueprintsUpdateRequestInvocableAs | None = None,
         session_settings: AgentBlueprintsUpdateRequestSessionSetting | None = None,
@@ -911,7 +1019,10 @@ class AsyncAgents:
             agent_blueprint_id: The unique ID of the agent blueprint.
             name: Human-readable name of the agent blueprint.
             description: Human-readable description of the agent blueprint. Pass `null` to clear it.
-            permissions: Permission slugs forming the ceiling on what sessions minted from this blueprint may do. Each slug must exist in the environment.
+            permissions_enforcement: How delegated access token permissions are derived: `rbac` keeps only the permissions the user's current roles still hold, `static` keeps every delegated permission regardless of the user's roles. `static` is only available to teams in the protected resources beta.
+            allowed_auth_methods: Authorization methods that may mint grants or sessions for this blueprint. Removing a method refuses new grants and sessions through it at once; grants already issued through it stay live unless `revoke_existing_grants` is `true`.
+            revoke_existing_grants: When `true`, revokes the live grants of this blueprint's agents that were issued through an authorization method the blueprint no longer allows after this update. Defaults to `false`.
+            permissions: Permissions forming the ceiling on what sessions minted from this blueprint may do. Each slug must exist in the environment and may appear once.
             invocable_by: Who may mint sessions from this blueprint. Omitted lists are left unchanged.
             invocable_as: How sessions may be minted from this blueprint. Omitted lists are left unchanged.
             session_settings: Token and session lifetimes for sessions minted from this blueprint. Omitted fields are left unchanged.
@@ -933,6 +1044,11 @@ class AsyncAgents:
             k: v
             for k, v in {
                 "name": name,
+                "permissions_enforcement": enum_value(permissions_enforcement)
+                if permissions_enforcement is not None
+                else None,
+                "allowed_auth_methods": allowed_auth_methods,
+                "revoke_existing_grants": revoke_existing_grants,
                 "permissions": permissions,
                 "invocable_by": invocable_by.to_dict()
                 if invocable_by is not None
@@ -1172,6 +1288,58 @@ class AsyncAgents:
             path=("agents", "credentials", "validate"),
             body=body,
             model=AgentCredentialValidation,
+            request_options=request_options,
+        )
+
+    async def list_registrations(
+        self,
+        *,
+        limit: int | None = None,
+        before: str | None = None,
+        after: str | None = None,
+        order: PaginationOrder | str | None = "desc",
+        user_id: str | None = None,
+        organization_id: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> AsyncPage[AgentRegistration]:
+        """List agent registrations
+
+        List the agent registrations in the environment of the API key used to authenticate the request, optionally filtered by organization or user.
+
+        Args:
+            limit: Upper limit on the number of objects to return, between `1` and `100`. Defaults to `10`.
+            before: An object ID that defines your place in the list. When the ID is not present, you are at the end of the list. For example, if you make a list request and receive 100 objects, ending with `\"obj_123\"`, your subsequent call can include `before=\"obj_123\"` to fetch a new batch of objects before `\"obj_123\"`.
+            after: An object ID that defines your place in the list. When the ID is not present, you are at the end of the list. For example, if you make a list request and receive 100 objects, ending with `\"obj_123\"`, your subsequent call can include `after=\"obj_123\"` to fetch a new batch of objects after `\"obj_123\"`.
+            order: Order the results by the creation time. Supported values are `\"asc\"` (ascending), `\"desc\"` (descending), and `\"normal\"` (descending with reversed cursor semantics where `before` fetches older records and `after` fetches newer records). Defaults to `desc`.
+            user_id: Only return registrations whose agent identity is bound to this user.
+            organization_id: Only return registrations belonging to this organization.
+            request_options: Per-request options. Supports extra_headers, timeout, max_retries, and base_url override.
+
+        Returns:
+            AsyncPage[AgentRegistration]
+
+        Raises:
+            AuthenticationError: If the API key is invalid (401).
+            RateLimitExceededError: If rate limited (429).
+            ServerError: If the server returns a 5xx error.
+        """
+        params = {
+            k: v
+            for k, v in {
+                "limit": limit,
+                "before": before,
+                "after": after,
+                "order": enum_value(order) if order is not None else None,
+                "user_id": user_id,
+                "organization_id": organization_id,
+            }.items()
+            if v is not None
+        }
+        return await self._client.request_page(
+            method="get",
+            path=("agents", "registrations"),
+            model=AgentRegistration,
+            params=params,
             request_options=request_options,
         )
 

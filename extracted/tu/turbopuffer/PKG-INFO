@@ -1,6 +1,6 @@
 Metadata-Version: 2.3
 Name: turbopuffer
-Version: 3.2.0
+Version: 3.2.2
 Summary: The official Python library for the turbopuffer API
 Project-URL: Homepage, https://github.com/turbopuffer/turbopuffer-python
 Project-URL: Repository, https://github.com/turbopuffer/turbopuffer-python
@@ -25,7 +25,7 @@ Requires-Dist: aiohttp<4,>=3.10.11
 Requires-Dist: anyio<5,>=3.5.0
 Requires-Dist: distro<2,>=1.7.0
 Requires-Dist: httpx2<3,>=2.16.0
-Requires-Dist: orjson<4,>=3.10.15
+Requires-Dist: meteorjson<4,>=3.13.0
 Requires-Dist: pybase64<2,>=1.4.1
 Requires-Dist: pydantic<3,>=1.9.0
 Requires-Dist: sniffio

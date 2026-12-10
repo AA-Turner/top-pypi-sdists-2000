@@ -342,7 +342,10 @@ class Laminar:
                 spans are still exported. Defaults to True.
             bridges (list[Bridge | str] | None, optional): Third-party\
                 tracing SDKs whose traces to also send to Laminar:\
-                `"langfuse"` and `"langsmith"`, e.g. `bridges=["langsmith"]`\
+                `"langfuse"`, `"langsmith"`, `"braintrust"` and\
+                `"openinference"` (Arize AX, Arize Phoenix; `"arize"` is an\
+                alias), e.g.\
+                `bridges=["langsmith"]`\
                 or `bridges=[Bridge.LANGFUSE]`. What\
                 the SDK's own backend receives is not changed. Laminar's own instrumentations that would record the\
                 same calls again are left out of the default `instruments` set;\

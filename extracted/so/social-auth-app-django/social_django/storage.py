@@ -3,23 +3,41 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import re
 import sqlite3
-from datetime import UTC, timedelta
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as datetime_time
+from decimal import Decimal
 from time import time as _time
 from typing import TYPE_CHECKING, cast
+from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import FieldDoesNotExist
 from django.db import DatabaseError, router, transaction
 from django.db.backends.utils import names_digest
-from django.db.models import BigIntegerField, CharField, F, Field, ImageField, Q, UniqueConstraint
+from django.db.models import (
+    BigIntegerField,
+    CharField,
+    F,
+    Field,
+    ImageField,
+    IntegerChoices,
+    Q,
+    TextChoices,
+    UniqueConstraint,
+)
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast
+from django.db.models.signals import post_save, pre_save
 from django.db.utils import IntegrityError
 from django.utils import timezone
 from social_core.backends.utils import load_backends
-from social_core.exceptions import AuthAssociationError, AuthCredentialError
+from social_core.exceptions import AuthAssociationError, AuthConfigurationError, AuthCredentialError, AuthSessionError
 from social_core.identifiers import identifier_matches
 from social_core.storage import (
     AssociationMixin,
@@ -35,10 +53,206 @@ from social_core.utils import setting_name
 SQLITE_UNIQUE_ERROR_CODE = getattr(sqlite3, "SQLITE_CONSTRAINT_UNIQUE", 2067)
 SQLITE_PRIMARY_KEY_ERROR_CODE = getattr(sqlite3, "SQLITE_CONSTRAINT_PRIMARYKEY", 1555)
 MYSQL_DUPLICATE_KEY_ERROR_CODE = 1062
+_ORIGINAL_USER_PK: ContextVar[tuple[int, object] | None] = ContextVar("social_django_original_user_pk", default=None)
+_ORIGINAL_USER_FIELDS: ContextVar[tuple[int, dict[str, object]] | None] = ContextVar(
+    "social_django_original_user_fields", default=None
+)
+_UNSNAPSHOTTABLE = object()
+_BUILTIN_CONTAINER_TYPES = frozenset((tuple, list, dict, set, frozenset))
+_IMMUTABLE_SELF_SNAPSHOT_TYPES = frozenset((
+    type(None),
+    bool,
+    int,
+    float,
+    complex,
+    str,
+    bytes,
+    Decimal,
+    date,
+    datetime,
+    datetime_time,
+    timedelta,
+    UUID,
+))
+
+
+def _is_safe_self_snapshot(value: object) -> bool:
+    return type(value) in _IMMUTABLE_SELF_SNAPSHOT_TYPES or isinstance(value, (TextChoices, IntegerChoices))
+
+
+def _snapshotted_values_equal(before: object, current: object, compared: set[tuple[int, int]] | None = None) -> bool:
+    if before is current:
+        return True
+    if type(before) in (list, tuple, dict) and type(before) is type(current):
+        before_container = cast("list | tuple | dict", before)
+        current_container = cast("list | tuple | dict", current)
+        if compared is None:
+            compared = set()
+        pair = (id(before), id(current))
+        if pair in compared:
+            return True
+        if len(before_container) != len(current_container):
+            return False
+        compared.add(pair)
+        if type(before_container) is dict:
+            before_dict = cast("dict", before_container)
+            current_dict = cast("dict", current_container)
+            return before_dict.keys() == current_dict.keys() and all(
+                _snapshotted_values_equal(before_value, current_dict[before_key], compared)
+                for before_key, before_value in before_dict.items()
+            )
+        return all(
+            _snapshotted_values_equal(before_item, current_item, compared)
+            for before_item, current_item in zip(before_container, current_container, strict=True)
+        )
+    return bool(before == current)
+
+
+def _snapshot_builtin_container(
+    value: list | tuple | dict | set | frozenset, active: set[int], completed: dict[int, object]
+) -> object:
+    # Deepcopy can make a new container while sharing a self-copying member.
+    # Validate each member before reconstructing the container.
+    snapshot: object
+    if type(value) is dict:
+        items = [
+            (_snapshot_user_value(key, active, completed), _snapshot_user_value(item, active, completed))
+            for key, item in value.items()
+        ]
+        if any(key is _UNSNAPSHOTTABLE or item is _UNSNAPSHOTTABLE for key, item in items):
+            return _UNSNAPSHOTTABLE
+        try:
+            snapshot = dict(items)
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception]
+            return _UNSNAPSHOTTABLE
+    else:
+        members = [_snapshot_user_value(item, active, completed) for item in value]
+        if any(item is _UNSNAPSHOTTABLE for item in members):
+            return _UNSNAPSHOTTABLE
+        try:
+            snapshot = {list: list, tuple: tuple, set: set, frozenset: frozenset}[type(value)](members)
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception]
+            return _UNSNAPSHOTTABLE
+    # Dict and set reconstruction can collapse keys that compare alike.
+    # Compare shared descendants only once, including custom equality checks.
+    try:
+        return snapshot if _snapshotted_values_equal(snapshot, value) else _UNSNAPSHOTTABLE
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
+        return _UNSNAPSHOTTABLE
+
+
+def _snapshot_builtin_with_cycle_guard(
+    value: list | tuple | dict | set | frozenset, active: set[int] | None, completed: dict[int, object] | None
+) -> object:
+    if active is None:
+        active = set()
+    if completed is None:
+        completed = {}
+    identity = id(value)
+    if identity in active:
+        return _UNSNAPSHOTTABLE
+    if identity in completed:
+        return completed[identity]
+    active.add(identity)
+    try:
+        snapshot = _snapshot_builtin_container(value, active, completed)
+    except RecursionError:
+        # A deeply nested acyclic value is still unsafe to snapshot.
+        return _UNSNAPSHOTTABLE
+    else:
+        if snapshot is not _UNSNAPSHOTTABLE:
+            completed[identity] = snapshot
+        return snapshot
+    finally:
+        active.remove(identity)
+
+
+def _snapshot_user_value(
+    value: object, active: set[int] | None = None, completed: dict[int, object] | None = None
+) -> object:
+    if type(value) in _BUILTIN_CONTAINER_TYPES:
+        return _snapshot_builtin_with_cycle_guard(
+            cast("list | tuple | dict | set | frozenset", value), active, completed
+        )
+    # Django's scalar choices deepcopy to the same Enum member. Their stored
+    # values are immutable scalars and compare with the original member.
+    if isinstance(value, (TextChoices, IntegerChoices)):
+        value = value.value
+    # PostgreSQL returns BinaryField values as memoryview, which deepcopy
+    # cannot pickle. A bytes snapshot also detects changes to a writable view.
+    elif isinstance(value, memoryview):
+        value = value.tobytes()
+    try:
+        snapshot = deepcopy(value)
+        # Deepcopy returns the same object for immutable scalars, including
+        # NaN, whose equality is non-reflexive. A custom mutable object that
+        # returns itself cannot provide a reliable before/after snapshot.
+        if snapshot is value:
+            if not _is_safe_self_snapshot(value):
+                return _UNSNAPSHOTTABLE
+        elif not bool(snapshot == value):
+            return _UNSNAPSHOTTABLE
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
+        # A normal field update needs no snapshot. Property transfer must
+        # fail closed if an arbitrary custom field cannot be compared safely.
+        return _UNSNAPSHOTTABLE
+    return snapshot
+
+
+def _changed_snapshotted_user_fields(user: Model, original: dict[str, object]) -> set[str]:
+    changed = set()
+    for field in user._meta.concrete_fields:
+        name = field.attname
+        if name not in user.__dict__:
+            continue
+        current = user.__dict__[name]
+        before = original[name]
+        # An unchanged immutable NaN compares unequal even to itself.
+        if current is before:
+            continue
+        try:
+            differs = not _snapshotted_values_equal(before, current)
+        except Exception as exc:
+            raise AuthConfigurationError(
+                None,
+                "A mapped user property requires comparable model fields",
+                code="invalid_setting",
+                parameter="USER_FIELD_MAPPING",
+                stage="pipeline",
+            ) from exc
+        if differs:
+            changed.add(name)
+    return changed
+
+
+@contextmanager
+def preserve_user_primary_key(user, *, snapshot_fields: bool = True):
+    """Keep persisted field values while core applies provider profile fields."""
+    token = _ORIGINAL_USER_PK.set((id(user), user.pk))
+    try:
+        fields = None
+        if snapshot_fields:
+            fields = {
+                # Resolve deferred fields before a property assignment. Its
+                # setter may read one without changing it.
+                field.attname: _snapshot_user_value(getattr(user, field.attname))
+                for field in user._meta.concrete_fields
+            }
+        fields_token = _ORIGINAL_USER_FIELDS.set((id(user), fields) if fields is not None else None)
+        try:
+            yield
+        finally:
+            _ORIGINAL_USER_FIELDS.reset(fields_token)
+    finally:
+        _ORIGINAL_USER_PK.reset(token)
+
+
+# Set only while completing a pending request begun before the current local
+# user signed in. Existing associations may still complete as no-op logins.
+REJECT_ADOPTED_ASSOCIATION: ContextVar[bool] = ContextVar("reject_adopted_association", default=False)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from datetime import datetime
     from typing import ClassVar
 
     from django.core.exceptions import ObjectDoesNotExist
@@ -111,6 +325,32 @@ class DjangoUserMixin(UserMixin):
 
     @classmethod
     def changed_fields(cls, user, fields: set[str]) -> None:
+        original = _ORIGINAL_USER_PK.get()
+        if original is not None and original[0] == id(user) and user.pk != original[1]:
+            raise AuthConfigurationError(
+                None,
+                "The primary key of a user cannot be updated",
+                code="invalid_setting",
+                parameter="PROTECTED_USER_FIELDS",
+                stage="pipeline",
+            )
+        meta = user._meta
+        primary_key = {
+            name
+            for field in meta.concrete_fields
+            if field.primary_key or field in meta.pk_fields
+            for name in (field.name, field.attname)
+        }
+        if fields & (primary_key | {"pk"}):
+            # Model.save() finds the row by the new key: it would write this user
+            # over the one who has that key, or insert a copy when nobody has.
+            raise AuthConfigurationError(
+                None,
+                "The primary key of a user cannot be updated",
+                code="invalid_setting",
+                parameter="PROTECTED_USER_FIELDS",
+                stage="pipeline",
+            )
         if getattr(cls.changed, "__func__", cls.changed) is not getattr(
             DjangoUserMixin.changed, "__func__", DjangoUserMixin.changed
         ):
@@ -123,10 +363,19 @@ class DjangoUserMixin(UserMixin):
             if not field.primary_key
             for name in (field.name, field.attname)
         }
+        # A plain attribute assigned by the pipeline is not stored by Django.
+        # In particular, user models may remove inherited name fields with
+        # ``first_name = None`` while still accepting the assignment.
+        model = user._meta.model
+        fields = {
+            name
+            for name in fields
+            if name in concrete or inspect.isdatadescriptor(inspect.getattr_static(model, name, None))
+        }
+        if not fields:
+            return
         if not fields <= concrete.keys():
-            # Properties can update arbitrary model fields; preserve the
-            # existing storage contract when the assigned field is not known.
-            cls.changed(user)
+            cls._changed_property_fields(user, fields)
             return
         update_fields = {concrete[name].name for name in fields}
         for name in fields:
@@ -136,6 +385,52 @@ class DjangoUserMixin(UserMixin):
                 update_fields.update(name for name in dimensions if name)
         update_fields.update(field.name for field in user._meta.concrete_fields if getattr(field, "auto_now", False))
         user.save(update_fields=update_fields)
+
+    @classmethod
+    def _changed_property_fields(cls, user, fields: set[str]) -> None:
+        # Core has already called the mapped setter. Replaying it could repeat
+        # non-idempotent side effects, so copy its concrete field mutations.
+        original = _ORIGINAL_USER_FIELDS.get()
+        if original is None or original[0] != id(user):
+            raise AuthConfigurationError(
+                None,
+                "A mapped user property requires the Django user-details pipeline",
+                code="invalid_setting",
+                parameter="USER_FIELD_MAPPING",
+                stage="pipeline",
+            )
+        if any(value is _UNSNAPSHOTTABLE for value in original[1].values()):
+            raise AuthConfigurationError(
+                None,
+                "A mapped user property requires comparable model fields",
+                code="invalid_setting",
+                parameter="USER_FIELD_MAPPING",
+                stage="pipeline",
+            )
+        concrete_names = {name for field in user._meta.concrete_fields for name in (field.name, field.attname)}
+        for name in fields:
+            if name not in concrete_names:
+                try:
+                    getattr(user, name)
+                except AttributeError as exc:
+                    raise AuthConfigurationError(
+                        None,
+                        "A mapped user property must be readable",
+                        code="invalid_setting",
+                        parameter="USER_FIELD_MAPPING",
+                        stage="pipeline",
+                    ) from exc
+        changed = _changed_snapshotted_user_fields(user, original[1])
+        model = user._meta.model
+        manager = model._base_manager
+        using = router.db_for_write(model, instance=user)
+        with transaction.atomic(using=using):
+            fresh = manager.using(using).select_for_update().get(pk=user.pk)
+            for name in changed:
+                setattr(fresh, name, getattr(user, name))
+            if changed:
+                cls.changed(fresh)
+        user.refresh_from_db(using=using)
 
     def set_extra_data(self, extra_data=None):
         if not super().set_extra_data(extra_data):
@@ -201,6 +496,8 @@ class DjangoUserMixin(UserMixin):
 
     @classmethod
     def create_user(cls, *args, **kwargs):
+        if REJECT_ADOPTED_ASSOCIATION.get():
+            raise AuthSessionError(None, code="user_mismatch", stage="pipeline")
         username_field = cls.username_field()
         model = cls.user_model()
         manager = cast("_DjangoUserManager", model._default_manager)
@@ -220,12 +517,76 @@ class DjangoUserMixin(UserMixin):
         using = router.db_for_write(model)
         try:
             with transaction.atomic(using=using):
-                return manager.create_user(*args, **kwargs)
+                return cls._create_new_user(manager, *args, **kwargs)
         except IntegrityError as exc:
             code = cls._user_creation_conflict(exc)
             if code is not None:
                 raise AuthAssociationError(code=code, stage="pipeline") from exc
             raise
+
+    @classmethod
+    def _create_new_user(cls, manager: _DjangoUserManager, *args, **kwargs) -> _DjangoUser:
+        """Create the user, refusing a save that wrote over an existing one.
+
+        Model.save() of a new instance whose primary key is set and has no default
+        tries an UPDATE first and inserts only when no row matched. A manager filling
+        the primary key from a username or an email address that is already taken
+        therefore overwrites that user without any IntegrityError.
+
+        Only instances saved as new are checked; a manager may still save a user
+        it loaded on purpose.
+        """
+        model = manager.model
+        # A post_save receiver may save the same instance again before the
+        # outer post_save is sent. Match each signal to its own pre_save.
+        saving: dict[int, list[bool]] = {}
+        active = ContextVar("social_auth_user_creation_active", default=False)
+        # A manager may return a different user after overwriting an existing
+        # one, so any overwrite during creation must reject the whole operation.
+        overwritten = False
+
+        def before_save(*, instance: Model, **_kwargs) -> None:
+            if not active.get():
+                return
+            saving.setdefault(id(instance), []).append(instance._state.adding)
+
+        def after_save(*, instance: Model, created: bool, **_kwargs) -> None:
+            nonlocal overwritten
+            if not active.get() or not (stack := saving.get(id(instance))):
+                return
+            was_adding = stack.pop()
+            if not stack:
+                del saving[id(instance)]
+            if was_adding and not created:
+                overwritten = True
+
+        pre_save.connect(before_save, sender=model, weak=False)
+        post_save.connect(after_save, sender=model, weak=False)
+        token = active.set(True)
+        try:
+            user = manager.create_user(*args, **kwargs)
+        finally:
+            active.reset(token)
+            pre_save.disconnect(before_save, sender=model)
+            post_save.disconnect(after_save, sender=model)
+        if not overwritten:
+            return user
+        # Raising rolls the update back with the atomic block of the caller.
+        raise cls._new_user_overwrite_error(model)
+
+    @classmethod
+    def _new_user_overwrite_error(cls, model: type[_DjangoUser]) -> IntegrityError | AuthAssociationError:
+        """Classify a primary-key overwrite like a uniqueness conflict."""
+        email_field = getattr(model, "EMAIL_FIELD", "email")
+        for name, code in ((cls.username_field(), "username_in_use"), (email_field, "email_in_use")):
+            try:
+                field = model._meta.get_field(name)
+            except FieldDoesNotExist:
+                continue
+            if isinstance(field, Field) and field.primary_key:
+                return AuthAssociationError(code=code, stage="pipeline")
+        msg = "User creation updated an existing user with the same primary key"
+        return IntegrityError(msg)
 
     @staticmethod
     def _unique_constraint_name(error: IntegrityError) -> tuple[str, str] | None:
@@ -359,7 +720,7 @@ class DjangoUserMixin(UserMixin):
         return matches[0] if matches else None
 
     @classmethod
-    def get_social_auth_for_user(cls, user, provider=None, id=None):  # ruff: ignore[builtin-argument-shadowing]
+    def get_social_auth_for_user(cls, user, provider=None, id=None):  # ruff: ignore[builtin-parameter-shadowing]
         qs = cls._manager().filter(user=user)
 
         if provider:
@@ -371,6 +732,8 @@ class DjangoUserMixin(UserMixin):
 
     @classmethod
     def create_social_auth(cls, user, uid, provider, id_key=""):
+        if REJECT_ADOPTED_ASSOCIATION.get():
+            raise AuthSessionError(None, code="user_mismatch", stage="pipeline")
         if not isinstance(uid, str):
             uid = str(uid)
         # If the create fails below due to an IntegrityError, ensure that the transaction

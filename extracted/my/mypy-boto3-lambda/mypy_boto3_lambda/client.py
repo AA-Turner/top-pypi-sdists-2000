@@ -62,6 +62,8 @@ from .type_defs import (
     CreateFunctionRequestTypeDef,
     CreateFunctionUrlConfigRequestTypeDef,
     CreateFunctionUrlConfigResponseTypeDef,
+    CreateLayerRequestTypeDef,
+    CreateLayerResponseTypeDef,
     DeleteAliasRequestTypeDef,
     DeleteCapacityProviderRequestTypeDef,
     DeleteCapacityProviderResponseTypeDef,
@@ -75,6 +77,8 @@ from .type_defs import (
     DeleteFunctionRequestTypeDef,
     DeleteFunctionResponseTypeDef,
     DeleteFunctionUrlConfigRequestTypeDef,
+    DeleteLayerRequestTypeDef,
+    DeleteLayerResponseTypeDef,
     DeleteLayerVersionRequestTypeDef,
     DeleteProvisionedConcurrencyConfigRequestTypeDef,
     DeleteResourcePolicyRequestTypeDef,
@@ -109,6 +113,8 @@ from .type_defs import (
     GetFunctionScalingConfigResponseTypeDef,
     GetFunctionUrlConfigRequestTypeDef,
     GetFunctionUrlConfigResponseTypeDef,
+    GetLayerRequestTypeDef,
+    GetLayerResponseTypeDef,
     GetLayerVersionByArnRequestTypeDef,
     GetLayerVersionPolicyRequestTypeDef,
     GetLayerVersionPolicyResponseTypeDef,
@@ -197,6 +203,8 @@ from .type_defs import (
     UpdateFunctionEventInvokeConfigRequestTypeDef,
     UpdateFunctionUrlConfigRequestTypeDef,
     UpdateFunctionUrlConfigResponseTypeDef,
+    UpdateLayerRequestTypeDef,
+    UpdateLayerResponseTypeDef,
 )
 from .waiter import (
     FunctionActiveV2Waiter,
@@ -204,6 +212,8 @@ from .waiter import (
     FunctionExistsWaiter,
     FunctionUpdatedV2Waiter,
     FunctionUpdatedWaiter,
+    LayerActiveWaiter,
+    LayerUpdatedWaiter,
     PublishedVersionActiveWaiter,
 )
 
@@ -412,6 +422,18 @@ class LambdaClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#create_function_url_config)
         """
 
+    def create_layer(
+        self, **kwargs: Unpack[CreateLayerRequestTypeDef]
+    ) -> CreateLayerResponseTypeDef:
+        """
+        Creates an <a
+        href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-layers.html">Lambda
+        layer</a> resource.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/create_layer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#create_layer)
+        """
+
     def delete_alias(
         self, **kwargs: Unpack[DeleteAliasRequestTypeDef]
     ) -> EmptyResponseMetadataTypeDef:
@@ -516,6 +538,18 @@ class LambdaClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/delete_function_url_config.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#delete_function_url_config)
+        """
+
+    def delete_layer(
+        self, **kwargs: Unpack[DeleteLayerRequestTypeDef]
+    ) -> DeleteLayerResponseTypeDef:
+        """
+        Deletes an <a
+        href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-layers.html">Lambda
+        layer</a> resource and all of its versions.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/delete_layer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#delete_layer)
         """
 
     def delete_layer_version(
@@ -724,6 +758,16 @@ class LambdaClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/get_function_url_config.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#get_function_url_config)
+        """
+
+    def get_layer(self, **kwargs: Unpack[GetLayerRequestTypeDef]) -> GetLayerResponseTypeDef:
+        """
+        Gets information about an <a
+        href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-layers.html">Lambda
+        layer</a> resource, including its state and description.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/get_layer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#get_layer)
         """
 
     def get_layer_version(
@@ -979,8 +1023,10 @@ class LambdaClient(BaseClient):
 
     def list_tags(self, **kwargs: Unpack[ListTagsRequestTypeDef]) -> ListTagsResponseTypeDef:
         """
-        Returns a function, event source mapping, or code signing configuration's <a
-        href="https://docs.aws.amazon.com/lambda/latest/dg/tagging.html">tags</a>.
+        Returns the <a
+        href="https://docs.aws.amazon.com/lambda/latest/dg/tagging.html">tags</a> of a
+        function, event source mapping, code signing configuration, capacity provider,
+        network connector, customer-managed runtime, or layer.
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/list_tags.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#list_tags)
@@ -1206,7 +1252,8 @@ class LambdaClient(BaseClient):
         """
         Adds <a
         href="https://docs.aws.amazon.com/lambda/latest/dg/tagging.html">tags</a> to a
-        function, event source mapping, or code signing configuration.
+        function, event source mapping, code signing configuration, capacity provider,
+        network connector, customer-managed runtime, or layer.
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/tag_resource.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#tag_resource)
@@ -1218,7 +1265,8 @@ class LambdaClient(BaseClient):
         """
         Removes <a
         href="https://docs.aws.amazon.com/lambda/latest/dg/tagging.html">tags</a> from
-        a function, event source mapping, or code signing configuration.
+        a function, event source mapping, code signing configuration, capacity
+        provider, network connector, customer-managed runtime, or layer.
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/untag_resource.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#untag_resource)
@@ -1304,6 +1352,18 @@ class LambdaClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/update_function_url_config.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#update_function_url_config)
+        """
+
+    def update_layer(
+        self, **kwargs: Unpack[UpdateLayerRequestTypeDef]
+    ) -> UpdateLayerResponseTypeDef:
+        """
+        Updates the description of an <a
+        href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-layers.html">Lambda
+        layer</a> resource.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/update_layer.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#update_layer)
         """
 
     @overload  # type: ignore[override]
@@ -1530,6 +1590,28 @@ class LambdaClient(BaseClient):
     def get_waiter(  # type: ignore[override]
         self, waiter_name: Literal["function_updated"]
     ) -> FunctionUpdatedWaiter:
+        """
+        Returns an object that can wait for some condition.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/get_waiter.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#get_waiter)
+        """
+
+    @overload  # type: ignore[override]
+    def get_waiter(  # type: ignore[override]
+        self, waiter_name: Literal["layer_active"]
+    ) -> LayerActiveWaiter:
+        """
+        Returns an object that can wait for some condition.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/get_waiter.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#get_waiter)
+        """
+
+    @overload  # type: ignore[override]
+    def get_waiter(  # type: ignore[override]
+        self, waiter_name: Literal["layer_updated"]
+    ) -> LayerUpdatedWaiter:
         """
         Returns an object that can wait for some condition.
 

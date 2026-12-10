@@ -13,6 +13,8 @@ from workos.common.models.action_user_registration_denied import (
 from workos.common.models.agent_blueprint_created import AgentBlueprintCreated
 from workos.common.models.agent_blueprint_deleted import AgentBlueprintDeleted
 from workos.common.models.agent_blueprint_updated import AgentBlueprintUpdated
+from workos.common.models.agent_identity_deleted import AgentIdentityDeleted
+from workos.common.models.agent_identity_merged import AgentIdentityMerged
 from workos.common.models.agent_instance_created import AgentInstanceCreated
 from workos.common.models.agent_instance_deleted import AgentInstanceDeleted
 from workos.common.models.agent_instance_session_created import (
@@ -41,6 +43,18 @@ from workos.common.models.agent_registration_revoked import AgentRegistrationRev
 from workos.common.models.api_key_created import ApiKeyCreated
 from workos.common.models.api_key_revoked import ApiKeyRevoked
 from workos.common.models.api_key_updated import ApiKeyUpdated
+from workos.common.models.application_client_access_denied import (
+    ApplicationClientAccessDenied,
+)
+from workos.common.models.application_grant_created import ApplicationGrantCreated
+from workos.common.models.application_grant_downscoped import ApplicationGrantDownscoped
+from workos.common.models.application_grant_revoked import ApplicationGrantRevoked
+from workos.common.models.application_token_exchange_failed import (
+    ApplicationTokenExchangeFailed,
+)
+from workos.common.models.application_token_exchange_succeeded import (
+    ApplicationTokenExchangeSucceeded,
+)
 from workos.common.models.authentication_email_verification_failed import (
     AuthenticationEmailVerificationFailed,
 )
@@ -90,6 +104,9 @@ from workos.common.models.connection_saml_certificate_renewal_required import (
 from workos.common.models.connection_saml_certificate_renewed import (
     ConnectionSAMLCertificateRenewed,
 )
+from workos.common.models.connection_saml_certificate_replaced import (
+    ConnectionSAMLCertificateReplaced,
+)
 from workos.common.models.dsync_activated import DsyncActivated
 from workos.common.models.dsync_deleted import DsyncDeleted
 from workos.common.models.dsync_group_created import DsyncGroupCreated
@@ -134,6 +151,9 @@ from workos.common.models.invitation_accepted import InvitationAccepted
 from workos.common.models.invitation_created import InvitationCreated
 from workos.common.models.invitation_resent import InvitationResent
 from workos.common.models.invitation_revoked import InvitationRevoked
+from workos.common.models.issuer_trust_created import IssuerTrustCreated
+from workos.common.models.issuer_trust_deleted import IssuerTrustDeleted
+from workos.common.models.issuer_trust_updated import IssuerTrustUpdated
 from workos.common.models.magic_auth_created import MagicAuthCreated
 from workos.common.models.organization_created import OrganizationCreated
 from workos.common.models.organization_deleted import OrganizationDeleted
@@ -189,6 +209,9 @@ from workos.common.models.pipes_connected_account_disconnected import (
 from workos.common.models.pipes_connected_account_reauthorization_needed import (
     PipesConnectedAccountReauthorizationNeeded,
 )
+from workos.common.models.protected_resource_created import ProtectedResourceCreated
+from workos.common.models.protected_resource_deleted import ProtectedResourceDeleted
+from workos.common.models.protected_resource_updated import ProtectedResourceUpdated
 from workos.common.models.radar_challenge_created import RadarChallengeCreated
 from workos.common.models.resource_export_completed import ResourceExportCompleted
 from workos.common.models.resource_export_created import ResourceExportCreated
@@ -245,6 +268,8 @@ EventSchemaVariant = Union[
     AgentBlueprintCreated,
     AgentBlueprintDeleted,
     AgentBlueprintUpdated,
+    AgentIdentityDeleted,
+    AgentIdentityMerged,
     AgentInstanceCreated,
     AgentInstanceDeleted,
     AgentInstanceSessionCreated,
@@ -261,6 +286,12 @@ EventSchemaVariant = Union[
     ApiKeyCreated,
     ApiKeyRevoked,
     ApiKeyUpdated,
+    ApplicationClientAccessDenied,
+    ApplicationGrantCreated,
+    ApplicationGrantDownscoped,
+    ApplicationGrantRevoked,
+    ApplicationTokenExchangeFailed,
+    ApplicationTokenExchangeSucceeded,
     AuthenticationEmailVerificationFailed,
     AuthenticationEmailVerificationSucceeded,
     AuthenticationMagicAuthFailed,
@@ -284,6 +315,7 @@ EventSchemaVariant = Union[
     ConnectionDeleted,
     ConnectionSAMLCertificateRenewalRequired,
     ConnectionSAMLCertificateRenewed,
+    ConnectionSAMLCertificateReplaced,
     DsyncActivated,
     DsyncDeleted,
     DsyncGroupCreated,
@@ -318,6 +350,9 @@ EventSchemaVariant = Union[
     InvitationCreated,
     InvitationResent,
     InvitationRevoked,
+    IssuerTrustCreated,
+    IssuerTrustDeleted,
+    IssuerTrustUpdated,
     MagicAuthCreated,
     OrganizationCreated,
     OrganizationDeleted,
@@ -347,6 +382,9 @@ EventSchemaVariant = Union[
     PipesConnectedAccountConnectionFailed,
     PipesConnectedAccountDisconnected,
     PipesConnectedAccountReauthorizationNeeded,
+    ProtectedResourceCreated,
+    ProtectedResourceDeleted,
+    ProtectedResourceUpdated,
     RadarChallengeCreated,
     ResourceExportCompleted,
     ResourceExportCreated,
@@ -389,6 +427,8 @@ class EventSchema:
         "agent.blueprint.created": AgentBlueprintCreated,
         "agent.blueprint.deleted": AgentBlueprintDeleted,
         "agent.blueprint.updated": AgentBlueprintUpdated,
+        "agent.identity.deleted": AgentIdentityDeleted,
+        "agent.identity.merged": AgentIdentityMerged,
         "agent.instance.created": AgentInstanceCreated,
         "agent.instance.deleted": AgentInstanceDeleted,
         "agent.instance.session.created": AgentInstanceSessionCreated,
@@ -405,6 +445,12 @@ class EventSchema:
         "api_key.created": ApiKeyCreated,
         "api_key.revoked": ApiKeyRevoked,
         "api_key.updated": ApiKeyUpdated,
+        "application.client_access_denied": ApplicationClientAccessDenied,
+        "application.grant.created": ApplicationGrantCreated,
+        "application.grant.downscoped": ApplicationGrantDownscoped,
+        "application.grant.revoked": ApplicationGrantRevoked,
+        "application.token_exchange_failed": ApplicationTokenExchangeFailed,
+        "application.token_exchange_succeeded": ApplicationTokenExchangeSucceeded,
         "authentication.email_verification_failed": AuthenticationEmailVerificationFailed,
         "authentication.email_verification_succeeded": AuthenticationEmailVerificationSucceeded,
         "authentication.magic_auth_failed": AuthenticationMagicAuthFailed,
@@ -428,6 +474,7 @@ class EventSchema:
         "connection.deleted": ConnectionDeleted,
         "connection.saml_certificate_renewal_required": ConnectionSAMLCertificateRenewalRequired,
         "connection.saml_certificate_renewed": ConnectionSAMLCertificateRenewed,
+        "connection.saml_certificate_replaced": ConnectionSAMLCertificateReplaced,
         "dsync.activated": DsyncActivated,
         "dsync.deleted": DsyncDeleted,
         "dsync.group.created": DsyncGroupCreated,
@@ -462,6 +509,9 @@ class EventSchema:
         "invitation.created": InvitationCreated,
         "invitation.resent": InvitationResent,
         "invitation.revoked": InvitationRevoked,
+        "issuer_trust.created": IssuerTrustCreated,
+        "issuer_trust.deleted": IssuerTrustDeleted,
+        "issuer_trust.updated": IssuerTrustUpdated,
         "magic_auth.created": MagicAuthCreated,
         "organization_domain.created": OrganizationDomainCreated,
         "organization_domain.deleted": OrganizationDomainDeleted,
@@ -491,6 +541,9 @@ class EventSchema:
         "pipes.connected_account.connection_failed": PipesConnectedAccountConnectionFailed,
         "pipes.connected_account.disconnected": PipesConnectedAccountDisconnected,
         "pipes.connected_account.reauthorization_needed": PipesConnectedAccountReauthorizationNeeded,
+        "protected_resource.created": ProtectedResourceCreated,
+        "protected_resource.deleted": ProtectedResourceDeleted,
+        "protected_resource.updated": ProtectedResourceUpdated,
         "radar.challenge_created": RadarChallengeCreated,
         "resource_export.completed": ResourceExportCompleted,
         "resource_export.created": ResourceExportCreated,

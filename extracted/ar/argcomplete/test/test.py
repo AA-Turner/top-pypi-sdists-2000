@@ -1494,6 +1494,26 @@ class TestActivateGlobalScript(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(os.path.isfile(os.path.join(home, "completions", "_python-argcomplete")))
 
+    def test_dest_in_current_directory(self):
+        with TempDir(prefix="test_dir_home", dir="."):
+            os.mkdir("completions")
+            environment = os.environ.copy()
+            environment.update(HOME=os.getcwd(), PYTHONPATH=BASE_DIR, SHELL="/bin/sh")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "argcomplete.scripts.activate_global_python_argcomplete",
+                    "--dest=completions",
+                ],
+                env=environment,
+                check=False,
+                capture_output=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(os.path.isfile(os.path.join("completions", "_python-argcomplete")))
+
 
 class TestShellBase:
     """
@@ -1661,6 +1681,11 @@ class TestBashZshBase(TestShellBase):
         self.assertEqual(output, "")
         self.sh = sh
 
+    def test_completion_safe_path(self):
+        self.sh.run_command("export PYTHONSAFEPATH=previous")
+        self.assertEqual(self.sh.run_command("prog safe-path value-\t"), "value-1\r\n")
+        self.assertEqual(self.sh.run_command('echo "$PYTHONSAFEPATH"'), "previous\r\n")
+
 
 class TestBash(TestBashZshBase, unittest.TestCase):
     expected_failures = [
@@ -1673,6 +1698,14 @@ class TestBash(TestBashZshBase, unittest.TestCase):
 
     def repl_provider(self):
         return bash_repl()
+
+    def test_quoted_glob_characters(self):
+        # Quoted completions are not escaped, so bash must not glob them against the current directory.
+        with TempDir(prefix="test_dir_glob", dir="."):
+            self.sh.run_command("cd " + os.getcwd())
+            open("gab", "w").close()
+            self.assertEqual(self.sh.run_command('prog glob "g\t'), "g*b\r\n")
+            self.assertEqual(self.sh.run_command("prog glob 'g\t"), "g*b\r\n")
 
     def test_midword_quote(self):
         for command, expected in (
@@ -1806,8 +1839,11 @@ class TestBashZshGlobalBase(TestBashZshBase):
             os.mkdir("package")
             open("package/__init__.py", "w").close()
             shutil.copy(prog, "package/prog.py")
-            self.sh.run_command("cd " + os.getcwd())
-            self.assertEqual(self.sh.run_command("python3 -m package.prog basic f\t"), "foo\r\n")
+            self.sh.run_command(f"export PYTHONPATH={shlex.quote(os.getcwd())}:$PYTHONPATH")
+            self.sh.run_command("cd " + shlex.quote(os.getcwd()))
+            # Python 3.10 rejects -P, so Tab leaves the prefix for the user to finish.
+            suffix = "oo" if sys.version_info < (3, 11) else ""
+            self.assertEqual(self.sh.run_command("python3 -m package.prog basic f\t" + suffix), "foo\r\n")
 
     def _test_console_script(self, package=False, wheel=False):
         with TempDir(prefix="test_dir_py", dir="."):
@@ -1824,7 +1860,7 @@ class TestBashZshGlobalBase(TestBashZshBase):
             command = "test-module"
             if package:
                 command = "test-package"
-            command += " a\t"
+            command += " a\t" + ("rg" if sys.version_info < (3, 11) else "")
             self.assertEqual(self.sh.run_command(command), "arg\r\n")
 
     def test_console_script_module(self):
@@ -1846,11 +1882,29 @@ class TestBashZshGlobalBase(TestBashZshBase):
 
 @unittest.skipIf(BASH_MAJOR_VERSION < 4, "complete -D not supported")
 class TestBashGlobal(TestBash, TestBashZshGlobalBase):
-    pass
+    def test_nounset(self):
+        super().test_nounset()
+        self.assertEqual(self.sh.run_command("\t"), "")
+        self.assertEqual(self.sh.run_command("python3'a \t\x15echo ok"), "ok\r\n")
+        self.assertEqual(self.sh.run_command("python3 -m\t\x15echo ok"), "ok\r\n")
+        self.test_redirection_completion()
+        with TempDir(prefix="test_dir_nounset", dir="."):
+            self.sh.run_command("cd " + os.getcwd())
+            with open("target.txt", "w"):
+                pass
+            for name, mode in (("bare_shebang", 0o755), ("unreadable_cmd", 0o111)):
+                with open(name, "w") as f:
+                    f.write("#!\n")
+                os.chmod(name, mode)
+                self.assertEqual(self.sh.run_command(f'./{name} targ\t"\1echo "'), f"./{name} target.txt \r\n")
 
 
 class TestZshGlobalExplicit(TestZsh, TestBashZshGlobalBase):
-    pass
+    def test_nounset(self):
+        self.sh.run_command("compdef _default -default-")
+        self.sh.run_command("set -o nounset")
+        self.assertEqual(self.sh.run_command(self.install_cmd), "")
+        self.test_simple_completion()
 
 
 class TestZshGlobalImplicit(TestZsh, TestBashZshGlobalBase):

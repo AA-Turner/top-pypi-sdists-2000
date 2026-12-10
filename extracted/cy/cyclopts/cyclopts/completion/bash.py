@@ -8,7 +8,6 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from cyclopts.annotations import is_iterable_type
 from cyclopts.completion._base import (
     CompletionAction,
     CompletionData,
@@ -16,6 +15,7 @@ from cyclopts.completion._base import (
     escape_for_shell_pattern,
     extract_completion_data,
     get_completion_action,
+    positional_word_count,
 )
 
 if TYPE_CHECKING:
@@ -474,8 +474,12 @@ def _generate_completions_for_path(
     # this path's command name, so they must not claim a slot here. (This PR
     # does not attempt the full #759-style subcommand shifting for bash.)
     local_arguments = data.launcher_arguments + data.own_arguments
-    positional_args = [arg for arg in local_arguments if arg.index is not None and arg.show]
-    positional_args.sort(key=lambda a: a.index if a.index is not None else 0)
+    positional_args = sorted(
+        (arg for arg in local_arguments if arg.index is not None), key=lambda a: a.index if a.index is not None else 0
+    )
+    # A hidden positional still occupies its slot; only trailing ones can be dropped.
+    while positional_args and not positional_args[-1].show:
+        positional_args.pop()
     if commands and any(arg.index is not None for arg in data.launcher_arguments):
         # Launcher positionals shift the subcommand's slot, which bash doesn't model.
         positional_args = []
@@ -533,7 +537,9 @@ def _generate_positional_completion(
     lines = []
 
     def _emit_one(argument, body_indent: str, commands: Sequence[str] = ()) -> list[str]:
-        if argument.parameter.completer is not None:
+        if not argument.show:
+            out = [f"{body_indent}COMPREPLY=()"]
+        elif argument.parameter.completer is not None:
             out = _emit_completer_completion(body_indent, prog_name)
         elif choices := argument.get_choices(force=True):
             cleaned = [clean_choice_text(c) for c in choices]
@@ -559,12 +565,14 @@ def _generate_positional_completion(
             break
     if rest_idx is None:
         for i, arg in enumerate(positional_args):
-            if is_iterable_type(arg.hint):
+            if arg.token_count()[1]:
                 rest_idx = i
                 break
 
     # Numbered cases only for positions strictly before the rest-owner.
     head = positional_args if rest_idx is None else positional_args[:rest_idx]
+    # A fixed multi-token positional (``tuple[int, int]``) takes one slot per value.
+    head = [arg for arg in head for _ in range(positional_word_count(arg))]
     rest_owner = None if rest_idx is None else positional_args[rest_idx]
 
     if commands and not head and rest_owner is not None:

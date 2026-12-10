@@ -66,6 +66,8 @@ __all__ = (
     "AvailabilityModeType",
     "AvailabilityZoneOptInStatusType",
     "AvailabilityZoneStateType",
+    "AwsOrganizationsFeatureStateValueType",
+    "AwsOrganizationsFeatureType",
     "BandwidthWeightingTypeType",
     "BareMetalType",
     "BatchStateType",
@@ -916,6 +918,8 @@ AvailabilityZoneOptInStatusType = Literal["not-opted-in", "opt-in-not-required",
 AvailabilityZoneStateType = Literal[
     "available", "constrained", "impaired", "information", "unavailable"
 ]
+AwsOrganizationsFeatureStateValueType = Literal["disabled", "enabled"]
+AwsOrganizationsFeatureType = Literal["image-organization-path-stamping"]
 BandwidthWeightingTypeType = Literal["default", "ebs-1", "vpc-1"]
 BareMetalType = Literal["excluded", "included", "required"]
 BatchStateType = Literal[
@@ -4203,6 +4207,7 @@ ServiceName = Literal[
     "arc-region-switch",
     "arc-zonal-shift",
     "artifact",
+    "assurance",
     "athena",
     "auditmanager",
     "autoscaling",
@@ -4282,6 +4287,7 @@ ServiceName = Literal[
     "connecthealth",
     "connectparticipant",
     "connectscheduling",
+    "context",
     "continuum",
     "controlcatalog",
     "controltower",
@@ -4475,6 +4481,7 @@ ServiceName = Literal[
     "osis",
     "outposts",
     "partnercentral-account",
+    "partnercentral-analytics",
     "partnercentral-benefits",
     "partnercentral-channel",
     "partnercentral-marketing",
@@ -4580,6 +4587,7 @@ ServiceName = Literal[
     "sso",
     "sso-admin",
     "sso-oidc",
+    "startups",
     "stepfunctions",
     "storagegateway",
     "sts",

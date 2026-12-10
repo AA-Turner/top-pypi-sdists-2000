@@ -2,7 +2,7 @@ from . import EnumMeta, Enum, IntEnum, Flag, IntFlag, StrEnum, UniqueEnum, AutoE
 from . import NamedTuple, TupleSize, MagicValue, AddValue, NoAlias, Unique, MultiValue
 from . import AutoNumberEnum,MultiValueEnum, OrderedEnum, unique, skip, extend_enum, auto
 from ._enum import StdlibEnumMeta, StdlibEnum, StdlibIntEnum, StdlibFlag, StdlibIntFlag, StdlibStrEnum
-from . import pyver, PY3_3, PY3_4, PY3_5, PY3_6, PY3_7, PY3_11
+from . import pyver, PY3_3, PY3_4, PY3_5, PY3_6, PY3_7, PY3_11, PY3_12
 from . import add_stdlib_integration, remove_stdlib_integration
 
 from collections import OrderedDict
@@ -10,6 +10,7 @@ from datetime import timedelta
 from pickle import dumps, loads, PicklingError, HIGHEST_PROTOCOL
 from unittest import TestCase, main
 
+import inspect
 import os
 import sys
 import tempfile
@@ -63,6 +64,39 @@ class TestEnumV3(TestCase):
             NEW_YEAR = 2013, 1, 1
             IDES_OF_MARCH = 2013, 3, 15
         self.Holiday = Holiday
+
+    @unittest.skipUnless(hasattr(inspect, 'signature'), 'inspect.signature not available')
+    def test_inspect_signature(self):
+        class Empty(Enum):
+            pass
+
+        Parameter = inspect.Parameter
+        enum_signature = inspect.signature(Enum)
+        self.assertEqual(enum_signature, inspect.Signature([
+                Parameter('new_class_name', Parameter.POSITIONAL_ONLY),
+                Parameter('names', Parameter.POSITIONAL_OR_KEYWORD),
+                Parameter('module', Parameter.KEYWORD_ONLY, default=None),
+                Parameter('qualname', Parameter.KEYWORD_ONLY, default=None),
+                Parameter('type', Parameter.KEYWORD_ONLY, default=None),
+                Parameter('start', Parameter.KEYWORD_ONLY, default=1),
+                Parameter('boundary', Parameter.KEYWORD_ONLY, default=None),
+                ]))
+        self.assertEqual(inspect.signature(Empty), enum_signature)
+        factory = enum_signature.bind('Color', names='RED BLUE', start=10)
+        self.assertEqual(Enum(*factory.args, **factory.kwargs).RED.value, 10)
+
+        season_signature = inspect.signature(self.Season)
+        self.assertEqual(season_signature, inspect.Signature([Parameter('values', Parameter.VAR_POSITIONAL)]))
+        lookup = season_signature.bind(self.Season.SPRING.value)
+        self.assertIs(self.Season(*lookup.args, **lookup.kwargs), self.Season.SPRING)
+
+        if pyver < (3, 12):
+            explicit_signature = inspect.Signature()
+
+            class CustomSignature(Enum):
+                __signature__ = explicit_signature
+
+            self.assertIs(inspect.signature(CustomSignature), explicit_signature)
 
     @unittest.skipUnless(StdlibEnumMeta, 'Stdlib enum not available')
     def test_stdlib_inheritence(self):
@@ -1327,7 +1361,12 @@ class TestStackoverflowAnswersV3(TestCase):
                 enum = _enum + identifier("enum") + LBRACE + enumList("names") + RBRACE
                 #
                 # find the cpp_enum_name ignoring other syntax and other enums
-                for item, start, stop in enum.scanString(file_contents):
+                if pyver < PY3_12:
+                    enum_scan = enum.scanString
+                else:
+                    # method renamed
+                    enum_scan = enum.scan_string
+                for item, start, stop in enum_scan(file_contents):
                     if item.enum != cpp_enum_name:
                         continue
                     id = 0

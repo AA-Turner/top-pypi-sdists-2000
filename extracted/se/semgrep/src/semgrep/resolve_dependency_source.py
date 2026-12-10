@@ -97,6 +97,16 @@ PARSERS_BY_LOCKFILE_KIND: Dict[out.LockfileKind, Union[DependencyParser, None]] 
 }
 
 
+# Lockfile kinds whose failed dynamic resolution is reported on the subproject
+# when the CLI falls back to parsing the lockfile (pip and pipenv).
+# coupling: FALLBACK_LOCKFILE_KINDS in subproject.py, which decides that such
+# a subproject is not a failed resolution.
+REPORT_FALLBACK_LOCKFILE_KINDS = (
+    out.LockfileKind(out.PipRequirementsTxt()),
+    out.LockfileKind(out.PipfileLock()),
+)
+
+
 @dataclass(kw_only=True)
 class DependencyResolutionResult:
     deps: Union[
@@ -463,6 +473,11 @@ def _handle_lockfile_source(
             f"Attempting to use OCaml implementation for dependency resolution"
         )
 
+    # Why the resolver failed, when it did and the static parse below is used
+    # instead. Kept for pip and pipenv, so that a lockfileless scan that falls
+    # back says why rather than looking resolved.
+    fallback_errors: List[out.ScaResolutionError] = []
+
     if resolve_with_ocaml:
         logger.verbose(
             f"Resolving path(s) via RPC to OCaml implementation: {[str(path) for path in get_display_paths(out.DependencySource(dep_source))]}"
@@ -496,6 +511,11 @@ def _handle_lockfile_source(
             )
         else:
             logger.verbose(f"Falling back to Python implementation")
+            if (
+                use_dynamic_resolution
+                and lockfile_kind in REPORT_FALLBACK_LOCKFILE_KINDS
+            ):
+                fallback_errors = list(resolved_deps.new_errors)
 
             if parser is None:
                 logger.verbose(
@@ -524,15 +544,19 @@ def _handle_lockfile_source(
     )
 
     logger.verbose(f"Parsing {lockfile_path} and {manifest_path} with Python parser")
-    found_dependencies, parse_errors = parser(
+    found_dependencies, parsed_errors = parser(
         lockfile_path=lockfile_path, manifest_path=manifest_path
     )
+    parse_errors: List[Union[DependencyParserError, out.ScaResolutionError]] = [
+        *fallback_errors,
+        *parsed_errors,
+    ]
 
     # Unparseable lockfile (or the parser raised, giving a ScaResolutionError):
     # report unresolved rather than resolved with 0 deps.
     if not found_dependencies and any(
         isinstance(e, (LockfileParseFailure, out.ScaResolutionError))
-        for e in parse_errors
+        for e in parsed_errors
     ):
         return DependencyResolutionResult(
             deps=out.UnresolvedReason(out.UnresolvedFailed()),
@@ -598,6 +622,31 @@ def _handle_auxillary_sbom_source(
     )
 
 
+def _manifest_only_is_dynamic(
+    kind: out.ManifestKind, config: DependencyResolutionConfig
+) -> bool:
+    """Whether a manifest-only source of this kind goes to a resolver (when
+    local builds are allowed) rather than being reported Unsupported."""
+    return (
+        (kind, None) in ALWAYS_DYNAMIC_RESOLUTION_SUBPROJECT_KINDS
+        or (
+            config.ptt_enabled
+            and (kind, None) in PTT_DYNAMIC_RESOLUTION_SUBPROJECT_KINDS
+        )
+        # if we are downloading dependency source code, we always need to use ocaml
+        or config.download_dependency_source_code
+    )
+
+
+def manifest_only_is_resolved(
+    kind: out.ManifestKind, config: DependencyResolutionConfig
+) -> bool:
+    """Whether resolve_dependency_source runs a resolver for a manifest-only
+    source of this kind under this config, rather than reporting it Disabled
+    or Unsupported."""
+    return config.allow_local_builds and _manifest_only_is_dynamic(kind, config)
+
+
 @simple_profiling
 @telemetry.trace(telemetry.TraceOwner.SSC)
 def resolve_dependency_source(
@@ -631,15 +680,8 @@ def resolve_dependency_source(
             config,
             rpc_session=rpc_session,
         )
-    elif isinstance(dep_source_, out.ManifestOnly) and (
-        (dep_source_.value.kind, None) in ALWAYS_DYNAMIC_RESOLUTION_SUBPROJECT_KINDS
-        or (
-            config.ptt_enabled
-            and (dep_source_.value.kind, None)
-            in PTT_DYNAMIC_RESOLUTION_SUBPROJECT_KINDS
-        )
-        # if we are downloading dependency source code, we always need to use ocaml
-        or config.download_dependency_source_code
+    elif isinstance(dep_source_, out.ManifestOnly) and _manifest_only_is_dynamic(
+        dep_source_.value.kind, config
     ):
         if config.allow_local_builds:
             return _handle_manifest_only_source(

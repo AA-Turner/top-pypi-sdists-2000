@@ -5,7 +5,7 @@ requires = [
     "cymem>=2.0.2,<2.1.0",
     "preshed>=3.0.2,<3.1.0,!=3.0.14",
     "murmurhash>=0.28.0,<1.1.0",
-    "thinc>=8.3.12,<8.4.0",
+    "thinc>=8.3.12,!=9.*,<10.1.0",
     "numpy>=2.0.0,<3.0.0"
 ]
 build-backend = "setuptools.build_meta"
@@ -54,6 +54,11 @@ musllinux-ppc64le-image = "musllinux_1_2"
 musllinux-s390x-image = "musllinux_1_2"
 
 [tool.cibuildwheel.linux]
+# Python's sysconfig CFLAGS include -g on manylinux/musllinux, which left full
+# debug info in the extensions and made Linux wheels ~5x their stripped size.
+# The environment table replaces the top-level one, so PIP_CONSTRAINT is
+# repeated here.
+environment = { PIP_CONSTRAINT = "build-constraints.txt", CFLAGS = "-g0", CXXFLAGS = "-g0" }
 repair-wheel-command = "auditwheel repair -w {dest_dir} {wheel}"
 
 [tool.cibuildwheel.macos]

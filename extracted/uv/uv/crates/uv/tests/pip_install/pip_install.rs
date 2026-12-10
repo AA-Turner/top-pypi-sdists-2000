@@ -878,8 +878,8 @@ fn invalid_pyproject_toml_option_schema() -> Result<()> {
 }
 
 #[test]
-fn invalid_pyproject_toml_option_unknown_field() -> Result<()> {
-    let context = uv_test::test_context!("3.12").with_filtered_config_keys();
+fn pyproject_toml_unknown_setting() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
     let pyproject_toml = context.temp_dir.child("pyproject.toml");
     pyproject_toml.write_str(indoc! {r#"
         [tool.uv]
@@ -890,28 +890,22 @@ fn invalid_pyproject_toml_option_unknown_field() -> Result<()> {
         build-backend = "setuptools.build_meta"
     "#})?;
 
-    uv_snapshot!(context.filters(), context.pip_install()
+    uv_snapshot!(context.pip_install()
         .arg("-r")
-        .arg("pyproject.toml"), @r#"
+        .arg("pyproject.toml"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: Failed to parse `pyproject.toml` during settings discovery:
-      TOML parse error at line 2, column 1
-        |
-      2 | unknown = "field"
-        | ^^^^^^^
-      unknown field `unknown`, expected one of [...]
-
+    warning: Ignoring unknown setting `tool.uv.unknown` in `pyproject.toml`
     Resolved in [TIME]
     Checked in [TIME]
-    "#
+    "
     );
 
     Ok(())
 }
 
 #[test]
-fn pyproject_required_version_preempts_settings_discovery_warning() -> Result<()> {
+fn pyproject_required_version_preempts_unknown_setting_warning() -> Result<()> {
     let context =
         uv_test::test_context!("3.12").with_filter((uv_version::version(), "[UV_VERSION]"));
     let pyproject_toml = context.temp_dir.child("pyproject.toml");
@@ -933,13 +927,35 @@ fn pyproject_required_version_preempts_settings_discovery_warning() -> Result<()
 }
 
 #[test]
+fn pyproject_required_version_preempts_settings_discovery_warning() -> Result<()> {
+    let context =
+        uv_test::test_context!("3.12").with_filter((uv_version::version(), "[UV_VERSION]"));
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(indoc! {r#"
+        [tool.uv]
+        required-version = ">=9999"
+        index-url = true
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.pip_install()
+        .arg("iniconfig"), @r#"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: Required uv version `>=9999` does not match the running version `[UV_VERSION]`
+    "#
+    );
+
+    Ok(())
+}
+
+#[test]
 fn uv_toml_required_version_preempts_parse_error() -> Result<()> {
     let context =
         uv_test::test_context!("3.12").with_filter((uv_version::version(), "[UV_VERSION]"));
     let uv_toml = context.temp_dir.child("uv.toml");
     uv_toml.write_str(indoc! {r#"
         required-version = ">=9999"
-        unknown = "field"
+        index-url = true
     "#})?;
 
     uv_snapshot!(context.filters(), context.pip_install()
@@ -4524,14 +4540,7 @@ fn install_build_policy_cache() {
 #[cfg(feature = "test-universal")]
 #[test]
 fn exclude_newer_does_not_reuse_cached_wheel() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "exclude-newer-cached-wheel"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = { upload_time = "2024-03-24T00:00:00Z" }
         wheel = { upload_time = "2024-03-24T12:00:00Z" }
@@ -5877,10 +5886,10 @@ fn prerelease_package_combines_with_uv_toml() -> Result<()> {
     Ok(())
 }
 
-/// Package-specific pre-release policies are intentionally not accepted in `[tool.uv.pip]`.
+/// An unsupported `prerelease-package` entry must not disable `prerelease` in `[tool.uv.pip]`.
 #[test]
-fn prerelease_package_rejected_in_pip_configuration() -> Result<()> {
-    let context = uv_test::test_context!("3.12").with_filtered_config_keys();
+fn prerelease_package_ignored_in_pip_configuration() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
     let server = PackseServer::new("prereleases/package-only-prereleases-in-range.toml");
 
     context
@@ -5889,22 +5898,16 @@ fn prerelease_package_rejected_in_pip_configuration() -> Result<()> {
         .write_str(indoc! {r#"
         [tool.uv.pip]
         prerelease-package = { a = "allow" }
+        prerelease = "disallow"
     "#})?;
 
     uv_snapshot!(context.filters(), context.pip_install()
         .arg("--index-url")
         .arg(server.index_url())
-        .arg("--prerelease=disallow")
         .arg("a>0.1.0"), @r#"
     exit_code: 1 (failure)
     ----- stderr -----
-    warning: Failed to parse `pyproject.toml` during settings discovery:
-      TOML parse error at line 2, column 1
-        |
-      2 | prerelease-package = { a = "allow" }
-        | ^^^^^^^^^^^^^^^^^^
-      unknown field `prerelease-package`, expected one of [...]
-
+    warning: Ignoring unknown setting `tool.uv.pip.prerelease-package` in `pyproject.toml`
     error: No solution found when resolving dependencies
       cause: Because only a<=0.1.0 is available and you require a>0.1.0, we can conclude that your requirements are unsatisfiable.
 
@@ -9273,6 +9276,46 @@ async fn registry_wheel_size_is_advisory() -> Result<()> {
      + tqdm==1000.0.0
     "
     );
+
+    Ok(())
+}
+
+/// A wheel missing `RECORD` is invalid even if uv could read its metadata.
+#[test]
+fn reject_wheel_without_record() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let wheel = context.temp_dir.child("foo-0.1.0-py3-none-any.whl");
+    let mut writer = ZipFileWriter::new(Vec::new());
+    for (name, contents) in [
+        (
+            "foo-0.1.0.dist-info/METADATA",
+            indoc! {"
+                Metadata-Version: 2.1
+                Name: foo
+                Version: 0.1.0
+            "},
+        ),
+        (
+            "foo-0.1.0.dist-info/WHEEL",
+            indoc! {"
+                Wheel-Version: 1.0
+                Root-Is-Purelib: true
+                Tag: py3-none-any
+            "},
+        ),
+    ] {
+        let entry = ZipEntryBuilder::new(name.into(), Compression::Stored);
+        block_on(writer.write_entry_whole(entry, contents.as_bytes()))?;
+    }
+    wheel.write_binary(&block_on(writer.close())?)?;
+
+    uv_snapshot!(context.filters(), context.pip_install().arg(wheel.path()), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    error: Failed to read `foo @ file://[TEMP_DIR]/foo-0.1.0-py3-none-any.whl`
+      cause: The wheel is invalid: Missing `RECORD` file in `foo-0.1.0.dist-info`
+    ");
 
     Ok(())
 }
@@ -16580,7 +16623,7 @@ fn reserved_script_name() -> Result<()> {
     )?;
 
     uv_snapshot!(context.filters(), context.pip_install().arg("."), @"
-    exit_code: 2 (failure)
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16718,7 +16761,7 @@ fn reject_reserved_wheel_data_script_name() -> Result<()> {
             fs_err::write(&wheel, block_on(writer.close())?)?;
 
             uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
-        exit_code: 2 (failure)
+        exit_code: 1 (failure)
         ----- stderr -----
         Resolved 1 package in [TIME]
         Prepared 1 package in [TIME]
@@ -16740,70 +16783,38 @@ fn reject_reserved_wheel_data_script_name() -> Result<()> {
     Ok(())
 }
 
-fn repacked_wheel_with_entrypoint(
+/// Supply raw entry points so the installer can see names rejected by build backends.
+fn wheel_with_entrypoint(
     context: &TestContext,
     section: &str,
     entrypoint_name: &str,
 ) -> Result<PathBuf> {
-    let built_wheel = context.temp_dir.join("foo/dist/foo-0.1.0-py3-none-any.whl");
-    let (_, wheel) = WheelBuilder::new(&"foo".parse()?, &"0.1.0".parse()?)
+    let entry_points = formatdoc! {"
+        [{section}]
+        {entrypoint_name} = foo:main
+    "};
+    let (filename, wheel) = WheelBuilder::new(&"foo".parse()?, &"0.1.0".parse()?)
         .requires_python(Some(&">=3.12".parse()?))
+        .files(&[("foo-0.1.0.dist-info/entry_points.txt", &entry_points)])
         .build();
-    fs::create_dir_all(context.temp_dir.join("foo/dist"))?;
-    fs::write(&built_wheel, wheel)?;
-
-    let unpacked = context.temp_dir.join("foo-unpacked");
-    uv_extract::unzip(File::open(&built_wheel)?, &unpacked)?;
-
-    fs::write(
-        unpacked.join("foo-0.1.0.dist-info/entry_points.txt"),
-        formatdoc! {"
-            [{section}]
-            {entrypoint_name} = foo:main
-            ",
-        },
-    )?;
-
-    let repacked_wheel = context.temp_dir.join("foo-0.1.0-py3-none-any.whl");
-    let mut writer = ZipFileWriter::new(Vec::new());
-    for entry in WalkDir::new(&unpacked) {
-        let entry = entry?;
-        let path = entry.path();
-        let name = path.strip_prefix(&unpacked)?;
-        if name.as_os_str().is_empty() {
-            continue;
-        }
-        // Zip entries must use forward slashes, even on Windows.
-        let mut name = PortablePath::from(name).to_string();
-        if path.is_dir() {
-            name.push('/');
-            let entry = ZipEntryBuilder::new(name.into(), Compression::Stored);
-            block_on(writer.write_entry_whole(entry, &[]))?;
-        } else {
-            let entry = ZipEntryBuilder::new(name.into(), Compression::Stored);
-            block_on(writer.write_entry_whole(entry, &context.read_bytes(path)))?;
-        }
-    }
-    fs_err::write(&repacked_wheel, block_on(writer.close())?)?;
-
-    Ok(repacked_wheel)
+    let path = context.temp_dir.join(filename);
+    fs::write(&path, wheel)?;
+    Ok(path)
 }
 
 #[test]
 fn reject_wheel_entrypoint_paths() -> Result<()> {
     let context = uv_test::test_context!("3.12");
 
-    // Build a normal wheel, then rewrite its entry-point metadata to exercise the installer
-    // directly, rather than relying on backend-side validation.
     let escaped_entrypoint = context.temp_dir.child("escaped-entrypoint");
-    let repacked_wheel = repacked_wheel_with_entrypoint(
+    let wheel = wheel_with_entrypoint(
         &context,
         "console_scripts",
         &escaped_entrypoint.path().portable_display().to_string(),
     )?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16820,11 +16831,10 @@ fn reject_wheel_entrypoint_paths() -> Result<()> {
 #[test]
 fn reject_normalized_reserved_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel =
-        repacked_wheel_with_entrypoint(&context, "console_scripts", "nested/../python")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "nested/../python")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16839,10 +16849,10 @@ fn reject_normalized_reserved_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn reject_case_variant_reserved_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel = repacked_wheel_with_entrypoint(&context, "console_scripts", "Python")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "Python")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16851,10 +16861,10 @@ fn reject_case_variant_reserved_wheel_entrypoint_name() -> Result<()> {
     ");
 
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel = repacked_wheel_with_entrypoint(&context, "console_scripts", "Python.PY")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "Python.PY")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16863,10 +16873,10 @@ fn reject_case_variant_reserved_wheel_entrypoint_name() -> Result<()> {
     ");
 
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel = repacked_wheel_with_entrypoint(&context, "console_scripts", "python.Py")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "python.Py")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16880,11 +16890,10 @@ fn reject_case_variant_reserved_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn reject_normalized_reserved_gui_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel =
-        repacked_wheel_with_entrypoint(&context, "gui_scripts", "nested/../python")?;
+    let wheel = wheel_with_entrypoint(&context, "gui_scripts", "nested/../python")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16899,11 +16908,10 @@ fn reject_normalized_reserved_gui_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn reject_free_threaded_python_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel =
-        repacked_wheel_with_entrypoint(&context, "console_scripts", "python3.13t")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "python3.13t")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16918,11 +16926,10 @@ fn reject_free_threaded_python_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn reject_windowed_free_threaded_python_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel =
-        repacked_wheel_with_entrypoint(&context, "console_scripts", "pythonw3.13t")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "pythonw3.13t")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16937,10 +16944,10 @@ fn reject_windowed_free_threaded_python_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn reject_windows_rewritten_python_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel = repacked_wheel_with_entrypoint(&context, "console_scripts", "python.py")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "python.py")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16955,11 +16962,10 @@ fn reject_windows_rewritten_python_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn reject_windows_rewritten_free_threaded_python_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel =
-        repacked_wheel_with_entrypoint(&context, "console_scripts", "pythonw3.13t.py")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "pythonw3.13t.py")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16974,10 +16980,10 @@ fn reject_windows_rewritten_free_threaded_python_wheel_entrypoint_name() -> Resu
 #[test]
 fn reject_pypy_major_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel = repacked_wheel_with_entrypoint(&context, "console_scripts", "pypy3")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "pypy3")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -16992,10 +16998,10 @@ fn reject_pypy_major_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn reject_windows_rewritten_pypy_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel = repacked_wheel_with_entrypoint(&context, "console_scripts", "pypy.py")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "pypy.py")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
-    exit_code: 2 (failure)
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 1 (failure)
     ----- stderr -----
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
@@ -17010,10 +17016,9 @@ fn reject_windows_rewritten_pypy_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn warn_normalized_activation_wheel_entrypoint_name() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel =
-        repacked_wheel_with_entrypoint(&context, "console_scripts", "nested/../activate.bash")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "nested/../activate.bash")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 1 package in [TIME]
@@ -17030,10 +17035,9 @@ fn warn_normalized_activation_wheel_entrypoint_name() -> Result<()> {
 #[test]
 fn accept_normalized_gui_wheel_entrypoint_paths() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel =
-        repacked_wheel_with_entrypoint(&context, "gui_scripts", "nested/../normalized-gui")?;
+    let wheel = wheel_with_entrypoint(&context, "gui_scripts", "nested/../normalized-gui")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 1 package in [TIME]
@@ -17057,10 +17061,9 @@ fn accept_normalized_gui_wheel_entrypoint_paths() -> Result<()> {
 #[test]
 fn accept_normalized_wheel_entrypoint_paths() -> Result<()> {
     let context = uv_test::test_context!("3.12");
-    let repacked_wheel =
-        repacked_wheel_with_entrypoint(&context, "console_scripts", "nested/../normalized-script")?;
+    let wheel = wheel_with_entrypoint(&context, "console_scripts", "nested/../normalized-script")?;
 
-    uv_snapshot!(context.filters(), context.pip_install().arg(&repacked_wheel), @"
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 1 package in [TIME]
@@ -17206,6 +17209,22 @@ fn offline_refresh_conflict_verbose() {
     ----- stderr -----
     DEBUG Searching for user configuration in: [UV_USER_CONFIG_DIR]/uv.toml
     DEBUG uv [VERSION] ([COMMIT] DATE)
+    error: the argument `--offline` cannot be used with `--refresh`
+    ");
+}
+
+/// Test that conflicting arguments remain visible with `-qq`.
+#[test]
+fn offline_refresh_conflict_silent() {
+    let context = uv_test::test_context!("3.12");
+
+    uv_snapshot!(context.filters(), context.pip_install()
+        .arg("tqdm")
+        .arg("--offline")
+        .arg("--refresh")
+        .arg("-qq"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
     error: the argument `--offline` cannot be used with `--refresh`
     ");
 }

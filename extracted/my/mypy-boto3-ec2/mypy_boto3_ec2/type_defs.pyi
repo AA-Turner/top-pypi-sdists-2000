@@ -63,6 +63,7 @@ from .literals import (
     AvailabilityModeType,
     AvailabilityZoneOptInStatusType,
     AvailabilityZoneStateType,
+    AwsOrganizationsFeatureStateValueType,
     BandwidthWeightingTypeType,
     BareMetalType,
     BatchStateType,
@@ -2039,6 +2040,10 @@ __all__ = (
     "DisableApplicationStatusCheckSuppressionResultTypeDef",
     "DisableAwsNetworkPerformanceMetricSubscriptionRequestTypeDef",
     "DisableAwsNetworkPerformanceMetricSubscriptionResultTypeDef",
+    "DisableAwsOrganizationsFeatureRequestTypeDef",
+    "DisableAwsOrganizationsFeatureResultTypeDef",
+    "DisableAwsOrganizationsManagementRequestTypeDef",
+    "DisableAwsOrganizationsManagementResultTypeDef",
     "DisableCapacityManagerRequestTypeDef",
     "DisableCapacityManagerResultTypeDef",
     "DisableEbsEncryptionByDefaultRequestTypeDef",
@@ -2166,6 +2171,10 @@ __all__ = (
     "EnableApplicationStatusCheckSuppressionResultTypeDef",
     "EnableAwsNetworkPerformanceMetricSubscriptionRequestTypeDef",
     "EnableAwsNetworkPerformanceMetricSubscriptionResultTypeDef",
+    "EnableAwsOrganizationsFeatureRequestTypeDef",
+    "EnableAwsOrganizationsFeatureResultTypeDef",
+    "EnableAwsOrganizationsManagementRequestTypeDef",
+    "EnableAwsOrganizationsManagementResultTypeDef",
     "EnableCapacityManagerRequestTypeDef",
     "EnableCapacityManagerResultTypeDef",
     "EnableEbsEncryptionByDefaultRequestTypeDef",
@@ -2293,6 +2302,8 @@ __all__ = (
     "GetAwsNetworkPerformanceDataRequestPaginateTypeDef",
     "GetAwsNetworkPerformanceDataRequestTypeDef",
     "GetAwsNetworkPerformanceDataResultTypeDef",
+    "GetAwsOrganizationsFeatureStateRequestTypeDef",
+    "GetAwsOrganizationsFeatureStateResultTypeDef",
     "GetCapacityManagerAttributesRequestTypeDef",
     "GetCapacityManagerAttributesResultTypeDef",
     "GetCapacityManagerMetricDataRequestPaginateTypeDef",
@@ -3056,6 +3067,7 @@ __all__ = (
     "OperatorRequestTypeDef",
     "OperatorResponseTypeDef",
     "OutpostLagTypeDef",
+    "OwnerOrganizationPathTypeDef",
     "PacketHeaderStatementRequestTypeDef",
     "PacketHeaderStatementTypeDef",
     "PaginatorConfigTypeDef",
@@ -6252,6 +6264,13 @@ class DisableAwsNetworkPerformanceMetricSubscriptionRequestTypeDef(TypedDict):
     Statistic: NotRequired[Literal["p50"]]
     DryRun: NotRequired[bool]
 
+class DisableAwsOrganizationsFeatureRequestTypeDef(TypedDict):
+    Feature: Literal["image-organization-path-stamping"]
+    DryRun: NotRequired[bool]
+
+class DisableAwsOrganizationsManagementRequestTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+
 class DisableCapacityManagerRequestTypeDef(TypedDict):
     DryRun: NotRequired[bool]
     ClientToken: NotRequired[str]
@@ -6608,6 +6627,14 @@ class EnableAwsNetworkPerformanceMetricSubscriptionRequestTypeDef(TypedDict):
     Statistic: NotRequired[Literal["p50"]]
     DryRun: NotRequired[bool]
 
+class EnableAwsOrganizationsFeatureRequestTypeDef(TypedDict):
+    Feature: Literal["image-organization-path-stamping"]
+    DryRun: NotRequired[bool]
+
+class EnableAwsOrganizationsManagementRequestTypeDef(TypedDict):
+    DryRun: NotRequired[bool]
+    Features: NotRequired[Sequence[Literal["image-organization-path-stamping"]]]
+
 class EnableCapacityManagerRequestTypeDef(TypedDict):
     OrganizationsAccess: NotRequired[bool]
     DryRun: NotRequired[bool]
@@ -6913,6 +6940,10 @@ class GetAssociatedIpv6PoolCidrsRequestTypeDef(TypedDict):
 class Ipv6CidrAssociationTypeDef(TypedDict):
     Ipv6Cidr: NotRequired[str]
     AssociatedResource: NotRequired[str]
+
+class GetAwsOrganizationsFeatureStateRequestTypeDef(TypedDict):
+    Feature: Literal["image-organization-path-stamping"]
+    DryRun: NotRequired[bool]
 
 class GetCapacityManagerAttributesRequestTypeDef(TypedDict):
     DryRun: NotRequired[bool]
@@ -7399,6 +7430,9 @@ class ImageRecycleBinInfoTypeDef(TypedDict):
     Description: NotRequired[str]
     RecycleBinEnterTime: NotRequired[datetime]
     RecycleBinExitTime: NotRequired[datetime]
+
+class OwnerOrganizationPathTypeDef(TypedDict):
+    Path: NotRequired[str]
 
 class ScanResultsTypeDef(TypedDict):
     HighestFindingSeverityLabel: NotRequired[SeverityLabelType]
@@ -9788,6 +9822,14 @@ class DisableAwsNetworkPerformanceMetricSubscriptionResultTypeDef(TypedDict):
     Output: bool
     ResponseMetadata: ResponseMetadataTypeDef
 
+class DisableAwsOrganizationsFeatureResultTypeDef(TypedDict):
+    Return: bool
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class DisableAwsOrganizationsManagementResultTypeDef(TypedDict):
+    Return: bool
+    ResponseMetadata: ResponseMetadataTypeDef
+
 class DisableCapacityManagerResultTypeDef(TypedDict):
     CapacityManagerStatus: CapacityManagerStatusType
     OrganizationsAccess: bool
@@ -9873,6 +9915,14 @@ class EnableAwsNetworkPerformanceMetricSubscriptionResultTypeDef(TypedDict):
     Output: bool
     ResponseMetadata: ResponseMetadataTypeDef
 
+class EnableAwsOrganizationsFeatureResultTypeDef(TypedDict):
+    Return: bool
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class EnableAwsOrganizationsManagementResultTypeDef(TypedDict):
+    Return: bool
+    ResponseMetadata: ResponseMetadataTypeDef
+
 class EnableCapacityManagerResultTypeDef(TypedDict):
     CapacityManagerStatus: CapacityManagerStatusType
     OrganizationsAccess: bool
@@ -9932,6 +9982,11 @@ class ExportClientVpnClientConfigurationResultTypeDef(TypedDict):
 
 class ExportTransitGatewayRoutesResultTypeDef(TypedDict):
     S3Location: str
+    ResponseMetadata: ResponseMetadataTypeDef
+
+class GetAwsOrganizationsFeatureStateResultTypeDef(TypedDict):
+    Feature: Literal["image-organization-path-stamping"]
+    State: AwsOrganizationsFeatureStateValueType
     ResponseMetadata: ResponseMetadataTypeDef
 
 class GetCapacityManagerAttributesResultTypeDef(TypedDict):
@@ -23064,6 +23119,7 @@ class ImageTypeDef(TypedDict):
     ImageWatermarks: NotRequired[list[ImageWatermarkTypeDef]]
     ScanResults: NotRequired[ScanResultsTypeDef]
     InstanceTypeSpecification: NotRequired[InstanceTypeSpecificationTypeDef]
+    OwnerOrganizationPaths: NotRequired[list[OwnerOrganizationPathTypeDef]]
     ImageId: NotRequired[str]
     ImageLocation: NotRequired[str]
     State: NotRequired[ImageStateType]

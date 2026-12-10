@@ -1184,6 +1184,9 @@ class SpaceInfo:
     Attributes:
         id (`str`):
             ID of the Space.
+        agent_instructions (`str`, *optional*):
+            URL of the Space's `agents.md`, with instructions for agents on how to use the Space. Only returned for Gradio
+            Spaces by [`space_info`] when no `expand` is passed.
         author (`str`, *optional*):
             Author of the Space.
         card_data (`SpaceCardData`, *optional*):
@@ -1233,6 +1236,7 @@ class SpaceInfo:
     """
 
     id: str
+    agent_instructions: str | None
     author: str | None
     card_data: SpaceCardData | None
     created_at: datetime | None
@@ -1307,6 +1311,7 @@ class SpaceInfo:
         self.datasets = kwargs.pop("datasets", None)
         self.region = kwargs.pop("region", None)
         self.resource_group = kwargs.pop("resourceGroup", None)
+        self.agent_instructions = kwargs.pop("agentInstructions", None)
         # backwards compatibility
         self.lastModified = self.last_modified
         self.cardData = self.card_data
@@ -2011,7 +2016,8 @@ class PaperInfo:
         self.title = kwargs.pop("title", None)
         self.source = kwargs.pop("source", None)
         self.summary = paper.pop("summary", None) or kwargs.pop("summary", None)
-        self.upvotes = paper.pop("upvotes", None) or kwargs.pop("upvotes", None)
+        upvotes = paper.pop("upvotes", None)
+        self.upvotes = upvotes if upvotes is not None else kwargs.pop("upvotes", None)
         self.discussion_id = paper.pop("discussionId", None) or kwargs.pop("discussionId", None)
         self.comments = kwargs.pop("numComments", 0)
         submitted_at = kwargs.pop("publishedAt", None) or kwargs.pop("submittedOnDailyAt", None)
@@ -4822,7 +4828,7 @@ class HfApi:
                 For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets.
             space_variables (`list[dict[str, str]]`, *optional*):
                 A list of public environment variables to set in your Space. Each item is in the form `{"key": ..., "value": ..., "description": ...}` where description is optional.
-                For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets-and-environment-variables.
+                For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets.
             space_volumes (`list[Volume]`, *optional*):
                 A list of [`Volume`] objects to mount in the Space at creation time. Each volume has a `type`
                 (`"bucket"`, `"model"`, `"dataset"`, or `"space"`), a `source` (repo or bucket ID), a `mount_path`
@@ -8429,7 +8435,7 @@ class HfApi:
         """Gets all variables from a Space.
 
         Variables allow to set environment variables to a Space without hardcoding them.
-        For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets-and-environment-variables
+        For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets
 
         Args:
             repo_id (`str`):
@@ -8460,7 +8466,7 @@ class HfApi:
         """Adds or updates a variable in a Space.
 
         Variables allow to set environment variables to a Space without hardcoding them.
-        For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets-and-environment-variables
+        For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets
 
         Args:
             repo_id (`str`):
@@ -8495,7 +8501,7 @@ class HfApi:
         """Deletes a variable from a Space.
 
         Variables allow to set environment variables to a Space without hardcoding them.
-        For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets-and-environment-variables
+        For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets
 
         Args:
             repo_id (`str`):
@@ -9223,7 +9229,7 @@ class HfApi:
                 A list of public environment variables to set in your Space. Each item is in
                 the form `{"key": ..., "value": ..., "description": ...}` where description
                 is optional. Only applicable if repo_type is "space".
-                For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets-and-environment-variables.
+                For more details, see https://huggingface.co/docs/hub/spaces-overview#managing-secrets.
             space_volumes (`list[Volume]`, *optional*):
                 A list of [`Volume`] objects to mount in the Space at duplication time. Each volume has a `type`
                 (`"bucket"`, `"model"`, `"dataset"`, or `"space"`), a `source` (repo or bucket ID), a `mount_path`
@@ -12832,9 +12838,9 @@ class HfApi:
                 46 characters max.
 
             network_aliases (`list[str]`, *optional*):
-                Aliases this job claims in its network group. Members reach the jobs claiming an alias at
-                `${HF_NETWORK_GROUP_PREFIX}<alias>`. Several jobs may claim the same alias. Lowercase alphanumerics
-                and dashes, 34 characters max, unique within the job. Requires `network_group`.
+                Aliases this job claims in its network group. Members reach the jobs claiming an alias by the bare
+                alias as hostname (e.g. `master`). Several jobs may claim the same alias. Lowercase alphanumerics and
+                dashes, 40 characters max, at most 10 per job, unique within the job. Requires `network_group`.
 
             resource_group_id (`str`, *optional*):
                 The ID of the resource group to create the Job in. Used to control access to resources within an
@@ -12879,7 +12885,7 @@ class HfApi:
 
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"  # resolved server-side to the authenticated user
         if name is None and not (labels and "name" in labels):
             name = _default_job_name_from_image(image, command)
         job_spec = _create_job_spec(
@@ -12925,7 +12931,7 @@ class HfApi:
         params: dict[str, Any] | None = None,
     ) -> Iterable[dict[str, Any]]:
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
 
         def has_job_finished() -> bool:
             # We don't use http_backoff: this is the authoritative check that
@@ -13146,7 +13152,7 @@ class HfApi:
             `Iterable[JobInfo]`: an iterable of [`JobInfo`] objects.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         params: list[tuple[str, Any]] = []
         if status is not None:
             statuses = [status] if isinstance(status, (str, JobStage)) else status
@@ -13230,7 +13236,7 @@ class HfApi:
             ```
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().get(
             f"{self.endpoint}/api/jobs/{namespace}/{job_id}",
             headers=self._build_hf_headers(token=token),
@@ -13334,7 +13340,7 @@ class HfApi:
         target_stages = set(stages) | set(TERMINAL_JOB_STAGES) if stages else set(TERMINAL_JOB_STAGES)
 
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         deadline = None if timeout is None else time.monotonic() + timeout
 
         def _wait_single(single_job_id: str) -> JobInfo:
@@ -13381,7 +13387,7 @@ class HfApi:
             [`JobInfo`]: The newly started Job.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().post(
             f"{self.endpoint}/api/jobs/{namespace}/{job_id}/duplicate",
             headers=self._build_hf_headers(token=token),
@@ -13412,7 +13418,7 @@ class HfApi:
                 Refer to: https://huggingface.co/docs/huggingface_hub/quick-start#authentication.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().post(
             f"{self.endpoint}/api/jobs/{namespace}/{job_id}/cancel",
             headers=self._build_hf_headers(token=token),
@@ -13451,7 +13457,7 @@ class HfApi:
             [`JobInfo`]: The updated Job.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().put(
             f"{self.endpoint}/api/jobs/{namespace}/{job_id}/expose",
             json=_build_expose_payload(expose, expose_public),
@@ -13494,7 +13500,7 @@ class HfApi:
             [`JobInfo`]: The updated Job info.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().put(
             f"{self.endpoint}/api/jobs/{namespace}/{job_id}/labels",
             headers=self._build_hf_headers(token=token),
@@ -13610,9 +13616,9 @@ class HfApi:
                 46 characters max.
 
             network_aliases (`list[str]`, *optional*):
-                Aliases this job claims in its network group. Members reach the jobs claiming an alias at
-                `${HF_NETWORK_GROUP_PREFIX}<alias>`. Several jobs may claim the same alias. Lowercase alphanumerics
-                and dashes, 34 characters max, unique within the job. Requires `network_group`.
+                Aliases this job claims in its network group. Members reach the jobs claiming an alias by the bare
+                alias as hostname (e.g. `master`). Several jobs may claim the same alias. Lowercase alphanumerics and
+                dashes, 40 characters max, at most 10 per job, unique within the job. Requires `network_group`.
 
             resource_group_id (`str`, *optional*):
                 The ID of the resource group to create the Job in. Used to control access to resources within an
@@ -13837,7 +13843,7 @@ class HfApi:
 
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         if name is None and not (labels and "name" in labels):
             name = _default_job_name_from_image(image, command)
 
@@ -13906,7 +13912,7 @@ class HfApi:
             `list[ScheduledJobInfo]`: a list of [`ScheduledJobInfo`] objects.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         params: dict[str, Any] = {}
         if labels:
             # The endpoint only supports a single `label` filter server-side. Send the first one to keep the
@@ -13960,7 +13966,7 @@ class HfApi:
             ```
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().get(
             f"{self.endpoint}/api/scheduled-jobs/{namespace}/{scheduled_job_id}",
             headers=self._build_hf_headers(token=token),
@@ -13991,7 +13997,7 @@ class HfApi:
                 Refer to: https://huggingface.co/docs/huggingface_hub/quick-start#authentication.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().delete(
             f"{self.endpoint}/api/scheduled-jobs/{namespace}/{scheduled_job_id}",
             headers=self._build_hf_headers(token=token),
@@ -14021,7 +14027,7 @@ class HfApi:
                 Refer to: https://huggingface.co/docs/huggingface_hub/quick-start#authentication.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().post(
             f"{self.endpoint}/api/scheduled-jobs/{namespace}/{scheduled_job_id}/suspend",
             headers=self._build_hf_headers(token=token),
@@ -14051,7 +14057,7 @@ class HfApi:
                 Refer to: https://huggingface.co/docs/huggingface_hub/quick-start#authentication.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().post(
             f"{self.endpoint}/api/scheduled-jobs/{namespace}/{scheduled_job_id}/resume",
             headers=self._build_hf_headers(token=token),
@@ -14101,7 +14107,7 @@ class HfApi:
             ```
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().post(
             f"{self.endpoint}/api/scheduled-jobs/{namespace}/{scheduled_job_id}/schedule",
             json={"schedule": schedule},
@@ -14144,7 +14150,7 @@ class HfApi:
                 HTTP 409 if another instance is already running and `concurrency` is disabled on the scheduled job.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().post(
             f"{self.endpoint}/api/scheduled-jobs/{namespace}/{scheduled_job_id}/run",
             headers=self._build_hf_headers(token=token),
@@ -14186,7 +14192,7 @@ class HfApi:
             [`ScheduledJobInfo`]: The updated scheduled Job info.
         """
         if namespace is None:
-            namespace = self.whoami(token=token)["name"]
+            namespace = "me"
         response = get_session().put(
             f"{self.endpoint}/api/scheduled-jobs/{namespace}/{scheduled_job_id}/labels",
             headers=self._build_hf_headers(token=token),
@@ -14407,9 +14413,6 @@ class HfApi:
             uv_args += ["--python", python]
         script_args = script_args or []
 
-        if namespace is None:
-            namespace = self.whoami(token=token)["name"]
-
         # Find the local files to pass to the job
         # `os.path.isfile` returns False for arguments too long to be a path (e.g. a JSON string),
         # while `Path.is_file` raises OSError on Python < 3.14
@@ -14457,6 +14460,9 @@ class HfApi:
                 f"Mount path {constants.HF_JOBS_ARTIFACTS_MOUNT_PATH!r} is reserved for Jobs artifacts when running local scripts. Mount your volume at a different path."
             )
 
+        # The bucket id ends up in the job spec, so it needs the real namespace (not "me")
+        if namespace is None:
+            namespace = self.whoami(token=token)["name"]
         extra_volumes = self._upload_scripts_to_bucket(
             namespace=namespace,
             remote_to_local_file_names=remote_to_local_file_names,
@@ -14611,6 +14617,7 @@ class HfApi:
         visibility: Literal["public", "private"] | None = None,
         resource_group_id: str | None = None,
         region: REPO_REGIONS | None = None,
+        description: str | None = None,
         exist_ok: bool = False,
         token: bool | str | None = None,
     ) -> BucketUrl:
@@ -14635,6 +14642,8 @@ class HfApi:
             region (`Literal["us", "eu"]`, *optional*):
                 Cloud region in which to create the bucket. Can be one of `"us"` or `"eu"`. If not specified, the bucket will be
                 created in the default region. Requires Team plan or above.
+            description (`str`, *optional*):
+                Free-text description of the bucket (max 500 characters).
             exist_ok (`bool`, *optional*, defaults to `False`):
                 If `True`, do not raise an error if the bucket already exists.
             token (`bool` or `str`, *optional*):
@@ -14664,6 +14673,9 @@ class HfApi:
 
             >>> create_bucket(bucket_id="my-bucket", region="us")
             BucketUrl(...)
+
+            >>> create_bucket(bucket_id="my-bucket", description="Training checkpoints")
+            BucketUrl(...)
             ```
         """
         from ._buckets import BucketUrl, _parse_bucket_uri
@@ -14677,6 +14689,8 @@ class HfApi:
             payload["resourceGroupId"] = resource_group_id
         if region is not None:
             payload["region"] = region
+        if description is not None:
+            payload["description"] = description
 
         if "/" not in bucket_id:
             namespace, name = "me", bucket_id  # "me" namespace refers to the current user
@@ -14913,18 +14927,20 @@ class HfApi:
         self,
         bucket_id: str,
         *,
-        private: bool,
+        private: bool | None = None,
+        description: str | None = None,
         token: bool | str | None = None,
     ) -> None:
         """Update the settings of a bucket on the Hub.
 
-        Currently, the only supported setting is the bucket's visibility.
-
         Args:
             bucket_id (`str`):
                 The ID of the bucket (e.g. `"username/my-bucket"`).
-            private (`bool`):
-                Whether to make the bucket private.
+            private (`bool`, *optional*):
+                Whether to make the bucket private. If `None` (default), the visibility is not changed.
+            description (`str`, *optional*):
+                Free-text description of the bucket (max 500 characters). Pass an empty string to remove it.
+                If `None` (default), the description is not changed.
             token (`bool` or `str`, *optional*):
                 A valid user access token (string). Defaults to the locally saved
                 token, which is the recommended method for authentication (see
@@ -14934,22 +14950,34 @@ class HfApi:
         Raises:
             [`~errors.BucketNotFoundError`]: If the bucket cannot be found. This may be because it doesn't exist,
             or because it is set to `private` and you do not have access.
+            `ValueError`: If neither `private` nor `description` is provided.
 
         Example:
             ```python
             >>> from huggingface_hub import update_bucket_settings
 
-            >>> # Make a bucket public
-            >>> update_bucket_settings(bucket_id="Wauplin/first-bucket", private=False)
-
-            >>> # Make it private again
+            >>> # Make a bucket private
             >>> update_bucket_settings(bucket_id="Wauplin/first-bucket", private=True)
+
+            >>> # Set its description
+            >>> update_bucket_settings(bucket_id="Wauplin/first-bucket", description="Training checkpoints")
+
+            >>> # Remove the description
+            >>> update_bucket_settings(bucket_id="Wauplin/first-bucket", description="")
             ```
         """
+        payload: dict[str, Any] = {}
+        if private is not None:
+            payload["private"] = private
+        if description is not None:
+            payload["description"] = description
+        if not payload:
+            raise ValueError("At least one of `private` or `description` must be provided.")
+
         response = get_session().put(
             f"{self.endpoint}/api/buckets/{bucket_id}/settings",
             headers=self._build_hf_headers(token=token),
-            json={"private": private},
+            json=payload,
         )
         hf_raise_for_status(response)
 
@@ -15401,7 +15429,9 @@ class HfApi:
                 The ID of the bucket (e.g. `"username/my-bucket"`).
             add (`list` of `tuple`, *optional*):
                 Files to upload. Each element is a `(source, destination)` tuple where `source` is a path to a local
-                file (`str` or `Path`) or raw `bytes` content, and `destination` is the path in the bucket.
+                file (`str` or `Path`) or raw `bytes` content, and `destination` is the path in the bucket. When
+                uploading a local file, its modification time and POSIX file mode (permission bits, except on
+                Windows) are stored alongside it. Symlinks are followed and uploaded as regular files.
             copy (`list` of `tuple`, *optional*):
                 Files to copy by xet hash. Each element is a `(source_repo_type, source_repo_id, xet_hash,
                 destination)` tuple where:
@@ -15629,6 +15659,8 @@ class HfApi:
                     }
                     if op.content_type is not None:
                         payload["contentType"] = op.content_type
+                    if op.mode is not None:
+                        payload["mode"] = op.mode
                 elif isinstance(op, _BucketCopyFile):
                     payload = {
                         "type": "copyFile",
@@ -15684,7 +15716,7 @@ class HfApi:
                 To disable authentication, pass `False`.
 
         Returns:
-            [`BucketFileMetadata`]: The file metadata containing size and xet information.
+            [`BucketFileMetadata`]: The file metadata containing size, xet information and POSIX file mode (if set).
 
         Example:
             ```python
@@ -15719,7 +15751,10 @@ class HfApi:
         if size is None:
             raise ValueError(f"Could not get size for '{remote_path}' in bucket '{bucket_id}'.")
 
-        return BucketFileMetadata(size=int(size), xet_file_data=xet_file_data)
+        mode = response.headers.get(constants.HUGGINGFACE_HEADER_X_FILE_MODE)
+        return BucketFileMetadata(
+            size=int(size), xet_file_data=xet_file_data, mode=int(mode) if mode is not None else None
+        )
 
     @validate_hf_hub_args
     def download_bucket_files(

@@ -49,6 +49,26 @@ fn tool_install_git_path(bin_dir: &ChildPath) -> OsString {
     std::env::join_paths(paths).unwrap()
 }
 
+/// A symlink loop produces a lookup error even when the tests run as root.
+#[cfg(unix)]
+#[test]
+fn tool_install_inaccessible_unnamed_requirement() -> Result<()> {
+    let context = uv_test::test_context!("3.12")
+        .with_tool_dirs()
+        .with_filter((
+            r"(?:Too many levels of symbolic links|Symbolic link loop) \(os error \d+\)",
+            "Too many levels of symbolic links",
+        ));
+    fs_err::os::unix::fs::symlink("loop", context.temp_dir.join("loop"))?;
+    uv_snapshot!(context.filters(), context.tool_install().arg("./loop/source.tar.gz"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: Failed to inspect source distribution
+      cause: failed to query metadata of file `[TEMP_DIR]/loop/source.tar.gz`: Too many levels of symbolic links
+    ");
+    Ok(())
+}
+
 #[test]
 fn tool_install() {
     let context = uv_test::test_context!("3.12")
@@ -5383,7 +5403,7 @@ async fn tool_install_default_credentials() -> Result<()> {
     uv_snapshot!(context.filters(), context.tool_upgrade()
         .arg("executable-application")
         .env(EnvVars::PATH, bin_dir.as_os_str()), @"
-    exit_code: 1 (failure)
+    exit_code: 2 (failure)
     ----- stderr -----
     error: Failed to upgrade executable-application
       cause: Failed to fetch: http://[LOCALHOST]/basic-auth/simple/executable-application/
@@ -5473,14 +5493,7 @@ fn tool_install_publish_url_receipt() -> Result<()> {
 /// Test installing a tool with `--with-executables-from`.
 #[test]
 fn tool_install_with_executables_from() -> Result<()> {
-    let index = PackseServer::from_toml(indoc! {r#"
-        name = "tool-executables"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let index = PackseServer::from_inline_toml(indoc! {r#"
         [packages.main-tool.versions."1.0.0"]
         requires_python = ">=3.11"
         sdist = false
@@ -5565,14 +5578,7 @@ fn tool_install_with_executables_from() -> Result<()> {
 
 #[test]
 fn tool_install_sdist_entry_point() -> Result<()> {
-    let index = PackseServer::from_toml(indoc! {r#"
-        name = "sdist-entry-point"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let index = PackseServer::from_inline_toml(indoc! {r#"
         [packages.scenario-tool.versions."1.0.0"]
         wheel = false
         entry_points = ["scenario.tool"]

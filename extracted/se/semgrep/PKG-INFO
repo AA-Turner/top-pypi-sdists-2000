@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: semgrep
-Version: 1.188.0
+Version: 1.189.0
 Summary: Lightweight static analysis for many languages. Find bug variants with patterns that look like source code.
 Author-email: "Semgrep Inc." <support@semgrep.com>
 License-Expression: LGPL-2.1-or-later
@@ -18,6 +18,7 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Security
 Classifier: Topic :: Software Development :: Quality Assurance
 Requires-Python: >=3.10
@@ -51,7 +52,7 @@ Requires-Dist: tomli~=2.4.0
 Requires-Dist: typing-extensions~=4.2
 Requires-Dist: urllib3~=2.0
 Requires-Dist: wcmatch~=8.3
-Requires-Dist: pywin32==311; sys_platform == "win32"
+Requires-Dist: pywin32==312; sys_platform == "win32"
 Dynamic: license-file
 
 <br />

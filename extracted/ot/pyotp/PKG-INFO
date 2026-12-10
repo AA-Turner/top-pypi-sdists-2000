@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: PyOTP
-Version: 2.12.4
+Version: 2.12.5
 Summary: Python One Time Password Library
 Project-URL: Homepage, https://github.com/pyauth/pyotp
 Project-URL: Documentation, https://github.com/pyauth/pyotp

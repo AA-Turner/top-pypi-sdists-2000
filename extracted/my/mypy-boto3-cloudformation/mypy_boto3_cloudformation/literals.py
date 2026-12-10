@@ -442,7 +442,7 @@ TypeRegistrationCompleteWaiterName = Literal["type_registration_complete"]
 TypeTestsStatusType = Literal["FAILED", "IN_PROGRESS", "NOT_TESTED", "PASSED"]
 ValidationStatusType = Literal["FAILED", "SKIPPED"]
 VersionBumpType = Literal["MAJOR", "MINOR"]
-VisibilityType = Literal["PRIVATE", "PUBLIC"]
+VisibilityType = Literal["ORG", "PRIVATE", "PUBLIC"]
 WarningTypeType = Literal[
     "EXCLUDED_PROPERTIES",
     "EXCLUDED_RESOURCES",
@@ -466,6 +466,7 @@ ServiceName = Literal[
     "amp",
     "amplify",
     "amplifybackend",
+    "amplifygen3",
     "amplifyuibuilder",
     "apigateway",
     "apigatewaymanagementapi",
@@ -489,6 +490,7 @@ ServiceName = Literal[
     "arc-region-switch",
     "arc-zonal-shift",
     "artifact",
+    "assurance",
     "athena",
     "auditmanager",
     "autoscaling",
@@ -568,6 +570,7 @@ ServiceName = Literal[
     "connecthealth",
     "connectparticipant",
     "connectscheduling",
+    "context",
     "continuum",
     "controlcatalog",
     "controltower",
@@ -761,6 +764,7 @@ ServiceName = Literal[
     "osis",
     "outposts",
     "partnercentral-account",
+    "partnercentral-analytics",
     "partnercentral-benefits",
     "partnercentral-channel",
     "partnercentral-marketing",
@@ -866,6 +870,7 @@ ServiceName = Literal[
     "sso",
     "sso-admin",
     "sso-oidc",
+    "startups",
     "stepfunctions",
     "storagegateway",
     "sts",

@@ -56,6 +56,12 @@ __all__ = (
     "LambdaServiceName",
     "LastUpdateStatusReasonCodeType",
     "LastUpdateStatusType",
+    "LayerActiveWaiterName",
+    "LayerLastUpdateStatusReasonCodeType",
+    "LayerStateFilterType",
+    "LayerStateReasonCodeType",
+    "LayerStateType",
+    "LayerUpdatedWaiterName",
     "ListAliasesPaginatorName",
     "ListCapacityProvidersPaginatorName",
     "ListCodeSigningConfigsPaginatorName",
@@ -204,6 +210,12 @@ LastUpdateStatusReasonCodeType = Literal[
     "VcpuLimitExceeded",
 ]
 LastUpdateStatusType = Literal["Failed", "InProgress", "Successful"]
+LayerActiveWaiterName = Literal["layer_active"]
+LayerLastUpdateStatusReasonCodeType = Literal["InternalError"]
+LayerStateFilterType = Literal["Active", "Deleting", "Failed", "None", "Pending"]
+LayerStateReasonCodeType = Literal["InternalError"]
+LayerStateType = Literal["Active", "Deleting", "Failed", "Pending"]
+LayerUpdatedWaiterName = Literal["layer_updated"]
 ListAliasesPaginatorName = Literal["list_aliases"]
 ListCapacityProvidersPaginatorName = Literal["list_capacity_providers"]
 ListCodeSigningConfigsPaginatorName = Literal["list_code_signing_configs"]
@@ -851,6 +863,8 @@ WaiterName = Literal[
     "function_exists",
     "function_updated",
     "function_updated_v2",
+    "layer_active",
+    "layer_updated",
     "published_version_active",
 ]
 RegionName = Literal[

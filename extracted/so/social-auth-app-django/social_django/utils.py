@@ -92,7 +92,7 @@ def is_launch_bridge_enabled(bridge: LaunchBridge | str) -> bool:
 def is_safe_url(
     url: str | None,
     allowed_hosts: Container[str] | None = None,
-    require_https: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument]
+    require_https: bool = False,  # ruff: ignore[boolean-annotated-positional-parameter]
 ) -> bool:
     """
     Check if a URL is safe for redirection.
@@ -480,7 +480,7 @@ def get_app_launch_forwarded_params(request: HttpRequest, backend: Any = None) -
     Returns query parameters that app_launch forwards to `social:begin`.
 
     Only parameters named in the `SOCIAL_AUTH_APP_LAUNCH_FORWARDED_PARAMS` setting are
-    forwarded. Parameters set by app_launch itself (`iss`, `next`, and the CSRF token)
+    forwarded. Reserved parameters (`iss`, `next`, `idp_launch`, and the CSRF token)
     are never forwarded from the query string.
 
     Args:

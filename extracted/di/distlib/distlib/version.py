@@ -150,7 +150,8 @@ class Matcher(object):
     @property
     def exact_version(self):
         result = None
-        if len(self._parts) == 1 and self._parts[0][0] in ('==', '==='):
+        if (len(self._parts) == 1 and self._parts[0][0] in ('==', '===')
+                and not self._parts[0][2]):
             result = self._parts[0][1]
         return result
 
@@ -177,7 +178,7 @@ class Matcher(object):
 
 
 PEP440_VERSION_RE = re.compile(r'^v?([0-9]+!)?([0-9]+(\.[0-9]+)*)((a|alpha|b|beta|c|rc|pre|preview)([0-9]+)?)?'
-                               r'(\.(post|r|rev)([0-9]+)?)?([._-]?(dev)([0-9]+)?)?'
+                               r'(\.(post|r|rev)([0-9]+)?)?([._-]?(dev)[._-]?([0-9]+)?)?'
                                r'(\+([a-zA-Z0-9]+([._-][a-zA-Z0-9]+)*))?$', re.I | getattr(re, 'ASCII', 0))
 
 _PRE_RELEASE_TAGS = {'alpha': 'a', 'beta': 'b', 'c': 'rc', 'pre': 'rc', 'preview': 'rc'}
@@ -191,8 +192,14 @@ def _pep_440_key(s, match=None, release=None):
         raise UnsupportedVersionError('Not a valid version: %s' % s)
     groups = m.groups()
     nums = release if release is not None else tuple(map(int, groups[1].split('.')))
-    while len(nums) > 1 and nums[-1] == 0:
-        nums = nums[:-1]
+    # Strip trailing-zero release segments (keeping at least one component) in a
+    # single pass. Slicing one element off at a time rebuilt the whole tuple on
+    # every iteration, which is O(n^2) for a version with many trailing zeros and
+    # lets a crafted version string from package metadata stall the parser (CWE-407).
+    end = len(nums)
+    while end > 1 and nums[end - 1] == 0:
+        end -= 1
+    nums = nums[:end]
 
     if not groups[0]:
         epoch = 0
@@ -307,6 +314,26 @@ def _match_prefix(x, y):
     return x[n] == '.'
 
 
+def _match_release_prefix(version, constraint, epoch=None):
+    """Whether the release segment of ``version`` starts with that of ``constraint``, as in ``==1.2.*``.
+
+    The epochs must be equal, and the release of the version is padded with zeros, so ``1`` matches ``==1.0.*``.
+    Pre-releases, post-releases and development releases of a matching release match too.
+    """
+    c = PEP440_VERSION_RE.match(str(constraint).strip())
+    v = PEP440_VERSION_RE.match(str(version).strip())
+    if c is None or v is None or c.group(4) or c.group(7) or c.group(10) or c.group(13):
+        return _match_prefix(version, constraint)
+    c_epoch = int(c.group(1)[:-1]) if c.group(1) else 0
+    if epoch is not None:
+        c_epoch = epoch
+    v_epoch = int(v.group(1)[:-1]) if v.group(1) else 0
+    c_release = tuple(map(int, c.group(2).split('.')))
+    v_release = tuple(map(int, v.group(2).split('.')))
+    v_release += (0,) * (len(c_release) - len(v_release))
+    return c_epoch == v_epoch and v_release[:len(c_release)] == c_release
+
+
 class NormalizedMatcher(Matcher):
     version_class = NormalizedVersion
 
@@ -340,17 +367,20 @@ class NormalizedMatcher(Matcher):
         version, constraint = self._adjust_local(version, constraint, prefix)
         if version >= constraint:
             return False
-        release_clause = constraint._release_clause
-        pfx = '.'.join([str(i) for i in release_clause])
-        return not _match_prefix(version, pfx)
+        # PEP 440: <V excludes the pre-releases of V itself, unless V is one
+        if constraint.is_prerelease or not version.is_prerelease:
+            return True
+        return version < self.version_class(constraint._string.split('+', 1)[0] + '.dev0')
 
     def _match_gt(self, version, constraint, prefix):
         version, constraint = self._adjust_local(version, constraint, prefix)
         if version <= constraint:
             return False
-        release_clause = constraint._release_clause
-        pfx = '.'.join([str(i) for i in release_clause])
-        return not _match_prefix(version, pfx)
+        # PEP 440: >V excludes the post-releases of V itself, unless V is a
+        # post-release or a development release
+        if constraint._parts[3:5] != (('_',), ('final',)):
+            return True
+        return version._parts[3] == ('_',) or version._parts[:3] != constraint._parts[:3]
 
     def _match_le(self, version, constraint, prefix):
         version, constraint = self._adjust_local(version, constraint, prefix)
@@ -365,7 +395,7 @@ class NormalizedMatcher(Matcher):
         if not prefix:
             result = (version == constraint)
         else:
-            result = _match_prefix(version, constraint)
+            result = _match_release_prefix(version, constraint)
         return result
 
     def _match_arbitrary(self, version, constraint, prefix):
@@ -376,7 +406,7 @@ class NormalizedMatcher(Matcher):
         if not prefix:
             result = (version != constraint)
         else:
-            result = not _match_prefix(version, constraint)
+            result = not _match_release_prefix(version, constraint)
         return result
 
     def _match_compatible(self, version, constraint, prefix):
@@ -391,7 +421,7 @@ class NormalizedMatcher(Matcher):
         if len(release_clause) > 1:
             release_clause = release_clause[:-1]
         pfx = '.'.join([str(i) for i in release_clause])
-        return _match_prefix(version, pfx)
+        return _match_release_prefix(version, pfx, constraint._parts[0])
 
 
 _REPLACEMENTS = (
@@ -749,7 +779,7 @@ class VersionScheme(object):
 _SCHEMES = {
     'normalized': VersionScheme(_normalized_key, NormalizedMatcher,
                                 _suggest_normalized_version),
-    'legacy': VersionScheme(_legacy_key, LegacyMatcher, lambda self, s: s),
+    'legacy': VersionScheme(_legacy_key, LegacyMatcher, lambda s: s),
     'semantic': VersionScheme(_semantic_key, SemanticMatcher,
                               _suggest_semantic_version),
 }

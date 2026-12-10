@@ -48,10 +48,6 @@ SPECIAL_OBJ = re.compile("^_{2}[a-z]+_{2}$")
 FUTURE = "__future__"
 # regexp for ignored argument name
 IGNORED_ARGUMENT_NAMES = re.compile("_.*|^ignored_|^unused_")
-# In Python 3.7 abc has a Python implementation which is preferred
-# by astroid. Unfortunately this also messes up our explicit checks
-# for `abc`
-METACLASS_NAME_TRANSFORMS = {"_py_abc": "abc"}
 BUILTIN_RANGE = "builtins.range"
 TYPING_MODULE = "typing"
 
@@ -676,6 +672,7 @@ class NamesConsumer:
         self.to_consume = copy.copy(node.locals)
         self.consumed = {}
         self.consumed_uncertain = defaultdict(list)
+        self.consumed_via_else_continue: dict[str, nodes.NodeNG] = {}
 
         self.names_under_always_false_test: set[str] = set()
         self.names_defined_under_one_branch_only: set[str] = set()
@@ -707,6 +704,15 @@ scope_type : {self.scope_type}
             self.to_consume[name] = unconsumed
         else:
             del self.to_consume[name]
+
+    def restore_for_recheck(self, name: str) -> None:
+        """Restore ``name`` so uses outside an exempting scope are rechecked."""
+        self.consumed_via_else_continue.pop(name, None)
+        self.consumed.pop(name, None)
+        self.to_consume[name] = copy.copy(self.node.locals[name])
+        self.consumed_uncertain.pop(name, None)
+        self.names_under_always_false_test.discard(name)
+        self.names_defined_under_one_branch_only.discard(name)
 
     def get_next_to_consume(self, node: nodes.Name) -> list[nodes.NodeNG] | None:
         """Return a list of the nodes that define `node` from this scope.
@@ -760,9 +766,13 @@ scope_type : {self.scope_type}
                 or n.statement().parent_of(node)
             ]
 
+        uncertain_nodes_from_if = []
+        uncertain_nodes_from_try = []
+
         # Filter out assignments guarded by always false conditions
         if found_nodes:
             uncertain_nodes = self._uncertain_nodes_if_tests(found_nodes, node)
+            uncertain_nodes_from_if = uncertain_nodes
             self.consumed_uncertain[node.name] += uncertain_nodes
             uncertain_nodes_set = set(uncertain_nodes)
             found_nodes = [n for n in found_nodes if n not in uncertain_nodes_set]
@@ -774,6 +784,7 @@ scope_type : {self.scope_type}
                 found_nodes, node, node_statement
             )
             self.consumed_uncertain[node.name] += uncertain_nodes
+            uncertain_nodes_from_try.extend(uncertain_nodes)
             uncertain_nodes_set = set(uncertain_nodes)
             found_nodes = [n for n in found_nodes if n not in uncertain_nodes_set]
 
@@ -786,6 +797,7 @@ scope_type : {self.scope_type}
                 )
             )
             self.consumed_uncertain[node.name] += uncertain_nodes
+            uncertain_nodes_from_try.extend(uncertain_nodes)
             uncertain_nodes_set = set(uncertain_nodes)
             found_nodes = [n for n in found_nodes if n not in uncertain_nodes_set]
 
@@ -798,8 +810,23 @@ scope_type : {self.scope_type}
                 )
             )
             self.consumed_uncertain[node.name] += uncertain_nodes
+            uncertain_nodes_from_try.extend(uncertain_nodes)
             uncertain_nodes_set = set(uncertain_nodes)
             found_nodes = [n for n in found_nodes if n not in uncertain_nodes_set]
+
+        # A bare annotation does not supply a value when all assignments may
+        # fail in try/except control flow. Preserve existing if/elif inference.
+        if (
+            uncertain_nodes_from_try
+            and not uncertain_nodes_from_if
+            and found_nodes
+            and all(
+                isinstance(n.parent, nodes.AnnAssign) and n.parent.value is None
+                for n in found_nodes
+            )
+        ):
+            self.consumed_uncertain[node.name] += found_nodes
+            found_nodes = []
 
         return found_nodes
 
@@ -954,7 +981,7 @@ scope_type : {self.scope_type}
                 continue
 
             outer_if = all_if[-1]
-            if NamesConsumer._node_guarded_by_same_test(node, outer_if):
+            if NamesConsumer._node_guarded_by_same_test(node, outer_if, other_node):
                 continue
 
             # Name defined in the if/else control flow
@@ -966,12 +993,99 @@ scope_type : {self.scope_type}
         return uncertain_nodes
 
     @staticmethod
-    def _node_guarded_by_same_test(node: nodes.NodeNG, other_if: nodes.If) -> bool:
+    def _flatten_and_conjuncts(expr: nodes.NodeNG) -> list[nodes.NodeNG]:
+        """Flatten nested ``and`` BoolOp expressions into individual conjuncts."""
+        if isinstance(expr, nodes.BoolOp) and expr.op == "and":
+            conjuncts: list[nodes.NodeNG] = []
+            for value in expr.values:
+                conjuncts.extend(NamesConsumer._flatten_and_conjuncts(value))
+            return conjuncts
+        return [expr]
+
+    @staticmethod
+    def _has_intervening_reassignment(
+        expr: nodes.NodeNG,
+        other_if: nodes.If,
+        ancestor: nodes.If | nodes.IfExp,
+    ) -> bool:
+        """Return True if any name in ``expr`` is reassigned or deleted between
+        ``other_if`` and ``ancestor`` in the same frame.
+        """
+        frame = other_if.frame()
+        names = {n.name for n in expr.nodes_of_class(nodes.Name)}
+        if isinstance(expr, nodes.AssignName):
+            names.add(expr.name)
+        return any(
+            other_if.lineno < assign_node.lineno <= ancestor.test.end_lineno
+            for name in names
+            for assign_node in frame.locals.get(name, ())
+        )
+
+    @staticmethod
+    def _guarded_by_and_condition(
+        node: nodes.NodeNG,
+        other_if: nodes.If,
+        other_if_test: nodes.NodeNG,
+        other_node: nodes.NodeNG,
+        ancestor: nodes.If | nodes.IfExp,
+    ) -> bool:
+        """Return True if ``ancestor`` guards ``node`` with an ``and`` condition
+        that implies ``other_if_test`` with no intervening reassignments.
+        """
+        if not (
+            isinstance(ancestor.test, nodes.BoolOp)
+            and ancestor.test.op == "and"
+            and other_if.frame() is ancestor.frame()
+            and other_if.lineno < ancestor.lineno
+            and any(
+                stmt is other_node or stmt.parent_of(other_node)
+                for stmt in other_if.body
+            )
+        ):
+            return False
+
+        in_body = (
+            any(stmt is node or stmt.parent_of(node) for stmt in ancestor.body)
+            if isinstance(ancestor, nodes.If)
+            else ancestor.body is node or ancestor.body.parent_of(node)
+        )
+        all_conjuncts = NamesConsumer._flatten_and_conjuncts(ancestor.test)
+        if in_body:
+            guard_conjuncts = all_conjuncts
+        elif ancestor.test.parent_of(node):
+            use_idx = next(
+                idx
+                for idx, conjunct in enumerate(all_conjuncts)
+                if conjunct is node or conjunct.parent_of(node)
+            )
+            guard_conjuncts = all_conjuncts[:use_idx]
+        else:
+            return False
+
+        required = {
+            c.as_string() for c in NamesConsumer._flatten_and_conjuncts(other_if_test)
+        }
+        available = {c.as_string() for c in guard_conjuncts}
+        if not required.issubset(available):
+            return False
+
+        return not NamesConsumer._has_intervening_reassignment(
+            other_if_test, other_if, ancestor
+        )
+
+    @staticmethod
+    def _node_guarded_by_same_test(
+        node: nodes.NodeNG,
+        other_if: nodes.If,
+        other_node: nodes.NodeNG,
+    ) -> bool:
         """Identify if `node` is guarded by an equivalent test as `other_if`.
 
-        Two tests are equivalent if their string representations are identical
-        or if their inferred values consist only of constants and those constants
-        are identical, and the if test guarding `node` is not a Name.
+        Two tests are equivalent if their string representations are identical,
+        if `node` is guarded by an `and`-ed condition implying `other_if`'s test
+        with no intervening reassignments, or if their inferred values consist
+        only of constants and those constants are identical, and the if test
+        guarding `node` is not a Name.
         """
         if isinstance(other_if.test, nodes.NamedExpr):
             other_if_test = other_if.test.target
@@ -983,6 +1097,10 @@ scope_type : {self.scope_type}
             if not isinstance(ancestor, (nodes.If, nodes.IfExp)):
                 continue
             if ancestor.test.as_string() == other_if_test_as_string:
+                return True
+            if NamesConsumer._guarded_by_and_condition(
+                node, other_if, other_if_test, other_node, ancestor
+            ):
                 return True
             if isinstance(ancestor.test, nodes.Name):
                 continue
@@ -1001,8 +1119,8 @@ scope_type : {self.scope_type}
 
         return False
 
-    @staticmethod
     def _uncertain_nodes_in_except_blocks(
+        self,
         found_nodes: list[nodes.NodeNG],
         node: nodes.NodeNG,
         node_statement: _base_nodes.Statement,
@@ -1047,6 +1165,7 @@ scope_type : {self.scope_type}
                 and isinstance(node_statement.parent, (nodes.For, nodes.While))
                 and closest_try_except.parent.parent_of(node_statement)
             ):
+                self.consumed_via_else_continue[node.name] = closest_try_except.parent
                 continue
 
             if try_block_returns or else_block_returns or else_block_exits:
@@ -1558,8 +1677,12 @@ class VariablesChecker(BaseChecker):
                     )
                     break
 
+    visit_asyncfor = visit_for
+
     def leave_for(self, node: nodes.For) -> None:
         self._store_type_annotation_names(node)
+
+    leave_asyncfor = leave_for
 
     def visit_module(self, node: nodes.Module) -> None:
         """Visit module : update consumption analysis variable
@@ -1590,7 +1713,6 @@ class VariablesChecker(BaseChecker):
         """Leave module: check globals."""
         assert len(self._to_consume) == 1
 
-        self._check_metaclasses(node)
         not_consumed = self._to_consume.pop().to_consume
         # attempt to check for __all__ if defined
         if "__all__" in node.locals:
@@ -1608,6 +1730,7 @@ class VariablesChecker(BaseChecker):
 
     def visit_classdef(self, node: nodes.ClassDef) -> None:
         """Visit class: update consumption analysis variable."""
+        self._check_metaclass(node)
         self._to_consume.append(NamesConsumer(node, "class"))
 
     def leave_classdef(self, node: nodes.ClassDef) -> None:
@@ -1721,8 +1844,6 @@ class VariablesChecker(BaseChecker):
 
     def leave_functiondef(self, node: nodes.FunctionDef) -> None:
         """Leave function: check function's locals are consumed."""
-        self._check_metaclasses(node)
-
         if node.type_comment_returns:
             self._store_type_annotation_node(node.type_comment_returns)
         if node.type_comment_args:
@@ -1993,6 +2114,13 @@ class VariablesChecker(BaseChecker):
         base_scope_type: str,
     ) -> tuple[VariableVisitConsumerAction, list[nodes.NodeNG] | None]:
         """Checks a consumer for conditions that should trigger messages."""
+        if (
+            exempting_scope := current_consumer.consumed_via_else_continue.get(
+                node.name
+            )
+        ) is not None and not exempting_scope.parent_of(node):
+            current_consumer.restore_for_recheck(node.name)
+
         # If the name has already been consumed, only check it's not a loop
         # variable used outside the loop.
         if node.name in current_consumer.consumed:
@@ -2323,7 +2451,7 @@ class VariablesChecker(BaseChecker):
         "unbalanced-tuple-unpacking",
         "unpacking-non-sequence",
         "self-cls-assignment",
-        "unbalanced_dict_unpacking",
+        "unbalanced-dict-unpacking",
     )
     def visit_assign(self, node: nodes.Assign) -> None:
         """Check unbalanced tuple unpacking for assignments and unpacking
@@ -2360,6 +2488,8 @@ class VariablesChecker(BaseChecker):
 
     def leave_with(self, node: nodes.With) -> None:
         self._store_type_annotation_names(node)
+
+    leave_asyncwith = leave_with
 
     def visit_arguments(self, node: nodes.Arguments) -> None:
         for annotation in node.type_comment_args:
@@ -2820,13 +2950,17 @@ class VariablesChecker(BaseChecker):
 
     # pylint: disable-next=too-many-branches,too-many-statements
     def _loopvar_name(self, node: nodes.Name) -> None:
+        scope = node.scope()
+        # Annotations and defaults in the signature of a function are evaluated
+        # outside of its body, so they cannot use a loop variable.
+        if self._defined_in_function_definition(node, scope):
+            return
         # filter variables according to node's scope
         astmts = [s for s in node.lookup(node.name)[1] if hasattr(s, "assign_type")]
         # If this variable usage exists inside a function definition
         # that exists in the same loop,
         # the usage is safe because the function will not be defined either if
         # the variable is not defined.
-        scope = node.scope()
         if isinstance(scope, (nodes.Lambda, nodes.FunctionDef)) and any(
             asmt.scope().parent_of(scope) for asmt in astmts
         ):
@@ -3224,6 +3358,10 @@ class VariablesChecker(BaseChecker):
             case nodes.Attribute():
                 self._store_type_annotation_node(type_annotation.expr)
                 return
+            case nodes.BinOp():
+                self._store_type_annotation_node(type_annotation.left)
+                self._store_type_annotation_node(type_annotation.right)
+                return
             case nodes.Subscript():
                 pass
             case _:
@@ -3589,86 +3727,83 @@ class VariablesChecker(BaseChecker):
             )
         del self._to_consume
 
-    def _check_metaclasses(self, node: nodes.Module | nodes.FunctionDef) -> None:
-        """Update consumption analysis for metaclasses."""
-        consumed: list[tuple[NamesConsumer, str, list[nodes.NodeNG]]] = []
+    def _check_metaclass(self, klass: nodes.ClassDef) -> None:
+        """Update consumption analysis for the names used in the metaclass of klass.
 
-        for child_node in node.get_children():
-            if isinstance(child_node, nodes.ClassDef):
-                consumed.extend(self._check_classdef_metaclasses(child_node, node))
-
-        # Mark the consumed items properly so they move from to_consume
-        # to consumed, avoiding unused-import/unused-variable false positives
-        # while still allowing subsequent references to resolve.
-        for consumer, name, found_nodes in consumed:
-            if name in consumer.to_consume:
-                consumer.mark_as_consumed(name, found_nodes)
-
-    def _check_classdef_metaclasses(
-        self,
-        klass: nodes.ClassDef,
-        parent_node: nodes.Module | nodes.FunctionDef,
-    ) -> list[tuple[NamesConsumer, str, list[nodes.NodeNG]]]:
+        ``metaclass=`` is not a child of the class node, so these names are not
+        visited like the ones of the bases and of the other class keywords.
+        """
         if not klass._metaclass:
             # Skip if this class doesn't use explicitly a metaclass, but inherits it from ancestors
-            return []
+            return
 
-        consumed: list[tuple[NamesConsumer, str, list[nodes.NodeNG]]] = []
         metaclass = klass.metaclass()
-        name = ""
-        match klass._metaclass:
-            case nodes.Name(name=name):
-                # bind name
-                pass
-            case nodes.Attribute(expr=attr):
-                while isinstance(attr, nodes.Attribute):
-                    attr = attr.expr
-                if isinstance(attr, nodes.Name):
-                    name = attr.name
-            case nodes.Call(func=nodes.Name(name=name)):
-                # bind name
-                pass
-            case _ if metaclass:
-                name = metaclass.root().name
+        undefined: set[str] = set()
+        for name_node in klass._metaclass.nodes_of_class(nodes.Name):
+            name = name_node.name
+            if (
+                not self._is_bound_in_metaclass(klass, name_node)
+                and not self._consume_metaclass_name(klass, name_node)
+                and not metaclass
+                and name not in undefined
+                and not (
+                    name in nodes.Module.scope_attrs
+                    or utils.is_builtin(name)
+                    or name in self.linter.config.additional_builtins
+                )
+            ):
+                undefined.add(name)
+                self.add_message("undefined-variable", node=klass, args=(name,))
 
-        found = False
-        name = METACLASS_NAME_TRANSFORMS.get(name, name)
-        if name:
-            # check enclosing scopes starting from most local
-            for to_consume in self._to_consume[::-1]:
-                scope_locals = to_consume.to_consume
-                found_nodes = scope_locals.get(name, [])
-                for found_node in found_nodes:
+    def _is_bound_in_metaclass(
+        self, klass: nodes.ClassDef, name_node: nodes.Name
+    ) -> bool:
+        """Return whether a lambda or a comprehension of the metaclass of klass binds
+        the name, like the parameter of ``(lambda meta: meta)``.
+        """
+        return any(
+            isinstance(scope, (nodes.Lambda, nodes.ComprehensionScope))
+            and name_node.name in scope.locals
+            and self._in_lambda_or_comprehension_body(name_node, scope.parent)
+            for scope in itertools.takewhile(
+                lambda node: node is not klass, name_node.node_ancestors()
+            )
+        )
+
+    def _consume_metaclass_name(
+        self, klass: nodes.ClassDef, name_node: nodes.Name
+    ) -> bool:
+        """Mark the definition of a name used in the metaclass of klass as consumed.
+
+        Return whether the name is defined.
+        """
+        name = name_node.name
+        # The class statement runs in the innermost scope, after the definitions
+        # preceding it, and can use any definition of an enclosing scope. A class
+        # body is not visible from the functions defined in it, nor from the body
+        # of a lambda or of a comprehension.
+        innermost = self._to_consume[-1]
+        in_nested_scope = self._in_lambda_or_comprehension_body(name_node, klass)
+        for consumer in reversed(self._to_consume):
+            if consumer.scope_type == "class" and (
+                consumer is not innermost or in_nested_scope
+            ):
+                continue
+            definitions = consumer.node.locals.get(name, [])
+            if consumer is innermost:
+                definitions = [
+                    definition
+                    for definition in definitions
                     # A binding without a line number (e.g. a synthetic or
                     # builtin node such as ``__annotations__``) cannot be
-                    # ordered against the class definition, so treat it as
-                    # consumed/resolved rather than crashing on the comparison.
-                    if found_node.lineno is None or found_node.lineno <= klass.lineno:
-                        consumed.append((to_consume, name, found_nodes))
-                        found = True
-                        break
-            # Check parent scope
-            nodes_in_parent_scope = parent_node.locals.get(name, [])
-            for found_node_parent in nodes_in_parent_scope:
-                if (
-                    found_node_parent.lineno is None
-                    or found_node_parent.lineno <= klass.lineno
-                ):
-                    found = True
-                    break
-        if (
-            name
-            and not found
-            and not metaclass
-            and not (
-                name in nodes.Module.scope_attrs
-                or utils.is_builtin(name)
-                or name in self.linter.config.additional_builtins
-            )
-        ):
-            self.add_message("undefined-variable", node=klass, args=(name,))
-
-        return consumed
+                    # ordered against the class definition.
+                    if definition.lineno is None or definition.lineno <= klass.lineno
+                ]
+            if definitions:
+                if name in consumer.to_consume:
+                    consumer.mark_as_consumed(name, consumer.to_consume[name])
+                return True
+        return False
 
     def visit_subscript(self, node: nodes.Subscript) -> None:
         inferred_slice = utils.safe_infer(node.slice)
@@ -3729,8 +3864,8 @@ class VariablesChecker(BaseChecker):
             parent = parent.parent
         if isinstance(parent, nodes.Subscript):
             origin = next(parent.get_children(), None)
-            if origin is not None and utils.is_typing_member(
-                origin, ("Annotated", "Literal")
+            if origin is not None and utils.is_module_member(
+                origin, "typing.Annotated", "typing.Literal"
             ):
                 return
 

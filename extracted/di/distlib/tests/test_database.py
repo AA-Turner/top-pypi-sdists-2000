@@ -22,7 +22,7 @@ from distlib import DistlibException
 from distlib.compat import text_type, StringIO
 from distlib.metadata import Metadata, METADATA_FILENAME, LEGACY_METADATA_FILENAME
 from distlib.database import (InstalledDistribution, EggInfoDistribution, BaseInstalledDistribution, EXPORTS_FILENAME,
-                              DistributionPath, make_graph, get_required_dists, get_dependent_dists)
+                              Distribution, DistributionPath, make_graph, get_required_dists, get_dependent_dists)
 from distlib.util import get_resources_dests, CSVReader, read_exports
 
 from test_util import GlobTestCaseBase
@@ -284,6 +284,37 @@ class TestDistribution(CommonDistributionTests, DistlibTestCase):
             # restore the file
             with open(bad_file_name, 'wb') as f:
                 f.write(data)
+
+    def test_hash_with_explicit_hasher(self):
+        # get_hash() must prefix the digest with the hasher that computed it,
+        # not with the instance default.
+        dist = self.cls(self.dirs[0])
+        data = os.urandom(64)
+        for hasher in ('md5', 'sha1', 'sha512'):
+            actual = dist.get_hash(data, hasher)
+            digest = getattr(hashlib, hasher)(data).digest()
+            digest = base64.urlsafe_b64encode(digest).rstrip(b'=').decode('ascii')
+            self.assertEqual(actual, '%s=%s' % (hasher, digest))
+
+    def test_check_installed_files_other_hasher(self):
+        # A RECORD entry names the algorithm that produced its hash, so an
+        # unmodified file must not be reported as a mismatch.
+        target = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, target)
+        distinfo_dir = os.path.join(target, 'demo-1.0.dist-info')
+        os.mkdir(distinfo_dir)
+        with open(os.path.join(distinfo_dir, 'METADATA'), 'w') as f:
+            f.write('Metadata-Version: 2.1\nName: demo\nVersion: 1.0\n')
+        payload = b'hello world\n'
+        module_path = os.path.join(target, 'demo.py')
+        with open(module_path, 'wb') as f:
+            f.write(payload)
+        digest = base64.urlsafe_b64encode(hashlib.md5(payload).digest()).rstrip(b'=').decode('ascii')
+        with open(os.path.join(distinfo_dir, 'RECORD'), 'w') as f:
+            f.write('%s,md5=%s,%d\n' % (module_path, digest, len(payload)))
+            f.write('demo-1.0.dist-info/RECORD,,\n')
+        dist = self.cls(distinfo_dir)
+        self.assertEqual(dist.check_installed_files(), [])
 
 
 class TestEggInfoDistribution(CommonDistributionTests, LoggingCatcher, DistlibTestCase):
@@ -607,6 +638,18 @@ class TestDatabase(LoggingCatcher, FakeDistsMixin, DistlibTestCase):
         self.assertIsInstance(dist, EggInfoDistribution)
         self.assertEqual(dist.modules, ['banana', 'cavendish'])
 
+    def test_modules_from_egg_info_dir(self):
+        # An .egg-info directory keeps top_level.txt next to PKG-INFO, the
+        # same layout as an .egg directory, and it should be read too.
+        egginfo = os.path.join(self.fake_dists_path, 'widget-1.2.3.egg-info')
+        os.mkdir(egginfo)
+        with open(os.path.join(egginfo, 'PKG-INFO'), 'w') as f:
+            f.write('Metadata-Version: 1.1\nName: widget\nVersion: 1.2.3\n\n')
+        with open(os.path.join(egginfo, 'top_level.txt'), 'w') as f:
+            f.write('widget\nwidget_sub\n')
+        dist = EggInfoDistribution(egginfo)
+        self.assertEqual(dist.modules, ['widget', 'widget_sub'])
+
 
 class DataFilesTestCase(GlobTestCaseBase):
 
@@ -852,6 +895,36 @@ class DepGraphTestCase(LoggingCatcher, DistlibTestCase):
 
         deps = [d.name for d in get_dependent_dists(dists, towel)]
         self.checkLists(['choxie'], deps)
+
+    def test_dependent_dists_no_duplicates(self):
+        # A dependency diamond: 'outer' requires both 'middle' and 'base', and
+        # 'middle' requires 'base', so 'base' is depended on along two paths.
+        # Each dependent must be reported once, whatever order the graph is
+        # walked in.
+
+        def make_dist(name, requires):
+            metadata = Metadata()
+            metadata.name = name
+            metadata.version = '1.0'
+            metadata.run_requires = [{'requires': requires}]
+            return Distribution(metadata)
+
+        base = make_dist('base', [])
+        outer = make_dist('outer', ['middle', 'base'])
+        middle = make_dist('middle', ['base'])
+        dists = [base, outer, middle]
+
+        deps = [d.name for d in get_dependent_dists(dists, base)]
+        self.checkLists(['outer', 'middle'], deps)
+
+        # The same holds when the dependents require each other, so that the
+        # walk revisits them.
+        ping = make_dist('ping', ['pong', 'base'])
+        pong = make_dist('pong', ['ping', 'base'])
+        dists = [base, ping, pong]
+
+        deps = [d.name for d in get_dependent_dists(dists, base)]
+        self.checkLists(['ping', 'pong'], deps)
 
     def test_required_dists(self):
         dists = self.get_dists(self.DISTROS_DIST + ('truffles', 'bacon', 'banana', 'coconuts-aster'), True)

@@ -4,8 +4,8 @@ It names a user-named type path for the target (an error for a type the target l
 binds the names and imports of a Python type annotation, replaces the type of a field or of a model's references by the
 type an override names, and decides which constraints the replaced type kept that the override type takes. Each
 function takes the parser through ``TypeOverridesHost``, which ``Parser`` satisfies structurally, and the parser and the
-passes call these functions; ``Parser._resolve_type_import_from_defs``, which ``JsonSchemaParser`` overrides, stays a
-parser method.
+passes call these functions; ``Parser._resolve_type_name_from_definitions``, which ``JsonSchemaParser`` overrides,
+stays a parser method.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from datamodel_code_generator._constraint_applicability import (
     resplit_overridden_constraints,
     untaken_minimums,
 )
-from datamodel_code_generator._container_kinds import ARRAYS, CONTAINER_FLAGS, MAPPINGS
+from datamodel_code_generator._container_kinds import ARRAYS, CONTAINER_FLAGS, CONTAINERS, GIVEN_CONTAINERS, MAPPINGS
 from datamodel_code_generator._graph_links import type_children
 from datamodel_code_generator._message_text import for_count
 from datamodel_code_generator._model_keys import model_key_of
@@ -35,8 +35,22 @@ from datamodel_code_generator._shared_types import Error
 from datamodel_code_generator._target_unicode import is_dotted_python_name
 from datamodel_code_generator._user_keys import model_type_override
 from datamodel_code_generator.enums import _pydantic_version_key
-from datamodel_code_generator.imports import Import, _import_key, _import_path
-from datamodel_code_generator.model.base import BaseClassDataType, ConstraintsBase
+from datamodel_code_generator.imports import (
+    IMPORT_DATE,
+    IMPORT_DATETIME,
+    IMPORT_DECIMAL,
+    IMPORT_PENDULUM_DATE,
+    IMPORT_PENDULUM_DATETIME,
+    IMPORT_PENDULUM_DURATION,
+    IMPORT_PENDULUM_TIME,
+    IMPORT_TIME,
+    IMPORT_TIMEDELTA,
+    Import,
+    _import_key,
+    _import_path,
+)
+from datamodel_code_generator.model._pydantic_imports import SCALAR_CLASS_IMPORTS
+from datamodel_code_generator.model.base import BaseClassDataType, ConstraintsBase, _model_of_reference
 from datamodel_code_generator.parser._passes._keys import site_constraints
 from datamodel_code_generator.parser._passes._shared import (
     _TYPE_DEPENDENT_CONSTRAINTS_KEY,
@@ -45,19 +59,21 @@ from datamodel_code_generator.parser._passes._shared import (
 )
 from datamodel_code_generator.parser._passes._warnings import warn_as_parser_base
 from datamodel_code_generator.python_literal import message_repr
-from datamodel_code_generator.types import _copy_data_type, _value_members
+from datamodel_code_generator.reference import Reference
+from datamodel_code_generator.types import _copy_data_type, _union_members, _value_members, _written_member
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from datamodel_code_generator._format_types import PythonVersion
     from datamodel_code_generator._python_type_annotation import PythonTypeExpr
     from datamodel_code_generator._python_type_binding import BoundPythonType
     from datamodel_code_generator.enums import TargetPydanticVersion
     from datamodel_code_generator.imports import Imports, _ImportKey
-    from datamodel_code_generator.model.base import DataModelFieldBase
+    from datamodel_code_generator.model.base import DataModel, DataModelFieldBase
     from datamodel_code_generator.parser._passes._state import ModuleContextView
     from datamodel_code_generator.parser.generation import GraphBuilder
+    from datamodel_code_generator.reference import ModelResolver
     from datamodel_code_generator.types import DataType, DataTypeManager
 
 PythonTypeReading = Literal["proven", "assumed", "known"]
@@ -78,12 +94,13 @@ __all__ = [
     "mark_untaken_constraints",
     "names_unknown_class",
     "override_annotation",
-    "override_spells_builtin",
     "python_type_data_type",
     "record_overridden_constraints",
     "reject_unavailable_imports",
     "resolve_qualified_type_import",
     "resolve_type_import",
+    "written_classes",
+    "written_members",
 ]
 
 
@@ -107,6 +124,10 @@ class TypeOverridesHost(TypeOverrideHost, Protocol):
         """The imports every module of the output takes."""
 
     @property
+    def model_resolver(self) -> ModelResolver:
+        """The resolver of the references and names of the models."""
+
+    @property
     def target_pydantic_version(self) -> TargetPydanticVersion | None:
         """The Pydantic version the output targets (``--target-pydantic-version``)."""
 
@@ -126,8 +147,11 @@ class TypeOverridesHost(TypeOverrideHost, Protocol):
     def _unavailable_imports(self) -> dict[tuple[str | None, str], str]:
         """The imports of types the target lacks, with the error each raises once output imports it."""
 
-    def _resolve_type_import_from_defs(self, type_name: str) -> Import | PythonTypeExpr | None:
-        """Resolve a type name by the ``$defs`` of the document, which only a JSON Schema document has."""
+    def _resolve_type_name_from_definitions(self, type_name: str) -> Import | PythonTypeExpr | Reference | None:
+        """Resolve a type name by the definitions of the document, which only a JSON Schema document has.
+
+        A definition binds the name to its x-python-import, else to its Reference.
+        """
 
 
 _QUALIFIED_PYTHON_TYPE_IMPORT_ALIASES = {
@@ -275,7 +299,7 @@ def bind_python_type(parser: TypeOverridesHost, expression: PythonTypeExpr) -> B
 
     imports: dict[Import, None] = {}
     bound_imports: dict[_ImportKey, Import] = {}
-    resolved_name_imports: dict[str, Import | PythonTypeExpr | None] = {}
+    resolved_name_imports: dict[str, Import | PythonTypeExpr | Reference | None] = {}
     resolving_names: set[str] | None = None
 
     def bind_import(import_: Import) -> tuple[Import, str]:
@@ -288,19 +312,23 @@ def bind_python_type(parser: TypeOverridesHost, expression: PythonTypeExpr) -> B
         imports.setdefault(import_, None)
         return import_, name
 
-    def resolve_name(name: str) -> Import | PythonTypeExpr | None:
-        """Return what a bare name binds: nothing for a builtin, else the registry's import or the schema's."""
+    def resolve_name(name: str) -> Import | PythonTypeExpr | Reference | None:
+        """Return what a bare name binds: nothing for a builtin, else the registry's import or the schema's.
+
+        The schema binds a name that its definitions name: to a definition's x-python-import, else to the definition's
+        Reference (``_resolve_type_name_from_definitions``).
+        """
         if name not in resolved_name_imports:
             try:
                 is_builtin = is_target_python_builtin_type(parser, name)
                 import_ = None if is_builtin else resolve_type_import(parser, name)
             except Error:
-                if not (import_ := parser._resolve_type_import_from_defs(name)):
+                if not (import_ := parser._resolve_type_name_from_definitions(name)):
                     raise
                 resolved_name_imports[name] = import_
             else:
                 resolved_name_imports[name] = (
-                    None if is_builtin else import_ or parser._resolve_type_import_from_defs(name)
+                    None if is_builtin else import_ or parser._resolve_type_name_from_definitions(name)
                 )
         return resolved_name_imports[name]
 
@@ -339,7 +367,7 @@ def bind_python_type(parser: TypeOverridesHost, expression: PythonTypeExpr) -> B
                         )
                     finally:
                         resolving_names.remove(name)
-                if resolved:
+                if isinstance(resolved, Import):
                     import_, bound_name = bind_import(resolved)
                     return PythonTypeBoundName(bound_name, import_.from_, import_.import_)
         return item
@@ -349,6 +377,9 @@ def bind_python_type(parser: TypeOverridesHost, expression: PythonTypeExpr) -> B
             read_literal_enum_members(_write_refused_literal_values(parser, expression), names_class), bind_leaf
         ),
         tuple(imports),
+        tuple(
+            (name, binding.path) for name, binding in resolved_name_imports.items() if isinstance(binding, Reference)
+        ),
     )
 
 
@@ -378,11 +409,15 @@ def bound_python_type_data_type(
     (``needs_arbitrary_types``). A text on an object schema that names a class the generator does not know is assumed
     to need it: a field type records it as ``names_unknown_class``, the root of a class that held only that text
     (``root``) as ``needs_arbitrary_types``. Such a root of any text, known class or not, is marked
-    ``is_object_python_type_root``.
+    ``is_object_python_type_root``. The type holds a type naming the model of each definition the expression names
+    (``BoundPythonType.definitions``), as a ``$ref`` to it would: the models are sorted, imported and named for it.
     """
     from datamodel_code_generator._python_type_annotation import render_python_type_expr  # noqa: PLC0415
 
     return parser.data_type(
+        data_types=[
+            parser.data_type(reference=parser.model_resolver.references[path]) for _, path in bound_type.definitions
+        ],
         type=render_python_type_expr(bound_type.expression),
         python_type=bound_type,
         is_optional=is_optional,
@@ -470,36 +505,182 @@ def override_annotation(
     return python_type_data_type(parser, expression, is_optional=is_optional)
 
 
-def override_spells_builtin(override_import: Import | None, names: frozenset[str]) -> bool:
-    """Return whether a ``--type-overrides`` value spells one of the builtins ``names``, alone or unioned with ``None``.
+_BUILTIN_CLASSES: Final = ("str", "int", "bytes", "bool", "float")
+_LOGICAL_CLASS_IMPORTS: Final[Mapping[str, Import]] = MappingProxyType({
+    "date": IMPORT_DATE,
+    "time": IMPORT_TIME,
+    "datetime": IMPORT_DATETIME,
+    "timedelta": IMPORT_TIMEDELTA,
+    "decimal": IMPORT_DECIMAL,
+})
+"""The standard-library class of each logical value a schema converter reads (``_LogicalDefault.kind``)."""
+_PENDULUM_CLASS_IMPORTS: Final[Mapping[str, Import]] = MappingProxyType({
+    "date": IMPORT_PENDULUM_DATE,
+    "time": IMPORT_PENDULUM_TIME,
+    "datetime": IMPORT_PENDULUM_DATETIME,
+    "timedelta": IMPORT_PENDULUM_DURATION,
+})
+"""The subclass of each standard-library class that ``--use-pendulum`` writes in its place."""
+_WRITTEN_CLASSES: Final = MappingProxyType({
+    **{name: name for name in _BUILTIN_CLASSES},
+    **{f"builtins.{name}": name for name in _BUILTIN_CLASSES},
+    **{import_.import_: kind for kind, import_ in _LOGICAL_CLASS_IMPORTS.items()},
+    **{_import_path(import_): kind for kind, import_ in _LOGICAL_CLASS_IMPORTS.items()},
+    **{_import_path(import_): kind for kind, import_ in _PENDULUM_CLASS_IMPORTS.items()},
+    **{_import_path(import_): kind for kind, imports in SCALAR_CLASS_IMPORTS.items() for import_ in imports},
+})
+"""The class ``written_classes`` reads each spelling it knows as.
 
-    ``bytes``, ``builtins.bytes``, ``bytes | None``, ``None | bytes``, ``typing.Optional[bytes]`` and
-    ``Union[bytes, None]`` spell ``bytes``. A union of two builtins, ``bytes | Decimal``, ``list[bytes]`` and a class
-    path such as ``module.bytes`` spell none.
+A builtin scalar, by its name or its ``builtins`` path, and the class of a logical value, by its name (an XML Schema
+union member's type, which names no import) or its path. Every other class an output's type manager writes for them
+is read by its path as the class its values are: the pendulum subclasses and the Pydantic classes of strict and
+constrained types (``SCALAR_CLASS_IMPORTS``).
+"""
+
+
+def written_classes(data_types: Iterable[DataType]) -> frozenset[str]:
+    """Return the classes the members of the union of final types are written as, of those ``_WRITTEN_CLASSES`` names.
+
+    A member written as anything else adds none: ``Any``, a container, a model other than a root model or a type alias
+    (``written_members`` reads those by the type they hold), or an annotation that spells a class the table does not
+    name. Every spelling of the final type is read here (``_annotation_of``): the class a ``--type-overrides`` value
+    names, kept as the type's import (``builtins.str``), an annotation it spells, kept as the type's parsed annotation
+    (``int | None``, ``typing.Optional[bytes]``, ``pydantic.StrictInt | None``), and the type the output's mappings
+    give a format (``str`` for an ``xs:date`` in dataclass output, or under ``--type-mappings string+date=string``).
+    """
+    written: set[str] = set()
+    for member in written_members(data_types):
+        if (
+            member not in CONTAINERS
+            and member.reference is None
+            and (annotation := _annotation_of(member)) is not None
+            and (names := _spelled_names(annotation)) <= _WRITTEN_CLASSES.keys()
+        ):
+            written.update(_WRITTEN_CLASSES[name] for name in names)
+    return frozenset(written)
+
+
+def written_members(data_types: Iterable[DataType], visited: frozenset[int] = frozenset()) -> Iterator[DataType]:
+    """Yield the members the union of ``data_types`` is written as, in order.
+
+    A node that writes nothing of its own and holds one member is written as that member; the members of a union at its
+    top level are spread. A reference to a root model or a type alias is written as the type the model holds, each
+    model once along a path (``visited``, the ids of the models followed), so an alias that names itself ends. A
+    container is one member. A union an annotation spells (``--type-overrides`` ``int | list[int]``) is spread too, and
+    a container it holds or spells alone (``list[int]``, ``dict[str, int]``) is written as a node of its slot holding
+    the type of its items or values (``_spelled_types``).
+    """
+    for data_type in data_types:
+        if members := _union_members(member := _written_member(data_type)):
+            yield from written_members(members, visited)
+        elif (held := _held_model(member)) is not None and id(held) not in visited:
+            yield from written_members((held.fields[0].data_type,), visited | {id(held)})
+        else:
+            yield from _spelled_types(member) or (member,)
+
+
+def _held_model(data_type: DataType) -> DataModel | None:
+    """Return the root model or type alias that ``data_type`` names, None for any other type."""
+    if (reference := data_type.reference) is None or (target := _model_of_reference(reference)) is None:
+        return None
+    return target if target.form in {"root", "alias"} and target.fields else None
+
+
+def _annotation_of(member: DataType) -> str | PythonTypeExpr | None:
+    """Return what a member of a final type spells: the path of the class it imports, its annotation, or its text.
+
+    The annotation is the one a ``--type-overrides`` value spells, as parsed, whose names keep the imports that bind
+    them; a type without one is read by its text, such as the ``date`` of an XML Schema union member.
+    """
+    if member.import_ is not None:
+        return _import_path(member.import_)
+    return member.type if member.python_type is None else member.python_type.expression
+
+
+def _spelled_names(annotation: str | PythonTypeExpr) -> frozenset[str]:
+    """Return the members of the union an annotation spells, each as written, ``None`` aside.
+
+    An annotation text that does not parse is one member, its text.
+
+    ``bytes``, ``bytes | None``, ``None | bytes``, ``typing.Optional[bytes]`` and ``Union[bytes, None]`` spell
+    ``bytes``, ``builtins.bytes`` spells ``builtins.bytes``, ``int | str`` spells ``int`` and ``str``, and
+    ``list[bytes]`` spells ``list[bytes]``.
+    """
+    return frozenset(_spelled_members(annotation))
+
+
+def _spelled_members(annotation: str | PythonTypeExpr) -> dict[str, PythonTypeExpr | None]:
+    """Return the expression of each member ``_spelled_names`` reads, by its text.
+
+    A parsed annotation writes each name an import binds as the path of what it imports: ``StrictInt | None``, bound by
+    ``from pydantic import StrictInt`` under that name or another, spells ``pydantic.StrictInt``, the path
+    ``_WRITTEN_CLASSES`` names the class by. The expression is None for an annotation text that does not parse.
     """
     from datamodel_code_generator._python_type_annotation import (  # noqa: PLC0415
-        PythonTypeName,
+        PythonTypeBoundName,
         PythonTypeQualifiedName,
         is_union_python_type_expr,
         python_type_expr_arguments,
+        render_python_type_expr,
+        rewrite_python_type_expr,
     )
 
-    if override_import is None or (expression := _parse_override_annotation(_import_path(override_import))) is None:
-        return False
-    spelled: set[str] = set()
-    pending = [expression]
+    def imported(leaf: PythonTypeExpr) -> PythonTypeExpr:
+        if not isinstance(leaf, PythonTypeBoundName):
+            return leaf
+        return PythonTypeQualifiedName(tuple(dotted_name(leaf.import_from, leaf.import_name).split(".")))
+
+    if isinstance(annotation, str):
+        text, parsed = annotation, _parse_override_annotation(annotation)
+    else:
+        text, parsed = "", rewrite_python_type_expr(annotation, imported)
+    spelled: dict[str, PythonTypeExpr | None] = {}
+    pending = [parsed]
     while pending:
-        member = pending.pop()
-        if is_union_python_type_expr(member):
-            pending.extend(python_type_expr_arguments(member))
-        elif isinstance(member, PythonTypeName):
-            spelled.add(member.value)
-        elif isinstance(member, PythonTypeQualifiedName) and member.parts[:-1] == ("builtins",):
-            spelled.add(member.parts[-1])
+        if (member := pending.pop()) is not None and is_union_python_type_expr(member):
+            pending.extend(reversed(python_type_expr_arguments(member)))
         else:
-            return False
-    spelled.discard("None")
-    return len(spelled) == 1 and spelled <= names
+            spelled[text if member is None else render_python_type_expr(member)] = member
+    spelled.pop("None", None)
+    return spelled
+
+
+def _spelled_types(member: DataType) -> tuple[DataType, ...]:
+    """Return the members of the union an annotation of ``member`` spells, as nodes, where it spells a container or two.
+
+    A ``--type-overrides`` value such as ``list[int]``, ``int | list[int]`` or ``list[int] | list[str]`` is read
+    member by member, in written order, as a union of the schema is (``_spelled_members``: a nested union is spread,
+    ``None`` left out). A container (``GIVEN_CONTAINERS``: ``list[int]``, ``dict[str, int]``) is a node in the slot
+    of its class holding one member, spelled by the type of its items or values, so ``written_members`` of the items
+    and values read it. Any other member is a node of its text, which ``written_classes`` reads as the class it names:
+    a builtin or a class of ``_WRITTEN_CLASSES`` (``int``, ``pydantic.StrictInt``), or no class, such as a tuple,
+    whose items have each their own type, an ``Annotated`` or ``Literal`` type, ``typing.Any`` or a class of the
+    user's. Empty for a member that spells one member that is no such container, which is read as itself.
+    """
+    from datamodel_code_generator._python_type_annotation import (  # noqa: PLC0415
+        python_type_expr_arguments,
+        python_type_expr_base_name,
+        render_python_type_expr,
+    )
+
+    if (
+        member.import_ is not None
+        or member.reference is not None
+        or member in CONTAINERS
+        or (annotation := _annotation_of(member)) is None
+    ):
+        return ()
+    node = type(member)
+    spelled: list[DataType] = []
+    for text, expression in _spelled_members(annotation).items():
+        given = None if expression is None else GIVEN_CONTAINERS.get(python_type_expr_base_name(expression))
+        arguments = () if expression is None else python_type_expr_arguments(expression)
+        if given is None or given.variadic or not arguments:
+            spelled.append(node(type=text))
+        else:
+            held = node(type=render_python_type_expr(arguments[-1]))
+            spelled.append(node(**{CONTAINER_FLAGS[given.slot]: True}, data_types=[held]))
+    return tuple(spelled) if len(spelled) > 1 or any(item in CONTAINERS for item in spelled) else ()
 
 
 def apply_override_to_field(parser: TypeOverridesHost, field: DataModelFieldBase, override_import: Import) -> None:
@@ -748,9 +929,11 @@ def apply_override_to_data_type(parser: TypeOverridesHost, data_type: DataType) 
 
     A base class takes a class: a class path, or an annotation that is a bare class name such as ``str`` or
     ``Decimal``. Any other annotation, such as ``typing.Literal[1, 2]``, ``list[int]``, ``str | None`` or ``None``, is
-    no class, and replacing a base class with it is an error.
+    no class, and replacing a base class with it is an error. The type an annotation replaces holds the types naming
+    the model of each definition the annotation names (``bound_python_type_data_type``), as the annotation does.
     """
     overridden = False
+    nested_types = tuple(type_children(data_type))
     if (reference := data_type.reference) and (
         override_import := parser._base_stand_in_imports.get(model_key_of(reference))
         or model_type_override(parser._model_type_override_imports, reference, row="class-name")
@@ -763,19 +946,19 @@ def apply_override_to_data_type(parser: TypeOverridesHost, data_type: DataType) 
             name, value = message_repr(reference.name), message_repr(_import_path(override_import))
             msg = f"--type-overrides {name}: {value} {refusal}, so it cannot replace {reference.name} as a base class"
             raise Error(msg)
+        builder = parser._graph_builder
         if annotation is None:
-            parser._graph_builder.override_type_import(data_type, override_import)
-            parser._graph_builder.name_reference(data_type, override_import.binding_name)
-            parser._graph_builder.detach_data_type_ref(data_type)
+            builder.override_type_import(data_type, override_import)
+            builder.name_reference(data_type, override_import.binding_name)
+            builder.detach_data_type_ref(data_type)
         else:
-            parser._graph_builder.name_reference(data_type, annotation.type_hint)
-            parser._graph_builder.detach_data_type_ref(data_type)
-            parser._graph_builder.set_type_expressions(
-                data_type, type_=annotation.type, python_type=annotation.python_type
-            )
+            builder.name_reference(data_type, annotation.type_hint)
+            builder.detach_data_type_ref(data_type)
+            builder.set_type_expressions(data_type, type_=annotation.type, python_type=annotation.python_type)
+            builder.set_nested_data_types(data_type, annotation.data_types)
         _drop_site_constraints(parser, data_type)
         overridden = True
-    # Handle nested types (List[CustomType], Optional[CustomType], etc.)
-    for nested in type_children(data_type):
+    # Handle nested types (List[CustomType], Optional[CustomType], etc.) the type held before an annotation replaced it
+    for nested in nested_types:
         overridden = apply_override_to_data_type(parser, nested) or overridden
     return overridden

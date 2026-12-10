@@ -1,6 +1,6 @@
 [project]
 name = "workos"
-version = "10.9.0"
+version = "11.0.0"
 description = "WorkOS Python Client"
 readme = "README.md"
 license = "MIT"
@@ -8,13 +8,18 @@ requires-python = ">=3.10"
 dependencies = [
     "cryptography~=50.0",
     "httpx2~=2.13",
-    "pyjwt~=2.12",
+    "pyjwt~=2.15",
     "typing_extensions~=4.0; python_version < '3.11'",
 ]
 
 [[project.authors]]
 name = "WorkOS"
 email = "sdk@workos.com"
+
+[project.optional-dependencies]
+github-actions = ["workos-workload-identity-github-actions>=0.1,<1"]
+gcp = ["workos-workload-identity-gcp>=0.1,<1"]
+aws = ["workos-workload-identity-aws>=0.1,<1"]
 
 [project.urls]
 Homepage = "https://workos.com/docs/sdks/python"
@@ -52,6 +57,7 @@ docs = [
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
 
 [tool.ruff.lint.per-file-ignores]
 "*/__init__.py" = [
@@ -65,6 +71,18 @@ max-complexity = 10
 [tool.uv.build-backend]
 source-include = ["py.typed"]
 source-exclude = ["tests*"]
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources.workos-workload-identity-github-actions]
+workspace = true
+
+[tool.uv.sources.workos-workload-identity-gcp]
+workspace = true
+
+[tool.uv.sources.workos-workload-identity-aws]
+workspace = true
 
 [tool.pyright]
 typeCheckingMode = "strict"

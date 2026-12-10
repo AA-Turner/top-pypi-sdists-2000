@@ -153,6 +153,7 @@ __all__ = (
     "DeleteStackInstancesInputTypeDef",
     "DeleteStackInstancesOutputTypeDef",
     "DeleteStackSetInputTypeDef",
+    "DeleteTypePolicyInputTypeDef",
     "DeploymentConfigTypeDef",
     "DeploymentTargetsOutputTypeDef",
     "DeploymentTargetsTypeDef",
@@ -236,6 +237,8 @@ __all__ = (
     "GetTemplateOutputTypeDef",
     "GetTemplateSummaryInputTypeDef",
     "GetTemplateSummaryOutputTypeDef",
+    "GetTypePolicyInputTypeDef",
+    "GetTypePolicyOutputTypeDef",
     "HookResultSummaryTypeDef",
     "HookTargetTypeDef",
     "ImportStacksToStackSetInputTypeDef",
@@ -314,6 +317,7 @@ __all__ = (
     "PropertyDifferenceTypeDef",
     "PublishTypeInputTypeDef",
     "PublishTypeOutputTypeDef",
+    "PutTypePolicyInputTypeDef",
     "RecordHandlerProgressInputTypeDef",
     "RegionalStackInstancesDeploymentTypeDef",
     "RegionalStagesTypeDef",
@@ -593,6 +597,15 @@ class DeleteGeneratedTemplateInputTypeDef(TypedDict):
 class DeleteStackSetInputTypeDef(TypedDict):
     StackSetName: str
     CallAs: NotRequired[CallAsType]
+
+
+DeleteTypePolicyInputTypeDef = TypedDict(
+    "DeleteTypePolicyInputTypeDef",
+    {
+        "Type": RegistryTypeType,
+        "TypeName": str,
+    },
+)
 
 
 class DeploymentTargetsOutputTypeDef(TypedDict):
@@ -878,6 +891,15 @@ class WarningsTypeDef(TypedDict):
     UnrecognizedResourceTypes: NotRequired[list[str]]
 
 
+GetTypePolicyInputTypeDef = TypedDict(
+    "GetTypePolicyInputTypeDef",
+    {
+        "Type": RegistryTypeType,
+        "TypeName": str,
+    },
+)
+
+
 class HookResultSummaryTypeDef(TypedDict):
     HookResultId: NotRequired[str]
     InvocationPoint: NotRequired[Literal["PRE_PROVISION"]]
@@ -1158,6 +1180,14 @@ PublishTypeInputTypeDef = TypedDict(
         "Arn": NotRequired[str],
         "TypeName": NotRequired[str],
         "PublicVersionNumber": NotRequired[str],
+    },
+)
+PutTypePolicyInputTypeDef = TypedDict(
+    "PutTypePolicyInputTypeDef",
+    {
+        "Type": RegistryTypeType,
+        "TypeName": str,
+        "PolicyDocument": str,
     },
 )
 
@@ -1536,6 +1566,14 @@ class GetStackPolicyOutputTypeDef(TypedDict):
 class GetTemplateOutputTypeDef(TypedDict):
     TemplateBody: dict[str, Any]
     StagesAvailable: list[TemplateStageType]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class GetTypePolicyOutputTypeDef(TypedDict):
+    PolicyDocument: str
+    OrganizationId: str
+    OwnerAccountId: str
+    UpdatedAt: datetime
     ResponseMetadata: ResponseMetadataTypeDef
 
 

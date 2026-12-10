@@ -13,10 +13,25 @@ from support import DistlibTestCase
 
 from distlib.compat import python_implementation
 from distlib.markers import interpret
-from distlib.util import in_venv
+from distlib.util import in_venv, parse_marker, parse_requirement
 
 
 class MarkersTestCase(DistlibTestCase):
+
+    def test_unterminated_parentheses(self):
+        for marker in ('(python_version >= "3.6"',
+                       '(python_version >= "3.6"   ',
+                       '((python_version >= "3.6")',
+                       '(python_version >= "3.6" and os_name == "posix"'):
+            self.assertRaises(SyntaxError, parse_marker, marker)
+            self.assertRaises(SyntaxError, interpret, marker)
+            self.assertRaises(SyntaxError, parse_requirement, 'demo; ' + marker)
+
+    def test_nested_parentheses(self):
+        marker = '((python_version >= "3.6") and os_name == "posix")'
+        self.assertTrue(interpret(marker, {'python_version': '3.13', 'os_name': 'posix'}))
+        self.assertFalse(interpret(marker, {'python_version': '3.13', 'os_name': 'nt'}))
+        self.assertIsNotNone(parse_requirement('demo; ' + marker))
 
     def _check_compatible(self, marker, variable, cases):
         for version, expected in cases:
@@ -86,11 +101,58 @@ class MarkersTestCase(DistlibTestCase):
             ('3.11rc1', True),
         ])
 
+    def test_wildcard_equality(self):
+        cases = [
+            ('python_version == "3.*"', '3.13', True),
+            ('python_version == "3.*"', '4.0', False),
+            ('python_version != "3.*"', '3.13', False),
+            ('python_version != "3.*"', '2.7', True),
+            ('python_version == "3.13.*"', '3.13', True),
+            ('python_version == "3.13.*"', '3.12', False),
+            ('python_version == "3.13.0.*"', '3.13', True),
+            ('python_full_version == "3.13.*"', '3.13.18', True),
+            ('python_full_version == "3.13.*"', '3.130.1', False),
+            ('python_full_version == "3.13.*"', '3.13.0rc1', True),
+            ('python_full_version != "3.13.*"', '3.14.0', True),
+            ('implementation_version == "7.3.*"', '7.3.15', True),
+            ('implementation_version == "1!3.*"', '3.1', False),
+        ]
+        for marker, version, expected in cases:
+            variable = marker.split()[0]
+            self.assertEqual(interpret(marker, {variable: version}), expected, (marker, version))
+
+    def test_variable_or_string_alone_is_not_a_marker(self):
+        for marker in ('python_version', "'a'", '(python_version)',
+                       'python_version and os_name == "posix"',
+                       'os_name == "posix" or python_version'):
+            self.assertRaises(SyntaxError, parse_marker, marker)
+            self.assertRaises(SyntaxError, interpret, marker)
+        self.assertRaises(SyntaxError, parse_requirement, 'foo ; python_version')
+        self.assertRaises(SyntaxError, parse_requirement, 'foo ; "a"')
+        self.assertTrue(interpret('os_name == "posix"', {'os_name': 'posix'}))
+        self.assertTrue(interpret('(os_name == "posix")', {'os_name': 'posix'}))
+
     def test_other_version_operators_keep_legacy_labels(self):
         context = {'python_full_version': '3.13.0a1+'}
         self.assertTrue(interpret('python_full_version == "3.13.0a1+"', context))
         self.assertTrue(interpret('python_full_version >= "3.12.0"', context))
         self.assertFalse(interpret('python_full_version < "3.12.0"', context))
+
+    def test_implementation_version_comparisons(self):
+        operators = ('<', '<=', '==', '!=', '>=', '>')
+        reversed_operators = ('>', '>=', '==', '!=', '<=', '<')
+        cases = [
+            ('3.10', '3.9', (False, False, False, True, True, True)),
+            ('7.3.9', '7.3.13', (True, True, False, True, False, False)),
+            ('3.10', '3.10.0', (False, True, True, False, True, False)),
+        ]
+        for version, other, expected_results in cases:
+            for op, reverse_op, expected in zip(operators, reversed_operators, expected_results):
+                context = {'implementation_version': version}
+                marker = 'implementation_version %s "%s"' % (op, other)
+                self.assertEqual(interpret(marker, context), expected, marker)
+                marker = '"%s" %s implementation_version' % (other, reverse_op)
+                self.assertEqual(interpret(marker, context), expected, marker)
 
     def test_interpret(self):
         sys_platform = sys.platform

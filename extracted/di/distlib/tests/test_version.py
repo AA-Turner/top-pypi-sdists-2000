@@ -41,6 +41,20 @@ class VersionTestCase(DistlibTestCase):
         for v, s in self.versions:
             self.assertEqual(str(v), s)
 
+    def test_many_trailing_zeros_parses_in_linear_time(self):
+        # A version with many trailing-zero release segments must parse in
+        # roughly linear time. Trimming them one slice at a time rebuilt the
+        # whole release tuple on every iteration, which was O(n^2) (CWE-407) and
+        # let a crafted version string from package metadata stall the parser.
+        # Trailing zeros are still normalised away.
+        import time
+        s = '1' + '.0' * 50000
+        start = time.time()
+        v = NV(s)
+        elapsed = time.time() - start
+        self.assertEqual(v, NV('1'))
+        self.assertLess(elapsed, 2.0)
+
     def test_hash(self):
         for v, s in self.versions:
             self.assertEqual(hash(v), hash(NV(s)))
@@ -120,6 +134,54 @@ class VersionTestCase(DistlibTestCase):
             matcher = NM('demo (==' + explicit + ')')
             self.assertTrue(matcher.match(implicit), implicit)
 
+    def test_development_release_number_separators(self):
+        scheme = get_scheme('normalized')
+        for label in ('dev', 'DEV'):
+            for separator in ('', '.', '-', '_'):
+                for number_separator in ('', '.', '-', '_'):
+                    for number in ('0', '2'):
+                        spelling = '1.2' + separator + label + number_separator + number
+                        canonical = '1.2.dev' + number
+                        version, expected = NV(spelling), NV(canonical)
+                        self.assertEqual(version, expected, spelling)
+                        self.assertEqual(hash(version), hash(expected), spelling)
+                        self.assertEqual(str(version), spelling)
+                        self.assertTrue(version.is_prerelease, spelling)
+                        self.assertEqual(scheme.key(spelling), expected.parse(canonical), spelling)
+                        self.assertTrue(NM('demo==' + spelling).match(canonical), spelling)
+                        self.assertTrue(NM('demo==' + canonical).match(spelling), spelling)
+                        self.assertEqual(scheme.suggest(spelling), spelling)
+
+    def test_development_release_separators_with_implicit_number(self):
+        for label in ('dev', 'DEV'):
+            for separator in ('', '.', '-', '_'):
+                for number_separator in ('.', '-', '_'):
+                    spelling = '1.2' + separator + label + number_separator
+                    self.assertEqual(NV(spelling), NV('1.2.dev0'), spelling)
+                    self.assertEqual(str(NV(spelling)), spelling)
+                    self.assertTrue(NM('demo==' + spelling).match('1.2.dev0'), spelling)
+
+    def test_development_release_separator_combinations(self):
+        cases = (
+            ('2!1.2rc1.dev-3+ABC_02', '2!1.2rc1.dev3+abc.2'),
+            ('1.2.post1-dev_3', '1.2.post1.dev3'),
+            ('1.2a1dev.2', '1.2a1.dev2'),
+            ('v1.2DEV-02', '1.2.dev2'),
+        )
+        for spelling, canonical in cases:
+            self.assertEqual(NV(spelling), NV(canonical), spelling)
+            self.assertTrue(NM('demo==' + spelling).match(canonical), spelling)
+            self.assertTrue(NM('demo==' + canonical).match(spelling), spelling)
+        self.assertLess(NV('1.2.dev-2'), NV('1.2.dev3'))
+        self.assertLess(NV('1.2.dev_3'), NV('1.2a0'))
+
+    def test_invalid_development_release_number_separators(self):
+        for spelling in ('1.2..dev2', '1.2--dev2', '1.2dev..2', '1.2dev--2',
+                         '1.2dev_-2', '1.2dev 2', '1.2dev-2junk', '1.2dev_++2',
+                         u'1.2dev-\u0662'):
+            self.assertRaises(UnsupportedVersionError, NV, spelling)
+            self.assertRaises((UnsupportedVersionError, SyntaxError), NM, 'demo==' + spelling)
+
     def test_scheme_key_rejects_invalid_versions(self):
         scheme = get_scheme('normalized')
         for version in ('', '1.0-', '1.0+a+'):
@@ -169,7 +231,7 @@ class VersionTestCase(DistlibTestCase):
         unsupported = (
             # '1.2a', '1.2.3b',  # see issue 200 - not unsupported
             # '1.02', '1.2a03', '1.2a3.04',
-            '1.2.dev.2',
+            '1.2.dev..2',
             # '1.2dev', '1.2.dev',  # see issue 200 - these are not unsupported
             '1.2-',
             '1.2-a',
@@ -323,6 +385,18 @@ class VersionTestCase(DistlibTestCase):
         self.assertEqual(suggest('1'), '1.0.0')
         self.assertEqual(suggest('1.2'), '1.2.0')
 
+    def test_epoch_requirement_matcher(self):
+        for requirement in ('a >= 1!1.0, < 2!1.0', 'a (>= 1!1.0, < 2!1.0)'):
+            matcher = NM(requirement)
+            self.assertFalse(matcher.match('1.0'))
+            self.assertTrue(matcher.match('1!1.0'))
+            self.assertTrue(matcher.match('1!1.5'))
+            self.assertFalse(matcher.match('2!1.0'))
+        for requirement in ('a == 1!1.0', 'a (== 1!1.0)'):
+            matcher = NM(requirement)
+            self.assertTrue(matcher.match('1!1.0'))
+            self.assertFalse(matcher.match('1.0'))
+
     def test_matcher(self):
         # NormalizedMatcher knows how to parse stuff like:
         #
@@ -383,6 +457,34 @@ class VersionTestCase(DistlibTestCase):
             m = NM(s)
             self.assertEqual(m.exact_version is not None, b)
 
+    def test_exact_version_with_prefix(self):
+        for constraint in ('Dummy (==1.2.*)', 'Dummy (==1.2.3.*)'):
+            matcher = NM(constraint)
+            self.assertIsNone(matcher.exact_version)
+        self.assertEqual(NM('Dummy (==1.2)').exact_version, NV('1.2'))
+        self.assertEqual(NM('Dummy (===1.2)').exact_version, NV('1.2'))
+        self.assertIsNone(NM('Dummy (==1.2,>=1.0)').exact_version)
+        self.assertTrue(NM('Dummy (==1.2.*)').match('1.2'))
+        self.assertTrue(NM('Dummy (==1.2.*)').match('1.2.3'))
+
+    def test_matcher_prefix_release(self):
+        # The release of the version is padded with zeros, so 1 is in 1.0.*
+        self.assertTrue(NM('Dummy (==1.0.*)').match('1'))
+        self.assertFalse(NM('Dummy (!=1.0.*)').match('1'))
+        self.assertFalse(NM('Dummy (==1.1.*)').match('1'))
+        # A pre-release of a matching release matches too
+        self.assertTrue(NM('Dummy (==1.0.*)').match('1.0rc1'))
+        self.assertTrue(NM('Dummy (==1.0.*)').match('1.0.dev1'))
+        self.assertFalse(NM('Dummy (==1.0.*)').match('1.1rc1'))
+        # An explicit zero epoch is the same as no epoch
+        self.assertTrue(NM('Dummy (==12.*)').match('0!12.3'))
+        self.assertTrue(NM('Dummy (==0!12.*)').match('12.3'))
+        self.assertFalse(NM('Dummy (==1!12.*)').match('12.3'))
+        self.assertTrue(NM('Dummy (==1!12.*)').match('1!12.3'))
+        self.assertTrue(NM('Dummy (~=2.0)').match('0!2.2'))
+        self.assertTrue(NM('Dummy (~=1!2.0)').match('1!2.2'))
+        self.assertFalse(NM('Dummy (~=1!2.0)').match('2.2'))
+
     def test_matcher_name(self):
         # Test that names are parsed the right way
 
@@ -420,6 +522,66 @@ class VersionTestCase(DistlibTestCase):
             matcher = NM('demo (' + constraint + ')')
             self.assertEqual(matcher.match(version), expected, (constraint, version))
             self.assertEqual(matcher.match(NV(version)), expected, (constraint, version))
+
+    def test_matcher_exclusive_ordered_comparison(self):
+        cases = (
+            ('>1.7', '1.7.1', True),
+            ('>1.7', '1.7.0.post1', False),
+            ('>1.7', '1.7+abc', False),
+            ('>1.7', '1.8', True),
+            ('>1.7', '1.7.1.post1', True),
+            ('>1.7.post2', '1.7.0.post3', True),
+            ('>1.7.post2', '1.7.post2+abc', False),
+            ('>0!1.0', '1.0.1', True),
+            ('>1!1.0', '1.0.1', False),
+            ('>1.7rc1', '1.7rc1.post1', False),
+            ('>1.7rc1', '1.7', True),
+            ('>1.7.dev1', '1.7.post1', True),
+            ('>1.7rc1.dev1', '1.7rc1.post1', True),
+            ('<1.7', '1.6.9', True),
+            ('<1.7', '1.6.9rc1', True),
+            ('<1.7', '1.7.0a1', False),
+            ('<1.7', '1.7.dev0', False),
+            ('<1.7a2', '1.7a1', True),
+            ('<1.7a1', '1.7.dev0', True),
+            ('<1!0.1', '0.1.2', True),
+            ('<1.7.1', '1.7.0.post1', True),
+            ('<1.7', '1.7rc1.post1', False),
+            ('<1.7.post1', '1.7.post1.dev0', False),
+            ('<1.7.post1', '1.7.dev0', True),
+            ('<1.7.post1', '1.7rc1', True),
+        )
+        for constraint, version, expected in cases:
+            matcher = NM('demo (' + constraint + ')')
+            self.assertEqual(matcher.match(version), expected, (constraint, version))
+            self.assertEqual(matcher.match(NV(version)), expected, (constraint, version))
+
+    def test_matcher_exclusive_ordered_comparison_matrix(self):
+        # the versions that > and < match among these, as packaging computes them
+        candidates = ('1.7', '1.7.post1', '1.7rc1', '1.7.dev0', '1.7+l', '1!1.7', '1.7.1', '1.6.9')
+        greater = {
+            '1.7': ('1!1.7', '1.7.1'),
+            '1.7.post1': ('1!1.7', '1.7.1'),
+            '1.7rc1': ('1.7', '1.7.post1', '1.7+l', '1!1.7', '1.7.1'),
+            '1.7.dev0': ('1.7', '1.7.post1', '1.7rc1', '1.7+l', '1!1.7', '1.7.1'),
+            '1!1.7': (),
+            '1.7.1': ('1!1.7',),
+            '1.6.9': ('1.7', '1.7.post1', '1.7rc1', '1.7.dev0', '1.7+l', '1!1.7', '1.7.1'),
+        }
+        less = {
+            '1.7': ('1.6.9',),
+            '1.7.post1': ('1.7', '1.7rc1', '1.7.dev0', '1.7+l', '1.6.9'),
+            '1.7rc1': ('1.7.dev0', '1.6.9'),
+            '1.7.dev0': ('1.6.9',),
+            '1!1.7': ('1.7', '1.7.post1', '1.7rc1', '1.7.dev0', '1.7+l', '1.7.1', '1.6.9'),
+            '1.7.1': ('1.7', '1.7.post1', '1.7rc1', '1.7.dev0', '1.7+l', '1.6.9'),
+            '1.6.9': (),
+        }
+        for operator, expected in (('>', greater), ('<', less)):
+            for spec, matching in expected.items():
+                matcher = NM('demo (' + operator + spec + ')')
+                for version in candidates:
+                    self.assertEqual(matcher.match(version), version in matching, (operator + spec, version))
 
     def test_matcher_arbitrary_equality(self):
         matcher = NM('demo (===1.0ALPHA1+ABC)')
@@ -628,11 +790,11 @@ class VersionTestCase(DistlibTestCase):
             msg = 'Failed for %s' % should_not_match
             self.assertFalse(m.match(should_not_match), msg)
         m = NM('foo (> 1.5)')
-        for should_match in ('1.6', '2.0'):
+        for should_match in ('1.6', '2.0', '1.5.0.1'):
             msg = 'Failed for %s' % should_match
             self.assertTrue(m.match(should_match), msg)
-        for should_not_match in ('0.1', '1.4', '1.4.9.post1', '1.5.dev0', '1.5', '1.5.0', '1.5.post0', '1.5.post0.dev0',
-                                 '1.5.0.1'):
+        for should_not_match in ('0.1', '1.4', '1.4.9.post1', '1.5.dev0', '1.5', '1.5.0', '1.5.post0',
+                                 '1.5.post0.dev0'):
             msg = 'Failed for %s' % should_not_match
             self.assertFalse(m.match(should_not_match), msg)
 
@@ -662,6 +824,12 @@ class VersionTestCase(DistlibTestCase):
 
 
 class LegacyVersionTestCase(DistlibTestCase):
+
+    def test_scheme_suggestions(self):
+        scheme = get_scheme('legacy')
+        for version in ('1.0', '1.0-dev-r3', '0.80.1-3', 'A56'):
+            self.assertEqual(scheme.suggest(version), version)
+
     # These tests are the same as distribute's
     def test_equality(self):
 

@@ -4,23 +4,16 @@ import base64
 import contextlib
 import functools
 import inspect
-from abc import ABC, abstractmethod
-from asyncio import (
-    CancelledError,
-    Event,
-    Task,
-    Timeout,
-    create_task,
-    get_running_loop,
-    sleep,
-    timeout_at as asyncio_timeout_at,
-)
+import math
+from abc import ABC
 from dataclasses import dataclass, replace
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
-from urllib.parse import parse_qs
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast, overload
+
+from typing_extensions import deprecated
 
 from ._codec import Codec, get_default_codecs
+from ._codegen import method_local_name
 from ._compression import (
     negotiate_compression,
     resolve_compressions,
@@ -35,9 +28,11 @@ from ._interceptor_async import (
     ServerStreamInterceptor,
     UnaryInterceptor,
     _aclose,
+    _throw_into,
     resolve_interceptors,
     split_leading_metadata_interceptors,
 )
+from ._loop import AsyncioLoop, current_loop
 from ._protocol import ConnectWireError, HTTPError, ServerProtocol
 from ._protocol_connect import CONNECT_UNARY_CONTENT_TYPE_PREFIX, ConnectServerProtocol
 from ._protocol_grpc import GRPCServerProtocol
@@ -48,14 +43,28 @@ from ._server_shared import (
     EndpointClientStream,
     EndpointServerStream,
     EndpointUnary,
+    check_deadline,
+    decode_header,
+    method_info,
+    method_url,
+    parse_query,
 )
-from ._shared import decode_message, decompress
+from ._server_websocket import (
+    WebSocketStream,
+    reject_websocket,
+    remove_reserved_response_metadata,
+    resolve_allowed_headers,
+    resolve_allowed_origins,
+    upgrade_websocket,
+)
+from ._shared import DecodeError, decode_message, decompress
 from .code import Code
 from .errors import ConnectError
 from .request import Headers, RequestContext
 
 if TYPE_CHECKING:
     # We don't use asgiref code so only import from it for type checking
+    from asyncio import Timeout
     from collections.abc import (
         AsyncGenerator,
         AsyncIterator,
@@ -65,7 +74,6 @@ if TYPE_CHECKING:
         Mapping,
         Sequence,
     )
-    from contextlib import AbstractContextManager
 
     from asgiref.typing import (
         ASGIReceiveCallable,
@@ -75,8 +83,10 @@ if TYPE_CHECKING:
         HTTPScope,
         Scope,
     )
+    from protobuf import DescService
 
-    from ._server_trio import TrioLoop, TrioTimeout
+    from . import _server_shared
+    from ._loop_trio import TrioLoop, TrioTimeout
     from .compression import Compression
 else:
     ASGIReceiveCallable = "asgiref.typing.ASGIReceiveCallable"
@@ -128,8 +138,13 @@ class _ResponseSender:
     async def __call__(self, message: ASGISendEvent) -> None:
         try:
             await self._send(message)
-        except Exception:
-            self.failed = True
+        except BaseException as e:
+            if (
+                isinstance(e, Exception)
+                # Start message itself was canceled so avoid resending it or the body.
+                or message["type"] == "http.response.start"
+            ):
+                self.failed = True
             raise
         if message["type"] == "http.response.start":
             self.started = True
@@ -202,9 +217,18 @@ class _StreamResponse:
     codec: Codec
     compression: Compression
     writer: EnvelopeWriter
+    websocket: WebSocketStream | None = None
     request_stream: AsyncGenerator[Any] | None = None
 
-    async def send_headers(self, send: _ResponseSender, ctx: RequestContext) -> None:
+    async def send_headers(
+        self, send: _ResponseSender, ctx: RequestContext | None
+    ) -> None:
+        if (
+            self.websocket is not None
+            and ctx is not None
+            and (error := remove_reserved_response_metadata(ctx.response_headers))
+        ):
+            raise error
         headers = [
             (b"content-type", self.protocol.content_type(self.codec).encode()),
             (
@@ -212,10 +236,11 @@ class _StreamResponse:
                 self.compression.name().encode(),
             ),
         ]
-        headers.extend(
-            (key.encode(), value.encode())
-            for key, value in ctx.response_headers.allitems()
-        )
+        if ctx is not None:
+            headers.extend(
+                (key.encode(), value.encode())
+                for key, value in ctx.response_headers.allitems()
+            )
         await send(
             {
                 "type": "http.response.start",
@@ -226,16 +251,24 @@ class _StreamResponse:
         )
 
     async def end(
-        self, send: _ResponseSender, error: Exception | None, ctx: RequestContext
+        self, send: _ResponseSender, error: Exception | None, ctx: RequestContext | None
     ) -> bool:
-        """End the stream, unless a failed send means it can't be."""
+        """End the stream, unless a failed send means it can't be.
+
+        ctx is None when the request failed before its context was created.
+        """
         if send.failed:
             return False
+        if self.websocket is not None and ctx is not None:
+            # Headers set after the response started are never sent.
+            if not send.started:
+                error = remove_reserved_response_metadata(ctx.response_headers) or error
+            error = remove_reserved_response_metadata(ctx.response_trailers) or error
         if not send.started:
             # Exception before any response message is returned
             await self.send_headers(send, ctx)
         end_message = self.writer.end(
-            ctx.response_trailers,
+            ctx.response_trailers if ctx is not None else Headers(),
             ConnectWireError.from_exception(error) if error else None,
         )
         if isinstance(end_message, bytes):
@@ -261,10 +294,27 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
 
     _resolved_endpoints: Mapping[str, Endpoint] | None
 
-    @property
-    @abstractmethod
-    def path(self) -> str: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        service: _SVC | AsyncGenerator[_SVC],
+        desc: DescService,
+        interceptors: Iterable[Interceptor] = (),
+        read_max_bytes: int | None = DEFAULT_READ_MAX_BYTES,
+        compressions: Iterable[Compression] | None = None,
+        codecs: Iterable[Codec] | None = None,
+        timeout: float | None = None,
+        websocket: bool = False,
+        websocket_allowed_origins: Iterable[str] = (),
+        websocket_allowed_headers: Iterable[str] = (),
+    ) -> None: ...
 
+    @overload
+    @deprecated(
+        "Pass desc instead of endpoints. Regenerate code with the current version of "
+        "protoc-gen-connectrpc."
+    )
     def __init__(
         self,
         *,
@@ -274,41 +324,115 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
         read_max_bytes: int | None = DEFAULT_READ_MAX_BYTES,
         compressions: Iterable[Compression] | None = None,
         codecs: Iterable[Codec] | None = None,
+        timeout: float | None = None,
+        websocket: bool = False,
+        websocket_allowed_origins: Iterable[str] = (),
+        websocket_allowed_headers: Iterable[str] = (),
+    ) -> None: ...
+
+    def __init__(
+        self,
+        *,
+        service: _SVC | AsyncGenerator[_SVC],
+        desc: DescService | None = None,
+        endpoints: Callable[[_SVC], Mapping[str, Endpoint]] | None = None,
+        interceptors: Iterable[Interceptor] = (),
+        read_max_bytes: int | None = DEFAULT_READ_MAX_BYTES,
+        compressions: Iterable[Compression] | None = None,
+        codecs: Iterable[Codec] | None = None,
+        timeout: float | None = None,
+        websocket: bool = False,
+        websocket_allowed_origins: Iterable[str] = (),
+        websocket_allowed_headers: Iterable[str] = (),
     ) -> None:
         """Initialize the ASGI application.
 
         Args:
             service: The service instance or async generator that yields the service during lifespan.
-            endpoints: A callable that takes the service instance and returns a mapping of URL
-                paths to endpoints. Typically provided directly by generated code from the
-                Connect Python plugin.
+            desc: The descriptor of the service. Method implementations are looked up on the
+                service instance by name using the same conventions as generated code.
+            endpoints: Deprecated, pass desc instead. A callable that takes the service instance
+                and returns a mapping of URL paths to endpoints.
             interceptors: A sequence of interceptors to apply to the endpoints.
             read_max_bytes: Maximum size of request messages.
             compressions: Supported compression algorithms. If unset, defaults to gzip.
                           If set to empty, disables compression.
             codecs: The codecs supported by the server. If unset, defaults to Protocol Buffers
                     binary and JSON codecs.
+            timeout: The maximum time to handle a request in seconds. A request from the
+                client with a shorter timeout uses the client's timeout. If unset,
+                requests are only limited by the client's timeout.
+            websocket: Whether to serve client streaming and bidirectional streaming
+                RPCs of the Connect protocol over a WebSocket, in addition to HTTP.
+                If unset, a WebSocket handshake is rejected.
+            websocket_allowed_origins: Origins permitted to open cross-origin
+                WebSocket streams, as in CORS: each is compared exactly
+                with the handshake's Origin header, such as
+                "https://app.example.com". "*" allows any origin. A handshake
+                from the same host as the Host header, or without an Origin header,
+                is always permitted. Unlike typical CORS, "*" does not prevent the
+                browser from sending cookies or other credentials. It should only
+                be used if using explicit credentials in metadata such as a bearer token.
+            websocket_allowed_headers: Header names a WebSocket streaming client
+                may send with the RPC, matched case-insensitively. A web page cannot
+                set headers on the HTTP request that opens a WebSocket, so clients
+                send the RPC's headers in the first WebSocket message instead. Only
+                the names listed here are accepted from that message, and any other
+                fails the RPC. If unset, clients cannot send headers with the RPC.
+                Headers on the HTTP request itself, such as cookies set by the
+                browser, are always accepted.
 
         """
         super().__init__()
+        if timeout is not None and not (timeout > 0 and math.isfinite(timeout)):
+            msg = f"timeout must be a positive, finite number of seconds, got {timeout}"
+            raise ValueError(msg)
         self._service = service
-        self._endpoints = endpoints
+        self._desc: DescService | None
+        self._endpoints: Callable[[_SVC], Mapping[str, Endpoint]] | None
+        self._path: str | None
+        if desc is not None:
+            if endpoints is not None:
+                msg = "only one of desc or endpoints may be provided"
+                raise ValueError(msg)
+            self._desc = desc
+            self._endpoints = None
+            self._path = f"/{desc.type_name}"
+        elif endpoints is not None:
+            self._desc = None
+            self._endpoints = endpoints
+            self._path = None
+        else:
+            msg = "one of desc or endpoints must be provided"
+            raise ValueError(msg)
         self._metadata_interceptors, self._interceptors = (
             split_leading_metadata_interceptors(interceptors)
         )
         self._resolved_endpoints = None
+        self._timeout = timeout
         self._read_max_bytes = read_max_bytes
         self._compressions = resolve_compressions(compressions)
         codecs = codecs if codecs is not None else get_default_codecs()
         self._codecs = {codec.name(): codec for codec in codecs}
+        self._websocket = websocket
+        self._websocket_allowed_origins = resolve_allowed_origins(
+            websocket_allowed_origins
+        )
+        self._websocket_allowed_headers = resolve_allowed_headers(
+            websocket_allowed_headers
+        )
+
+    @property
+    def path(self) -> str:
+        """Returns the URL path to mount the application to when serving multiple applications."""
+        if self._path is None:
+            msg = "path must be overridden when constructed with endpoints"
+            raise NotImplementedError(msg)
+        return self._path
 
     async def __call__(
         self, scope: Scope, receive: ASGIReceiveCallable, send: ASGISendCallable
     ) -> None:
-        if scope["type"] == "websocket":
-            msg = "connect does not support websockets"
-            raise RuntimeError(msg)
-
         if scope["type"] == "lifespan":
             await self._handle_lifespan(receive, send)
             return
@@ -321,7 +445,30 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
             self._resolved_endpoints = self._resolve_endpoints(
                 cast("_SVC", self._service)
             )
-        await self._handle_request(scope, receive, send, self._resolved_endpoints)
+
+        websocket: WebSocketStream | None = None
+        if scope["type"] == "websocket":
+            if not self._websocket:
+                await reject_websocket(scope, receive, send)
+                return
+            websocket = await upgrade_websocket(
+                scope,
+                receive,
+                send,
+                endpoints=self._resolved_endpoints,
+                codecs=self._codecs,
+                read_max_bytes=self._read_max_bytes,
+                allowed_origins=self._websocket_allowed_origins,
+                allowed_headers=self._websocket_allowed_headers,
+                server_timeout=self._timeout,
+            )
+            if websocket is None:
+                return
+            scope, receive, send = websocket.scope, websocket.receive, websocket.send
+
+        await self._handle_request(
+            scope, receive, send, self._resolved_endpoints, websocket=websocket
+        )
 
     async def _handle_lifespan(
         self, receive: ASGIReceiveCallable, send: ASGISendCallable
@@ -363,11 +510,14 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
         receive: ASGIReceiveCallable,
         send: ASGISendCallable,
         endpoints: Mapping[str, Endpoint],
+        *,
+        websocket: WebSocketStream | None = None,
     ) -> None:
-        loop = _current_loop()
+        loop = current_loop()
         receiver = _RequestReceiver(receive, loop.event())
         sender = _ResponseSender(send)
         ctx: RequestContext | None = None
+        content_type = ""
         protocol: ServerProtocol | None = None
         metadata_run: MetadataInterceptorsRun | None = None
         unary: _UnaryResponse | None = None
@@ -410,20 +560,8 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
                         msg = f"ASGI server does not support ASGI trailers extension but protocol for content-type '{content_type}' requires trailers"
                         raise RuntimeError(msg)
 
-                    ctx = protocol.create_request_context(
-                        endpoint.method,
-                        http_method,
-                        http_scheme,
-                        headers,
-                        client_address,
-                    )
-                    if (timeout_ms := ctx.timeout_ms) is not None:
-                        deadline = loop.time() + timeout_ms / 1000
-                        timeout.reschedule(deadline)
-
                     if http_method == "GET":
-                        query_string = scope.get("query_string", b"").decode("utf-8")
-                        query_params = parse_qs(query_string, keep_blank_values=True)
+                        query_params = parse_query(scope.get("query_string", b""))
                         codec_name = query_params.get("encoding", ("",))[0]
                     else:
                         query_params = _UNSET_QUERY_PARAMS
@@ -432,10 +570,58 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
                             stream=not isinstance(endpoint, EndpointUnary),
                         )
                     codec = self._codecs.get(codec_name)
+
+                    stream_response: _StreamResponse | None = None
+                    req_compression: Compression | None = None
+                    if codec and not (
+                        isinstance(endpoint, EndpointUnary)
+                        and isinstance(protocol, ConnectServerProtocol)
+                    ):
+                        req_compression, resp_compression = (
+                            protocol.negotiate_stream_compression(
+                                headers, self._compressions
+                            )
+                        )
+                        stream_response = _StreamResponse(
+                            protocol,
+                            codec,
+                            resp_compression,
+                            protocol.create_envelope_writer(codec, resp_compression),
+                            websocket=websocket,
+                        )
+                        if isinstance(protocol, ConnectServerProtocol):
+                            # Connect reports a stream's errors in its end-stream
+                            # message, including errors in the request headers
+                            # validated below, so it needs the response first.
+                            stream = stream_response
+
+                    ctx = protocol.create_request_context(
+                        endpoint.method,
+                        http_method,
+                        http_scheme,
+                        headers,
+                        client_address,
+                    )
+                    ctx._apply_server_timeout(self._timeout)
+                    check_deadline(ctx)
+                    if (timeout_ms := ctx.timeout_ms) is not None:
+                        deadline = loop.time() + timeout_ms / 1000
+                        timeout.reschedule(deadline)
+                    if websocket is not None:
+                        # The upgrade injects this header to carry the
+                        # deadline into the request context. The protocol
+                        # keeps it out of the effective headers.
+                        headers.pop("connect-timeout-ms", None)
+
                     if not codec:
+                        accept_post = (
+                            "application/json, application/proto"
+                            if isinstance(endpoint, EndpointUnary)
+                            else "application/connect+json, application/connect+proto"
+                        )
                         raise HTTPError(
                             HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
-                            [("Accept-Post", "application/json, application/proto")],
+                            [("Accept-Post", accept_post)],
                         )
 
                     metadata_run = MetadataInterceptorsRun(
@@ -449,7 +635,7 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
                         unary = _UnaryResponse(
                             codec,
                             negotiate_compression(
-                                headers.get("accept-encoding", ""), self._compressions
+                                headers.getall("accept-encoding"), self._compressions
                             ),
                         )
                         await metadata_run.start()
@@ -465,17 +651,8 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
                             ctx,
                         )
                     else:
-                        req_compression, resp_compression = (
-                            protocol.negotiate_stream_compression(
-                                headers, self._compressions
-                            )
-                        )
-                        stream = _StreamResponse(
-                            protocol,
-                            codec,
-                            resp_compression,
-                            protocol.create_envelope_writer(codec, resp_compression),
-                        )
+                        assert stream_response is not None  # noqa: S101 # set with codec
+                        stream = stream_response
                         await metadata_run.start()
                         if not req_compression:
                             raise unknown_compression_error(
@@ -534,12 +711,12 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
                         if cancelled
                         else contextlib.nullcontext()
                     ):
-                        if stream is not None:
-                            assert ctx is not None  # noqa: S101 # set before stream
+                        # An HTTP error is always a plain HTTP response.
+                        if stream is not None and not isinstance(error, HTTPError):
                             responded = await stream.end(sender, error, ctx)
                         elif error is not None:
                             responded = await self._handle_error(
-                                error, ctx, protocol, sender
+                                error, ctx, protocol, content_type, sender
                             )
                         else:
                             responded = True
@@ -598,7 +775,7 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
                 message = base64.urlsafe_b64decode(message + "===")
             except Exception as e:
                 raise ConnectError(
-                    Code.INVALID_ARGUMENT, "Invalid base64 encoding"
+                    Code.INVALID_ARGUMENT, f"Invalid base64 encoding: {e!s}"
                 ) from e
         else:
             message = message.encode("utf-8")
@@ -627,14 +804,20 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
         # Get request body
         chunks: list[bytes] = []
         read_bytes = 0
-        async for chunk in _read_body(receive):
-            read_bytes += len(chunk)
-            if self._read_max_bytes is not None and read_bytes > self._read_max_bytes:
-                raise ConnectError(
-                    Code.RESOURCE_EXHAUSTED,
-                    f"message is larger than configured max {self._read_max_bytes}",
-                )
-            chunks.append(chunk)
+        # Close the generator explicitly if the limit is exceeded. trio warns
+        # about unfinished async generators left to the garbage collector.
+        async with contextlib.aclosing(_read_body(receive)) as body:
+            async for chunk in body:
+                read_bytes += len(chunk)
+                if (
+                    self._read_max_bytes is not None
+                    and read_bytes > self._read_max_bytes
+                ):
+                    raise ConnectError(
+                        Code.RESOURCE_EXHAUSTED,
+                        f"message is larger than configured max {self._read_max_bytes}",
+                    )
+                chunks.append(chunk)
         req_body = b"".join(chunks)
 
         # Handle compression if specified
@@ -668,13 +851,16 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
             req_compression,
             self._read_max_bytes,
             loop,
+            stream.websocket,
         )
         # Closed by the request's end, since the handler may not consume it.
         stream.request_stream = request_stream
         # Once the request has been fully read, watch receive() for a client
         # disconnect so a handler that is blocked or still streaming is stopped
         # promptly. The handler's generator is closed within the watch's scope.
-        async with loop.watch_for_disconnect(receive, scope) as disconnected:
+        async with loop.watch_for_disconnect(
+            receive, scope, cancel=isinstance(endpoint, EndpointUnary)
+        ) as disconnected:
             await self._stream_responses(
                 endpoint,
                 request_stream,
@@ -743,6 +929,7 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
         exc: Exception,
         ctx: RequestContext | None,
         protocol: ServerProtocol | None,
+        content_type: str,
         send: _ResponseSender,
     ) -> bool:
         """Respond with the error, unless the response can no longer be replaced."""
@@ -754,7 +941,7 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
         if isinstance(protocol, GRPCServerProtocol) and not isinstance(exc, HTTPError):
             # gRPC clients read the status from trailers, so this is a trailers-only
             # response: HTTP 200 with the gRPC status in the headers.
-            grpc_headers = protocol.trailers_only_headers(ctx, exc)
+            grpc_headers = protocol.trailers_only_headers(content_type, ctx, exc)
             await send(
                 {
                     "type": "http.response.start",
@@ -791,8 +978,38 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
         await send({"type": "http.response.body", "body": body, "more_body": False})
         return True
 
+    def _build_endpoints(self, service: _SVC) -> Mapping[str, _server_shared.Endpoint]:
+        """Build the endpoints for the service.
+
+        This method is overridden by generated code in protobuf=google mode so must have
+        a stable API.
+        """
+        if self._desc is None:
+            msg = "endpoints cannot be built without desc"
+            raise RuntimeError(msg)
+        endpoints: dict[str, _server_shared.Endpoint] = {}
+        for method in self._desc.methods:
+            info = method_info(method)
+            function = getattr(service, method_local_name(method))
+            endpoint: Endpoint
+            match method.method_kind:
+                case "unary":
+                    endpoint = EndpointUnary(method=info, function=function)
+                case "client_streaming":
+                    endpoint = EndpointClientStream(method=info, function=function)
+                case "server_streaming":
+                    endpoint = EndpointServerStream(method=info, function=function)
+                case "bidi_streaming":
+                    endpoint = EndpointBidiStream(method=info, function=function)
+            endpoints[method_url(method)] = endpoint
+        return endpoints
+
     def _resolve_endpoints(self, service: _SVC) -> Mapping[str, Endpoint]:
-        resolved_endpoints = self._endpoints(service)
+        resolved_endpoints = (
+            self._endpoints(service)
+            if self._endpoints is not None
+            else cast("Mapping[str, Endpoint]", self._build_endpoints(service))
+        )
         if self._interceptors:
             resolved_endpoints = {
                 path: _apply_interceptors(
@@ -801,100 +1018,6 @@ class ConnectASGIApplication(ABC, Generic[_SVC]):
                 for path, endpoint in resolved_endpoints.items()
             }
         return resolved_endpoints
-
-
-class AsyncioLoop:
-    """The request handler's event loop operations under asyncio."""
-
-    async def checkpoint(self) -> None:
-        """Give the loop a chance to deliver a cancellation."""
-        await sleep(0)
-
-    def time(self) -> float:
-        """Return the loop's clock, which deadlines are measured on."""
-        return get_running_loop().time()
-
-    def event(self) -> _Event:
-        """Return an event of the loop."""
-        return Event()
-
-    def timeout_at(self, deadline: float | None) -> Timeout:
-        """Return a context whose body raises TimeoutError once the deadline passes.
-
-        The context's expired() tells whether that happened, since the body can
-        raise a TimeoutError of its own.
-        """
-        return asyncio_timeout_at(deadline)
-
-    def is_cancellation(self, error: BaseException) -> bool:
-        """Whether the error is a loop cancellation."""
-        return isinstance(error, CancelledError)
-
-    def async_cleanup(self) -> AbstractContextManager[object]:
-        """Return a context in which cleanup can await after a cancellation."""
-        # asyncio only delivers cancellation once so async logic works as normal during cleanup
-        return contextlib.nullcontext()
-
-    @contextlib.asynccontextmanager
-    async def watch_for_disconnect(
-        self,
-        receive: _RequestReceiver,
-        scope: Timeout | TrioTimeout,
-        *,
-        cancel: bool = False,  # noqa: ARG002 # asyncio always cancels
-    ) -> AsyncGenerator[None]:
-        """Cut the request's deadline short when the client disconnects.
-
-        A handler blocked at an await is cancelled there, as by the deadline,
-        so the body has nothing to poll and the watch yields None. asyncio
-        delivers the cancellation once, so the handler's cleanup still runs
-        as normal.
-        """
-        task: Task[None] | None = None
-
-        async def watch() -> None:
-            await receive.body_done.wait()
-            # An error from receive() would otherwise replace the response's
-            # outcome when the watch ends.
-            with contextlib.suppress(Exception):
-                while not receive.disconnected:
-                    await receive()
-            # The deadline may have fired in the meantime, and a scope that is
-            # expiring can't be rescheduled; its cancellation is already on
-            # its way.
-            if receive.disconnected and not scope.expired():
-                scope.reschedule(get_running_loop().time())
-
-        def start() -> None:
-            nonlocal task
-            task = create_task(watch())
-
-        # Only a body that suspends can be cancelled, so start the watch from
-        # the loop, which runs once the body suspends. A body that completes
-        # without suspending never pays for the task.
-        handle = get_running_loop().call_soon(start)
-        try:
-            yield
-        finally:
-            handle.cancel()
-            if task is not None:
-                task.cancel()
-                with contextlib.suppress(CancelledError):
-                    await task
-
-
-_ASYNCIO_LOOP = AsyncioLoop()
-
-
-def _current_loop() -> AsyncioLoop | TrioLoop:
-    try:
-        get_running_loop()
-    except RuntimeError:
-        # Not asyncio, so trio: the only other event loop that ASGI servers run.
-        from ._server_trio import TrioLoop  # noqa: PLC0415
-
-        return TrioLoop()
-    return _ASYNCIO_LOOP
 
 
 def _timeout_error(
@@ -926,12 +1049,20 @@ async def _close_response_stream(
     loop: AsyncioLoop | TrioLoop,
     error: BaseException | None,
 ) -> None:
-    """Close the handler's generator to allow possibly async cleanup."""
-    if error is not None and loop.is_cancellation(error):
+    """Close the handler's generator, giving it the error that ended the request.
+
+    While the server awaits a send, the generator is suspended at a yield, so
+    a cancellation or a failed send is raised in the server rather than in
+    the handler. Throwing the error into the generator lets the handler, and
+    the interceptors wrapping it, see why the request ended.
+    """
+    if error is None:
+        await _aclose(stream)
+    elif loop.is_cancellation(error):
         with loop.async_cleanup(), contextlib.suppress(Exception):
-            await _aclose(stream)
-        return
-    await _aclose(stream)
+            await _throw_into(stream, error)
+    else:
+        await _throw_into(stream, error)
 
 
 async def _request_stream(
@@ -941,6 +1072,7 @@ async def _request_stream(
     compression: Compression,
     read_max_bytes: int | None,
     loop: AsyncioLoop | TrioLoop,
+    websocket: WebSocketStream | None,
 ) -> AsyncGenerator[_REQ]:
     body = _read_body(receive)
     try:
@@ -953,11 +1085,16 @@ async def _request_stream(
                     # Check for cancellation each message. While this seems heavyweight,
                     # conformance tests require it.
                     await loop.checkpoint()
+    except DecodeError as e:
+        if websocket is not None:
+            # A B payload that fails to decode is a protocol error.
+            websocket.fail_with_protocol_error(e)
+        raise
     finally:
         await _aclose(body)
 
 
-async def _read_body(receive: _RequestReceiver) -> AsyncIterator[bytes]:
+async def _read_body(receive: _RequestReceiver) -> AsyncGenerator[bytes]:
     """Read the body of the request."""
     while True:
         message = await receive()
@@ -995,7 +1132,7 @@ async def _yield_single_response(response: _RES) -> AsyncIterator[_RES]:
 def _process_headers(iterable: Iterable[tuple[bytes, bytes]]) -> Headers:
     result = Headers()
     for key, value in iterable:
-        result.add(key.decode(), value.decode())
+        result.add(decode_header(key), decode_header(value))
     return result
 
 

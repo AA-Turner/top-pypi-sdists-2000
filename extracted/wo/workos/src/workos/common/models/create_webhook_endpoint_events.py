@@ -14,6 +14,8 @@ class CreateWebhookEndpointEvents(str, Enum):
     AGENT_BLUEPRINT_CREATED = "agent.blueprint.created"
     AGENT_BLUEPRINT_DELETED = "agent.blueprint.deleted"
     AGENT_BLUEPRINT_UPDATED = "agent.blueprint.updated"
+    AGENT_IDENTITY_DELETED = "agent.identity.deleted"
+    AGENT_IDENTITY_MERGED = "agent.identity.merged"
     AGENT_INSTANCE_CREATED = "agent.instance.created"
     AGENT_INSTANCE_DELETED = "agent.instance.deleted"
     AGENT_INSTANCE_SESSION_CREATED = "agent.instance.session.created"
@@ -55,12 +57,15 @@ class CreateWebhookEndpointEvents(str, Enum):
     API_KEY_CREATED = "api_key.created"
     API_KEY_REVOKED = "api_key.revoked"
     API_KEY_UPDATED = "api_key.updated"
+    APPLICATION_TOKEN_EXCHANGE_FAILED = "application.token_exchange_failed"
+    APPLICATION_TOKEN_EXCHANGE_SUCCEEDED = "application.token_exchange_succeeded"
     CONNECTION_ACTIVATED = "connection.activated"
     CONNECTION_DEACTIVATED = "connection.deactivated"
     CONNECTION_SAML_CERTIFICATE_RENEWAL_REQUIRED = (
         "connection.saml_certificate_renewal_required"
     )
     CONNECTION_SAML_CERTIFICATE_RENEWED = "connection.saml_certificate_renewed"
+    CONNECTION_SAML_CERTIFICATE_REPLACED = "connection.saml_certificate_replaced"
     CONNECTION_DELETED = "connection.deleted"
     DSYNC_ACTIVATED = "dsync.activated"
     DSYNC_DELETED = "dsync.deleted"
@@ -94,6 +99,9 @@ class CreateWebhookEndpointEvents(str, Enum):
     INVITATION_CREATED = "invitation.created"
     INVITATION_RESENT = "invitation.resent"
     INVITATION_REVOKED = "invitation.revoked"
+    ISSUER_TRUST_CREATED = "issuer_trust.created"
+    ISSUER_TRUST_DELETED = "issuer_trust.deleted"
+    ISSUER_TRUST_UPDATED = "issuer_trust.updated"
     MAGIC_AUTH_CREATED = "magic_auth.created"
     ORGANIZATION_CREATED = "organization.created"
     ORGANIZATION_DELETED = "organization.deleted"
@@ -137,6 +145,9 @@ class CreateWebhookEndpointEvents(str, Enum):
     PIPES_CONNECTED_ACCOUNT_REAUTHORIZATION_NEEDED = (
         "pipes.connected_account.reauthorization_needed"
     )
+    PROTECTED_RESOURCE_CREATED = "protected_resource.created"
+    PROTECTED_RESOURCE_DELETED = "protected_resource.deleted"
+    PROTECTED_RESOURCE_UPDATED = "protected_resource.updated"
     SESSION_CREATED = "session.created"
     SESSION_REVOKED = "session.revoked"
     WAITLIST_USER_APPROVED = "waitlist_user.approved"
@@ -157,6 +168,8 @@ CreateWebhookEndpointEventsLiteral: TypeAlias = Literal[
     "agent.blueprint.created",
     "agent.blueprint.deleted",
     "agent.blueprint.updated",
+    "agent.identity.deleted",
+    "agent.identity.merged",
     "agent.instance.created",
     "agent.instance.deleted",
     "agent.instance.session.created",
@@ -190,10 +203,13 @@ CreateWebhookEndpointEventsLiteral: TypeAlias = Literal[
     "api_key.created",
     "api_key.revoked",
     "api_key.updated",
+    "application.token_exchange_failed",
+    "application.token_exchange_succeeded",
     "connection.activated",
     "connection.deactivated",
     "connection.saml_certificate_renewal_required",
     "connection.saml_certificate_renewed",
+    "connection.saml_certificate_replaced",
     "connection.deleted",
     "dsync.activated",
     "dsync.deleted",
@@ -227,6 +243,9 @@ CreateWebhookEndpointEventsLiteral: TypeAlias = Literal[
     "invitation.created",
     "invitation.resent",
     "invitation.revoked",
+    "issuer_trust.created",
+    "issuer_trust.deleted",
+    "issuer_trust.updated",
     "magic_auth.created",
     "organization.created",
     "organization.deleted",
@@ -262,6 +281,9 @@ CreateWebhookEndpointEventsLiteral: TypeAlias = Literal[
     "pipes.connected_account.connection_failed",
     "pipes.connected_account.disconnected",
     "pipes.connected_account.reauthorization_needed",
+    "protected_resource.created",
+    "protected_resource.deleted",
+    "protected_resource.updated",
     "session.created",
     "session.revoked",
     "waitlist_user.approved",

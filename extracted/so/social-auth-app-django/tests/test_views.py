@@ -13,10 +13,11 @@ from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.contrib.contenttypes.models import ContentType
 from django.http import HttpRequest, HttpResponse
 from django.middleware.csrf import get_token
-from django.test import Client, TestCase, override_settings
-from django.urls import include, path, reverse
+from django.test import Client, RequestFactory, TestCase, override_settings
+from django.urls import get_script_prefix, include, path, reverse, set_script_prefix
 from django.utils import timezone
 from social_core.backends.open_id_connect import OpenIdConnectAuth
+from social_core.pipeline.partial import partial
 from social_core.utils import PARTIAL_TOKEN_PENDING_REQUEST_SESSION_NAME
 
 from social_django import views
@@ -111,8 +112,27 @@ class LaunchRedirectURLConf:
     )
 
 
+class RootLaunchURLConf:
+    urlpatterns = (
+        path("", views.idp_launch, {"backend": "mock-oidc"}),
+        path("", include("tests.urls")),
+    )
+
+
 def send_validation(strategy, backend, code, partial_token):
     """Validation sender replaced by a mock in email confirmation tests."""
+
+
+@partial
+def require_email(strategy, details, user=None, *args, **kwargs):
+    """Application step asking new users for the address their provider did not supply."""
+    if user or details.get("email"):
+        return None
+    email = strategy.request_data().get("email")
+    if not email:
+        return strategy.redirect("/email-form/")
+    details["email"] = email
+    return None
 
 
 @override_settings(
@@ -133,6 +153,51 @@ def send_validation(strategy, backend, code, partial_token):
     SOCIAL_AUTH_LOGIN_ERROR_URL="/error/",
 )
 class TestEmailConfirmation(TestCase):
+    @override_settings(
+        SOCIAL_AUTH_GET_ALL_EXTRA_DATA=True,
+        SOCIAL_AUTH_SESSION_EXPIRATION=True,
+        SOCIAL_AUTH_MAX_SESSION_LENGTH=3600,
+        SOCIAL_AUTH_PIPELINE=(
+            "social_core.pipeline.social_auth.social_details",
+            "social_core.pipeline.social_auth.social_uid",
+            "social_core.pipeline.social_auth.social_user",
+            "social_core.pipeline.user.get_username",
+            "social_core.pipeline.mail.mail_validation",
+            "social_core.pipeline.user.create_user",
+            "social_core.pipeline.social_auth.associate_user",
+            "social_core.pipeline.social_auth.load_extra_data",
+        ),
+    )
+    def test_confirmed_email_with_far_past_expiry_stays_expired(self):
+        client, csrf_token = self.csrf_client()
+        url = reverse("social:complete", kwargs={"backend": "email"})
+        email = "expired@example.com"
+        with mock.patch("tests.test_views.send_validation") as send_email:
+            response = client.post(
+                url,
+                {
+                    "email": email,
+                    "auth_time": "x",
+                    "expires_in": "-70000000000",
+                    "csrfmiddlewaretoken": csrf_token,
+                },
+            )
+            self.assertRedirects(response, "/email-sent/", fetch_redirect_response=False)
+            code = send_email.call_args.args[2]
+            partial_token = send_email.call_args.args[3]
+            response = client.get(url, {"verification_code": code.code, "partial_token": partial_token})
+            context = response.context
+            response = client.post(
+                context["action_url"],
+                {
+                    "csrfmiddlewaretoken": csrf_token,
+                    context["confirmation_parameter"]: context["confirmation_value"],
+                    context["confirmation_nonce_parameter"]: context["confirmation_nonce"],
+                },
+            )
+        self.assertRedirects(response, "/done/", fetch_redirect_response=False)
+        self.assertNotIn("_auth_user_id", client.session)
+
     def test_uuid_user_keeps_own_session_partial(self):
         user_id = uuid4()
         request = mock.Mock()
@@ -478,10 +543,136 @@ class TestEmailConfirmation(TestCase):
 
 
 @override_settings(
+    SOCIAL_AUTH_FACEBOOK_KEY="1",
+    SOCIAL_AUTH_FACEBOOK_SECRET="2",  # ruff: ignore[hardcoded-password-argument]
+    SOCIAL_AUTH_PIPELINE=(
+        "social_core.pipeline.social_auth.social_details",
+        "social_core.pipeline.social_auth.social_uid",
+        "social_core.pipeline.social_auth.social_user",
+        "social_core.pipeline.user.get_username",
+        "tests.test_views.require_email",
+        "social_core.pipeline.user.create_user",
+        "social_core.pipeline.social_auth.associate_user",
+    ),
+    LOGIN_REDIRECT_URL="/done/",
+    SOCIAL_AUTH_LOGIN_ERROR_URL="/error/",
+)
+class TestSessionPartialInput(TestCase):
+    def setUp(self):
+        self.url = reverse("social:complete", kwargs={"backend": "facebook"})
+
+    def provider_login(self, client: Client):
+        state = begin_facebook_login(client)
+        with mock.patch("social_core.backends.base.BaseAuth.request") as provider_request:
+            provider_request.return_value.json.side_effect = [
+                {"access_token": "123"},
+                {"id": "facebook-user-123"},
+            ]
+            return client.get(self.url, {"code": "2", "state": state})
+
+    def halted_client(self) -> Client:
+        client = Client(enforce_csrf_checks=True)
+        self.assertRedirects(self.provider_login(client), "/email-form/", fetch_redirect_response=False)
+        return client
+
+    def test_step_input_requires_post(self):
+        for probe in (
+            {},
+            {"partial_token": ""},
+            {"id": "facebook-user-123"},
+            {"partial_pipeline_confirm": "1"},
+        ):
+            with self.subTest(probe=probe):
+                client = self.halted_client()
+                response = client.get(self.url, {"email": "attacker@example.com", **probe})
+                self.assertRedirects(response, self.url, fetch_redirect_response=False)
+                self.assertRedirects(client.get(response.url), "/email-form/", fetch_redirect_response=False)
+                self.assertIn("partial_pipeline_token", client.session)
+                self.assertFalse(get_user_model().objects.exists())
+
+        client = self.halted_client()
+        token = client.session["partial_pipeline_token"]
+        response = client.get(self.url, {"email": "attacker@example.com", "partial_token": token})
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.assertRedirects(client.get(response.url), "/email-form/", fetch_redirect_response=False)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_step_input_requires_csrf_token(self):
+        client = self.halted_client()
+        response = client.post(self.url, {"email": "attacker@example.com"})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(get_user_model().objects.exists())
+
+        csrf_token = client.cookies[settings.CSRF_COOKIE_NAME].value
+        response = client.post(self.url, {"email": "user@example.com", "csrfmiddlewaretoken": csrf_token})
+        self.assertRedirects(response, "/done/", fetch_redirect_response=False)
+        association = UserSocialAuth.objects.get(provider="facebook", uid="facebook-user-123")
+        self.assertEqual(association.user.email, "user@example.com")
+        self.assertEqual(int(client.session["_auth_user_id"]), association.user_id)
+        self.assertFalse(Partial.objects.exists())
+
+    def test_resume_without_input_accepts_get(self):
+        client = self.halted_client()
+        self.assertRedirects(client.get(self.url), "/email-form/", fetch_redirect_response=False)
+        token = client.session["partial_pipeline_token"]
+        response = client.get(self.url, {"partial_token": token})
+        self.assertRedirects(response, "/email-form/", fetch_redirect_response=False)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_provider_response_is_not_step_input(self):
+        client = self.halted_client()
+        token = client.session["partial_pipeline_token"]
+        self.assertRedirects(self.provider_login(client), "/email-form/", fetch_redirect_response=False)
+        self.assertNotEqual(client.session["partial_pipeline_token"], token)
+
+    def test_unrelated_partial_cannot_receive_local_step_input(self):
+        for change in ("deleted", "other_backend", "other_pipeline", "other_identity"):
+            with self.subTest(change=change):
+                client = self.halted_client()
+                token = client.session["partial_pipeline_token"]
+                partial = Partial.objects.get(token=token)
+                data = {"email": "attacker@example.com"}
+                if change == "deleted":
+                    partial.delete()
+                elif change == "other_backend":
+                    partial.backend = "github"
+                    partial.save(update_fields=["backend"])
+                elif change == "other_pipeline":
+                    partial.data["pipeline_type"] = "association"
+                    partial.save(update_fields=["data"])
+                else:
+                    data["id"] = "other-provider-user"
+
+                response = client.get(self.url, data)
+                self.assertRedirects(response, "/error/", fetch_redirect_response=False)
+                self.assertFalse(get_user_model().objects.exists())
+                self.assertFalse(UserSocialAuth.objects.exists())
+
+    def test_other_users_flow_survives_rejected_local_input(self):
+        client = self.halted_client()
+        # login() keeps the data of the anonymous session.
+        client.force_login(get_user_model()._default_manager.create_user(username="existing"))
+        self.assertIn("partial_pipeline_token", client.session)
+        response = client.post(self.url, {"email": "attacker@example.com"})
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("partial_pipeline_token", client.session)
+        self.assertTrue(Partial.objects.exists())
+        response = client.get(self.url, {"email": "attacker@example.com"})
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.assertIn("partial_pipeline_token", client.session)
+        self.assertTrue(Partial.objects.exists())
+        response = client.get(response.url)
+        self.assertRedirects(response, "/error/", fetch_redirect_response=False)
+        self.assertNotIn("partial_pipeline_token", client.session)
+        self.assertFalse(Partial.objects.exists())
+        self.assertFalse(UserSocialAuth.objects.exists())
+
+
+@override_settings(
     DEBUG=False,
     SESSION_ENGINE="django.contrib.sessions.backends.signed_cookies",
     SOCIAL_AUTH_FACEBOOK_KEY="1",
-    SOCIAL_AUTH_FACEBOOK_SECRET="2",  # ruff: ignore[hardcoded-password-func-arg]
+    SOCIAL_AUTH_FACEBOOK_SECRET="2",  # ruff: ignore[hardcoded-password-argument]
     SOCIAL_AUTH_LOGIN_ERROR_URL="/login-error/",
 )
 class TestOAuth2NonceClaim(TestCase):
@@ -510,7 +701,113 @@ class TestOAuth2NonceClaim(TestCase):
         self.assertFalse(Nonce.objects.exists())
 
 
-@override_settings(SOCIAL_AUTH_FACEBOOK_KEY="1", SOCIAL_AUTH_FACEBOOK_SECRET="2")  # ruff: ignore[hardcoded-password-func-arg]
+@override_settings(
+    DEBUG=False,
+    SOCIAL_AUTH_FACEBOOK_KEY="1",
+    SOCIAL_AUTH_FACEBOOK_SECRET="2",  # ruff: ignore[hardcoded-password-argument]
+)
+class TestFlowBegunBeforeLogin(TestCase):
+    def complete(self, client: Client, state: str, uid: str) -> HttpResponse:
+        url = reverse("social:complete", kwargs={"backend": "facebook"})
+        with mock.patch("social_core.backends.base.BaseAuth.request") as provider_request:
+            provider_request.return_value.json.side_effect = [{"access_token": "token"}, {"id": uid}]
+            return client.get(url, {"code": "code", "state": state})
+
+    def test_flow_begun_before_login_is_not_completed_as_link(self):
+        victim = get_user_model()._default_manager.create_user(username="victim")
+        browser = Client(enforce_csrf_checks=True)
+        state = begin_facebook_login(browser)
+        self.assertIn(f"facebook_oauth2_state_{state}", browser.session[views.ANONYMOUS_FLOW_SESSION_NAME]["facebook"])
+        # login() keeps the data of the anonymous session.
+        browser.force_login(victim)
+        self.assertIn(f"facebook_oauth2_state_{state}", browser.session)
+
+        response = self.complete(browser, state, "attacker-facebook-id")
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.context["error_code"], "user_mismatch")
+        self.assertNotIn(f"facebook_oauth2_state_{state}", browser.session)
+        self.assertNotIn(views.ANONYMOUS_FLOW_SESSION_NAME, browser.session)
+        self.assertEqual(int(browser.session["_auth_user_id"]), victim.pk)
+        self.assertFalse(UserSocialAuth.objects.exists())
+        self.assertEqual(get_user_model()._default_manager.count(), 1)
+
+    def test_flow_begun_before_login_is_discarded_by_later_begin(self):
+        user = get_user_model()._default_manager.create_user(username="existing")
+        browser = Client(enforce_csrf_checks=True)
+        anonymous_state = begin_facebook_login(browser)
+        browser.force_login(user)
+        state = begin_facebook_login(browser)
+        self.assertNotIn(f"facebook_oauth2_state_{anonymous_state}", browser.session)
+        self.assertNotIn(views.ANONYMOUS_FLOW_SESSION_NAME, browser.session)
+
+        response = self.complete(browser, anonymous_state, "attacker-facebook-id")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(UserSocialAuth.objects.exists())
+
+        response = self.complete(browser, state, "own-facebook-id")
+        self.assertRedirects(response, "/accounts/profile/", fetch_redirect_response=False)
+        self.assertEqual(UserSocialAuth.objects.get().uid, "own-facebook-id")
+        self.assertEqual(UserSocialAuth.objects.get().user_id, user.pk)
+
+    def test_flow_left_pending_by_social_login_is_not_completed_as_link(self):
+        browser = Client(enforce_csrf_checks=True)
+        abandoned_state = begin_facebook_login(browser)
+        state = begin_facebook_login(browser)
+
+        response = self.complete(browser, state, "own-facebook-id")
+        self.assertRedirects(response, "/accounts/profile/", fetch_redirect_response=False)
+        self.assertIn("_auth_user_id", browser.session)
+        self.assertIn(f"facebook_oauth2_state_{abandoned_state}", browser.session)
+
+        response = self.complete(browser, abandoned_state, "attacker-facebook-id")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(UserSocialAuth.objects.get().uid, "own-facebook-id")
+
+    def test_existing_link_can_complete_after_anonymous_begin(self):
+        user = get_user_model()._default_manager.create_user(username="existing")
+        UserSocialAuth.objects.create(user=user, provider="facebook", uid="own-facebook-id", id_key="id")
+        browser = Client(enforce_csrf_checks=True)
+        state = begin_facebook_login(browser)
+        browser.force_login(user)
+
+        response = self.complete(browser, state, "own-facebook-id")
+
+        self.assertRedirects(response, "/accounts/profile/", fetch_redirect_response=False)
+        self.assertEqual(UserSocialAuth.objects.count(), 1)
+        self.assertEqual(int(browser.session["_auth_user_id"]), user.pk)
+
+    @override_settings(
+        AUTHENTICATION_BACKENDS=(
+            "social_core.backends.github.GithubAppAuth",
+            "django.contrib.auth.backends.ModelBackend",
+        ),
+        SOCIAL_AUTH_GITHUB_APP_KEY="client",
+        SOCIAL_AUTH_GITHUB_APP_SECRET="secret",  # ruff: ignore[hardcoded-password-argument]
+    )
+    def test_github_app_restart_from_complete_records_anonymous_request(self):
+        user = get_user_model()._default_manager.create_user(username="victim")
+        browser = Client(enforce_csrf_checks=True)
+        url = reverse("social:complete", kwargs={"backend": "github-app"})
+        response = browser.get(url, {"code": "install", "installation_id": "1", "setup_action": "install"})
+        self.assertEqual(response.status_code, 302)
+        state = parse_qs(urlsplit(response.url).query)["state"][0]
+        self.assertIn(
+            f"github-app_oauth2_state_{state}", browser.session[views.ANONYMOUS_FLOW_SESSION_NAME]["github-app"]
+        )
+
+        browser.force_login(user)
+        with mock.patch("social_core.backends.base.BaseAuth.request") as provider_request:
+            provider_request.return_value.json.side_effect = [
+                {"access_token": "token"},
+                {"id": 1234, "login": "attacker", "email": "attacker@example.org"},
+            ]
+            response = browser.get(url, {"code": "oauth", "state": state})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(UserSocialAuth.objects.exists())
+
+
+@override_settings(SOCIAL_AUTH_FACEBOOK_KEY="1", SOCIAL_AUTH_FACEBOOK_SECRET="2")  # ruff: ignore[hardcoded-password-argument]
 class TestViews(TestCase):
     def test_begin_view(self):
         response = self.client.post(reverse("social:begin", kwargs={"backend": "facebook"}))
@@ -592,10 +889,10 @@ class TestViews(TestCase):
         user_model = get_user_model()
         user = user_model._default_manager.create_user(
             username="test",
-            password="pwd",  # ruff: ignore[hardcoded-password-func-arg]
+            password="pwd",  # ruff: ignore[hardcoded-password-argument]
         )
         UserSocialAuth.objects.create(user=user, provider="facebook", uid="some-mock-facebook-uid")
-        self.client.login(username="test", password="pwd")  # ruff: ignore[hardcoded-password-func-arg]
+        self.client.login(username="test", password="pwd")  # ruff: ignore[hardcoded-password-argument]
 
         url = reverse("social:disconnect", kwargs={"backend": "facebook"})
         response = self.client.post(url)
@@ -681,7 +978,7 @@ class TestViews(TestCase):
 @override_settings(
     DEBUG=False,
     SOCIAL_AUTH_FACEBOOK_KEY="1",
-    SOCIAL_AUTH_FACEBOOK_SECRET="2",  # ruff: ignore[hardcoded-password-func-arg]
+    SOCIAL_AUTH_FACEBOOK_SECRET="2",  # ruff: ignore[hardcoded-password-argument]
     SOCIAL_AUTH_FACEBOOK_EXTRA_DATA=["expires", "expires_on"],
     SOCIAL_AUTH_SESSION_EXPIRATION=True,
     SOCIAL_AUTH_MAX_SESSION_LENGTH=3600,
@@ -732,6 +1029,20 @@ class TestSessionExpiration(TestCase):
         self.assertIn("_auth_user_id", client.session)
         self.assertAlmostEqual(client.session.get_expiry_age(), 3600, delta=1)
         self.assertAlmostEqual(response.cookies[settings.SESSION_COOKIE_NAME]["max-age"], 3600, delta=1)
+
+    def test_past_expiry_does_not_create_fresh_session(self):
+        for field, expiry in (("expires_in", -5), ("expires", -5)):
+            with self.subTest(field=field, expiry=expiry):
+                client, response = self.complete_login(field, expiry)
+                self.assertRedirects(response, "/accounts/profile/", fetch_redirect_response=False)
+                self.assertNotIn("_auth_user_id", client.session)
+
+        # Core validates provider-relative dates before they reach Django. A
+        # custom storage can still return a timedelta outside datetime's range.
+        with mock.patch.object(UserSocialAuth, "expiration_datetime", return_value=timedelta(seconds=-70000000000)):
+            client, response = self.complete_login("expires_in", 3600)
+        self.assertRedirects(response, "/accounts/profile/", fetch_redirect_response=False)
+        self.assertNotIn("_auth_user_id", client.session)
 
     def test_later_session_writes_do_not_extend_expiry(self):
         client, response = self.complete_login("expires_in", 7200)
@@ -829,10 +1140,10 @@ class TestGetSessionTimeout(TestCase):
         "django.contrib.auth.backends.ModelBackend",
     ),
     SOCIAL_AUTH_MOCK_OIDC_KEY="1",
-    SOCIAL_AUTH_MOCK_OIDC_SECRET="2",  # ruff: ignore[hardcoded-password-func-arg]
-    SOCIAL_AUTH_MOCK_OIDC_ID_TOKEN_ISSUER="https://idp.example.com",  # ruff: ignore[hardcoded-password-func-arg]
+    SOCIAL_AUTH_MOCK_OIDC_SECRET="2",  # ruff: ignore[hardcoded-password-argument]
+    SOCIAL_AUTH_MOCK_OIDC_ID_TOKEN_ISSUER="https://idp.example.com",  # ruff: ignore[hardcoded-password-argument]
     SOCIAL_AUTH_FACEBOOK_KEY="1",
-    SOCIAL_AUTH_FACEBOOK_SECRET="2",  # ruff: ignore[hardcoded-password-func-arg]
+    SOCIAL_AUTH_FACEBOOK_SECRET="2",  # ruff: ignore[hardcoded-password-argument]
     SOCIAL_AUTH_ENABLE_LAUNCH_BRIDGES=[LaunchBridge.APP, LaunchBridge.IDP],
 )
 class TestLaunchViews(TestCase):
@@ -1067,6 +1378,124 @@ class TestLaunchViews(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn('name="next" value="https://frontend.example.com/welcome"', response.content.decode())
 
+    def test_idp_launch_does_not_save_launch_bridge_as_post_login_target(self):
+        url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
+        app = reverse("social:app_launch", kwargs={"backend": "facebook"})
+        for target in (
+            app,
+            app.rstrip("/"),
+            f"/dashboard/..{app}",
+            f"/dashboard/%2e%2e{app}",
+            "/app-launch/facebook//%2e%2e",
+            url,
+        ):
+            with self.subTest(target=target):
+                response = self.client.get(
+                    url,
+                    {"iss": "https://idp.example.com", "target_link_uri": target},
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("next", response.context["params"])
+
+        response = self.client.get(
+            url,
+            {"iss": "https://idp.example.com", "target_link_uri": "/dashboard"},
+        )
+        self.assertEqual(response.context["params"]["next"], "/dashboard")
+
+    def test_authenticated_idp_launch_does_not_redirect_to_launch_bridge(self):
+        user = get_user_model()._default_manager.create_user(username="launch_target_user")
+        self.client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+        url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
+        target = reverse("social:app_launch", kwargs={"backend": "facebook"})
+        response = self.client.get(url, {"iss": "https://idp.example.com", "target_link_uri": target})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], settings.LOGIN_REDIRECT_URL)
+
+    def test_authenticated_idp_launch_avoids_bridge_login_redirect(self):
+        user = get_user_model()._default_manager.create_user(username="bridge_fallback_user")
+        self.client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+        url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
+        app = reverse("social:app_launch", kwargs={"backend": "facebook"})
+        for fallback in (app, url):
+            with self.subTest(fallback=fallback), override_settings(LOGIN_REDIRECT_URL=fallback):
+                response = self.client.get(url, {"iss": "https://idp.example.com"})
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response["Location"], "/")
+
+                response = self.client.get(
+                    url,
+                    {"iss": "https://idp.example.com", "target_link_uri": app},
+                )
+                self.assertEqual(response["Location"], "/")
+
+                with mock.patch("social_django.views.do_auth", return_value=HttpResponse()) as do_auth:
+                    response = self.client.post(
+                        reverse("social:begin", args=["mock-oidc"]),
+                        {"idp_launch": "1", "next": app},
+                    )
+                do_auth.assert_not_called()
+                self.assertEqual(response["Location"], "/")
+
+    def test_authenticated_idp_launch_post_discards_older_anonymous_flow(self):
+        state = begin_facebook_login(self.client)
+        state_name = f"facebook_oauth2_state_{state}"
+        self.assertIn(state_name, self.client.session)
+        user = get_user_model()._default_manager.create_user(username="idp_launch_pending_user")
+        self.client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+
+        with mock.patch("social_django.views.do_auth") as do_auth:
+            response = self.client.post(reverse("social:begin", args=["mock-oidc"]), {"idp_launch": "1"})
+
+        self.assertEqual(response.status_code, 302)
+        do_auth.assert_not_called()
+        self.assertNotIn(state_name, self.client.session)
+        self.assertNotIn(views.ANONYMOUS_FLOW_SESSION_NAME, self.client.session)
+
+    @override_settings(ROOT_URLCONF=RootLaunchURLConf, LOGIN_REDIRECT_URL="/app-launch/mock-oidc/")
+    def test_authenticated_idp_launch_rejects_bridge_at_site_root(self):
+        user = get_user_model()._default_manager.create_user(username="root_launch_fallback_user")
+        self.client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+        url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
+        response = self.client.get(url, {"iss": "https://idp.example.com"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_authenticated_idp_launch_revalidates_posted_target(self):
+        user = get_user_model()._default_manager.create_user(username="unsafe_target_user")
+        self.client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+        with mock.patch("social_django.views.resolve_redirect_uri", return_value="https://evil.example/redirect"):
+            response = self.client.post(
+                reverse("social:begin", args=["mock-oidc"]),
+                {"idp_launch": "1", "next": "https://evil.example/redirect"},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], settings.LOGIN_REDIRECT_URL)
+
+    @override_settings(SOCIAL_AUTH_ALLOWED_REDIRECT_HOSTS=["frontend.example.com"])
+    def test_idp_launch_keeps_external_frontend_path_matching_bridge(self):
+        url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
+        target = "https://frontend.example.com/app-launch/facebook/"
+        parameters = {"iss": "https://idp.example.com", "target_link_uri": target}
+
+        response = self.client.get(url, parameters)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["params"]["next"], target)
+
+        user = get_user_model()._default_manager.create_user(username="frontend_target_user")
+        self.client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+        response = self.client.get(url, parameters)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], target)
+
+    def test_idp_launch_preserves_path_outside_script_prefix(self):
+        original_prefix = get_script_prefix()
+        try:
+            set_script_prefix("/auth/")
+            request = RequestFactory().get("/auth/idp-launch/mock-oidc/")
+            self.assertFalse(views._leads_to_launch_bridge(request, "mock-oidc", "/app-launch/facebook/"))
+        finally:
+            set_script_prefix(original_prefix)
+
     def test_idp_launch_fetch_metadata_iframe_fallback(self):
         url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
         response = self.client.get(
@@ -1082,8 +1511,8 @@ class TestLaunchViews(TestCase):
 
     def test_idp_launch_authenticated_user_redirects(self):
         user_model = get_user_model()
-        user_model._default_manager.create_user(username="launch_tester", password="pwd")  # ruff: ignore[hardcoded-password-func-arg]
-        self.client.login(username="launch_tester", password="pwd")  # ruff: ignore[hardcoded-password-func-arg]
+        user_model._default_manager.create_user(username="launch_tester", password="pwd")  # ruff: ignore[hardcoded-password-argument]
+        self.client.login(username="launch_tester", password="pwd")  # ruff: ignore[hardcoded-password-argument]
 
         url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
 
@@ -1096,6 +1525,34 @@ class TestLaunchViews(TestCase):
         response = self.client.get(url, {"iss": "https://idp.example.com"})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, "/accounts/profile/")
+
+    def test_idp_launch_rechecks_authenticated_user_on_form_post(self):
+        user = get_user_model()._default_manager.create_user(username="strict_cookie")
+        url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
+        app = reverse("social:app_launch", kwargs={"backend": "mock-oidc"})
+        for target, expected in (("/portal", "/portal"), (app, "/accounts/profile/")):
+            with self.subTest(target=target):
+                self.client.logout()
+                response = self.client.get(
+                    url,
+                    {"iss": "https://idp.example.com", "target_link_uri": target},
+                    headers={"sec-fetch-site": "cross-site"},
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["params"]["idp_launch"], "1")
+                self.client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+                with mock.patch("social_django.views.do_auth", return_value=HttpResponse()) as do_auth:
+                    response = self.client.post(response.context["action_url"], response.context["params"])
+                do_auth.assert_not_called()
+                self.assertEqual(response["Location"], expected)
+
+    def test_idp_launch_marker_does_not_change_anonymous_begin(self):
+        url = reverse("social:idp_launch", kwargs={"backend": "mock-oidc"})
+        response = self.client.get(url, {"iss": "https://idp.example.com"})
+        with mock.patch("social_django.views.do_auth", return_value=HttpResponse()) as do_auth:
+            response = self.client.post(response.context["action_url"], response.context["params"])
+        self.assertEqual(response.status_code, 200)
+        do_auth.assert_called_once()
 
     def test_app_launch_success(self):
         url = reverse("social:app_launch", kwargs={"backend": "mock-oidc"})
@@ -1216,6 +1673,7 @@ class TestLaunchViews(TestCase):
             "iss",
             "next",
             "csrfmiddlewaretoken",
+            "idp_launch",
         ],
     )
     def test_app_launch_forwards_configured_params(self):
@@ -1229,6 +1687,7 @@ class TestLaunchViews(TestCase):
                 "iss": "https://idp.example.com",
                 "next": "https://evil.example/phishing",
                 "csrfmiddlewaretoken": "attacker_token",
+                "idp_launch": "1",
             },
             headers={"sec-fetch-site": "same-origin"},
         )
@@ -1243,6 +1702,7 @@ class TestLaunchViews(TestCase):
         self.assertNotContains(response, "attacker_value")
         self.assertNotContains(response, "attacker_token")
         self.assertNotContains(response, "evil.example")
+        self.assertNotContains(response, 'name="idp_launch"')
 
         # Requested issuers are still validated
         response = self.client.get(
@@ -1335,8 +1795,8 @@ class TestLaunchViews(TestCase):
     @override_settings(LOGIN_REDIRECT_URL="nonexistent-route")
     def test_app_launch_authenticated_user_launches(self):
         user_model = get_user_model()
-        user = user_model._default_manager.create_user(username="app_tester", password="pwd")  # ruff: ignore[hardcoded-password-func-arg]
-        self.client.login(username="app_tester", password="pwd")  # ruff: ignore[hardcoded-password-func-arg]
+        user = user_model._default_manager.create_user(username="app_tester", password="pwd")  # ruff: ignore[hardcoded-password-argument]
+        self.client.login(username="app_tester", password="pwd")  # ruff: ignore[hardcoded-password-argument]
 
         url = reverse("social:app_launch", kwargs={"backend": "mock-oidc"})
         for target in ("/my-dashboard", None):
@@ -1407,7 +1867,7 @@ class TestLaunchViews(TestCase):
     DEBUG=False,
     AUTHENTICATION_BACKENDS=("social_core.backends.discourse.DiscourseAuth",),
     SOCIAL_AUTH_DISCOURSE_SERVER_URL="https://forum.example.com",
-    SOCIAL_AUTH_DISCOURSE_SECRET="discourse-test-secret",  # ruff: ignore[hardcoded-password-func-arg]
+    SOCIAL_AUTH_DISCOURSE_SECRET="discourse-test-secret",  # ruff: ignore[hardcoded-password-argument]
     LOGIN_REDIRECT_URL="/done/",
 )
 class TestDiscourseCallback(TestCase):
@@ -1431,6 +1891,37 @@ class TestDiscourseCallback(TestCase):
         self.assertEqual(UserSocialAuth.objects.get().uid, "42")
         self.assertFalse(Nonce.objects.exists())
         return callback
+
+    def test_flow_begun_before_login_cannot_link_account(self) -> None:
+        response = self.client.post(reverse("social:begin", kwargs={"backend": "discourse"}))
+        query = parse_qs(urlsplit(response.url).query)
+        nonce = parse_qs(urlsafe_b64decode(query["sso"][0]).decode())["nonce"][0]
+        callback = self.signed_callback(nonce=nonce, external_id="42", username="attacker")
+        victim = get_user_model().objects.create_user(username="victim")
+        # login() keeps the data of the anonymous session.
+        self.client.force_login(victim)
+        self.assertEqual(self.client.session["discourse_nonce"], nonce)
+
+        response = self.client.get(callback)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.context["error_code"], "user_mismatch")
+        self.assertNotIn("discourse_nonce", self.client.session)
+        self.assertFalse(UserSocialAuth.objects.exists())
+
+    def test_flow_begun_after_login_replaces_one_begun_before(self) -> None:
+        begin_url = reverse("social:begin", kwargs={"backend": "discourse"})
+        self.client.post(begin_url)
+        user = get_user_model().objects.create_user(username="existing")
+        self.client.force_login(user)
+        response = self.client.post(begin_url)
+        query = parse_qs(urlsplit(response.url).query)
+        nonce = parse_qs(urlsafe_b64decode(query["sso"][0]).decode())["nonce"][0]
+
+        response = self.client.get(self.signed_callback(nonce=nonce, external_id="42", username="member42"))
+
+        self.assertRedirects(response, "/done/", fetch_redirect_response=False)
+        self.assertEqual(UserSocialAuth.objects.get().user_id, user.pk)
 
     def test_reused_callback_returns_authentication_error(self) -> None:
         callback = self.complete_login()

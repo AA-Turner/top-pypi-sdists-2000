@@ -17,13 +17,13 @@ use uv_auth::Service;
 use uv_cache::{CacheArgs, Refresh};
 use uv_client::{Certificates, Connectivity, MetadataRangeRequest};
 use uv_configuration::{
-    ActiveEnvironment, AddBoundsKind, AnnotationStyle, BuildIsolation, BuildOptions, Concurrency,
-    DependencyGroups, DependencyMode, DevMode, DryRun, EditableMode, EnvFile, ExcludeDependency,
-    ExcludeNewer, ExcludeNewerPackage, ExportFormat, ExtrasSpecification, ForkStrategy,
-    GitLfsSetting, HashCheckingMode, IndexStrategy, InitKind, InitProjectKind, InstallOptions,
-    KeyringProviderType, MetadataOutputVersion, Modifications, NoBinary, NoBuild, NoSources,
-    Override, PackageOverride, PipCompileFormat, Prerelease, ProjectBuildBackend, ProxyUrl,
-    PythonUpgrade, PythonUpgradeSource, Reinstall, RequiredVersion, RequirementsInput,
+    ActiveEnvironment, AddBoundsKind, AnnotationStyle, Attestations, BuildIsolation, BuildOptions,
+    Concurrency, DependencyGroups, DependencyMode, DevMode, DryRun, EditableMode, EnvFile,
+    ExcludeDependency, ExcludeNewer, ExcludeNewerPackage, ExportFormat, ExtrasSpecification,
+    ForkStrategy, GitLfsSetting, HashCheckingMode, IndexStrategy, InitKind, InitProjectKind,
+    InstallOptions, KeyringProviderType, MetadataOutputVersion, Modifications, NoBinary, NoBuild,
+    NoSources, Override, PackageOverride, PipCompileFormat, Prerelease, ProjectBuildBackend,
+    ProxyUrl, PythonUpgrade, PythonUpgradeSource, Reinstall, RequiredVersion, RequirementsInput,
     ResolutionMode, TargetTriple, ToolRunCommand, TrustedHost, TrustedPublishing, Upgrade,
     VersionControlSystem,
 };
@@ -36,14 +36,12 @@ use uv_install_wheel::LinkMode;
 use uv_normalize::{ExtraName, PackageName, PipGroupName};
 use uv_pep440::Version;
 use uv_pep508::{MarkerTree, RequirementOrigin};
-use uv_preview::Preview;
+use uv_preview::{Preview, PreviewFeature};
 use uv_pypi_types::SupportedEnvironments;
 use uv_python_types::{
     Prefix, PythonArchitecture, PythonDownloads, PythonPreference, PythonVersion, Target,
 };
 use uv_redacted::SafeUrl;
-#[cfg(test)]
-use uv_redacted::policy::Stripped;
 use uv_settings::{
     Combine, EnvFlag, EnvironmentOptions, FilesystemOptions, FrozenFlag, FrozenSource,
     IndexOptions, LockCheck, LockedFlag, LockedSource, MalwareCheckSettings, Options,
@@ -4728,7 +4726,6 @@ impl PipSettings {
             extra_index_url,
             index_url,
             proxy_index: args.proxy_index.combine(proxy_index),
-            saved_proxy_index: None,
             find_links: args.find_links.combine(find_links),
             no_index: args.no_index.combine(no_index),
         };
@@ -4944,6 +4941,7 @@ pub struct PublishSettings {
     // Both CLI and configuration.
     pub publish_url: SafeUrl,
     pub trusted_publishing: TrustedPublishing,
+    pub attestations: Attestations,
     pub keyring_provider: KeyringProviderType,
     pub check_url: Option<IndexUrl>,
 
@@ -4962,6 +4960,7 @@ impl fmt::Debug for PublishSettings {
             .field("no_attestations", &self.no_attestations)
             .field("publish_url", &self.publish_url)
             .field("trusted_publishing", &self.trusted_publishing)
+            .field("attestations", &self.attestations)
             .field("keyring_provider", &self.keyring_provider)
             .field("check_url", &self.check_url)
             .field("index_locations", &self.index_locations)
@@ -4985,6 +4984,7 @@ impl PublishSettings {
         let PublishOptions {
             publish_url,
             trusted_publishing,
+            attestations,
             check_url,
         } = publish;
         let ResolverInstallerSchema {
@@ -5011,6 +5011,18 @@ impl PublishSettings {
             (args.username, args.password)
         };
 
+        let attestations = args.attestations.combine(attestations);
+        let attestations = if args.no_attestations {
+            Attestations::Never
+        } else if uv_preview::is_enabled(PreviewFeature::PypiAttestations) {
+            attestations.unwrap_or_default()
+        } else {
+            if attestations.is_some_and(|policy| policy != Attestations::Never) {
+                bail!("Generating attestations requires `--preview-features pypi-attestations`");
+            }
+            Attestations::Never
+        };
+
         Ok(Self {
             files: args.files,
             username,
@@ -5025,6 +5037,7 @@ impl PublishSettings {
                 .trusted_publishing
                 .combine(trusted_publishing)
                 .unwrap_or_default(),
+            attestations,
             keyring_provider: args
                 .keyring_provider
                 .combine(keyring_provider)
@@ -5128,83 +5141,9 @@ fn parse_failure(name: &str, expected: &str) -> ! {
 
 #[cfg(test)]
 mod tests {
-    use uv_auth::AuthPolicy;
-    use uv_distribution_types::ProxyIndex;
-
     use crate::{IndexArgs, RegistryClientArgs};
 
     use super::*;
-
-    fn proxy_index(
-        name: &str,
-        proxy_for: &str,
-        url: &str,
-        artifact_base_url: &str,
-    ) -> anyhow::Result<ProxyIndex> {
-        let mut index = ProxyIndex::new(
-            IndexUrl::parse(url, None)?,
-            proxy_for.parse()?,
-            SafeUrl::parse(artifact_base_url)?.with_policy(Stripped),
-        );
-        index.name = Some(name.parse()?);
-        Ok(index)
-    }
-
-    #[test]
-    fn proxy_indexes_do_not_persist_physical_credentials_in_tool_receipts() -> anyhow::Result<()> {
-        let mut upstream = Index::from_index_url(IndexUrl::parse("https://pypi.org/simple", None)?);
-        upstream.name = Some("pypi".parse()?);
-        let proxy = proxy_index(
-            "socket",
-            "pypi",
-            "https://proxy-user:proxy-secret@proxy.example.com/simple/",
-            "https://artifact-user:artifact-secret@proxy.example.com/files/",
-        )?;
-        let options = ResolverInstallerOptions {
-            indexes: IndexOptions {
-                index: Some(vec![upstream]),
-                proxy_index: Some(vec![proxy]),
-                ..IndexOptions::default()
-            },
-            ..ResolverInstallerOptions::default()
-        };
-
-        let settings = ResolverInstallerSettings::try_from(options.clone())?;
-        let receipt =
-            uv_settings::ToolOptions::from_options(options, &settings.resolver.index_locations);
-        let wire = uv_settings::ToolOptionsWire::from(receipt);
-        let encoded = toml::to_string(&wire)?;
-
-        insta::assert_snapshot!(encoded, @r#"
-        [[index]]
-        name = "pypi"
-        url = "https://pypi.org/simple"
-        explicit = false
-        default = true
-        format = "simple"
-        authenticate = "auto"
-
-        [[proxy-index]]
-        name = "socket"
-        url = "https://proxy.example.com/simple/"
-        proxy-for = "pypi"
-        artifact-base-url = "https://proxy.example.com/files/"
-        authenticate = "always"
-        "#);
-
-        let decoded: uv_settings::ToolOptionsWire = toml::from_str(&encoded)?;
-        let restored = ResolverInstallerOptions::from(uv_settings::ToolOptions::from(decoded));
-        let mut expected = proxy_index(
-            "socket",
-            "pypi",
-            "https://proxy.example.com/simple/",
-            "https://proxy.example.com/files/",
-        )?;
-        expected.authenticate = AuthPolicy::Always;
-
-        assert_eq!(restored.indexes.saved_proxy_index, Some(vec![expected]));
-        Ok(())
-    }
 
     #[test]
     fn upgrade_settings_target_only_requested_package() -> anyhow::Result<()> {

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
-    "contextlib",
     "packaging.version",
     "pathlib",
     "textwrap",
@@ -11,14 +10,13 @@ __lazy_modules__ = [
 ]
 
 import sys
-from contextlib import suppress
 from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING
 
 from packaging.version import Version
 
-from tox.config.source import discover_source
+from tox.config.source import find_source_in_directory
 from tox.plugin import impl
 from tox.report import HandledError
 from tox.version import version as __version__
@@ -64,15 +62,6 @@ def quickstart(state: State) -> int:
     """
     root = state.conf.options.quickstart_root.absolute()
     tox_ini = root / "tox.ini"
-    if tox_ini.exists():
-        print(f"{tox_ini} already exist, refusing to overwrite")  # ruff:ignore[print]  # terminal output
-        return 1
-    if root.is_dir():
-        with suppress(HandledError):  # raised when root holds no loadable tox configuration
-            print(  # ruff:ignore[print]  # terminal output
-                f"{discover_source(root, None).path} configures tox, refusing to create {tox_ini}",
-            )
-            return 1
     version = str(Version(__version__.split("+")[0]))
     text = f"""
         [tox]
@@ -90,10 +79,32 @@ def quickstart(state: State) -> int:
             pytest {{tty:--color=yes}} {{posargs}}
     """
     content = dedent(text).lstrip()
+    try:
+        refusal = _refusal(root, tox_ini)
+        if refusal is None:
+            root.mkdir(parents=True, exist_ok=True)
+            tox_ini.write_text(content, encoding="utf-8")
+    except HandledError as exception:
+        refusal = f"{exception}, refusing to create {tox_ini}"
+    except OSError as exception:
+        where = f": {exception.filename}" if exception.filename not in {None, str(tox_ini)} else ""
+        refusal = f"could not create {tox_ini}{where}: {exception.strerror}"
+    if refusal is not None:
+        print(refusal)  # ruff:ignore[print]  # terminal output
+        return 1
 
-    print(f"tox {__version__} quickstart utility, will create {tox_ini}:")  # ruff:ignore[print]  # terminal output
+    print(f"tox {__version__} quickstart utility, created {tox_ini}:")  # ruff:ignore[print]  # terminal output
     print(content, end="")  # ruff:ignore[print]  # terminal output
-
-    root.mkdir(parents=True, exist_ok=True)
-    tox_ini.write_text(content)
     return 0
+
+
+def _refusal(root: Path, tox_ini: Path) -> str | None:
+    if tox_ini.is_symlink() and not tox_ini.exists():  # writing through a broken link would reach its target
+        return f"{tox_ini} is a symbolic link, refusing to overwrite"
+    if tox_ini.exists():
+        return f"{tox_ini} already exist, refusing to overwrite"
+    if (root.exists() or root.is_symlink()) and not root.is_dir():
+        return f"{root} is not a directory, refusing to create {tox_ini}"
+    if root.is_dir() and (source := find_source_in_directory(root)) is not None:
+        return f"{source.path} configures tox, refusing to create {tox_ini}"
+    return None

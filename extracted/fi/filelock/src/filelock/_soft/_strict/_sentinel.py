@@ -11,6 +11,7 @@ __spec__ = cast("ModuleSpec", __spec__)
 
 __lazy_modules__ = [
     "filelock._core",
+    "filelock._filesystem",
     "filelock._identity",
     "functools",
     "itertools",
@@ -30,7 +31,8 @@ from types import MappingProxyType
 from typing import Final, Literal, NamedTuple
 
 from filelock._core import SoftFileLockProtocolError
-from filelock._identity import describe_host_name, owner_is_stale
+from filelock._filesystem import writable_by_other_accounts
+from filelock._identity import describe_host_name, host_name, owner_is_stale
 from filelock._soft import MALFORMED_LOCK_AGE_THRESHOLD, STRICT_SOFT_SENTINEL_RECORD, parse_lock_holder, parse_marker
 
 from ._claims import CLAIM_RECORD_LIMIT, PrivateRecordReclaimedError, private_public_name
@@ -108,6 +110,7 @@ def inspect_lock_path(path: Path) -> _LockPathInspection:
         return _LockPathInspection(None, "damaged", _NODE_DESCRIPTIONS.get(stat.S_IFMT(mode), "a special file"))
     try:
         fd, record = open_record((os.fspath(path.parent), None), path.name, CLAIM_RECORD_LIMIT)
+        linked = _has_another_link(fd, record)
     except FileNotFoundError:
         raise
     except BlockingIOError as error:
@@ -120,7 +123,9 @@ def inspect_lock_path(path: Path) -> _LockPathInspection:
     if record == _LEGACY_SENTINEL:
         return _LockPathInspection(fd, "sentinel", "the strict sentinel")
     os.close(fd)
-    return _LockPathInspection(None, *_describe_soft_marker(record.decode("utf-8", errors="replace")))
+    return _LockPathInspection(
+        None, *_describe_soft_marker(record.decode("utf-8", errors="replace"), path, linked=linked)
+    )
 
 
 class _LockPathInspection(NamedTuple):
@@ -129,7 +134,19 @@ class _LockPathInspection(NamedTuple):
     occupant: str
 
 
-def _describe_soft_marker(content: str) -> tuple[_OccupantState, str]:
+def _has_another_link(fd: int, record: bytes) -> bool:
+    try:
+        # The sentinel is published through a hard link, so only a soft marker's second name is suspect.
+        return record != _LEGACY_SENTINEL and os.fstat(fd).st_nlink > 1
+    except OSError:
+        os.close(fd)
+        raise
+
+
+def _describe_soft_marker(content: str, path: Path, *, linked: bool) -> tuple[_OccupantState, str]:
+    # Another account may have linked one of the owner's files here, so its content is not quoted.
+    if linked:
+        return "damaged", "a file with another hard link, which it does not read as a marker"
     # An inferred owner death cannot authorize removing a strict claim.
     if (record := parse_marker(content)) is not None:
         pid, hostname, start = record.pid, record.hostname, record.start
@@ -137,6 +154,10 @@ def _describe_soft_marker(content: str) -> tuple[_OccupantState, str]:
         pid, hostname, start = holder
     else:
         return "unparsable", "a file that is neither the sentinel nor a soft-lock marker it can parse"
+    # Another account can rename one of the owner's files here. This host's own name and a PID quote nothing from it.
+    if hostname != host_name() and writable_by_other_accounts(path.parent.stat()):  # pragma: win32 no cover
+        reason = f"PID and host are not quoted because '{path.parent}' is not private to this account"
+        return "held", f"a soft-lock marker at '{path}' for another host, whose {reason}"
     shown = describe_host_name(hostname)
     if owner_is_stale(pid, hostname, start):
         return "exited", f"a soft-lock marker left by pid {pid} on {shown}, which has exited"

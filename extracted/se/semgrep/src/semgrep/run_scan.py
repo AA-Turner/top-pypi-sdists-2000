@@ -26,6 +26,7 @@
 import dataclasses
 import enum
 import json
+import os
 import sys
 import time
 import traceback
@@ -38,6 +39,7 @@ from typing import Any
 from typing import Collection
 from typing import Dict
 from typing import FrozenSet
+from typing import Iterable
 from typing import List
 from typing import Mapping
 from typing import Optional
@@ -86,7 +88,9 @@ from semgrep.output import DEFAULT_SHOWN_SEVERITIES
 from semgrep.output import OutputHandler
 from semgrep.output import OutputSettings
 from semgrep.output_extra import OutputExtra
+from semgrep.parsing_data import ParsingData
 from semgrep.profile_manager import ProfileManager
+from semgrep.resolve_subprojects import compute_sca_reachability_targets
 from semgrep.resolve_subprojects import dump_subprojects_and_exit
 from semgrep.resolve_subprojects import resolve_subprojects
 from semgrep.rpc import RpcSession
@@ -104,6 +108,7 @@ from semgrep.semgrep_interfaces.semgrep_metrics import SupplyChainConfig
 from semgrep.semgrep_interfaces.semgrep_output_v1 import Ecosystem
 from semgrep.semgrep_interfaces.semgrep_output_v1 import Product
 from semgrep.semgrep_types import JOIN_MODE
+from semgrep.semgrep_types import Language
 from semgrep.simple_profiling import profiling
 from semgrep.simple_profiling import simple_profiling
 from semgrep.state import get_state
@@ -124,8 +129,10 @@ from semgrep.target_manager import TargetManager
 from semgrep.target_mode import TargetModeConfig
 from semgrep.types import FilteredMatches
 from semgrep.types import fpaths_of_targets
+from semgrep.types import Target
 from semgrep.types import TargetAccumulator
 from semgrep.types import TargetInfo
+from semgrep.types import TargetInfoAccumulator
 from semgrep.util import flatten
 from semgrep.util import unit_str
 from semgrep.verbose_logging import getLogger
@@ -522,6 +529,9 @@ def baseline_run(
     fips_mode: bool,
     x_parmap: bool,
     dependency_resolution_config: DependencyResolutionConfig,
+    sca_reachability_targets: Optional[
+        Dict[Tuple[str, Language], FrozenSet[Target]]
+    ] = None,
 ) -> RuleMatchMap:
     """
     Run baseline scan and return the updated rule_matches_by_rule with baseline matches removed.
@@ -647,6 +657,11 @@ def baseline_run(
                     allow_unknown_extensions=not skip_unknown_extensions,
                     respect_semgrepignore=respect_semgrepignore,
                     semgrepignore_filename=semgrepignore_filename,
+                )
+                # Judge the head's unchanged files with the rules they were
+                # scanned with at head (see run_rules).
+                baseline_target_manager.sca_reachability_targets = (
+                    sca_reachability_targets or {}
                 )
 
                 base_dependency_resolution_config = dataclasses.replace(
@@ -1081,6 +1096,328 @@ def build_dependencies_by_lockfile(
 ##############################################################################
 
 
+# Diff scans only: the time after which no new batch of unchanged files starts
+# in the reachability check (see run_sca_reachability_scan).
+SCA_REACHABILITY_TIME_LIMIT_SECONDS = 120
+# The size of those batches, per semgrep-core job.
+SCA_REACHABILITY_BATCH_BYTES_PER_JOB = 1_000_000
+
+
+def drop_unselected_sca_reachability_matches(
+    rule_matches_by_rule: RuleMatchMap,
+    sca_reachability_targets: Dict[Tuple[str, Language], FrozenSet[Target]],
+) -> None:
+    """
+    Diff scans only: drop the matches of supply chain rules in the unchanged
+    files of `sca_reachability_targets` that the rule was not selected for.
+
+    semgrep-core runs every supply chain rule it is given on every file it is
+    given, and the baseline scan rescans a file with every rule that matched
+    anywhere at head. Applying this on both the head and the baseline runs
+    makes them agree on which rules saw which unchanged files, so that, for
+    instance, the lockfile finding of a rule that was not selected at head is
+    matched by the same lockfile finding at base.
+    """
+    if not sca_reachability_targets:
+        return
+    unchanged = fpaths_of_targets(
+        target for targets in sca_reachability_targets.values() for target in targets
+    )
+    selected: Dict[str, Set[Path]] = {}
+    for (rule_id, _), targets in sca_reachability_targets.items():
+        selected.setdefault(rule_id, set()).update(fpaths_of_targets(targets))
+    for rule, matches in rule_matches_by_rule.items():
+        if not rule.project_depends_on:
+            continue
+        allowed = selected.get(rule.id, set())
+        rule_matches_by_rule[rule] = [
+            match
+            for match in matches
+            if match.path not in unchanged or match.path in allowed
+        ]
+
+
+@telemetry.trace(telemetry.TraceOwner.SSC)
+def run_sca_reachability_scan(
+    dependency_aware_rules: List[Rule],
+    target_manager: TargetManager,
+    core_runner: CoreRunner,
+    engine_type: EngineType,
+    strict: bool,
+    disable_secrets_validation: bool,
+    target_mode_config: TargetModeConfig,
+    all_subprojects: List[Union[out.ResolvedSubproject, out.UnresolvedSubproject]],
+    x_parmap: bool,
+    rule_matches_by_rule: RuleMatchMap,
+    output_extra: OutputExtra,
+) -> None:
+    """
+    Diff scans only: run each supply chain rule that needs it on the unchanged
+    code of the subprojects whose dependencies changed
+    (`TargetManager.sca_reachability_targets`), and merge the results into
+    those of the main semgrep-core run.
+
+    This is a separate semgrep-core run because semgrep-core runs every rule
+    of a product on every target it is given, so adding these files to the
+    main run would scan them with every supply chain rule.
+
+    The files are scanned in batches, smallest first, and no new batch starts
+    after SCA_REACHABILITY_TIME_LIMIT_SECONDS. The files left unchecked, if
+    any, are dropped from `TargetManager.sca_reachability_targets` and judged
+    as before this check existed.
+    """
+    all_targets = target_manager.sca_reachability_targets
+    rule_ids = {rule_id for rule_id, _ in all_targets}
+    rules = [rule for rule in dependency_aware_rules if rule.id in rule_ids]
+    span = telemetry.get_current_span()
+    span.set_attribute("sca_reachability.rules", len(rules))
+    if not rules:
+        return
+    # Reachability patterns match within a file; interfile analysis would
+    # analyze the whole project.
+    engine = (
+        EngineType.PRO_INTRAFILE
+        if engine_type is EngineType.PRO_INTERFILE
+        else engine_type
+    )
+    # Without -j, semgrep-core picks its own number of jobs; the CPU count is
+    # close enough to size batches.
+    jobs = core_runner.jobs or os.cpu_count() or 1
+    batches = _batch_by_size(
+        (target for targets in all_targets.values() for target in targets),
+        SCA_REACHABILITY_BATCH_BYTES_PER_JOB * jobs,
+    )
+    num_files = sum(len(batch) for batch in batches)
+    span.set_attribute("sca_reachability.batches_total", len(batches))
+    span.set_attribute(
+        "sca_reachability.time_limit_seconds", SCA_REACHABILITY_TIME_LIMIT_SECONDS
+    )
+    logger.verbose(
+        f"Checking reachability of {unit_str(len(rules), 'supply chain rule')}"
+        f" in {unit_str(num_files, 'unchanged file')}"
+    )
+
+    # Smallest files first, until the time limit: large files are the slowest
+    # to scan and the least likely to call a dependency (often bundled
+    # third-party code). The limit is checked between batches only, so a
+    # batch that has started always finishes.
+    deadline = time.monotonic() + SCA_REACHABILITY_TIME_LIMIT_SECONDS
+    checked: Set[Target] = set()
+    reachability_errors: List[SemgrepError] = []
+    batches_run = 0
+    time_limit_reached = False
+    failure: Optional[Exception] = None
+    target_manager.sca_reachability_only = True
+    try:
+        for batch in batches:
+            if batches_run > 0 and time.monotonic() >= deadline:
+                time_limit_reached = True
+                break
+            batch_targets = frozenset(batch)
+            target_manager.sca_reachability_targets = {
+                key: targets & batch_targets
+                for key, targets in all_targets.items()
+                if not targets.isdisjoint(batch_targets)
+            }
+            batch_rule_ids = {
+                rule_id for rule_id, _ in target_manager.sca_reachability_targets
+            }
+            try:
+                (
+                    batch_matches_by_rule,
+                    batch_errors,
+                    batch_output_extra,
+                ) = core_runner.invoke_semgrep_core(
+                    target_manager,
+                    [rule for rule in rules if rule.id in batch_rule_ids],
+                    False,  # dump_command_for_core
+                    False,  # time_flag
+                    False,  # matching_explanations
+                    engine,
+                    strict,
+                    False,  # run_secrets
+                    disable_secrets_validation,
+                    target_mode_config,
+                    all_subprojects,
+                    x_parmap,
+                )
+            except Exception as e:
+                if batches_run == 0:
+                    # Nothing is merged yet: the caller falls back entirely.
+                    raise
+                # Keep what earlier batches found, as when the time is up.
+                failure = e
+                break
+            for rule, matches in batch_matches_by_rule.items():
+                rule_matches_by_rule.setdefault(rule, []).extend(matches)
+            output_extra.all_targets.targets.update(
+                batch_output_extra.all_targets.targets
+            )
+            reachability_errors.extend(batch_errors)
+            checked.update(batch)
+            batches_run += 1
+    finally:
+        target_manager.sca_reachability_only = False
+        # Files that were not checked are judged as if they had not been
+        # selected, at head (drop_unselected_sca_reachability_matches) and at
+        # base (which copies these targets), so that both agree.
+        checked_targets = frozenset(checked)
+        target_manager.sca_reachability_targets = {
+            key: targets & checked_targets
+            for key, targets in all_targets.items()
+            if not targets.isdisjoint(checked_targets)
+        }
+
+    num_unchecked = num_files - len(checked)
+    span.set_attribute("sca_reachability.batches", batches_run)
+    span.set_attribute("sca_reachability.files_checked", len(checked))
+    span.set_attribute("sca_reachability.files_unchecked", num_unchecked)
+    span.set_attribute("sca_reachability.time_limit_reached", time_limit_reached)
+    if failure is not None:
+        span.set_attribute("sca_reachability.failed_step", "scanning unchanged code")
+        span.set_attribute("sca_reachability.error_type", type(failure).__name__)
+        logger.debug(f"Reachability check in unchanged code failed: {failure}")
+    if num_unchecked:
+        reason = (
+            f"the {SCA_REACHABILITY_TIME_LIMIT_SECONDS} s time limit was reached"
+            if failure is None
+            else "of an error"
+        )
+        logger.warning(
+            f"Stopped checking supply chain reachability in unchanged code because"
+            f" {reason}: {num_unchecked} of {unit_str(num_files, 'file')} were not"
+            " checked, so findings for dependencies changed by this diff may be"
+            " reported as unreachable."
+        )
+        logger.verbose(
+            "Files not checked for reachability:\n"
+            + "\n".join(
+                f"  {target.fpath}"
+                for batch in batches
+                for target in batch
+                if target not in checked
+            )
+        )
+        log.warning(
+            "supply chain reachability check in unchanged code stopped early",
+            **{
+                "sca_reachability.stop_reason": (
+                    "time_limit" if failure is None else "error"
+                ),
+                "sca_reachability.files_checked": len(checked),
+                "sca_reachability.files_unchecked": num_unchecked,
+                "sca_reachability.time_limit_seconds": (
+                    SCA_REACHABILITY_TIME_LIMIT_SECONDS
+                ),
+            },
+        )
+
+    # These errors are about files the diff did not change, such as parse
+    # errors that full scans report already, so they are only counted. Errors
+    # about the rules themselves come from the main run too.
+    span.set_attribute("sca_reachability.errors", len(reachability_errors))
+    if reachability_errors:
+        logger.verbose(
+            f"{unit_str(len(reachability_errors), 'error')} while checking"
+            " reachability in unchanged code"
+        )
+    # Parse errors in unchanged files are for full scans to report, but a file
+    # the check gave up on (e.g. a timeout) may hide a reachable call.
+    not_fully_checked = _files_not_fully_checked(reachability_errors)
+    span.set_attribute(
+        "sca_reachability.files_not_fully_checked", len(not_fully_checked)
+    )
+    if not_fully_checked:
+        logger.warning(
+            f"Could not fully check supply chain reachability in"
+            f" {unit_str(len(not_fully_checked), 'unchanged file')} (for example"
+            " because of a timeout), so findings for dependencies changed by this"
+            " diff may be reported as unreachable."
+        )
+        logger.verbose(
+            "Files not fully checked for reachability:\n"
+            + "\n".join(f"  {path}" for path in sorted(not_fully_checked))
+        )
+        log.warning(
+            "supply chain reachability not fully checked in some unchanged files",
+            **{"sca_reachability.files_not_fully_checked": len(not_fully_checked)},
+        )
+
+
+def _batch_by_size(
+    targets: Iterable[Target], max_batch_bytes: int
+) -> List[List[Target]]:
+    """
+    TARGETS without duplicates, smallest first, in batches of at most
+    MAX_BATCH_BYTES each, except that a larger file gets a batch of its own.
+    """
+
+    def size(target: Target) -> int:
+        try:
+            return target.fpath.stat().st_size
+        except OSError:
+            # semgrep-core reports the file if it cannot read it.
+            return 0
+
+    sized = sorted(
+        ((size(target), target) for target in set(targets)),
+        key=lambda sized_target: (sized_target[0], str(sized_target[1].fpath)),
+    )
+    batches: List[List[Target]] = []
+    batch: List[Target] = []
+    batch_bytes = 0
+    for target_size, target in sized:
+        if batch and batch_bytes + target_size > max_batch_bytes:
+            batches.append(batch)
+            batch, batch_bytes = [], 0
+        batch.append(target)
+        batch_bytes += target_size
+    if batch:
+        batches.append(batch)
+    return batches
+
+
+def _files_not_fully_checked(errors: Sequence[SemgrepError]) -> Set[str]:
+    """
+    The paths of the files that semgrep-core could not fully scan (see
+    `SemgrepCoreError.is_scan_failure`), as opposed to, say, parse errors.
+    """
+    return {
+        error.core.location.path.value
+        for error in errors
+        if isinstance(error, SemgrepCoreError)
+        and error.is_scan_failure()
+        and error.core.location is not None
+    }
+
+
+def _skip_sca_reachability_in_unchanged_code(
+    target_manager: TargetManager, step: str, error: Exception
+) -> None:
+    """
+    Fail open: on any error while checking reachability in unchanged code,
+    go on as diff scans did before that check existed, rather than fail the
+    scan. Clearing the targets also leaves the matches alone in
+    `drop_unselected_sca_reachability_matches`, at head and at base.
+    """
+    target_manager.sca_reachability_targets = {}
+    span = telemetry.get_current_span()
+    span.set_attribute("sca_reachability.failed_step", step)
+    span.set_attribute("sca_reachability.error_type", type(error).__name__)
+    logger.warning(
+        "Could not check supply chain reachability in unchanged code, so findings"
+        " for dependencies changed by this diff may be reported as unreachable."
+    )
+    log.warning(
+        "supply chain reachability check in unchanged code failed",
+        **{
+            "sca_reachability.failed_step": step,
+            "sca_reachability.error_type": type(error).__name__,
+        },
+    )
+    logger.debug(f"Reachability check in unchanged code failed while {step}: {error}")
+
+
 # This runs semgrep-core (and also handles SCA and join rules)
 @telemetry.trace()
 @simple_profiling
@@ -1152,6 +1489,24 @@ def run_rules(
         if isinstance(e.value.value, out.DependencyParserError)
     ]
 
+    # On a diff scan, supply chain rules must also see the unchanged code of
+    # subprojects whose dependencies changed, to judge reachability honestly.
+    # They do in `run_sca_reachability_scan`, after the main semgrep-core run.
+    # The baseline run sets them itself, from the head run.
+    if target_manager.baseline_handler is not None:
+        try:
+            target_manager.sca_reachability_targets = compute_sca_reachability_targets(
+                target_manager,
+                filtered_dependency_aware_rules,
+                all_subprojects,
+                dependency_resolution_config,
+                rpc_session=rpc_session,
+            )
+        except Exception as e:
+            _skip_sca_reachability_in_unchanged_code(
+                target_manager, "selecting rules and files", e
+            )
+
     # compute a set first to avoid O(n^2) complexity
     dependency_aware_rule_ids = set(r.id for r in dependency_aware_rules)
     rest_of_the_rules = [
@@ -1188,6 +1543,29 @@ def run_rules(
     # Step4: Dispatching to semgrep-core!
     # ---------------------------------------
 
+    if target_mode_config.is_historical_scan and not rest_of_the_rules:
+        logger.debug("Skipping historical core scan because no secrets rules remain")
+        return (
+            {},
+            [],
+            OutputExtra(
+                core=out.CoreOutput(
+                    version=out.Version(__VERSION__),
+                    results=[],
+                    errors=[],
+                    paths=out.ScannedAndSkipped(scanned=[], skipped=[]),
+                    engine_requested=engine_type.to_engine_kind(),
+                ),
+                all_targets=TargetInfoAccumulator(),
+                parsing_data=ParsingData(),
+            ),
+            {},
+            [],
+            executed_rule_count,
+            [],
+            None,
+        )
+
     (
         rule_matches_by_rule,
         semgrep_errors,
@@ -1205,6 +1583,31 @@ def run_rules(
         target_mode_config,
         all_subprojects,
         x_parmap,
+    )
+    if (
+        target_manager.baseline_handler is not None
+        and target_manager.sca_reachability_targets
+    ):
+        try:
+            run_sca_reachability_scan(
+                filtered_dependency_aware_rules,
+                target_manager,
+                core_runner,
+                engine_type,
+                strict,
+                disable_secrets_validation,
+                target_mode_config,
+                all_subprojects,
+                x_parmap,
+                rule_matches_by_rule,
+                output_extra,
+            )
+        except Exception as e:
+            _skip_sca_reachability_in_unchanged_code(
+                target_manager, "scanning unchanged code", e
+            )
+    drop_unselected_sca_reachability_matches(
+        rule_matches_by_rule, target_manager.sca_reachability_targets
     )
 
     # ---------------------------------------
@@ -1391,6 +1794,9 @@ def run_scan(
     # Internal scans (such as join-rule scans) must not replace the outer
     # invocation's product attributes with their temporary rule selection.
     record_scan_product_attrs: bool = True,
+    # Secondary passes (such as historical Secrets in `ci`) must not overwrite
+    # the outer invocation's metrics payload.
+    record_metrics: bool = True,
     # True when only a restricted set of rules is being run
     # (see --x-partial-scan-rule-id): dependency resolution is then limited to
     # the ecosystems those rules evaluate.
@@ -1415,7 +1821,10 @@ def run_scan(
     logger.debug(f"semgrep version {__VERSION__}")
 
     adjust_python_recursion_limit()
-    project_url = get_project_url()
+    need_project_url = record_metrics or (
+        not pattern and rules_string is None and config_strs is not None
+    )
+    project_url = get_project_url() if need_project_url else None
     profiler = ProfileManager()
 
     # ----------------------------
@@ -1491,17 +1900,18 @@ def run_scan(
     # Must happen after configs are resolved because it is determined
     # then whether metrics are sent or not
     metrics = state.metrics
-    add_metrics_part1(
-        metrics,
-        project_url,
-        engine_type,
-        config_strs or [],
-        configs_obj,
-        baseline_commit,
-        run_secrets,
-        allow_untrusted_validators,
-        disable_secrets_validation,
-    )
+    if record_metrics:
+        add_metrics_part1(
+            metrics,
+            project_url,
+            engine_type,
+            config_strs or [],
+            configs_obj,
+            baseline_commit,
+            run_secrets,
+            allow_untrusted_validators,
+            disable_secrets_validation,
+        )
 
     # ----------------------------
     # Step1 bis: adjust the rules
@@ -1521,6 +1931,13 @@ def run_scan(
             rule for rule in all_rules if rule.severity in shown_severities
         ]
     filtered_rules = filter_exclude_rule(filtered_rules, exclude_rule)
+
+    if historical_secrets:
+        filtered_rules = [
+            rule
+            for rule in filtered_rules
+            if isinstance(rule.product.value, out.Secrets)
+        ]
 
     if dump_rule_partitions_params:
         dump_partitions_and_exit(filtered_rules, dump_rule_partitions_params)
@@ -1590,6 +2007,7 @@ def run_scan(
 
     if x_dump_symbol_analysis:
         dump_symbol_analysis_and_exit(target_manager)
+    restrict_resolution_to_rule_ecosystems = is_partial_scan and not historical_secrets
     if x_dump_subprojects_and_exit:
         # note: rules are currently required here in order to determine the subprojects that
         # are relevant to changed code files
@@ -1598,7 +2016,7 @@ def run_scan(
             filtered_rules,
             x_dump_subprojects_and_exit,
             resolve_untargeted_subprojects=resolve_all_deps_in_diff_scan,
-            restrict_resolution_to_rule_ecosystems=is_partial_scan,
+            restrict_resolution_to_rule_ecosystems=restrict_resolution_to_rule_ecosystems,
         )
 
     # Set up supply chain settings
@@ -1631,8 +2049,10 @@ def run_scan(
         is_baseline_scan=False,
         use_experimental_ocaml_parsers=False,
         # a partial scan cannot produce a finding outside the ecosystems its
-        # restricted rule set evaluates
-        restrict_resolution_to_rule_ecosystems=is_partial_scan,
+        # restricted rule set evaluates; in historical mode dependency-aware
+        # rules are filtered out and subprojects are unused, so keep this False
+        # to let resolve_dependencies skip subproject discovery
+        restrict_resolution_to_rule_ecosystems=restrict_resolution_to_rule_ecosystems,
     )
 
     # ----------------------------
@@ -1762,6 +2182,7 @@ def run_scan(
                 fips_mode=fips_mode,
                 x_parmap=x_parmap,
                 dependency_resolution_config=dependency_resolution_config,
+                sca_reachability_targets=target_manager.sca_reachability_targets,
             )
 
     # ---------------------------------
@@ -1780,15 +2201,16 @@ def run_scan(
     profiler.save("total_time", rule_start_time)
 
     # Metrics send part 2: send results
-    add_metrics_part2(
-        metrics,
-        filtered_rules,
-        output_extra,
-        filtered_matches_by_rule,
-        semgrep_errors,
-        profiler,
-        engine_type,
-    )
+    if record_metrics:
+        add_metrics_part2(
+            metrics,
+            filtered_rules,
+            output_extra,
+            filtered_matches_by_rule,
+            semgrep_errors,
+            profiler,
+            engine_type,
+        )
 
     # ---------------------------------
     # Step5: Autofix

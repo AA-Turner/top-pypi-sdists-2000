@@ -9,14 +9,13 @@ Supports metadata formats 1.0, 1.1, 1.2, 1.3/2.1, 2.2, 2,3, 2.4, 2.5.
 """
 from __future__ import unicode_literals
 
-import codecs
 from email import message_from_file
 import json
 import logging
 import re
 
 from . import DistlibException, __version__
-from .compat import StringIO, string_types, text_type
+from .compat import StringIO, string_types, text_type, text_open
 from .markers import interpret
 from .util import extract_by_key, get_extras
 from .version import get_scheme, PEP440_VERSION_RE
@@ -341,7 +340,7 @@ class LegacyMetadata(object):
 
     def read(self, filepath):
         """Read the metadata values from a file path."""
-        fp = codecs.open(filepath, 'r', encoding='utf-8')
+        fp = text_open(filepath, 'r', encoding='utf-8')
         try:
             self.read_file(fp)
         finally:
@@ -377,7 +376,7 @@ class LegacyMetadata(object):
 
     def write(self, filepath, skip_unknown=False):
         """Write the metadata fields to filepath."""
-        fp = codecs.open(filepath, 'w', encoding='utf-8')
+        fp = text_open(filepath, 'w', encoding='utf-8')
         try:
             self.write_file(fp, skip_unknown)
         finally:
@@ -443,7 +442,7 @@ class LegacyMetadata(object):
 
         if ((name in _ELEMENTSFIELD or name == 'Platform') and not isinstance(value, (list, tuple))):
             if isinstance(value, string_types):
-                value = [v.strip() for v in value.split(',')]
+                value = [v.strip() for v in value.split(',') if v.strip()]
             else:
                 value = []
         elif (name in _LISTFIELDS and not isinstance(value, (list, tuple))):
@@ -889,6 +888,11 @@ class Metadata(object):
 
     @property
     def dictionary(self):
+        """Return the distlib JSON mapping or a conversion of package headers.
+
+        Use ``todict()`` for recognized fields from package headers and ``urls``
+        for project, home, and download URLs in either format.
+        """
         if self._legacy:
             return self._from_legacy()
         return self._data
@@ -930,6 +934,7 @@ class Metadata(object):
             self._validate_mapping(self._data, self.scheme)
 
     def todict(self):
+        """Return recognized package header fields or JSON metadata index fields."""
         if self._legacy:
             return self._legacy.todict(True)
         else:
@@ -950,7 +955,7 @@ class Metadata(object):
                 else:
                     nk = k
                 result[nk] = lmd[k]
-        kw = lmd.get('Keywords', [])
+        kw = lmd.get('keywords', [])
         if kw == ['']:
             kw = []
         result['keywords'] = kw
@@ -1048,7 +1053,7 @@ class Metadata(object):
             if fileobj:
                 json.dump(d, fileobj, ensure_ascii=True, indent=2, sort_keys=True)
             else:
-                with codecs.open(path, 'w', 'utf-8') as f:
+                with text_open(path, 'w', 'utf-8') as f:
                     json.dump(d, f, ensure_ascii=True, indent=2, sort_keys=True)
 
     def add_requirements(self, requirements):

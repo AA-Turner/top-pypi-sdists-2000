@@ -46,6 +46,8 @@ from .literals import (
     KafkaSchemaValidationAttributeType,
     LastUpdateStatusReasonCodeType,
     LastUpdateStatusType,
+    LayerStateFilterType,
+    LayerStateType,
     LogFormatType,
     LogTypeType,
     OperationActionType,
@@ -142,6 +144,8 @@ __all__ = (
     "CreateFunctionRequestTypeDef",
     "CreateFunctionUrlConfigRequestTypeDef",
     "CreateFunctionUrlConfigResponseTypeDef",
+    "CreateLayerRequestTypeDef",
+    "CreateLayerResponseTypeDef",
     "DeadLetterConfigTypeDef",
     "DeleteAliasRequestTypeDef",
     "DeleteCapacityProviderRequestTypeDef",
@@ -156,6 +160,8 @@ __all__ = (
     "DeleteFunctionRequestTypeDef",
     "DeleteFunctionResponseTypeDef",
     "DeleteFunctionUrlConfigRequestTypeDef",
+    "DeleteLayerRequestTypeDef",
+    "DeleteLayerResponseTypeDef",
     "DeleteLayerVersionRequestTypeDef",
     "DeleteProvisionedConcurrencyConfigRequestTypeDef",
     "DeleteResourcePolicyRequestTypeDef",
@@ -243,6 +249,10 @@ __all__ = (
     "GetFunctionScalingConfigResponseTypeDef",
     "GetFunctionUrlConfigRequestTypeDef",
     "GetFunctionUrlConfigResponseTypeDef",
+    "GetLayerRequestTypeDef",
+    "GetLayerRequestWaitExtraTypeDef",
+    "GetLayerRequestWaitTypeDef",
+    "GetLayerResponseTypeDef",
     "GetLayerVersionByArnRequestTypeDef",
     "GetLayerVersionPolicyRequestTypeDef",
     "GetLayerVersionPolicyResponseTypeDef",
@@ -406,6 +416,8 @@ __all__ = (
     "UpdateFunctionEventInvokeConfigRequestTypeDef",
     "UpdateFunctionUrlConfigRequestTypeDef",
     "UpdateFunctionUrlConfigResponseTypeDef",
+    "UpdateLayerRequestTypeDef",
+    "UpdateLayerResponseTypeDef",
     "VpcConfigResponseTypeDef",
     "VpcConfigTypeDef",
     "WaitCancelledDetailsTypeDef",
@@ -669,6 +681,12 @@ class VpcConfigTypeDef(TypedDict):
     Ipv6AllowedForDualStack: NotRequired[bool]
 
 
+class CreateLayerRequestTypeDef(TypedDict):
+    LayerName: str
+    Description: NotRequired[str]
+    Tags: NotRequired[Mapping[str, str]]
+
+
 class DeleteAliasRequestTypeDef(TypedDict):
     FunctionName: str
     Name: str
@@ -711,6 +729,10 @@ class DeleteFunctionRequestTypeDef(TypedDict):
 class DeleteFunctionUrlConfigRequestTypeDef(TypedDict):
     FunctionName: str
     Qualifier: NotRequired[str]
+
+
+class DeleteLayerRequestTypeDef(TypedDict):
+    LayerName: str
 
 
 class DeleteLayerVersionRequestTypeDef(TypedDict):
@@ -950,6 +972,10 @@ class GetFunctionUrlConfigRequestTypeDef(TypedDict):
     Qualifier: NotRequired[str]
 
 
+class GetLayerRequestTypeDef(TypedDict):
+    LayerName: str
+
+
 class GetLayerVersionByArnRequestTypeDef(TypedDict):
     Arn: str
 
@@ -1108,6 +1134,7 @@ class ListLayersRequestTypeDef(TypedDict):
     CompatibleRuntime: NotRequired[RuntimeType]
     Marker: NotRequired[str]
     MaxItems: NotRequired[int]
+    States: NotRequired[Sequence[LayerStateFilterType]]
 
 
 class ListProvisionedConcurrencyConfigsRequestTypeDef(TypedDict):
@@ -1250,6 +1277,11 @@ class UntagResourceRequestTypeDef(TypedDict):
     TagKeys: Sequence[str]
 
 
+class UpdateLayerRequestTypeDef(TypedDict):
+    LayerName: str
+    Description: NotRequired[str]
+
+
 class AddLayerVersionPermissionResponseTypeDef(TypedDict):
     Statement: str
     RevisionId: str
@@ -1266,6 +1298,20 @@ class ConcurrencyResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 
+class CreateLayerResponseTypeDef(TypedDict):
+    LayerName: str
+    LayerArn: str
+    Description: str
+    State: LayerStateType
+    LastModified: str
+    StateReason: str
+    StateReasonCode: Literal["InternalError"]
+    LastUpdateStatus: LastUpdateStatusType
+    LastUpdateStatusReason: str
+    LastUpdateStatusReasonCode: Literal["InternalError"]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
 class DeleteDurableExecutionResponseTypeDef(TypedDict):
     DeletionRequestTimestamp: datetime
     ResponseMetadata: ResponseMetadataTypeDef
@@ -1273,6 +1319,15 @@ class DeleteDurableExecutionResponseTypeDef(TypedDict):
 
 class DeleteFunctionResponseTypeDef(TypedDict):
     StatusCode: int
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class DeleteLayerResponseTypeDef(TypedDict):
+    LayerName: str
+    LayerArn: str
+    Description: str
+    State: LayerStateType
+    LastModified: str
     ResponseMetadata: ResponseMetadataTypeDef
 
 
@@ -1299,6 +1354,20 @@ class GetFunctionConcurrencyResponseTypeDef(TypedDict):
 
 class GetFunctionRecursionConfigResponseTypeDef(TypedDict):
     RecursiveLoop: RecursiveLoopType
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class GetLayerResponseTypeDef(TypedDict):
+    LayerName: str
+    LayerArn: str
+    Description: str
+    State: LayerStateType
+    LastModified: str
+    StateReason: str
+    StateReasonCode: Literal["InternalError"]
+    LastUpdateStatus: LastUpdateStatusType
+    LastUpdateStatusReason: str
+    LastUpdateStatusReasonCode: Literal["InternalError"]
     ResponseMetadata: ResponseMetadataTypeDef
 
 
@@ -1404,6 +1473,20 @@ class PutRuntimeManagementConfigResponseTypeDef(TypedDict):
 
 class StopDurableExecutionResponseTypeDef(TypedDict):
     StopTimestamp: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class UpdateLayerResponseTypeDef(TypedDict):
+    LayerName: str
+    LayerArn: str
+    Description: str
+    State: LayerStateType
+    LastModified: str
+    StateReason: str
+    StateReasonCode: Literal["InternalError"]
+    LastUpdateStatus: LastUpdateStatusType
+    LastUpdateStatusReason: str
+    LastUpdateStatusReasonCode: Literal["InternalError"]
     ResponseMetadata: ResponseMetadataTypeDef
 
 
@@ -1817,6 +1900,7 @@ class ListLayerVersionsRequestPaginateTypeDef(TypedDict):
 class ListLayersRequestPaginateTypeDef(TypedDict):
     CompatibleArchitecture: NotRequired[ArchitectureType]
     CompatibleRuntime: NotRequired[RuntimeType]
+    States: NotRequired[Sequence[LayerStateFilterType]]
     PaginationConfig: NotRequired[PaginatorConfigTypeDef]
 
 
@@ -1885,6 +1969,16 @@ class GetFunctionRequestWaitTypeDef(TypedDict):
     WaiterConfig: NotRequired[WaiterConfigTypeDef]
 
 
+class GetLayerRequestWaitExtraTypeDef(TypedDict):
+    LayerName: str
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
+class GetLayerRequestWaitTypeDef(TypedDict):
+    LayerName: str
+    WaiterConfig: NotRequired[WaiterConfigTypeDef]
+
+
 class ImageConfigResponseTypeDef(TypedDict):
     ImageConfig: NotRequired[ImageConfigOutputTypeDef]
     Error: NotRequired[ImageConfigErrorTypeDef]
@@ -1918,6 +2012,8 @@ class KafkaSchemaRegistryConfigTypeDef(TypedDict):
 class LayersListItemTypeDef(TypedDict):
     LayerName: NotRequired[str]
     LayerArn: NotRequired[str]
+    Description: NotRequired[str]
+    State: NotRequired[LayerStateType]
     LatestMatchingVersion: NotRequired[LayerVersionsListItemTypeDef]
 
 

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: azure-mgmt-containerinstance
-Version: 11.0.0
+Version: 12.0.0
 Summary: Microsoft Azure Containerinstance Management Client Library for Python
 Author-email: Microsoft Corporation <azpysdkhelp@microsoft.com>
 License-Expression: MIT
@@ -15,6 +15,7 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE
@@ -86,6 +87,17 @@ If you encounter any bugs or have suggestions, please file an issue in the
 section of the project. 
 
 # Release History
+
+## 12.0.0 (2026-12-09)
+
+### Features Added
+
+  - Package API versions: Microsoft.ContainerInstance: `2026-07-01`.
+  - Model `AzureFileVolume` added property `user_managed_identity_client_id`
+
+### Breaking Changes
+
+  - Model `AzureFileVolume` deleted or renamed its instance variable `user_assigned_identity_client_id`
 
 ## 11.0.0 (2026-07-10)
 

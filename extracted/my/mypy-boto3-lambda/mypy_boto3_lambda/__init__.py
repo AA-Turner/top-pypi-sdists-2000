@@ -19,6 +19,8 @@ Usage::
         GetDurableExecutionHistoryPaginator,
         GetDurableExecutionStatePaginator,
         LambdaClient,
+        LayerActiveWaiter,
+        LayerUpdatedWaiter,
         ListAliasesPaginator,
         ListCapacityProvidersPaginator,
         ListCodeSigningConfigsPaginator,
@@ -44,6 +46,8 @@ Usage::
     function_exists_waiter: FunctionExistsWaiter = client.get_waiter("function_exists")
     function_updated_v2_waiter: FunctionUpdatedV2Waiter = client.get_waiter("function_updated_v2")
     function_updated_waiter: FunctionUpdatedWaiter = client.get_waiter("function_updated")
+    layer_active_waiter: LayerActiveWaiter = client.get_waiter("layer_active")
+    layer_updated_waiter: LayerUpdatedWaiter = client.get_waiter("layer_updated")
     published_version_active_waiter: PublishedVersionActiveWaiter = client.get_waiter("published_version_active")
 
     get_durable_execution_history_paginator: GetDurableExecutionHistoryPaginator = client.get_paginator("get_durable_execution_history")
@@ -90,6 +94,8 @@ from .waiter import (
     FunctionExistsWaiter,
     FunctionUpdatedV2Waiter,
     FunctionUpdatedWaiter,
+    LayerActiveWaiter,
+    LayerUpdatedWaiter,
     PublishedVersionActiveWaiter,
 )
 
@@ -106,6 +112,8 @@ __all__ = (
     "GetDurableExecutionHistoryPaginator",
     "GetDurableExecutionStatePaginator",
     "LambdaClient",
+    "LayerActiveWaiter",
+    "LayerUpdatedWaiter",
     "ListAliasesPaginator",
     "ListCapacityProvidersPaginator",
     "ListCodeSigningConfigsPaginator",

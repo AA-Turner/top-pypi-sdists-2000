@@ -26,16 +26,17 @@ from pylint.checkers.utils import (
     decorated_with_property,
     get_outer_class,
     has_known_bases,
+    infer_all,
     is_attr_private,
     is_attr_protected,
     is_builtin_object,
     is_comprehension,
     is_in_stub_file,
     is_iterable,
+    is_module_member,
     is_overload_stub,
     is_property_setter,
     is_property_setter_or_deleter,
-    is_typing_member,
     node_frame_class,
     only_required_for_messages,
     safe_infer,
@@ -207,10 +208,10 @@ def _is_trivial_super_delegation(function: nodes.FunctionDef) -> bool:
 
 
 def _positional_parameters(method: nodes.FunctionDef) -> list[nodes.AssignName]:
-    positional = method.args.args
+    positional = [*method.args.posonlyargs, *method.args.args]
     if method.is_bound() and method.type in {"classmethod", "method"}:
         positional = positional[1:]
-    return positional  # type: ignore[no-any-return]
+    return positional
 
 
 class _DefaultMissing:
@@ -266,6 +267,35 @@ def _has_different_parameters_default_value(
     return False
 
 
+def _total_parameters(args: nodes.Arguments) -> int:
+    """Count all parameters of a function, including variadics."""
+    total = len(args.posonlyargs) + len(args.args) + len(args.kwonlyargs)
+    if args.vararg:
+        total += 1
+    if args.kwarg:
+        total += 1
+    return total
+
+
+def _parameter_kinds_summary(args: nodes.Arguments) -> str:
+    """Describe the parameters of a function by kind.
+
+    For example "1 positional-or-keyword, 1 keyword-only".
+    """
+    parts = []
+    if args.posonlyargs:
+        parts.append(f"{len(args.posonlyargs)} positional-only")
+    if args.args:
+        parts.append(f"{len(args.args)} positional-or-keyword")
+    if args.vararg:
+        parts.append("*args")
+    if args.kwonlyargs:
+        parts.append(f"{len(args.kwonlyargs)} keyword-only")
+    if args.kwarg:
+        parts.append("**kwargs")
+    return ", ".join(parts)
+
+
 def _has_different_parameters(
     original: list[nodes.AssignName],
     overridden: list[nodes.AssignName],
@@ -283,6 +313,11 @@ def _has_different_parameters(
                 continue
             except astroid.NoDefault:
                 return ["Number of parameters "]
+
+        # A positional-only parameter cannot be passed by name,
+        # so renaming it in the override is safe.
+        if original_param in original_param.parent.posonlyargs:
+            continue
 
         # check for the arguments' name
         names = [param.name for param in (original_param, overridden_param)]
@@ -550,6 +585,24 @@ def _setattr_names_in_defining_methods(
     return names
 
 
+def _has_uninferable_base(klass: nodes.ClassDef) -> bool:
+    """Whether a base of *klass*, or of one of its ancestors, cannot be inferred.
+
+    Such a base may define any attribute in its own ``__init__``. This is
+    narrower than ``not has_known_bases(klass)``, which also gives up on a base
+    that infers to more than one value: every ``Enum`` subclass, because the
+    ``enum`` module binds ``Enum`` to ``None`` before defining it.
+    """
+    for cls in chain((klass,), klass.ancestors()):
+        for base in cls.bases:
+            inferred = infer_all(base)
+            if not inferred or any(
+                isinstance(value, util.UninferableBase) for value in inferred
+            ):
+                return True
+    return False
+
+
 def _is_attribute_property(name: str, klass: nodes.ClassDef) -> bool:
     """Check if the given attribute *name* is a property in the given *klass*.
 
@@ -562,6 +615,10 @@ def _is_attribute_property(name: str, klass: nodes.ClassDef) -> bool:
     try:
         attributes = klass.getattr(name)
     except astroid.NotFoundError:
+        return False
+    except astroid.InferenceError:
+        # Like an attribute that cannot be inferred below, this is not
+        # known to be a property.
         return False
     property_name = "builtins.property"
     for attr in attributes:
@@ -1168,7 +1225,8 @@ a metaclass class method.",
             if isinstance(ancestor, nodes.ClassDef):
                 decorators = ancestor.decorators.nodes if ancestor.decorators else []
                 if decorated_with(ancestor, ["typing.final"]) or any(
-                    is_typing_member(decorator, ("final",)) for decorator in decorators
+                    is_module_member(decorator, "typing.final")
+                    for decorator in decorators
                 ):
                     self.add_message(
                         "subclassed-final-class",
@@ -1339,8 +1397,12 @@ a metaclass class method.",
         accessed = self._accessed.accessed(cnode)
         if cnode.type != "metaclass":
             self._check_accessed_members(cnode, accessed)
-        # checks attributes are defined in an allowed method such as __init__
-        if not self.linter.is_message_enabled("attribute-defined-outside-init"):
+        # checks attributes are defined in an allowed method such as __init__.
+        # A base we cannot infer may define any attribute in its own __init__:
+        # we cannot tell, so nothing is reported for that class.
+        if not self.linter.is_message_enabled(
+            "attribute-defined-outside-init"
+        ) or _has_uninferable_base(cnode):
             return
         defining_methods = self.linter.config.defining_attr_methods
         current_module = cnode.root()
@@ -1629,9 +1691,13 @@ a metaclass class method.",
 
         if meth_node is not None:
             # Detect if the super method uses varargs and the function doesn't or makes some of those explicit
-            if meth_node.args.vararg and (
-                not function.args.vararg
-                or len(function.args.args) > len(meth_node.args.args)
+            if (
+                meth_node.args.vararg
+                and meth_node.args.args is not None
+                and (
+                    not function.args.vararg
+                    or len(function.args.args) > len(meth_node.args.args)
+                )
             ):
                 return
 
@@ -1719,7 +1785,9 @@ a metaclass class method.",
         )
         if (
             decorated_with(parent_function_node, ["typing.final"])
-            or any(is_typing_member(decorator, ("final",)) for decorator in decorators)
+            or any(
+                is_module_member(decorator, "typing.final") for decorator in decorators
+            )
         ) and self._py38_plus:
             self.add_message(
                 "overridden-final-method",
@@ -2175,9 +2243,8 @@ a metaclass class method.",
         # Check if we are inside the scope of a class or nested inner class
         inside_klass = True
         outer_klass = klass
-        callee = node.expr.as_string()
-        parents_callee = callee.split(".")
-        for callee in reversed(parents_callee):
+        callee = full_callee = node.expr.as_string()
+        for callee in reversed(full_callee.split(".")):
             if not (outer_klass and callee == outer_klass.name):
                 inside_klass = False
                 break
@@ -2193,7 +2260,8 @@ a metaclass class method.",
             for base in klass.bases
             if isinstance(base, nodes.Subscript)
         }.union(klass.basenames)
-        if not (inside_klass or callee in base_names):
+        # Also compare the whole expression, for a qualified base like mod.Parent.
+        if not (inside_klass or callee in base_names or full_callee in base_names):
             # Detect property assignments in the body of the class.
             # This is acceptable:
             #
@@ -2595,6 +2663,13 @@ a metaclass class method.",
         # Ignore overload stubs, only the implementation overrides the method.
         if is_overload_stub(method1):
             return
+        # Ignore methods decorated with one of the ``signature-mutators``, on
+        # either side: their definition does not show the signature they end up with.
+        if self.linter.config.signature_mutators and any(
+            decorated_with(method, self.linter.config.signature_mutators)
+            for method in (method1, refmethod)
+        ):
+            return
 
         arg_differ_output = _different_parameters(
             refmethod, method1, dummy_parameter_regex=self._dummy_rgx
@@ -2605,25 +2680,32 @@ a metaclass class method.",
         if len(arg_differ_output) > 0:
             for msg in arg_differ_output:
                 if "Number" in msg:
-                    total_args_method1 = len(method1.args.args)
-                    if method1.args.vararg:
-                        total_args_method1 += 1
-                    if method1.args.kwarg:
-                        total_args_method1 += 1
-                    if method1.args.kwonlyargs:
-                        total_args_method1 += len(method1.args.kwonlyargs)
-                    total_args_refmethod = len(refmethod.args.args)
-                    if refmethod.args.vararg:
-                        total_args_refmethod += 1
-                    if refmethod.args.kwarg:
-                        total_args_refmethod += 1
-                    if refmethod.args.kwonlyargs:
-                        total_args_refmethod += len(refmethod.args.kwonlyargs)
+                    total_args_method1 = _total_parameters(method1.args)
+                    total_args_refmethod = _total_parameters(refmethod.args)
                     error_type = "arguments-differ"
+                    refmethod_name = f"{refmethod.parent.frame().name}.{refmethod.name}"
+                    if total_args_refmethod != total_args_method1:
+                        first_arg = (
+                            msg
+                            + f"was {total_args_refmethod} in '{refmethod_name}' and "
+                            f"is now {total_args_method1} in"
+                        )
+                    elif (ref_kinds := _parameter_kinds_summary(refmethod.args)) != (
+                        new_kinds := _parameter_kinds_summary(method1.args)
+                    ):
+                        # The total number of parameters is the same: report how
+                        # the kinds of parameters differ instead.
+                        first_arg = (
+                            f"Kinds of parameters changed from ({ref_kinds}) in "
+                            f"'{refmethod_name}' to ({new_kinds}) in"
+                        )
+                    else:
+                        # Same total and same kinds: only the names differ.
+                        # It is a keyword-only parameter, or a positional one
+                        # hidden from 'arguments-renamed' by '*args'.
+                        first_arg = f"Parameter names differ from '{refmethod_name}' in"
                     msg_args = (
-                        msg
-                        + f"was {total_args_refmethod} in '{refmethod.parent.frame().name}.{refmethod.name}' and "
-                        f"is now {total_args_method1} in",
+                        first_arg,
                         class_type,
                         f"{method1.parent.frame().name}.{method1.name}",
                     )

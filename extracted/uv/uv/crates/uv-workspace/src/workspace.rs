@@ -306,6 +306,17 @@ impl Error for WorkspaceError {
     }
 }
 
+impl uv_errors::Hinted for WorkspaceError {
+    fn hints(&self) -> uv_errors::Hints<'_> {
+        match self.as_ref() {
+            WorkspaceErrorKind::MissingPyprojectToml => {
+                uv_errors::Hints::from("To create a project, run `uv init`.")
+            }
+            _ => uv_errors::Hints::none(),
+        }
+    }
+}
+
 #[derive(thiserror::Error, DebugNoInline)]
 pub enum WorkspaceErrorKind {
     // Workspace structure errors.
@@ -457,8 +468,8 @@ impl Workspace {
     /// [tool.uv.workspace]
     /// members = ["packages/*"]
     ///
-    /// [tool.uv]
-    /// dev-dependencies = ["ruff"]
+    /// [dependency-groups]
+    /// dev = ["ruff"]
     /// ```
     pub async fn discover(
         path: &Path,

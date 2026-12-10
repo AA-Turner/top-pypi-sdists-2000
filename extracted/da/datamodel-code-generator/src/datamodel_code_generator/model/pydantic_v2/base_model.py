@@ -41,6 +41,7 @@ from datamodel_code_generator._regex_syntax import (
     may_exceed_size_limit,
     pattern_engine,
     runs_on_default_engine,
+    searches_alike,
     selects_python_engine,
 )
 from datamodel_code_generator._requirements import CONFIG_KEY_REQUIREMENTS, REQUIREMENTS, form_path
@@ -158,6 +159,9 @@ from datamodel_code_generator.model.runtime_validation import (
     _counted_engine,
     _counts_every_pattern,
     _is_internal_schema_runtime_validation,
+    _matches_with_pydantic_core,
+    _python_re_adapter_patterns,
+    _searched_patterns,
     alias_keeps_string_pattern,
     alias_pattern_counter,
     conditional_value_uses_json_equality,
@@ -336,6 +340,12 @@ _CONFIG_ITEMS_TEMPLATE_DATA_KEY = "config_items"
 _TEMPLATE_DATA_EXTRA_KEY = "template_data_sets_extra"
 _RENDERED_NONE = "None"
 _IMPORT_RE_COMPILE = Import.from_full_path("re.compile")
+_IMPORT_RE = Import(import_="re")
+_PATTERN_SEARCH_IMPORTS: tuple[Import, ...] = (
+    Import(from_="pydantic_core", import_="SchemaValidator", alias="_SchemaValidator", keep_unaliased=True),
+    Import(from_="pydantic_core", import_="core_schema", alias="_core_schema", keep_unaliased=True),
+)
+"""The imports of the schema validators' members that find a pattern with pydantic-core's engine."""
 _NEUTRALIZE_ROOT_MODEL_EXTRA_CONFIG_TEMPLATE_DATA_KEY = "neutralize_root_model_extra_config"
 _ROOT_MODEL_SUBCLASS_TEMPLATE_DATA_KEY = "root_model_subclass"
 _MIN_QUOTED_STRING_LENGTH = 2
@@ -1515,12 +1525,12 @@ def _field_patterns(fields: Iterable[DataModelFieldBase]) -> Iterator[tuple[str,
                 yield pattern, data_type, field, False
 
 
-def _pattern_engines(
+def _pattern_sites(
     fields: Iterable[DataModelFieldBase],
     *,
     include_compiled: bool = True,
     counts: Callable[[str], bool] = _counts_every_pattern,
-) -> Iterator[tuple[str, PatternEngine]]:
+) -> Iterator[tuple[str, PatternEngine, DataType, DataModelFieldBase]]:
     """Yield each pattern of the fields with what it asks of the config that builds it (``_model_pattern_engine``).
 
     A pattern ``re.compile`` wraps runs on Python's ``re`` whatever the config: it needs that engine where
@@ -1531,9 +1541,26 @@ def _pattern_engines(
     for pattern, data_type, field, compiled in _field_patterns(fields):
         if compiled:
             if include_compiled and counts(pattern) and _needs_python_regex_engine(pattern, data_type, field):
-                yield pattern, "python"
+                yield pattern, "python", data_type, field
         elif (engine := _counted_engine(_model_pattern_engine(pattern, data_type, field), pattern, counts)) is not None:
-            yield pattern, engine
+            yield pattern, engine, data_type, field
+
+
+def _site_engines(
+    sites: Iterable[tuple[str, PatternEngine, DataType, DataModelFieldBase]],
+) -> Iterator[tuple[str, PatternEngine]]:
+    """Return each pattern of ``sites`` with what it asks of the config that builds it."""
+    return ((pattern, engine) for pattern, engine, _, _ in sites)
+
+
+def _pattern_engines(
+    fields: Iterable[DataModelFieldBase],
+    *,
+    include_compiled: bool = True,
+    counts: Callable[[str], bool] = _counts_every_pattern,
+) -> Iterator[tuple[str, PatternEngine]]:
+    """Yield each pattern of the fields with what it asks of the config that builds it (``_pattern_sites``)."""
+    return _site_engines(_pattern_sites(fields, include_compiled=include_compiled, counts=counts))
 
 
 def _followed_fields(fields: list[DataModelFieldBase]) -> Iterator[list[DataModelFieldBase]]:
@@ -1754,7 +1781,7 @@ def _core_helper_facts(
     A helper template a user overrides gets the facts of 0.106.0 and nothing is written beside it: the checks this
     release adds go into the built-in template only (the parser makes no rule for them under an override).
     """
-    facts = _helper_template_facts(runtime_validations)
+    facts = _helper_template_facts(runtime_validations, custom_helper=custom_helper)
     if not custom_helper:
         return {fact: value for fact, value in facts.items() if fact not in _CORE_RULE_FACTS}, facts
     return {
@@ -1779,8 +1806,25 @@ def _core_helper_facts(
     }, {}
 
 
-def _helper_template_facts(runtime_validations: list[SchemaRuntimeValidation]) -> dict[str, bool]:
-    """Return what the schema validator helpers write for the rules of a module's models; imports read it too."""
+def _searches_with_pydantic_core(
+    runtime_validations: Iterable[SchemaRuntimeValidation], *, custom_helper: bool
+) -> bool:
+    """Return whether the schema validators of a module find patterns in names and items with pydantic-core's engine.
+
+    They do where the parser recorded it on the rules (``--untrusted-input``), unless the module renders a helper
+    template the user overrides: that template finds them with ``re.search`` as 0.106.0's did, and the layers beside
+    it do too, so that one engine holds for the module.
+    """
+    return not custom_helper and any(map(_matches_with_pydantic_core, runtime_validations))
+
+
+def _helper_template_facts(
+    runtime_validations: list[SchemaRuntimeValidation], *, custom_helper: bool
+) -> dict[str, bool]:
+    """Return what the schema validator helpers write for the rules of a module's models; imports read it too.
+
+    ``custom_helper`` tells whether the module renders a helper template the user overrides.
+    """
     facts = {
         "has_pattern_properties": any(
             runtime_validation.pattern_properties for runtime_validation in runtime_validations
@@ -1829,15 +1873,22 @@ def _helper_template_facts(runtime_validations: list[SchemaRuntimeValidation]) -
         facts["has_pattern_property_intersections"] = True
     if any(rule.python_regex_types for validation in runtime_validations for rule in validation.pattern_properties):
         facts["has_python_regex_types"] = True
+    if _searches_with_pydantic_core(runtime_validations, custom_helper=custom_helper):
+        facts["matches_with_pydantic_core"] = True
     return facts
 
 
-def _alias_pattern_engines(alias: DataModel) -> Iterator[tuple[str, PatternEngine]]:
-    """Yield what the string patterns of a type alias ask of the config of the models that use it.
+def _alias_pattern_sites(alias: DataModel) -> Iterator[tuple[str, PatternEngine, DataType, DataModelFieldBase]]:
+    """Yield the string patterns of a type alias with what each asks of the config of the models that use it.
 
     A type alias has no config, and keeps the patterns ``alias_keeps_string_pattern`` names strings.
     """
-    return _pattern_engines(alias.fields, include_compiled=False, counts=alias_pattern_counter(alias))
+    return _pattern_sites(alias.fields, include_compiled=False, counts=alias_pattern_counter(alias))
+
+
+def _alias_pattern_engines(alias: DataModel) -> Iterator[tuple[str, PatternEngine]]:
+    """Yield what the string patterns of a type alias ask of the config of the models that use it."""
+    return _site_engines(_alias_pattern_sites(alias))
 
 
 def _reaching_aliases(models: list[DataModel], aliases: Iterable[DataModel]) -> set[int]:
@@ -1986,10 +2037,15 @@ _EXTRA_STRENGTH: Mapping[str | None, int] = {"'allow'": 1, "'forbid'": 2}
 """How strict each ``extra`` is: a key a base rejects stays rejected, one it keeps stays kept where none rejects it."""
 
 
-def _config_pattern_engines(model: DataModel) -> Iterator[tuple[str, PatternEngine]]:
+def _config_pattern_sites(model: DataModel) -> Iterator[tuple[str, PatternEngine, DataType, DataModelFieldBase]]:
     """Yield the patterns that the config a model applies builds (``_config_scopes``), with what each asks of it."""
     for current, alias in _config_scopes(model):
-        yield from _alias_pattern_engines(current) if alias else _pattern_engines(current.fields)
+        yield from _alias_pattern_sites(current) if alias else _pattern_sites(current.fields)
+
+
+def _config_pattern_engines(model: DataModel) -> Iterator[tuple[str, PatternEngine]]:
+    """Yield the patterns that the config a model applies builds, with what each asks of it."""
+    return _site_engines(_config_pattern_sites(model))
 
 
 def _uses_reached_alias(model: _PydanticV2Model, reached: Collection[int]) -> bool:
@@ -2453,6 +2509,19 @@ class _PydanticV2Model(DataModel):
     def _builds_patterns_with_python_engine(self) -> bool:
         """Return whether the config the model applies selects ``python-re``."""
         return self._applied_config_items().get("regex_engine") == '"python-re"'
+
+    @override
+    def patterns_matched_with_python_re(self) -> Iterator[tuple[str, DataModelFieldBase | None, DataType | None]]:
+        """Also yield the patterns the config the model applies builds, where it selects ``python-re``.
+
+        It runs all of them on Python's ``re``: first those that ask for the engine, then the others.
+        """
+        if self._builds_patterns_with_python_engine():
+            for pattern, _, data_type, field in sorted(
+                _config_pattern_sites(self), key=lambda site: runs_on_default_engine(site[1])
+            ):
+                yield pattern, field, data_type
+        yield from super().patterns_matched_with_python_re()
 
     def reads_json_bytes_as_text(self) -> bool:
         """Return whether validating the model reads bytes from JSON text as the text's UTF-8 bytes.
@@ -2974,6 +3043,27 @@ class BaseModel(_PydanticV2Model, BaseModelBase):
         return items, frozenset(known)
 
     @override
+    def patterns_matched_with_python_re(self) -> Iterator[tuple[str, DataModelFieldBase | None, DataType | None]]:
+        """Also yield the patterns the schema validators match with Python's ``re``.
+
+        Those their adapters build with ``python-re`` (``python_regex_types``), and those they find in names and items
+        (``_searched_patterns``): every one where they find them with ``re.search``; where they find them with
+        pydantic-core's engine (``_searches_with_pydantic_core``), only those it does not find where ``re.search`` does
+        (``searches_alike``), which only Python's ``re`` reads as written.
+        """
+        yield from super().patterns_matched_with_python_re()
+        if (validation := self.schema_runtime_validation) is None:
+            return
+        for rule in validation.pattern_properties:
+            yield from ((pattern, None, data_type) for pattern, data_type in _python_re_adapter_patterns(rule))
+        pydantic_core = _searches_with_pydantic_core(
+            (validation,), custom_helper=_overrides_runtime_validation_helper(self.custom_template_dir)
+        )
+        for pattern in _searched_patterns(validation):
+            if not (pydantic_core and searches_alike(pattern)):
+                yield pattern, None, None
+
+    @override
     def _pydantic_constructs(self) -> Iterator[tuple[PydanticConstruct, str | None]]:
         """Also yield the row of ``regex_engine``, which the schema validator adapters write in their config.
 
@@ -3016,8 +3106,9 @@ class BaseModel(_PydanticV2Model, BaseModelBase):
         has_local_core_helper, _, has_local_constant_types_helper, _, *has_local_path_helpers = local_helpers
         additional_imports = model._additional_imports  # noqa: SLF001
         helper_imports = (IMPORT_MODEL_VALIDATOR, IMPORT_ANY, IMPORT_CLASSVAR)
-        facts = _helper_template_facts(runtime_validations)
-        if any(local_helpers[1:]) or not _overrides_runtime_validation_helper(model.custom_template_dir):
+        custom_helper = _overrides_runtime_validation_helper(model.custom_template_dir)
+        facts = _helper_template_facts(runtime_validations, custom_helper=custom_helper)
+        if any(local_helpers[1:]) or not custom_helper:
             helper_imports += (
                 Import(from_="collections.abc", import_="Mapping", alias="_Mapping", keep_unaliased=True),
             )
@@ -3028,7 +3119,7 @@ class BaseModel(_PydanticV2Model, BaseModelBase):
             or any(has_local_path_helpers)
             or (has_local_core_helper and (facts["has_pattern_properties"] or facts["has_unique_items_regex_paths"]))
         ):
-            helper_imports += (Import(import_="re"),)
+            helper_imports += _PATTERN_SEARCH_IMPORTS if facts.get("matches_with_pydantic_core") else (_IMPORT_RE,)
         if has_local_core_helper and facts["has_pattern_properties"]:
             helper_imports += (IMPORT_TYPE_ADAPTER,)
         if has_local_core_helper and facts["has_json_value"]:
@@ -3220,12 +3311,13 @@ class BaseModel(_PydanticV2Model, BaseModelBase):
         released_condition = _overrides_runtime_validation_helper(
             next((model.custom_template_dir for model in models if model.custom_template_dir is not None), None)
         )
+        matches_with_pydantic_core = _searches_with_pydantic_core(runtime_validations, custom_helper=released_condition)
         layer_renderers = (
             render_property_count_validation_base,
-            render_constant_types_validation_base,
+            partial(render_constant_types_validation_base, matches_with_pydantic_core=matches_with_pydantic_core),
             partial(render_conditional_bounds_validation_base, released_condition=released_condition),
-            render_contains_validation_base,
-            render_required_group_paths_validation_base,
+            partial(render_contains_validation_base, matches_with_pydantic_core=matches_with_pydantic_core),
+            partial(render_required_group_paths_validation_base, matches_with_pydantic_core=matches_with_pydantic_core),
         )
 
         names = dict(helper_base_class_names)

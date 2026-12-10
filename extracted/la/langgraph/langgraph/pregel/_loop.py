@@ -111,6 +111,7 @@ from langgraph.pregel._checkpoint import (
     empty_checkpoint,
     exit_delta_late_task_id,
     exit_delta_task_id,
+    mark_transcripts_put,
     put_writes_accepts_task_path,
 )
 from langgraph.pregel._executor import (
@@ -703,8 +704,19 @@ class PregelLoop:
 
         # stop before running the next tasks if a drain was requested. after
         # the breakpoint check: a resume passes the next step's breakpoints,
-        # so draining in front of one would skip it
-        if self.control is not None and self.control.drain_requested:
+        # so draining in front of one would skip it. a subgraph that doesn't
+        # save as it goes (checkpointer=False, or durability="exit") finishes
+        # and its parent drains instead: a resume reruns the parent's node,
+        # which would repeat that subgraph's steps, and those of any subgraph
+        # the node called before it
+        if (
+            self.control is not None
+            and self.control.drain_requested
+            and not (
+                self.is_nested
+                and (self.checkpointer is None or self.durability == "exit")
+            )
+        ):
             self.status = "draining"
             return False
 
@@ -1412,6 +1424,7 @@ class PregelLoop:
                 self.checkpoint_previous_versions, channel_versions
             )
             self.checkpoint_previous_versions = channel_versions
+            mark_transcripts_put(self.channels, self.checkpoint)
 
             # Take this checkpoint's writes now: saves run in the background
             # and can start out of order, so a save that took them itself

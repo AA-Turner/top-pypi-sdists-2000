@@ -52,6 +52,20 @@ class ChecksumError(Exception):
     pass
 
 
+class GenerationMismatchError(OSError):
+    """Raised when a write with ``if_generation_match=N`` (N > 0) finds that the
+    object's current generation is not N (it was overwritten or deleted)."""
+
+    def __init__(self, path, generation):
+        super().__init__(f"{path}: object generation is not {generation}")
+        self.path = path
+        self.generation = generation
+
+    def __reduce__(self):
+        """This makes the Exception pickleable."""
+        return GenerationMismatchError, (self.path, self.generation)
+
+
 class NonRetryableError(Exception):
     """Raised when the underlying error can not be retried, or continued further."""
 
@@ -191,7 +205,7 @@ async def retry_request(func, retries=6, *args, **kwargs):
             raise e
 
 
-def _is_transient_exception(exception):
+def is_transient_exception(exception):
     is_transient = isinstance(
         exception,
         (
@@ -232,4 +246,4 @@ def get_storage_control_retry_config(base_config=None, **kwargs) -> AsyncRetry:
     overrides = {k: v for k, v in kwargs.items() if k in valid_keys and v is not None}
     retry_kwargs.update(overrides)
 
-    return AsyncRetry(predicate=_is_transient_exception, **retry_kwargs)
+    return AsyncRetry(predicate=is_transient_exception, **retry_kwargs)

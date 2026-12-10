@@ -1,5 +1,5 @@
-VERSION = "0.55.2"
+VERSION = "0.56.0"
 RELEASE_CHANNEL = "stable"
 
 # this will be templated during the build
-GIT_COMMIT = "3bd03652120d783e10addf048f3afdba7e9d1f8d"
+GIT_COMMIT = "ad8285651ab7deb76e336f52f42e620f52511acb"

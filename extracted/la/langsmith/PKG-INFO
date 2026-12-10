@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: langsmith
-Version: 0.16.10
+Version: 0.16.12
 Summary: Client library to connect to the LangSmith Observability and Evaluation Platform.
 Project-URL: Homepage, https://github.com/langchain-ai/langsmith-python
 Project-URL: Repository, https://github.com/langchain-ai/langsmith-python
@@ -24,7 +24,7 @@ Requires-Python: >=3.11
 Requires-Dist: anyio<5,>=3.5.0
 Requires-Dist: distro<2,>=1.7.0
 Requires-Dist: httpx2<3,>=2
-Requires-Dist: orjson>=3.9.14; platform_python_implementation != 'PyPy'
+Requires-Dist: meteorjson>=3.13.0; platform_python_implementation != 'PyPy'
 Requires-Dist: packaging>=23.2
 Requires-Dist: pydantic<3,>=2
 Requires-Dist: requests-toolbelt>=1.0.0

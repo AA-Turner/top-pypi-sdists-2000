@@ -9137,6 +9137,11 @@ again:
 
                 status = try_match(state, &test->next_1, new_pos,
                   new_position);
+                if (status == RE_ERROR_PARTIAL) {
+                    new_position->node = node;
+                    new_position->text_pos = start_pos;
+                    return status;
+                }
                 if (status < 0)
                     return status;
 
@@ -9190,6 +9195,11 @@ again:
 
                 status = try_match(state, &test->next_1, new_pos,
                   new_position);
+                if (status == RE_ERROR_PARTIAL) {
+                    new_position->node = node;
+                    new_position->text_pos = start_pos;
+                    return status;
+                }
                 if (status < 0)
                     return status;
 
@@ -9319,7 +9329,13 @@ again:
 
                 goto again;
             }
-        }
+        } else {
+            /* We can't look further ahead, so start matching at this node.
+             * 'new_position' must always be set before returning success.
+             */
+            new_position->node = node;
+            new_position->text_pos = start_pos;
+         }
     } else {
         new_position->node = node;
         new_position->text_pos = start_pos;
@@ -10378,8 +10394,10 @@ Py_LOCAL_INLINE(int) retry_fuzzy_match_item(RE_State* state, uint8_t op, bool
 
     /* bstack: - */
 
-    if (data.fuzzy_type >= 0)
+    if (data.fuzzy_type >= 0) {
         --fuzzy_counts[data.fuzzy_type];
+        --state->capture_change;
+    }
 
     /* Permit insertion except initially when searching (it's better just to
      * start searching one character later).
@@ -10485,6 +10503,7 @@ Py_LOCAL_INLINE(int) retry_fuzzy_insert(RE_State* state, RE_Node** node) {
         while (count > 0) {
             unrecord_fuzzy(state);
             --state->fuzzy_counts[RE_FUZZY_INS];
+            --state->capture_change;
             --count;
         }
 
@@ -10614,6 +10633,7 @@ Py_LOCAL_INLINE(int) retry_fuzzy_match_string(RE_State* state, uint8_t op,
     data.new_string_pos = *string_pos;
 
     --fuzzy_counts[data.fuzzy_type];
+    --state->capture_change;
 
     /* Permit insertion except initially when searching (it's better just to
      * start searching one character later).
@@ -10843,6 +10863,7 @@ Py_LOCAL_INLINE(int) retry_fuzzy_match_string_fld(RE_State* state, uint8_t op,
     data.new_folded_pos = curr_folded_pos;
 
     --fuzzy_counts[data.fuzzy_type];
+    --state->capture_change;
 
     /* Permit insertion except initially when searching (it's better just to
      * start searching one character later).
@@ -11103,6 +11124,7 @@ Py_LOCAL_INLINE(int) retry_fuzzy_match_group_fld(RE_State* state, uint8_t op,
     data.new_gfolded_pos = new_gfolded_pos;
 
     --fuzzy_counts[data.fuzzy_type];
+    --state->capture_change;
 
     /* Permit insertion except initially when searching (it's better just to
      * start searching one character later).
@@ -16169,29 +16191,39 @@ backtrack:
                         folded_length += full_case_fold(locale_info,
                           test->values[i], folded);
 
-                    /* The tail is a string. We don't want to go off the end of
-                     * the slice.
-                     */
-                    pos = min_ssize_t(pos - 1, state->slice_end -
-                      folded_length);
+                    --pos;
 
                     for (;;) {
                         Py_ssize_t found;
                         Py_ssize_t new_pos;
+                        Py_ssize_t end;
                         bool is_partial;
 
                         if (pos < limit)
                             break;
 
-                        found = string_search_fld_rev(state, test, pos +
-                          folded_length, limit, &new_pos, &is_partial);
-                        if (is_partial)
-                            return RE_ERROR_PARTIAL;
+                        /* The matched text can be shorter than the folded
+                         * string (e.g. "\xDF" matches "ss"), so a match that
+                         * ends at pos + folded_length might start after pos.
+                         * The match starts at new_pos, not at found -
+                         * folded_length.
+                         */
+                        end = min_ssize_t(pos + folded_length,
+                          state->slice_end);
+
+                        do {
+                            found = string_search_fld_rev(state, test, end,
+                              limit, &new_pos, &is_partial);
+                            if (is_partial)
+                                return RE_ERROR_PARTIAL;
+
+                            end = found - 1;
+                        } while (found >= 0 && new_pos > pos);
 
                         if (found < 0)
                             break;
 
-                        pos = found - folded_length;
+                        pos = new_pos;
 
                         if (!is_repeat_guarded(state, index, pos,
                           RE_STATUS_TAIL)) {
@@ -16218,29 +16250,39 @@ backtrack:
                         folded_length += full_case_fold(locale_info,
                           test->values[i], folded);
 
-                    /* The tail is a string. We don't want to go off the end of
-                     * the slice.
-                     */
-                    pos = max_ssize_t(pos + 1, state->slice_start +
-                      folded_length);
+                    ++pos;
 
                     for (;;) {
                         Py_ssize_t found;
                         Py_ssize_t new_pos;
+                        Py_ssize_t start;
                         bool is_partial;
 
                         if (pos > limit)
                             break;
 
-                        found = string_search_fld(state, test, pos -
-                          folded_length, limit, &new_pos, &is_partial);
-                        if (is_partial)
-                            return RE_ERROR_PARTIAL;
+                        /* The matched text can be shorter than the folded
+                         * string (e.g. "\xDF" matches "ss"), so a match that
+                         * starts at pos - folded_length might end before pos.
+                         * The match ends at new_pos, not at found +
+                         * folded_length.
+                         */
+                        start = max_ssize_t(pos - folded_length,
+                          state->slice_start);
+
+                        do {
+                            found = string_search_fld(state, test, start,
+                              limit, &new_pos, &is_partial);
+                            if (is_partial)
+                                return RE_ERROR_PARTIAL;
+
+                            start = found + 1;
+                        } while (found >= 0 && new_pos < pos);
 
                         if (found < 0)
                             break;
 
-                        pos = found + folded_length;
+                        pos = new_pos;
 
                         if (!is_repeat_guarded(state, index, pos,
                           RE_STATUS_TAIL)) {

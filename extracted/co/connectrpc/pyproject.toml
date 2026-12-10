@@ -1,6 +1,6 @@
 [project]
 name = "connectrpc"
-version = "0.13.0"
+version = "0.14.0"
 description = "Server and client runtime library for Connect RPC"
 readme = "README.md"
 requires-python = ">= 3.11"
@@ -30,8 +30,8 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "protobuf-py>=0.6.0",
-    "pyqwest>=0.12.0",
+    "protobuf-py>=0.7.0",
+    "pyqwest>=0.14.0",
     "typing_extensions>=4.16.0",
 ]
 
@@ -60,42 +60,44 @@ Repository = "https://github.com/connectrpc/connect-py"
 [dependency-groups]
 dev = [
     { include-group = "test" },
+    "connectrpc-fastapi",
+    "connectrpc-grpchealth",
     "connectrpc-grpcreflect",
     "connectrpc-otel",
     "protoc-gen-connectrpc",
-    "buf-bin==1.74.0",
-    "granian==2.8.4",
-    "gunicorn==26.2.0",
+    "buf-bin==1.75.0",
+    "granian==2.8.9",
+    "gunicorn==27.0.1",
     "poethepoet==0.49.0",
     "pytest-cov==7.1.0",
-    "pyvoy==1.3.0",
-    "ruff==0.17.1",
-    "tombi==1.8.8",
-    "ty==0.0.89",
-    "types-grpcio==1.84.0.20260928",
-    "types-protobuf==7.35.1.20260906",
-    "uvicorn==0.54.0",
-    "opentelemetry-instrumentation-asgi==0.66b1",
-    "opentelemetry-instrumentation-wsgi==0.66b1",
-    "opentelemetry-sdk==1.45.1",
-    "protoc-gen-grpc-py==0.4.0",
+    "pyvoy==1.5.1",
+    "ruff==0.17.6",
+    "tombi==1.11.3",
+    "ty==0.0.113",
+    "types-grpcio==1.85.0.20261122",
+    "types-protobuf==7.35.1.20261122",
+    "uvicorn==0.55.0",
+    "websockets==17.4",
+    "fastapi==0.165.0",
+    "opentelemetry-instrumentation-asgi==0.66b2",
+    "opentelemetry-instrumentation-wsgi==0.66b2",
+    "opentelemetry-sdk==1.45.2",
+    "protoc-gen-grpc-py==0.5.0",
     "protoc-gen-py==0.7.0",
 ]
 test = [
     "example",
-    "asgiref==3.12.1",
-    "brotli==1.2.0",
-    "hypercorn==0.18.0",
+    "anyio==4.16.0",
+    "asgiref==3.13.0",
+    "brotli==1.2.1",
     "protobuf>=5.28",
-    "pytest==9.1.1",
-    "pytest-asyncio==1.4.0",
-    "pytest-timeout==2.5.0",
-    "trio==0.34.0",
+    "pytest==9.2.0",
+    "trio==0.35.0",
     "zstandard==0.25.0",
 ]
 docs = [
-    "mkdocstrings-python==2.0.9",
-    "zensical==0.0.71",
+    "mkdocstrings-python==2.0.11",
+    "zensical==0.1.4",
 ]
 
 [build-system]
@@ -103,13 +105,10 @@ requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.pytest]
-filterwarnings = [
-    "error",
-    "ignore:SelectableGroups dict interface is deprecated. Use select.",
-]
+filterwarnings = ["error"]
+markers = ["asyncio_only: skip on trio, e.g. for the sync client or asyncio-specific behavior"]
 strict = true
 testpaths = ["test"]
-timeout = 1800
 
 [tool.ruff]
 extend-exclude = [
@@ -194,7 +193,8 @@ split-on-trailing-comma = false
 
 [tool.ty.src]
 exclude = [
-    "**/*_pb2_grpc.py",
+    "connectrpc-fastapi",
+    "connectrpc-grpchealth",
     "connectrpc-grpcreflect",
     "connectrpc-otel",
     "example",
@@ -208,6 +208,8 @@ module-name = "connectrpc"
 
 [tool.uv.workspace]
 members = [
+    "connectrpc-fastapi",
+    "connectrpc-grpchealth",
     "connectrpc-grpcreflect",
     "connectrpc-otel",
     "example",
@@ -215,6 +217,12 @@ members = [
 ]
 
 [tool.uv.sources.connectrpc]
+workspace = true
+
+[tool.uv.sources.connectrpc-fastapi]
+workspace = true
+
+[tool.uv.sources.connectrpc-grpchealth]
 workspace = true
 
 [tool.uv.sources.connectrpc-grpcreflect]

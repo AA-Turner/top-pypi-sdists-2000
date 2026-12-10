@@ -7,7 +7,6 @@ Completions auto-load from ~/.config/fish/completions/PROGNAME.fish.
 import re
 from typing import TYPE_CHECKING
 
-from cyclopts.annotations import is_iterable_type
 from cyclopts.completion._base import (
     CompletionAction,
     CompletionData,
@@ -15,6 +14,7 @@ from cyclopts.completion._base import (
     clean_choice_text,
     extract_completion_data,
     get_completion_action,
+    positional_word_count,
     strip_markup,
 )
 
@@ -165,6 +165,18 @@ def _subcommands_share_first_slot(command_path: tuple[str, ...], data: Completio
 def _escape_fish_string(text: str) -> str:
     r"""Escape single quotes for fish strings."""
     return text.replace("'", r"'\''")
+
+
+def _escape_fish_choice(text: str) -> str:
+    r"""Escape a choice value for a single-quoted ``complete -a`` word list.
+
+    Fish expands the ``-a`` argument like a command line (splitting on
+    whitespace and expanding variables, braces, wildcards and command
+    substitutions), so each choice is first backslash-escaped as one literal
+    word and then embedded in the outer single-quoted string.
+    """
+    word = re.sub(r"([^\w\-.,/+=@:])", r"\\\1", text)
+    return word.replace("\\", "\\\\").replace("'", "\\'")
 
 
 def _escape_fish_description(text: str) -> str:
@@ -478,11 +490,12 @@ def _generate_positional_completions(
     # this path's command name, so they must not claim a slot here. (This PR
     # does not attempt the full #759-style subcommand shifting for fish.)
     local_arguments = data.launcher_arguments + data.own_arguments
-    positional_args = [arg for arg in local_arguments if arg.index is not None and arg.show]
+    positional_args = sorted((arg for arg in local_arguments if arg.index is not None), key=lambda a: a.index or 0)
+    # A hidden positional still occupies its slot; only trailing ones can be dropped.
+    while positional_args and not positional_args[-1].show:
+        positional_args.pop()
     if not positional_args:
         return []
-
-    positional_args.sort(key=lambda a: a.index or 0)
 
     rest_idx = None
     for i, arg in enumerate(positional_args):
@@ -491,11 +504,13 @@ def _generate_positional_completions(
             break
     if rest_idx is None:
         for i, arg in enumerate(positional_args):
-            if is_iterable_type(arg.hint):
+            if arg.token_count()[1]:
                 rest_idx = i
                 break
 
     head = positional_args if rest_idx is None else positional_args[:rest_idx]
+    # A fixed multi-token positional (``tuple[int, int]``) takes one slot per value.
+    head = [arg for arg in head for _ in range(positional_word_count(arg))]
     rest_owner = None if rest_idx is None else positional_args[rest_idx]
 
     helper_fn = f"__fish_{prog_name}_positional_index"
@@ -519,6 +534,8 @@ def _generate_positional_completions(
     not_option_cond = '; and not string match -q -- "-*" (commandline -ct)'
 
     for slot_idx, argument in enumerate(head):
+        if not argument.show:
+            continue
         pos_cond = f"{base_predicate}; and test ({helper_fn} {path_len}) = {slot_idx}"
         if argument.parameter.completer is not None:
             _ensure_header()
@@ -530,13 +547,13 @@ def _generate_positional_completions(
         choices = argument.get_choices(force=True)
         if not choices:
             continue
-        escaped_choices = [_escape_fish_string(clean_choice_text(c)) for c in choices]
+        escaped_choices = [_escape_fish_choice(clean_choice_text(c)) for c in choices]
         choices_str = " ".join(escaped_choices)
         _ensure_header()
         lines.append(f"complete -c {prog_name} -n '{pos_cond}' -f -a '{choices_str}'")
 
-    if rest_owner is not None:
-        rest_slot = rest_idx if rest_idx is not None else 0
+    if rest_owner is not None and rest_owner.show:
+        rest_slot = len(head)
         pos_cond = f"{base_predicate}; and test ({helper_fn} {path_len}) -ge {rest_slot}"
         if rest_owner.parameter.completer is not None:
             _ensure_header()
@@ -547,7 +564,7 @@ def _generate_positional_completions(
         else:
             choices = rest_owner.get_choices(force=True)
             if choices:
-                escaped_choices = [_escape_fish_string(clean_choice_text(c)) for c in choices]
+                escaped_choices = [_escape_fish_choice(clean_choice_text(c)) for c in choices]
                 choices_str = " ".join(escaped_choices)
                 _ensure_header()
                 lines.append(f"complete -c {prog_name} -n '{pos_cond}' -f -a '{choices_str}'")
@@ -721,7 +738,7 @@ def _generate_keyword_arg_completions(
                 # Dynamic value completion: fish invokes the app at TAB time.
                 line_parts.append(f"-x -a '({_completer_substitution(prog_name)})' -d '{escaped_desc}'")
             elif choices:
-                escaped_choices = [_escape_fish_string(clean_choice_text(c)) for c in choices]
+                escaped_choices = [_escape_fish_choice(clean_choice_text(c)) for c in choices]
                 choices_str = " ".join(escaped_choices)
                 line_parts.append(f"-x -a '{choices_str}' -d '{escaped_desc}'")
             else:

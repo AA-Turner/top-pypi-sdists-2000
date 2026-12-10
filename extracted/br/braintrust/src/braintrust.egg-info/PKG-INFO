@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: braintrust
-Version: 0.55.2
+Version: 0.56.0
 Summary: SDK for integrating Braintrust
 Author-email: Braintrust <sdk@braintrustdata.com>
 License-Expression: MIT
@@ -25,9 +25,10 @@ Requires-Dist: exceptiongroup>=1.2.0
 Requires-Dist: jsonschema
 Requires-Dist: packaging
 Requires-Dist: sseclient-py
-Requires-Dist: python-slugify
 Requires-Dist: typing_extensions>=4.1.0
 Requires-Dist: wrapt
+Provides-Extra: simulation
+Requires-Dist: aiohttp<4,>=3.10; extra == "simulation"
 Provides-Extra: audio
 Requires-Dist: av==19.0.2; python_version >= "3.12" and extra == "audio"
 Provides-Extra: cli
@@ -47,6 +48,7 @@ Requires-Dist: orjson; platform_python_implementation != "PyPy" and extra == "pe
 Provides-Extra: temporal
 Requires-Dist: temporalio>=1.19.0; python_version >= "3.10" and extra == "temporal"
 Provides-Extra: all
+Requires-Dist: aiohttp<4,>=3.10; extra == "all"
 Requires-Dist: av==19.0.2; python_version >= "3.12" and extra == "all"
 Requires-Dist: openai-agents; extra == "all"
 Requires-Dist: opentelemetry-api; extra == "all"
@@ -110,6 +112,7 @@ Install extras as needed for specific workflows:
 pip install "braintrust[audio]"
 pip install "braintrust[cli]"
 pip install "braintrust[openai-agents]"
+pip install "braintrust[simulation]"
 pip install "braintrust[otel]"
 pip install "braintrust[temporal]"
 pip install "braintrust[all]"
@@ -122,6 +125,7 @@ Available extras:
 - `cli`: installs optional dependencies used by the Braintrust CLI
 - `openai-agents`: installs OpenAI Agents integration support
 - `otel`: installs OpenTelemetry integration dependencies
+- `simulation`: installs aiohttp for interruptible hosted conversation observation
 - `temporal`: installs Temporal integration dependencies
 - `all`: installs all optional extras
 

@@ -1236,6 +1236,10 @@ from .type_defs import (
     DisableApplicationStatusCheckSuppressionResultTypeDef,
     DisableAwsNetworkPerformanceMetricSubscriptionRequestTypeDef,
     DisableAwsNetworkPerformanceMetricSubscriptionResultTypeDef,
+    DisableAwsOrganizationsFeatureRequestTypeDef,
+    DisableAwsOrganizationsFeatureResultTypeDef,
+    DisableAwsOrganizationsManagementRequestTypeDef,
+    DisableAwsOrganizationsManagementResultTypeDef,
     DisableCapacityManagerRequestTypeDef,
     DisableCapacityManagerResultTypeDef,
     DisableEbsEncryptionByDefaultRequestTypeDef,
@@ -1320,6 +1324,10 @@ from .type_defs import (
     EnableApplicationStatusCheckSuppressionResultTypeDef,
     EnableAwsNetworkPerformanceMetricSubscriptionRequestTypeDef,
     EnableAwsNetworkPerformanceMetricSubscriptionResultTypeDef,
+    EnableAwsOrganizationsFeatureRequestTypeDef,
+    EnableAwsOrganizationsFeatureResultTypeDef,
+    EnableAwsOrganizationsManagementRequestTypeDef,
+    EnableAwsOrganizationsManagementResultTypeDef,
     EnableCapacityManagerRequestTypeDef,
     EnableCapacityManagerResultTypeDef,
     EnableEbsEncryptionByDefaultRequestTypeDef,
@@ -1382,6 +1390,8 @@ from .type_defs import (
     GetAssociatedIpv6PoolCidrsResultTypeDef,
     GetAwsNetworkPerformanceDataRequestTypeDef,
     GetAwsNetworkPerformanceDataResultTypeDef,
+    GetAwsOrganizationsFeatureStateRequestTypeDef,
+    GetAwsOrganizationsFeatureStateResultTypeDef,
     GetCapacityManagerAttributesRequestTypeDef,
     GetCapacityManagerAttributesResultTypeDef,
     GetCapacityManagerMetricDataRequestTypeDef,
@@ -7397,6 +7407,29 @@ class EC2Client(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#disable_aws_network_performance_metric_subscription)
         """
 
+    def disable_aws_organizations_feature(
+        self, **kwargs: Unpack[DisableAwsOrganizationsFeatureRequestTypeDef]
+    ) -> DisableAwsOrganizationsFeatureResultTypeDef:
+        """
+        Disables the specified feature of the Amazon EC2 integration with Amazon Web
+        Services Organizations for your organization in the specified Amazon Web
+        Services Region.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/disable_aws_organizations_feature.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#disable_aws_organizations_feature)
+        """
+
+    def disable_aws_organizations_management(
+        self, **kwargs: Unpack[DisableAwsOrganizationsManagementRequestTypeDef]
+    ) -> DisableAwsOrganizationsManagementResultTypeDef:
+        """
+        Disables the Amazon EC2 integration with Amazon Web Services Organizations for
+        your organization in the specified Amazon Web Services Region.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/disable_aws_organizations_management.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#disable_aws_organizations_management)
+        """
+
     def disable_capacity_manager(
         self, **kwargs: Unpack[DisableCapacityManagerRequestTypeDef]
     ) -> DisableCapacityManagerResultTypeDef:
@@ -7842,6 +7875,29 @@ class EC2Client(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#enable_aws_network_performance_metric_subscription)
         """
 
+    def enable_aws_organizations_feature(
+        self, **kwargs: Unpack[EnableAwsOrganizationsFeatureRequestTypeDef]
+    ) -> EnableAwsOrganizationsFeatureResultTypeDef:
+        """
+        Enables the specified feature of the Amazon EC2 integration with Amazon Web
+        Services Organizations for your organization in the specified Amazon Web
+        Services Region.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/enable_aws_organizations_feature.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#enable_aws_organizations_feature)
+        """
+
+    def enable_aws_organizations_management(
+        self, **kwargs: Unpack[EnableAwsOrganizationsManagementRequestTypeDef]
+    ) -> EnableAwsOrganizationsManagementResultTypeDef:
+        """
+        Enables the Amazon EC2 integration with Amazon Web Services Organizations for
+        your organization in the specified Amazon Web Services Region.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/enable_aws_organizations_management.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#enable_aws_organizations_management)
+        """
+
     def enable_capacity_manager(
         self, **kwargs: Unpack[EnableCapacityManagerRequestTypeDef]
     ) -> EnableCapacityManagerResultTypeDef:
@@ -8177,6 +8233,18 @@ class EC2Client(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/get_aws_network_performance_data.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#get_aws_network_performance_data)
+        """
+
+    def get_aws_organizations_feature_state(
+        self, **kwargs: Unpack[GetAwsOrganizationsFeatureStateRequestTypeDef]
+    ) -> GetAwsOrganizationsFeatureStateResultTypeDef:
+        """
+        Gets the state of the specified feature of the Amazon EC2 integration with
+        Amazon Web Services Organizations for your organization in the specified Amazon
+        Web Services Region.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/get_aws_organizations_feature_state.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#get_aws_organizations_feature_state)
         """
 
     def get_capacity_manager_attributes(

@@ -7,6 +7,7 @@ import json
 import warnings
 from contextlib import nullcontext
 from datetime import datetime, timezone
+from functools import partial
 from typing import TYPE_CHECKING
 
 import msgspec
@@ -387,6 +388,61 @@ def test_main_xmlschema_temporal_default_moves_to_parentheses_when_its_head_over
         expected_attribute_path=("aVeryLongEventTimestampFieldName",),
         expected_attribute_value=datetime(2026, 6, 4, 12, 34, 56, tzinfo=timezone.utc),
     )
+
+
+@pytest.mark.parametrize(
+    ("output_model_type", "extra_args"),
+    [
+        pytest.param("dataclasses.dataclass", [], id="dataclass"),
+        pytest.param("msgspec.Struct", [], id="msgspec"),
+        pytest.param("pydantic_v2.BaseModel", [], id="pydantic"),
+        pytest.param(
+            "pydantic_v2.BaseModel",
+            ["--type-overrides", '{"Stop.day": "builtins.str", "Stop.opens": "str | None"}'],
+            id="pydantic-str-overrides",
+        ),
+        pytest.param("pydantic_v2.BaseModel", ["--type-mappings", "string+date=string"], id="pydantic-date-mapping"),
+        pytest.param(
+            "pydantic_v2.BaseModel",
+            ["--type-mappings", "string+date=string", "--strict-types", "str"],
+            id="pydantic-strict-date-mapping",
+        ),
+    ],
+)
+def test_main_xmlschema_converted_defaults_take_the_type_of_their_field(
+    output_file: Path, output_model_type: str, extra_args: list[str]
+) -> None:
+    """Write a date, time, dateTime or dayTimeDuration default in the type its field is written as (#7809).
+
+    A field written as ``str`` (dataclass and msgspec output, a ``str`` type override, a type mapping to ``string``,
+    also as ``StrictStr`` under ``--strict-types str``), also as a member of a union without the logical type or as the
+    items of a list, takes the default's text; a field
+    with a member of the logical type keeps the object (``time | str``). A member that is a type alias reads as the
+    type it holds (msgspec ``str | DayCount``). An absent field reads the default, a field the payload sets reads the
+    payload.
+    """
+    run_main_and_assert(
+        input_path=XML_SCHEMA_DATA_PATH / "temporal_default_types.xsd",
+        output_path=output_file,
+        input_file_type="xmlschema",
+        extra_args=[
+            *BACKEND_GOLDEN_TARGET_ARGS,
+            "--formatters",
+            "builtin",
+            "--output-model-type",
+            output_model_type,
+            *extra_args,
+        ],
+        force_exec_validation=True,
+    )
+    with _generated_model(output_file, "generated_xmlschema_temporal_default_types", "Stop") as model:
+        read = (
+            partial(msgspec.json.decode, type=model)
+            if output_model_type == "msgspec.Struct"
+            else _model_json_validator(model)
+        )
+        parsed = [read(payload) for payload in ("{}", '{"day": "2022-02-01", "days": ["2022-02-01"]}')]
+    assert_output("".join(f"{value!r}\n" for value in parsed))
 
 
 def test_main_xmlschema_single_root_same_name(output_file: Path) -> None:
@@ -1185,6 +1241,7 @@ XSD_PROPERTY_CONTROLS = (
     "repeated_refs",
     "group_reuse",
     "choice_reuse",
+    "choice_ref_local",
     "inherited_override",
     "nested_scope",
     "simple_content",
@@ -1223,10 +1280,15 @@ def test_native_xsd_property_names(name: str) -> None:
         schema.assertValid(etree.parse(str(invalid)))
 
 
-@pytest.mark.parametrize("name", [*XSD_PROPERTY_CONTROLS, "unused"])
+@pytest.mark.parametrize("name", [*XSD_PROPERTY_CONTROLS, "element_attribute", "unused"])
 @pytest.mark.parametrize("entrypoint", ["cli", "api"])
 def test_xsd_property_reuse(name: str, entrypoint: str, output_file: Path) -> None:
-    """Preserve baseline output for legal reuse, scope changes, and ordinary fields."""
+    """Hold every value of an element name declared more than once in one field, and keep scope and ordinary fields.
+
+    Declarations a document holds together (a repeated ``ref``, a group used twice, a ``ref`` beside a local
+    declaration) are one list field with the bounds they add up to (#7717); alternatives in a ``choice`` stay one
+    single-value field, also when their schemas differ, and an attribute of the same name still takes the field.
+    """
     source = XML_SCHEMA_DATA_PATH / "field_name_collisions" / f"{name}.xsd"
     if entrypoint == "cli":
         run_main_and_assert(
@@ -1410,6 +1472,189 @@ def test_main_xmlschema_attribute_ref_type_scope(output_file: Path, name: str, m
         )
         with pytest.raises(ValidationError):
             model.model_validate({"cost": "never"})
+
+
+DEFAULT_NAMESPACE_XML = (
+    '<root xmlns="urn:a" xmlns:a="urn:a" xmlns:b="urn:b" a:version="1" grade="5" at="2"><code>3</code><level>4</level>'
+    "<codes>1 2</codes><either>5</either><address><street>s</street><zip>6</zip><country>c</country></address>"
+    '<amount unit="u">7</amount><count>8</count><circle><r>9</r></circle><b:note>text</b:note>'
+    '<flag xmlns="">true</flag></root>'
+)
+DEFAULT_NAMESPACE_PAYLOAD = {
+    "version": "1",
+    "grade": "5",
+    "at": "2",
+    "code": "3",
+    "level": "4",
+    "codes": ["1", "2"],
+    "either": "5",
+    "address": {"street": "s", "zip": "6", "country": "c"},
+    "amount": {"value": "7", "unit": "u"},
+    "count": "8",
+    "shape": {"r": "9"},
+    "note": "text",
+    "flag": "true",
+}
+DEFAULT_NAMESPACE_INVALID_VALUES = {
+    "version": "x",
+    "grade": "12",
+    "at": "x",
+    "code": "x",
+    "level": "12",
+    "codes": ["x"],
+    "either": "x",
+    "address": {"street": "s", "zip": "x", "country": "c"},
+    "amount": {"value": "x", "unit": "u"},
+    "count": "x",
+    "shape": {"r": "x"},
+}
+
+
+@pytest.mark.parametrize("spelling", ["prefixed", "unprefixed"])
+def test_main_xmlschema_unprefixed_names_in_default_namespace(output_file: Path, spelling: str) -> None:
+    """Read a name without a prefix in the default namespace declared where it is written (#7913).
+
+    ``unprefixed`` declares ``xmlns="urn:a"`` and writes every QName attribute without a prefix (``ref``, ``type``,
+    ``base``, ``itemType``, ``memberTypes``, ``substitutionGroup``, on elements, attributes, groups and attribute
+    groups), one ``ref`` under ``xmlns="urn:b"`` and one under ``xmlns=""``; ``prefixed`` writes the same names with
+    ``a:`` and ``b:``. The imported urn:b declares the same local names, so both spellings write the same models only
+    where a name without a prefix is read in the default namespace. The valid document's values are kept and each
+    value the schema refuses is rejected.
+    """
+    source = XML_SCHEMA_DATA_PATH / "default_namespace" / spelling / "main.xsd"
+    run_main_and_assert(
+        input_path=source,
+        output_path=output_file,
+        input_file_type="xmlschema",
+        extra_args=["--disable-timestamp"],
+    )
+    etree.XMLSchema(etree.parse(str(source))).assertValid(etree.fromstring(DEFAULT_NAMESPACE_XML))
+    with _generated_model(output_file, f"generated_default_namespace_{spelling}", "Root") as model:
+        assert_output(
+            json.dumps(model.model_validate(DEFAULT_NAMESPACE_PAYLOAD).model_dump(mode="json"), indent=2) + "\n",
+            name="payload",
+        )
+        for field, value in DEFAULT_NAMESPACE_INVALID_VALUES.items():
+            with pytest.raises(ValidationError):
+                model.model_validate({**DEFAULT_NAMESPACE_PAYLOAD, field: value})
+
+
+def test_main_xmlschema_xsd_namespace_as_default_namespace(output_file: Path) -> None:
+    """Read built-in type names without a prefix where the XML Schema namespace is the default namespace.
+
+    ``type``, a simple content extension's ``base``, ``itemType`` and ``memberTypes`` name built-in types.
+    """
+    source = XML_SCHEMA_DATA_PATH / "default_namespace" / "xsd_namespace_default.xsd"
+    etree.XMLSchema(etree.parse(str(source)))
+    run_main_and_assert(
+        input_path=source,
+        output_path=output_file,
+        input_file_type="xmlschema",
+        extra_args=["--disable-timestamp"],
+    )
+
+
+CHAMELEON_ADDRESS_XML = (
+    '<root xmlns="urn:a"><customer><address><street>s</street><zip>{}</zip></address></customer></root>'
+)
+CHAMELEON_TWO_NAMESPACES_XML = (
+    '<root xmlns="urn:a"><customer><name>n</name><address><street>s</street><zip>1</zip></address></customer>'
+    '<other><name xmlns="urn:c">m</name><address xmlns="urn:c"><street>t</street><zip>{}</zip></address></other></root>'
+)
+CHAMELEON_HOLDER_XML = (
+    '<a:root xmlns:a="urn:a"><a:customer><a:name>n</a:name></a:customer><a:holder><width>1</width><height>2</height>'
+    "<depth>3</depth><weight>4</weight><length>5</length><radius>6</radius><count>7</count><level>{}</level>"
+    "</a:holder></a:root>"
+)
+CHAMELEON_HOLDER = {
+    "width": "1",
+    "height": "2",
+    "depth": "3",
+    "weight": "4",
+    "length": "5",
+    "radius": "6",
+    "count": "7",
+    "level": "8",
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "valid_xml", "invalid_xml", "valid", "invalid"),
+    [
+        pytest.param(
+            name,
+            CHAMELEON_ADDRESS_XML.format(valid_zip),
+            CHAMELEON_ADDRESS_XML.format(invalid_zip),
+            {"customer": {"address": {"street": "s", "zip": valid_zip}}},
+            {"customer": {"address": {"street": "s", "zip": invalid_zip}}},
+            id=name,
+        )
+        for name, valid_zip, invalid_zip in (
+            ("issue", "1", "x"),
+            ("prefixed", "1", "x"),
+            ("no_namespace_import", "12345", "123456"),
+        )
+    ]
+    + [
+        pytest.param(
+            "two_namespaces",
+            CHAMELEON_TWO_NAMESPACES_XML.format("2"),
+            CHAMELEON_TWO_NAMESPACES_XML.format("x"),
+            {
+                "customer": {"name": "n", "address": {"street": "s", "zip": "1"}},
+                "other": {"name": "m", "address": {"street": "t", "zip": "2"}},
+            },
+            {
+                "customer": {"name": "n", "address": {"street": "s", "zip": "1"}},
+                "other": {"name": "m", "address": {"street": "t", "zip": "x"}},
+            },
+            id="two_namespaces",
+        ),
+        pytest.param(
+            "substitution",
+            '<root xmlns="urn:a"><drawing><circle>3</circle></drawing></root>',
+            '<root xmlns="urn:a"><drawing><circle>1.5</circle></drawing></root>',
+            {"drawing": {"shape": "3"}},
+            {"drawing": {"shape": "1.5"}},
+            id="substitution",
+        ),
+        pytest.param(
+            "id_reuse",
+            CHAMELEON_HOLDER_XML.format("8"),
+            CHAMELEON_HOLDER_XML.format("100"),
+            {"customer": {"name": "n"}, "holder": CHAMELEON_HOLDER},
+            {"customer": {"name": "n"}, "holder": {**CHAMELEON_HOLDER, "level": "100"}},
+            id="id_reuse",
+        ),
+    ],
+)
+def test_main_xmlschema_chameleon_include_unprefixed_names(
+    output_file: Path, name: str, valid_xml: str, invalid_xml: str, valid: dict[str, object], invalid: dict[str, object]
+) -> None:
+    """Read a name in no namespace in a schema document included without a targetNamespace in the includer's (#7929).
+
+    ``issue`` includes such a document into urn:a and imports urn:b, which declares the same type name; ``prefixed``
+    is the same schema with the included document in urn:a writing ``a:`` names, and writes the same models.
+    ``two_namespaces`` includes one document into urn:a and urn:c, and each copy reads its own namespace's type.
+    ``no_namespace_import`` imports a schema without a namespace that declares the same type names, read through a
+    nested include. ``substitution`` declares a substitution group in the included document. ``id_reuse`` includes a
+    document with top-level annotations before a schema without a namespace whose names are in no namespace.
+    """
+    source = XML_SCHEMA_DATA_PATH / "chameleon_names" / name / "main.xsd"
+    run_main_and_assert(
+        input_path=source,
+        output_path=output_file,
+        input_file_type="xmlschema",
+        extra_args=["--disable-timestamp"],
+    )
+    schema = etree.XMLSchema(etree.parse(str(source)))
+    schema.assertValid(etree.fromstring(valid_xml))
+    with pytest.raises(etree.DocumentInvalid):
+        schema.assertValid(etree.fromstring(invalid_xml))
+    with _generated_model(output_file, f"generated_chameleon_names_{name}", "Root") as model:
+        assert_output(json.dumps(model.model_validate(valid).model_dump(mode="json"), indent=2) + "\n", name="payload")
+        with pytest.raises(ValidationError):
+            model.model_validate(invalid)
 
 
 def test_main_xmlschema_warn_invalid_duration_defaults(output_file: Path) -> None:

@@ -249,6 +249,16 @@ class AzureDataPlaneCreateRequest(TypedDict, total=False):
     assignment on the resource group.
     """
 
+    custom_hostname: str
+    """
+    CustomHostname is the data plane hostname, such as langsmith.example.com. Write
+    the certificate chain and the unencrypted PKCS#8 key as one PEM secret,
+    langsmith-tls, in the data plane Key Vault. Point the hostname and \\**.hostname
+    at the ingress address. LangSmith makes no DNS records and no certificates for
+    it. It cannot change after creation. Omit it for
+    <data plane ID>.<LangSmith BYOC zone>.
+    """
+
     private_link: bool
     """
     PrivateLink adds an Azure Private Link Service, so private endpoints in other
@@ -315,6 +325,25 @@ class GcpDataPlaneCreateRequest(TypedDict, total=False):
     """
     Use customer-managed service accounts created by the LangSmith GCP BYOC
     Terraform module with byo_iam = true.
+    """
+
+    certificate_secret_id: str
+    """
+    CertificateSecretID is a Secret Manager secret in gcp_project_id, whose ID
+    starts with ls- and is at most 100 characters, with the customer's certificate
+    for custom_hostname and \\**.custom_hostname: the certificate chain and the
+    unencrypted private key as one PEM. The data plane reads its latest version
+    every hour, so the customer renews it by adding a version. The data plane does
+    not wait for it. Required with custom_hostname. It cannot change after creation.
+    """
+
+    custom_hostname: str
+    """
+    CustomHostname is the data plane hostname, such as langsmith.example.com.
+    Requires certificate_secret_id. The data plane lists the DNS records to add: the
+    hostname, and \\**.hostname for scale-to-zero deployments, to the ingress address.
+    LangSmith makes no public DNS records and no certificate for it. It cannot
+    change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
     """
 
     mtu_bytes: int

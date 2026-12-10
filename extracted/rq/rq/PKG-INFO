@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: rq
-Version: 3.0.1
+Version: 3.1.0
 Summary: RQ is a simple, lightweight, library for creating background jobs, and processing them.
 Project-URL: changelog, https://github.com/rq/rq/blob/master/CHANGES.md
 Project-URL: documentation, https://python-rq.org/docs/
@@ -46,7 +46,7 @@ to have a low barrier to entry while scaling incredibly well for large applicati
 It can be integrated into your web stack easily, making it suitable for projects
 of any size—from simple applications to high-volume enterprise systems.
 
-RQ requires Redis >= 5 or Valkey >= 7.2.
+RQ requires Redis >= 6.2 or Valkey >= 7.2.
 
 [![Build status](https://github.com/rq/rq/workflows/Test/badge.svg)](https://github.com/rq/rq/actions?query=workflow%3A%22Test%22)
 [![PyPI](https://img.shields.io/pypi/pyversions/rq.svg)](https://pypi.python.org/pypi/rq)

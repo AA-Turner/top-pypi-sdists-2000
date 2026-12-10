@@ -1,11 +1,11 @@
 Metadata-Version: 2.4
 Name: distlib
-Version: 0.4.4
+Version: 0.4.5
 Summary: Distribution utilities
 Home-page: https://github.com/pypa/distlib
 Author: Vinay Sajip
 Author-email: vinay_sajip@red-dove.com
-License: PSF-2.0
+License: Python-2.0.1
 Project-URL: Documentation, https://distlib.readthedocs.io/
 Project-URL: Source, https://github.com/pypa/distlib
 Project-URL: Tracker, https://github.com/pypa/distlib/issues

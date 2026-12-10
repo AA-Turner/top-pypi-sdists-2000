@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: async-lru
-Version: 2.4.0
+Version: 2.5.0
 Summary: Simple LRU cache for asyncio
 Home-page: https://github.com/aio-libs/async-lru
 Maintainer: aiohttp team <team@aiohttp.org>
@@ -16,17 +16,16 @@ Classifier: Intended Audience :: Developers
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Framework :: AsyncIO
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/x-rst
 License-File: LICENSE
-Requires-Dist: typing_extensions>=4.0.0; python_version < "3.11"
 Dynamic: license-file
 
 async-lru
@@ -181,19 +180,23 @@ computation.
 Limitations
 -----------
 
-**Event Loop Affinity**: ``alru_cache`` enforces that a cache instance is used with only
-one event loop. If you attempt to use a cached function from a different event loop than
-where it was first called, a ``RuntimeError`` will be raised:
+**Event Loop Affinity**: a cache instance is bound to the event loop that first uses it.
+If it is later called from a different event loop, it clears its entries and hit/miss
+statistics, rebinds to the new loop, and emits ``AlruCacheLoopResetWarning`` once per
+instance.
 
-.. code-block:: text
+Applications that use a single event loop never see this. Test suites that run each test
+in a new loop can silence the warning:
 
-    RuntimeError: alru_cache is not safe to use across event loops: this cache
-    instance was first used with a different event loop.
-    Use separate cache instances per event loop.
+.. code-block:: python
 
-For typical asyncio applications using a single event loop, this is automatic and requires
-no configuration. If your application uses multiple event loops, create separate cache
-instances per loop:
+    import pytest
+
+    @pytest.mark.filterwarnings("ignore::async_lru.AlruCacheLoopResetWarning")
+    async def test_my_cached_function():
+        ...
+
+If you prefer separate cache instances per loop, these patterns still work:
 
 .. code-block:: python
 

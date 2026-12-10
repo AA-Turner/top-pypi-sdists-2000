@@ -75,6 +75,7 @@ from .type_defs import (
     DeleteStackInstancesInputTypeDef,
     DeleteStackInstancesOutputTypeDef,
     DeleteStackSetInputTypeDef,
+    DeleteTypePolicyInputTypeDef,
     DeregisterTypeInputTypeDef,
     DescribeAccountLimitsInputTypeDef,
     DescribeAccountLimitsOutputTypeDef,
@@ -137,6 +138,8 @@ from .type_defs import (
     GetTemplateOutputTypeDef,
     GetTemplateSummaryInputTypeDef,
     GetTemplateSummaryOutputTypeDef,
+    GetTypePolicyInputTypeDef,
+    GetTypePolicyOutputTypeDef,
     ImportStacksToStackSetInputTypeDef,
     ImportStacksToStackSetOutputTypeDef,
     ListChangeSetsInputTypeDef,
@@ -183,6 +186,7 @@ from .type_defs import (
     ListTypeVersionsOutputTypeDef,
     PublishTypeInputTypeDef,
     PublishTypeOutputTypeDef,
+    PutTypePolicyInputTypeDef,
     RecordHandlerProgressInputTypeDef,
     RegisterPublisherInputTypeDef,
     RegisterPublisherOutputTypeDef,
@@ -266,6 +270,8 @@ class Exceptions(BaseClientExceptions):
     TokenAlreadyExistsException: type[BotocoreClientError]
     TypeConfigurationNotFoundException: type[BotocoreClientError]
     TypeNotFoundException: type[BotocoreClientError]
+    TypePolicyNotFoundException: type[BotocoreClientError]
+    ValidationException: type[BotocoreClientError]
 
 class CloudFormationClient(BaseClient):
     """
@@ -477,6 +483,14 @@ class CloudFormationClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/cloudformation/client/delete_stack_set.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/client/#delete_stack_set)
+        """
+
+    def delete_type_policy(self, **kwargs: Unpack[DeleteTypePolicyInputTypeDef]) -> dict[str, Any]:
+        """
+        Deletes the type policy for a private resource type.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/cloudformation/client/delete_type_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/client/#delete_type_policy)
         """
 
     def deregister_type(self, **kwargs: Unpack[DeregisterTypeInputTypeDef]) -> dict[str, Any]:
@@ -811,6 +825,16 @@ class CloudFormationClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/client/#get_template_summary)
         """
 
+    def get_type_policy(
+        self, **kwargs: Unpack[GetTypePolicyInputTypeDef]
+    ) -> GetTypePolicyOutputTypeDef:
+        """
+        Returns the type policy for a private resource type.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/cloudformation/client/get_type_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/client/#get_type_policy)
+        """
+
     def import_stacks_to_stack_set(
         self, **kwargs: Unpack[ImportStacksToStackSetInputTypeDef]
     ) -> ImportStacksToStackSetOutputTypeDef:
@@ -1036,6 +1060,14 @@ class CloudFormationClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/cloudformation/client/publish_type.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/client/#publish_type)
+        """
+
+    def put_type_policy(self, **kwargs: Unpack[PutTypePolicyInputTypeDef]) -> dict[str, Any]:
+        """
+        Creates or replaces the type policy for a private resource type.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/cloudformation/client/put_type_policy.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_cloudformation/client/#put_type_policy)
         """
 
     def record_handler_progress(

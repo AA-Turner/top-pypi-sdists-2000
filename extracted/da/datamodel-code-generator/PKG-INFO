@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: datamodel-code-generator
-Version: 0.110.0
+Version: 0.111.0
 Summary: Datamodel Code Generator
 Project-URL: Homepage, https://github.com/datamodel-code-generator/datamodel-code-generator
 Project-URL: Source, https://github.com/datamodel-code-generator/datamodel-code-generator
@@ -24,7 +24,8 @@ Requires-Dist: black>=19.10b0; python_version < '3.15' and sys_platform != 'emsc
 Requires-Dist: black>=26.5; python_version >= '3.15' and sys_platform != 'emscripten'
 Requires-Dist: genson<2,>=1.2.1
 Requires-Dist: inflect<8,>=4.1
-Requires-Dist: isort<9,>=4.3.21; sys_platform != 'emscripten'
+Requires-Dist: isort<9,>=4.3.21; python_version < '3.12' and sys_platform != 'emscripten'
+Requires-Dist: isort<9,>=5.1; python_version >= '3.12' and sys_platform != 'emscripten'
 Requires-Dist: jinja2<4,>=2.10.1
 Requires-Dist: pydantic!=2.10,!=2.10.1,!=2.10.2,<3,>=2.8.2; python_version < '3.14'
 Requires-Dist: pydantic<3,>=2.12; python_version >= '3.14' and python_version < '3.15'
@@ -40,7 +41,8 @@ Requires-Dist: genson<2,>=1.2.1; extra == 'all'
 Requires-Dist: graphql-core>=3.2.3; extra == 'all'
 Requires-Dist: grpcio-tools<2,>=1.62; extra == 'all'
 Requires-Dist: httpx>=0.24.1; extra == 'all'
-Requires-Dist: isort<9,>=4.3.21; (sys_platform != 'emscripten') and extra == 'all'
+Requires-Dist: isort<9,>=4.3.21; (python_version < '3.12' and sys_platform != 'emscripten') and extra == 'all'
+Requires-Dist: isort<9,>=5.1; (python_version >= '3.12' and sys_platform != 'emscripten') and extra == 'all'
 Requires-Dist: jinja2<4,>=2.10.1; extra == 'all'
 Requires-Dist: openapi-spec-validator<0.8,>=0.2.8; extra == 'all'
 Requires-Dist: prance>=0.18.2; extra == 'all'
@@ -64,7 +66,8 @@ Requires-Dist: httpx>=0.24.1; extra == 'http'
 Provides-Extra: httpx2
 Requires-Dist: httpx2<3,>=2; extra == 'httpx2'
 Provides-Extra: isort
-Requires-Dist: isort<9,>=4.3.21; (sys_platform != 'emscripten') and extra == 'isort'
+Requires-Dist: isort<9,>=4.3.21; (python_version < '3.12' and sys_platform != 'emscripten') and extra == 'isort'
+Requires-Dist: isort<9,>=5.1; (python_version >= '3.12' and sys_platform != 'emscripten') and extra == 'isort'
 Provides-Extra: jinja2
 Requires-Dist: jinja2<4,>=2.10.1; extra == 'jinja2'
 Provides-Extra: protobuf
@@ -786,6 +789,7 @@ These public examples are grouped by how each project uses datamodel-code-genera
 
 - [openai/codex](https://github.com/openai/codex) - *[Generate public Python SDK types from protocol schemas](https://github.com/openai/codex/blob/205d37a20f742b0bf8e191622bd07c43f567ea49/sdk/python/scripts/update_sdk_artifacts.py#L558-L590)*
 - [pydantic/pydantic-ai](https://github.com/pydantic/pydantic-ai) - *[Compile agent-authored JSON Schemas into Pydantic output models at runtime](https://github.com/pydantic/pydantic-ai/blob/82802747e680a6faadf6cacecd64e658efd5efca/src/pydantic_ai_harness/pydantic_ai_harness/dynamic_output/_codegen.py#L580-L627)*
+- [kirodotdev/KiroCrew](https://github.com/kirodotdev/KiroCrew) (by AWS) - *[Generate the Crew API Python client models from the OpenAPI spec](https://github.com/kirodotdev/KiroCrew/blob/7715d9af5042b888169026f731f84ccecc665d5b/packages/crew-sdk/tools/regenerate.sh#L64-L70)*
 - [modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk) - *[Generate MCP protocol models from vendored JSON Schemas](https://github.com/modelcontextprotocol/python-sdk/blob/main/scripts/gen_surface_types.py)*
 - [typesafe-ai/typesafe-sdk-python](https://github.com/typesafe-ai/typesafe-sdk-python) - *[Generate official Jev Python SDK models from the TypeSafe OpenAPI schema](https://github.com/typesafe-ai/typesafe-sdk-python/blob/0ffd094c72ed9445223060b24ffd7a56aa781fb4/src/typesafe_sdk/_schemas/models.py#L1-L2)*
 - [modular/modular](https://github.com/modular/modular) - *[Generate MAX Serve KServe schemas from OpenAPI with datamodel-codegen](https://github.com/modular/modular/blob/0735fa29762a5c53d65a0456d0b53eac1472180f/max/python/max/serve/schemas/README.md#L20-L33)*

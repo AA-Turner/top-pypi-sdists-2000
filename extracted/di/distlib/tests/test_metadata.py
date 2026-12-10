@@ -6,7 +6,6 @@
 """Tests for distlib.metadata."""
 from __future__ import unicode_literals
 
-import codecs
 import json
 import os
 import sys
@@ -15,7 +14,7 @@ from textwrap import dedent
 from compat import unittest
 
 from distlib import __version__
-from distlib.compat import StringIO
+from distlib.compat import StringIO, text_open
 from distlib.metadata import (LegacyMetadata, Metadata, METADATA_FILENAME, LEGACY_METADATA_FILENAME,
                               PKG_INFO_PREFERRED_VERSION, MetadataMissingError, MetadataUnrecognizedVersionError,
                               MetadataInvalidError, _ATTR2FIELD)
@@ -44,7 +43,7 @@ class LegacyMetadataTestCase(LoggingCatcher, TempdirManager, DistlibTestCase):
 
     def get_file_contents(self, name):
         name = os.path.join(HERE, name)
-        f = codecs.open(name, 'r', encoding='utf-8')
+        f = text_open(name, 'r', encoding='utf-8')
         try:
             contents = f.read() % sys.platform
         finally:
@@ -53,7 +52,7 @@ class LegacyMetadataTestCase(LoggingCatcher, TempdirManager, DistlibTestCase):
 
     def test_instantiation(self):
         PKG_INFO = os.path.join(HERE, 'PKG-INFO')
-        f = codecs.open(PKG_INFO, 'r', encoding='utf-8')
+        f = text_open(PKG_INFO, 'r', encoding='utf-8')
         try:
             contents = f.read()
         finally:
@@ -150,15 +149,12 @@ class LegacyMetadataTestCase(LoggingCatcher, TempdirManager, DistlibTestCase):
 
         # the file should use UTF-8
         metadata2 = LegacyMetadata()
-        fp = codecs.open(my_file, encoding='utf-8')
+        fp = text_open(my_file, encoding='utf-8')
         try:
             metadata2.read_file(fp)
         finally:
             fp.close()
 
-        # XXX when keywords are not defined, metadata will have
-        # 'Keywords': [] but metadata2 will have 'Keywords': ['']
-        # because of a value.split(',') in LegacyMetadata.get
         self.assertEqual(metadata.items(), metadata2.items())
 
         # ASCII also works, it's a subset of UTF-8
@@ -173,7 +169,7 @@ class LegacyMetadataTestCase(LoggingCatcher, TempdirManager, DistlibTestCase):
         metadata.write(my_file)
 
         metadata2 = LegacyMetadata()
-        fp = codecs.open(my_file, encoding='utf-8')
+        fp = text_open(my_file, encoding='utf-8')
         try:
             metadata2.read_file(fp)
         finally:
@@ -355,6 +351,21 @@ class LegacyMetadataTestCase(LoggingCatcher, TempdirManager, DistlibTestCase):
         metadata = LegacyMetadata()
         metadata.read_file(out)
         self.assertEqual(wanted, metadata['Description'])
+
+    def test_empty_keywords_and_platform(self):
+        for field in ('Keywords', 'Platform'):
+            metadata = LegacyMetadata()
+            metadata[field] = ''
+            self.assertEqual(metadata[field], [])
+            metadata[field] = 'one, ,two,'
+            self.assertEqual(metadata[field], ['one', 'two'])
+
+        # an empty Keywords header is what is written when there are none
+        out = StringIO()
+        LegacyMetadata(mapping={'name': 'example', 'version': '1.0'}).write_file(out)
+        again = LegacyMetadata()
+        again.read_file(StringIO(out.getvalue()))
+        self.assertEqual(again['Keywords'], [])
 
     def test_description_folding(self):
         # make sure the indentation is preserved
@@ -661,7 +672,7 @@ class MetadataTestCase(LoggingCatcher, TempdirManager, DistlibTestCase):
         sfn = os.path.join(HERE, 'fake_dists', 'choxie-2.0.0.9.dist-info', LEGACY_METADATA_FILENAME)
         md = Metadata(path=sfn)
         md.write(path=dfn)
-        with codecs.open(dfn, 'r', 'utf-8') as f:
+        with text_open(dfn, 'r', 'utf-8') as f:
             data = json.load(f)
         self.assertEqual(
             data, {
@@ -684,6 +695,27 @@ class MetadataTestCase(LoggingCatcher, TempdirManager, DistlibTestCase):
         d1 = md.todict()
         d2 = nmd.todict()
         self.assertEqual(d1, d2)
+
+    def test_legacy_keywords_conversion(self):
+        # todict() keys are lowercase attribute names, so the Keywords
+        # header has to be looked up as 'keywords'.
+        sfn = os.path.join(HERE, 'PKG-INFO')
+        md = Metadata(path=sfn)
+        self.assertEqual(md.keywords, ['keyring', 'password', 'crypt'])
+        self.assertEqual(md.todict()['keywords'], ['keyring', 'password', 'crypt'])
+        self.assertEqual(md.dictionary['keywords'], ['keyring', 'password', 'crypt'])
+
+        # An empty Keywords header converts to an empty list, not to [''].
+        md = Metadata(fileobj=StringIO('Metadata-Version: 1.1\nName: foo\nVersion: 1.0\nKeywords:\n'))
+        self.assertEqual(md.dictionary['keywords'], [])
+
+        # Metadata without a Keywords header keeps the empty list.
+        md = Metadata(mapping={
+            'name': 'project',
+            'version': '1.0',
+            'summary': 'xxx'
+        })
+        self.assertEqual(md.dictionary['keywords'], [])
 
     def test_valid(self):
         """

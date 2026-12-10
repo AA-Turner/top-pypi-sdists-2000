@@ -28,7 +28,6 @@ from typing import Any, cast
 from opentelemetry import trace
 from opentelemetry.context import Context
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import Span as SDKSpan
 from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.trace import SpanContext, SpanKind, Status, StatusCode, TraceFlags
@@ -37,6 +36,7 @@ from opentelemetry.util.types import AttributeValue
 from lmnr.opentelemetry_lib.bridges.base import Bridge
 from lmnr.opentelemetry_lib.bridges.langsmith.translate import (
     LLM_RUN_TYPES,
+    agent_attributes,
     association_attributes,
     exception_attributes,
     input_attributes,
@@ -49,6 +49,8 @@ from lmnr.opentelemetry_lib.bridges.langsmith.translate import (
     tool_attributes,
     usage_attributes,
 )
+from lmnr.opentelemetry_lib.bridges.shared.ids import fnv1a_64, ids_path_entry
+from lmnr.opentelemetry_lib.bridges.shared.spans import BridgeSpan
 from lmnr.opentelemetry_lib.tracing import span_limits
 from lmnr.opentelemetry_lib.tracing.attributes import (
     ASSOCIATION_PROPERTIES,
@@ -78,17 +80,10 @@ LANGSMITH_RUN_INCOMPLETE = "langsmith.run.incomplete"
 MAX_OPEN_RUNS = 10_000
 MAX_FINISHED_RUNS = 10_000
 
-_FNV_OFFSET = 0xCBF29CE484222325
-_FNV_PRIME = 0x100000001B3
-_MASK_64 = 0xFFFFFFFFFFFFFFFF
-
 
 def span_id_for(run_id: str) -> int:
     """64-bit FNV-1a of the run UUID's canonical text. Same as the TS SDK."""
-    value = _FNV_OFFSET
-    for byte in str(run_id).lower().encode():
-        value = ((value ^ byte) * _FNV_PRIME) & _MASK_64
-    return value or 1
+    return fnv1a_64(str(run_id))
 
 
 def trace_id_for(trace_uuid: str) -> int:
@@ -97,11 +92,6 @@ def trace_id_for(trace_uuid: str) -> int:
         return uuid.UUID(str(trace_uuid)).int or 1
     except ValueError:
         return span_id_for(trace_uuid)
-
-
-def _ids_path_entry(span_id: int) -> str:
-    # Laminar writes span ids into `ids_path` in UUID form.
-    return str(uuid.UUID(int=span_id))
 
 
 def _time_ns(value: Any) -> int | None:
@@ -127,11 +117,6 @@ def _dict(value: Any) -> dict[str, Any]:
     return cast(dict[str, Any], value) if isinstance(value, dict) else {}
 
 
-class _BridgeSpan(SDKSpan):
-    """A span built from a finished run. The SDK only lets subclasses of
-    `Span` be constructed directly; tracers can't take explicit ids."""
-
-
 @dataclass
 class _Node:
     """Where a run sits in Laminar's tree; what its children need.
@@ -143,6 +128,9 @@ class _Node:
     span_id: int
     path: list[str]
     ids_path: list[str]
+    # Recorded by LangChain's tracer: a LangChain run under it is not the root
+    # of a LangChain run tree
+    is_langchain: bool = False
 
 
 @dataclass
@@ -229,17 +217,26 @@ class LangSmithRunRecorder:
                 parent_span_id = None
                 parent_path, parent_ids_path = [], []
 
-        skipped = parent is not None and is_glue_run(name, tags, is_langchain)
+        # The root of a LangChain run tree (a graph or chain, maybe called
+        # from a `@traceable`) is where the LangChain instrumentation's root
+        # run would be: kept even if it is glue, an agent, the graph's topology.
+        langchain_root = is_langchain and not (parent is not None and parent.is_langchain)
+        skipped = (
+            parent is not None and not langchain_root and is_glue_run(name, tags, is_langchain)
+        )
         if skipped:
             assert parent is not None
-            node = _Node(trace_id, parent.span_id, parent_path, parent_ids_path)
+            node = _Node(
+                trace_id, parent.span_id, parent_path, parent_ids_path, parent.is_langchain
+            )
         else:
             span_id = span_id_for(run_id)
             node = _Node(
                 trace_id,
                 span_id,
                 [*parent_path, name],
-                [*parent_ids_path, _ids_path_entry(span_id)],
+                [*parent_ids_path, ids_path_entry(span_id)],
+                is_langchain,
             )
         open_run = _OpenRun(
             node=node,
@@ -259,11 +256,15 @@ class LangSmithRunRecorder:
                 open_run.input_attributes.update(
                     request_attributes(run.get("inputs"), metadata_of(run), invocation_params)
                 )
+            open_run.extra_attributes.update(
+                agent_attributes(run_type, name, run_id, is_langchain, langchain_root)
+            )
             # LangGraph's topology (published by Laminar's langgraph
             # instrumentation around each graph step) belongs on the
-            # graph's own run, the first chain run of the step.
+            # graph's own run, the first chain run of the step. A nested
+            # graph's run consumes it without recording it.
             if topology and is_langchain and run_type == "chain":
-                if not parent_run_id:
+                if langchain_root:
                     for key, value in topology.items():
                         open_run.extra_attributes[f"{ASSOCIATION_PROPERTIES}.{key}"] = value
                 topology.clear()
@@ -378,14 +379,7 @@ class LangSmithRunRecorder:
         attributes.update(
             tool_attributes(cast(str | None, run_type), str(run.get("name") or "run"), extra)
         )
-        attributes.update(
-            association_attributes(
-                metadata,
-                run.get("tags"),
-                is_root=not run.get("parent_run_id"),
-                invocation_params=invocation_params,
-            )
-        )
+        attributes.update(association_attributes(metadata, run.get("tags")))
         attributes.update(open_run.extra_attributes)
 
         start_ns = _time_ns(run.get("start_time")) or time.time_ns()
@@ -400,7 +394,7 @@ class LangSmithRunRecorder:
             if open_run.parent_span_id is not None
             else None
         )
-        span = _BridgeSpan(
+        span = BridgeSpan(
             name=str(run.get("name") or "run"),
             context=SpanContext(
                 trace_id=node.trace_id,
@@ -422,7 +416,9 @@ class LangSmithRunRecorder:
         error = run.get("error")
         if isinstance(error, str) and error:
             # Laminar marks a span failed only by an `exception` event.
-            span.add_event("exception", exception_attributes(error), timestamp=end_ns)
+            event = exception_attributes(error)
+            span.add_event("exception", event, timestamp=end_ns)
+            span.set_attribute("error.type", str(event["exception.type"]).rsplit(".", 1)[-1])
             span.set_status(Status(StatusCode.ERROR, error.split("\n", 1)[0]))
         span.end(end_time=max(end_ns, start_ns))
 

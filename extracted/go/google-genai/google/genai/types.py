@@ -205,18 +205,18 @@ class SpreadsheetMetadataContentLayer(_common.CaseInSensitiveEnum):
 
 
 class MediaProcessing(_common.CaseInSensitiveEnum):
-  """How the model processes this part's media for understanding.
+  """The strategy used by the model to process this part's media.
 
-  Only meaningful for video parts (`inline_data` or `file_data` with video
-  mime). Non-video parts ignore this field.
+  This field is only meaningful for video parts (`inline_data` or `file_data`
+  with a video MIME type). Non-video parts ignore this field.
   """
 
   MEDIA_PROCESSING_UNSPECIFIED = 'MEDIA_PROCESSING_UNSPECIFIED'
-  """Defaults to model-specific processing."""
+  """Default value. The model uses its specific default processing strategy."""
   STATIC = 'STATIC'
-  """Fixed-rate frame extraction. All frames placed in context."""
+  """Fixed-rate frame extraction. The model extracts frames at a fixed rate and places all of them into the context."""
   AGENTIC = 'AGENTIC'
-  """Model-driven dynamic navigation. Recommended for most use cases."""
+  """Model-driven dynamic navigation. The model dynamically navigates the media. This is recommended for most use cases."""
 
 
 class Outcome(_common.CaseInSensitiveEnum):
@@ -1246,6 +1246,19 @@ class ImageTask(_common.CaseInSensitiveEnum):
   """Generates an image as separate SVG layers."""
 
 
+class RequestCacheControlMode(_common.CaseInSensitiveEnum):
+  """Request-level prefix caching mode.
+
+  Omitting `cache_control` applies the project or platform default. This enum is
+  not supported in Gemini platform.
+  """
+
+  MODE_UNSPECIFIED = 'MODE_UNSPECIFIED'
+  """Unspecified caching mode. Set `mode` explicitly when `cache_control` is provided on the request."""
+  OFF = 'OFF'
+  """Disables all cache writes for this request while still allowing cached-read lookups."""
+
+
 class EmbeddingApiType(_common.CaseInSensitiveEnum):
   """Enum representing the Gemini platform embedding API to use."""
 
@@ -2197,7 +2210,7 @@ class FunctionResponsePart(_common.BaseModel):
   )
   media_processing: Optional[MediaProcessing] = Field(
       default=None,
-      description="""Optional. Processes this part's media for understanding. Only meaningful for video parts (`inline_data` or `file_data` with video mime). Non-video parts ignore this field.""",
+      description="""Optional. The strategy used by the model to process this part's media. This field is only meaningful for video parts (`inline_data` or `file_data` with a video MIME type). Non-video parts ignore this field.""",
   )
   media_resolution: Optional[PartMediaResolution] = Field(
       default=None, description="""Media resolution for the input media."""
@@ -2307,7 +2320,7 @@ class FunctionResponsePartDict(TypedDict, total=False):
   """URI based data."""
 
   media_processing: Optional[MediaProcessing]
-  """Optional. Processes this part's media for understanding. Only meaningful for video parts (`inline_data` or `file_data` with video mime). Non-video parts ignore this field."""
+  """Optional. The strategy used by the model to process this part's media. This field is only meaningful for video parts (`inline_data` or `file_data` with a video MIME type). Non-video parts ignore this field."""
 
   media_resolution: Optional[PartMediaResolutionDict]
   """Media resolution for the input media."""
@@ -2741,7 +2754,7 @@ class Part(_common.BaseModel):
   )
   media_processing: Optional[MediaProcessing] = Field(
       default=None,
-      description="""Optional. How the model processes this part's media for understanding. Only meaningful for video parts (`inline_data` or `file_data` with video mime). Non-video parts ignore this field.""",
+      description="""Optional. The strategy used by the model to process this part's media. This field is only meaningful for video parts (`inline_data` or `file_data` with a video MIME type). Non-video parts ignore this field.""",
   )
   speech_metadata: Optional[SpeechMetadata] = Field(
       default=None,
@@ -3003,7 +3016,7 @@ class PartDict(TypedDict, total=False):
   """Output only. The transcription of the audio part."""
 
   media_processing: Optional[MediaProcessing]
-  """Optional. How the model processes this part's media for understanding. Only meaningful for video parts (`inline_data` or `file_data` with video mime). Non-video parts ignore this field."""
+  """Optional. The strategy used by the model to process this part's media. This field is only meaningful for video parts (`inline_data` or `file_data` with a video MIME type). Non-video parts ignore this field."""
 
   speech_metadata: Optional[SpeechMetadataDict]
   """Extra metadata associated with the part for speech synthesis, such
@@ -6409,6 +6422,31 @@ GenerationOutputConfigOrDict = Union[
 ]
 
 
+class RequestCacheControl(_common.BaseModel):
+  """Request-level prefix caching controls.
+
+  This data type is not supported in Gemini platform.
+  """
+
+  mode: Optional[RequestCacheControlMode] = Field(
+      default=None,
+      description="""Required. Request-level prefix caching mode. Omitting `cache_control` applies the project or platform default.""",
+  )
+
+
+class RequestCacheControlDict(TypedDict, total=False):
+  """Request-level prefix caching controls.
+
+  This data type is not supported in Gemini platform.
+  """
+
+  mode: Optional[RequestCacheControlMode]
+  """Required. Request-level prefix caching mode. Omitting `cache_control` applies the project or platform default."""
+
+
+RequestCacheControlOrDict = Union[RequestCacheControl, RequestCacheControlDict]
+
+
 class FileStatus(_common.BaseModel):
   """Status of a File that uses a common error model."""
 
@@ -7253,6 +7291,13 @@ class GenerateContentConfig(_common.BaseModel):
       supported in Gemini platform.
       """,
   )
+  cache_control: Optional[RequestCacheControl] = Field(
+      default=None,
+      description="""Request-level prefix caching controls. When omitted, the project or
+      platform default applies. Cannot be combined with `cached_content` unless
+      `mode` is `OFF`. This field is not supported in Gemini platform.
+      """,
+  )
 
   @pydantic.field_validator('response_schema', mode='before')
   @classmethod
@@ -7496,6 +7541,12 @@ class GenerateContentConfigDict(TypedDict, total=False):
   """Configures the logging behavior for a given request. If set, it
       takes precedence over the project-level logging config. This field is not
       supported in Gemini platform.
+      """
+
+  cache_control: Optional[RequestCacheControlDict]
+  """Request-level prefix caching controls. When omitted, the project or
+      platform default applies. Cannot be combined with `cached_content` unless
+      `mode` is `OFF`. This field is not supported in Gemini platform.
       """
 
 
@@ -22468,7 +22519,7 @@ class AutomaticActivityDetection(_common.BaseModel):
   )
   prefix_padding_ms: Optional[int] = Field(
       default=None,
-      description="""The required duration of detected speech before start-of-speech is committed. The lower this value the more sensitive the start-of-speech detection is and the shorter speech can be recognized. However, this also increases the probability of false positives.""",
+      description="""The duration of audio in milliseconds to include before speech is detected. This look-back ensures the model captures the full onset of speech, including the first syllable, which may start before voice activity detection triggers. A smaller value may cause the beginning of words to be clipped.""",
   )
   silence_duration_ms: Optional[int] = Field(
       default=None,
@@ -22489,7 +22540,7 @@ class AutomaticActivityDetectionDict(TypedDict, total=False):
   """Determines how likely detected speech is ended."""
 
   prefix_padding_ms: Optional[int]
-  """The required duration of detected speech before start-of-speech is committed. The lower this value the more sensitive the start-of-speech detection is and the shorter speech can be recognized. However, this also increases the probability of false positives."""
+  """The duration of audio in milliseconds to include before speech is detected. This look-back ensures the model captures the full onset of speech, including the first syllable, which may start before voice activity detection triggers. A smaller value may cause the beginning of words to be clipped."""
 
   silence_duration_ms: Optional[int]
   """The required duration of detected non-speech (e.g. silence) before end-of-speech is committed. The larger this value, the longer speech gaps can be without interrupting the user's activity but this will increase the model's latency."""

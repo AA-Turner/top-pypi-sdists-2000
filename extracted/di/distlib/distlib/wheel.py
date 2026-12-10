@@ -162,7 +162,11 @@ class Mounter(object):
             if fullname not in self.libs:
                 raise ImportError('unable to find extension for %s' % fullname)
             result = _load_dynamic(fullname, self.libs[fullname])
-            result.__loader__ = self
+            spec = getattr(result, '__spec__', None)
+            if spec:
+                spec.loader = self
+            else:
+                result.__loader__ = self
             parts = fullname.rsplit('.', 1)
             if len(parts) > 1:
                 result.__package__ = parts[0]
@@ -959,11 +963,18 @@ class Wheel(object):
                         u_arcname = arcname.decode('utf-8')
                     if u_arcname == record_name:
                         continue
-                    if '..' in u_arcname:
+                    if '..' in u_arcname or os.path.isabs(u_arcname):
                         raise DistlibException('invalid entry in '
                                                'wheel: %r' % u_arcname)
+                    # Could use the line below to prevent path escape, but this happens silently
+                    # and the better approach is to raise an exception if an escaping path is seen
+                    # path = zf.extract(zinfo, workdir)
                     zf.extract(zinfo, workdir)
-                    path = os.path.join(workdir, convert_path(u_arcname))
+                    # Note that under Windows, the path is forced to be under the workdir, unlike POSIX.
+                    # Hence the explicit check above - os.path.isabs(u_arcname)
+                    path = os.path.join(workdir, convert_path(u_arcname))  # allows path escape, so check follows
+                    if not is_in_directory(path, workdir):
+                        raise DistlibException('Wheel member escapes installation directory: %r' % u_arcname)
                     path_map[u_arcname] = path
 
             # Remember the version.
@@ -1050,12 +1061,20 @@ def compatible_tags():
                 matches.append('intel')
             if arch in ('i386', 'x86_64', 'intel', 'ppc', 'ppc64'):
                 matches.append('universal')
-            while minor >= 0:
+            # This and the earlier macOS releases: macOS 11 and later have
+            # minor version 0, and macOS 10.16 stood in for macOS 11 on x86_64
+            # (arm64 has never run macOS 10.x).
+            major = int(major)
+            releases = [(major, n) for n in range(minor, -1, -1)]
+            if major > 10:
+                releases.extend((n, 0) for n in range(major - 1, 10, -1))
+                if arch != 'arm64':
+                    releases.extend((10, n) for n in range(16, -1, -1))
+            for rel_major, rel_minor in releases:
                 for match in matches:
-                    s = '%s_%s_%s_%s' % (name, major, minor, match)
+                    s = '%s_%s_%s_%s' % (name, rel_major, rel_minor, match)
                     if s != ARCH:  # already there
                         arches.append(s)
-                minor -= 1
 
     # Most specific - our Python version, ABI and arch
     for i, version_object in enumerate(versions):
@@ -1114,9 +1133,14 @@ def is_compatible(wheel, tags=None):
         wheel = Wheel(wheel)  # assume it's a filename
     result = False
     if tags is None:
-        tags = COMPATIBLE_TAGS
-    for ver, abi, arch in tags:
-        if ver in wheel.pyver and abi in wheel.abi and arch in wheel.arch:
-            result = True
-            break
+        # COMPATIBLE_TAGS is a set, so look up the tags of the wheel in it.
+        for tag in wheel.tags:
+            if tag in COMPATIBLE_TAGS:
+                result = True
+                break
+    else:
+        for ver, abi, arch in tags:
+            if ver in wheel.pyver and abi in wheel.abi and arch in wheel.arch:
+                result = True
+                break
     return result

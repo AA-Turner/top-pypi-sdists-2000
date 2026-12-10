@@ -494,7 +494,9 @@ class PyLinter(
                 self.add_message(
                     "bad-plugin-value", args=(modname, module_or_error), line=0
                 )
-            elif hasattr(module_or_error, "load_configuration"):
+            elif isinstance(module_or_error, ModuleType) and hasattr(
+                module_or_error, "load_configuration"
+            ):
                 module_or_error.load_configuration(self)
 
         # We re-set all the dictionary values to True here to make sure the dict
@@ -1245,7 +1247,7 @@ class PyLinter(
             )
         self.stats.reset_message_count()
 
-    def generate_reports(self, verbose: bool = False) -> int | None:
+    def generate_reports(self, verbose: bool = False) -> float | None:
         """Close the whole package /module, it's time to make reports !
 
         if persistent run, pickle results for later comparison
@@ -1270,11 +1272,11 @@ class PyLinter(
             score_value = None
         return score_value
 
-    def _report_evaluation(self, verbose: bool = False) -> int | None:
+    def _report_evaluation(self, verbose: bool = False) -> float | None:
         """Make the global evaluation report."""
         # check with at least a statement (usually 0 when there is a
         # syntax error preventing pylint from further processing)
-        note = None
+        note: float | None = None
         previous_stats = load_results(self.file_state.base_name)
         if self.stats.statement == 0:
             return note
@@ -1291,16 +1293,24 @@ class PyLinter(
                 "statement": self.stats.statement,
                 "info": self.stats.info,
             }
-            note = eval(evaluation, {}, stats_dict)  # pylint: disable=eval-used
+            evaluated_note: float = eval(  # pylint: disable=eval-used
+                evaluation, {}, stats_dict
+            )
         except Exception as ex:  # pylint: disable=broad-except
             msg = f"An exception occurred while rating: {ex}"
         else:
-            self.stats.global_note = note
-            msg = f"Your code has been rated at {note:.2f}/10"
+            note = evaluated_note
+            self.stats.global_note = evaluated_note
+            msg = f"Your code has been rated at {evaluated_note:.2f}/10"
             if previous_stats:
                 pnote = previous_stats.global_note
                 if pnote is not None:
-                    msg += f" (previous run: {pnote:.2f}/10, {note - pnote:+.2f})"
+                    msg += (
+                        f" (previous run: {pnote:.2f}/10, "
+                        f"{evaluated_note - pnote:+.2f})"
+                    )
+            if evaluated_note < self.config.fail_under:
+                msg += f" -- below fail-under threshold ({self.config.fail_under})"
 
             if verbose:
                 checked_files_count = self.stats.node_count["module"]
@@ -1322,7 +1332,7 @@ class PyLinter(
         line: int | None,
         node: nodes.NodeNG | None,
         args: Any | None,
-        confidence: interfaces.Confidence | None,
+        confidence: interfaces.Confidence,
         col_offset: int | None,
         end_lineno: int | None,
         end_col_offset: int | None,
@@ -1354,7 +1364,12 @@ class PyLinter(
                     end_col_offset = node.end_col_offset
 
         # should this message be displayed
-        if not self.is_message_enabled(message_definition.msgid, line, confidence):
+        # This is ``is_message_enabled`` without resolving the msgid again: the
+        # msgid of a message definition is always its only active msgid.
+        if (
+            confidence.name not in self.config.confidence
+            or not self._is_one_message_enabled(message_definition.msgid, line)
+        ):
             self.file_state.handle_ignored_message(
                 self._get_message_state_scope(
                     message_definition.msgid, line, confidence

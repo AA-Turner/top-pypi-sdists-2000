@@ -151,6 +151,7 @@ class DataPlanesResource(SyncAPIResource):
         vpc_cidr: str,
         additional_tags: Iterable[data_plane_create_params.AzureDataPlaneCreateRequestAdditionalTag] | Omit = omit,
         byoiam: data_plane_create_params.AzureDataPlaneCreateRequestByoiam | Omit = omit,
+        custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -200,6 +201,13 @@ class DataPlanesResource(SyncAPIResource):
               with byo_iam = true. LangSmith then needs no User Access Administrator
               assignment on the resource group.
 
+          custom_hostname: CustomHostname is the data plane hostname, such as langsmith.example.com. Write
+              the certificate chain and the unencrypted PKCS#8 key as one PEM secret,
+              langsmith-tls, in the data plane Key Vault. Point the hostname and \\**.hostname
+              at the ingress address. LangSmith makes no DNS records and no certificates for
+              it. It cannot change after creation. Omit it for
+              <data plane ID>.<LangSmith BYOC zone>.
+
           private_link: PrivateLink adds an Azure Private Link Service, so private endpoints in other
               VNets reach the data plane without peering. Requires a private load balancer.
               Defaults to false.
@@ -227,6 +235,8 @@ class DataPlanesResource(SyncAPIResource):
         region: str,
         vpc_cidr: str,
         byoiam_enabled: bool | Omit = omit,
+        certificate_secret_id: str | Omit = omit,
+        custom_hostname: str | Omit = omit,
         mtu_bytes: int | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
@@ -270,6 +280,19 @@ class DataPlanesResource(SyncAPIResource):
 
           byoiam_enabled: Use customer-managed service accounts created by the LangSmith GCP BYOC
               Terraform module with byo_iam = true.
+
+          certificate_secret_id: CertificateSecretID is a Secret Manager secret in gcp_project_id, whose ID
+              starts with ls- and is at most 100 characters, with the customer's certificate
+              for custom_hostname and \\**.custom_hostname: the certificate chain and the
+              unencrypted private key as one PEM. The data plane reads its latest version
+              every hour, so the customer renews it by adding a version. The data plane does
+              not wait for it. Required with custom_hostname. It cannot change after creation.
+
+          custom_hostname: CustomHostname is the data plane hostname, such as langsmith.example.com.
+              Requires certificate_secret_id. The data plane lists the DNS records to add: the
+              hostname, and \\**.hostname for scale-to-zero deployments, to the ingress address.
+              LangSmith makes no public DNS records and no certificate for it. It cannot
+              change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
 
           mtu_bytes: MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
               peered network or interconnect. Defaults to GCP's 1460.
@@ -318,10 +341,12 @@ class DataPlanesResource(SyncAPIResource):
         vpc_cidr: str | Omit = omit,
         azure_entra_tenant_id: str | Omit = omit,
         resource_group_id: str | Omit = omit,
+        custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
+        certificate_secret_id: str | Omit = omit,
         mtu_bytes: int | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -352,10 +377,12 @@ class DataPlanesResource(SyncAPIResource):
                     "vpc_cidr": vpc_cidr,
                     "azure_entra_tenant_id": azure_entra_tenant_id,
                     "resource_group_id": resource_group_id,
+                    "custom_hostname": custom_hostname,
                     "private_link": private_link,
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
+                    "certificate_secret_id": certificate_secret_id,
                     "mtu_bytes": mtu_bytes,
                     "sandboxes_enabled": sandboxes_enabled,
                 },
@@ -409,6 +436,7 @@ class DataPlanesResource(SyncAPIResource):
         fleet_oidc: data_plane_update_params.FleetOidc | Omit = omit,
         ingress: data_plane_update_params.Ingress | Omit = omit,
         maintenance_window: str | Omit = omit,
+        sandbox_hosts: data_plane_update_params.SandboxHosts | Omit = omit,
         ttl: data_plane_update_params.Ttl | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -433,6 +461,9 @@ class DataPlanesResource(SyncAPIResource):
           maintenance_window: MaintenanceWindow is a weekly UTC window such as sun:02:00-sun:04:00, starting
               on the hour. It lasts 2 hours on AWS and GCP, or 4 hours on Azure.
 
+          sandbox_hosts: SandboxHosts changes the sandbox host pool size. AWS only; fails when sandboxes
+              are off. Omitted fields keep their value.
+
           ttl: TTL changes blob retention. Not supported for GCP data planes. Omitted fields
               keep their value.
 
@@ -454,6 +485,7 @@ class DataPlanesResource(SyncAPIResource):
                     "fleet_oidc": fleet_oidc,
                     "ingress": ingress,
                     "maintenance_window": maintenance_window,
+                    "sandbox_hosts": sandbox_hosts,
                     "ttl": ttl,
                 },
                 data_plane_update_params.DataPlaneUpdateParams,
@@ -674,6 +706,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         vpc_cidr: str,
         additional_tags: Iterable[data_plane_create_params.AzureDataPlaneCreateRequestAdditionalTag] | Omit = omit,
         byoiam: data_plane_create_params.AzureDataPlaneCreateRequestByoiam | Omit = omit,
+        custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -723,6 +756,13 @@ class AsyncDataPlanesResource(AsyncAPIResource):
               with byo_iam = true. LangSmith then needs no User Access Administrator
               assignment on the resource group.
 
+          custom_hostname: CustomHostname is the data plane hostname, such as langsmith.example.com. Write
+              the certificate chain and the unencrypted PKCS#8 key as one PEM secret,
+              langsmith-tls, in the data plane Key Vault. Point the hostname and \\**.hostname
+              at the ingress address. LangSmith makes no DNS records and no certificates for
+              it. It cannot change after creation. Omit it for
+              <data plane ID>.<LangSmith BYOC zone>.
+
           private_link: PrivateLink adds an Azure Private Link Service, so private endpoints in other
               VNets reach the data plane without peering. Requires a private load balancer.
               Defaults to false.
@@ -750,6 +790,8 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         region: str,
         vpc_cidr: str,
         byoiam_enabled: bool | Omit = omit,
+        certificate_secret_id: str | Omit = omit,
+        custom_hostname: str | Omit = omit,
         mtu_bytes: int | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
@@ -793,6 +835,19 @@ class AsyncDataPlanesResource(AsyncAPIResource):
 
           byoiam_enabled: Use customer-managed service accounts created by the LangSmith GCP BYOC
               Terraform module with byo_iam = true.
+
+          certificate_secret_id: CertificateSecretID is a Secret Manager secret in gcp_project_id, whose ID
+              starts with ls- and is at most 100 characters, with the customer's certificate
+              for custom_hostname and \\**.custom_hostname: the certificate chain and the
+              unencrypted private key as one PEM. The data plane reads its latest version
+              every hour, so the customer renews it by adding a version. The data plane does
+              not wait for it. Required with custom_hostname. It cannot change after creation.
+
+          custom_hostname: CustomHostname is the data plane hostname, such as langsmith.example.com.
+              Requires certificate_secret_id. The data plane lists the DNS records to add: the
+              hostname, and \\**.hostname for scale-to-zero deployments, to the ingress address.
+              LangSmith makes no public DNS records and no certificate for it. It cannot
+              change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
 
           mtu_bytes: MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
               peered network or interconnect. Defaults to GCP's 1460.
@@ -841,10 +896,12 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         vpc_cidr: str | Omit = omit,
         azure_entra_tenant_id: str | Omit = omit,
         resource_group_id: str | Omit = omit,
+        custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
+        certificate_secret_id: str | Omit = omit,
         mtu_bytes: int | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -875,10 +932,12 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "vpc_cidr": vpc_cidr,
                     "azure_entra_tenant_id": azure_entra_tenant_id,
                     "resource_group_id": resource_group_id,
+                    "custom_hostname": custom_hostname,
                     "private_link": private_link,
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
+                    "certificate_secret_id": certificate_secret_id,
                     "mtu_bytes": mtu_bytes,
                     "sandboxes_enabled": sandboxes_enabled,
                 },
@@ -932,6 +991,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         fleet_oidc: data_plane_update_params.FleetOidc | Omit = omit,
         ingress: data_plane_update_params.Ingress | Omit = omit,
         maintenance_window: str | Omit = omit,
+        sandbox_hosts: data_plane_update_params.SandboxHosts | Omit = omit,
         ttl: data_plane_update_params.Ttl | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -956,6 +1016,9 @@ class AsyncDataPlanesResource(AsyncAPIResource):
           maintenance_window: MaintenanceWindow is a weekly UTC window such as sun:02:00-sun:04:00, starting
               on the hour. It lasts 2 hours on AWS and GCP, or 4 hours on Azure.
 
+          sandbox_hosts: SandboxHosts changes the sandbox host pool size. AWS only; fails when sandboxes
+              are off. Omitted fields keep their value.
+
           ttl: TTL changes blob retention. Not supported for GCP data planes. Omitted fields
               keep their value.
 
@@ -977,6 +1040,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "fleet_oidc": fleet_oidc,
                     "ingress": ingress,
                     "maintenance_window": maintenance_window,
+                    "sandbox_hosts": sandbox_hosts,
                     "ttl": ttl,
                 },
                 data_plane_update_params.DataPlaneUpdateParams,

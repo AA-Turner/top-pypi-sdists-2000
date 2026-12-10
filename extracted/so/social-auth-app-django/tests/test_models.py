@@ -1,6 +1,9 @@
 import runpy
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import Context
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import ClassVar
 from unittest import mock, skipUnless
@@ -15,8 +18,8 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.test.utils import isolate_apps
 from django.utils import timezone
 from social_core.backends.cognito import CognitoOAuth2
-from social_core.exceptions import AuthAssociationError, AuthCredentialError
-from social_core.pipeline.user import get_username
+from social_core.exceptions import AuthAssociationError, AuthConfigurationError, AuthCredentialError
+from social_core.pipeline.user import get_username, user_details
 
 from social_django import storage
 from social_django.managers import UserSocialAuthManager
@@ -29,6 +32,7 @@ from social_django.models import (
     Partial,
     UserSocialAuth,
 )
+from social_django.pipeline import user_details as django_user_details
 from social_django.storage import SQLITE_PRIMARY_KEY_ERROR_CODE, SQLITE_UNIQUE_ERROR_CODE
 from social_django.strategy import DjangoStrategy
 
@@ -185,6 +189,15 @@ class TestUserSocialAuth(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, "deferred@example.com")
 
+    def test_user_details_without_property_does_not_load_deferred_fields(self):
+        user = self.user_model._default_manager.defer("email").get(pk=self.user.pk)
+        with self.assertNumQueries(1):
+            django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+
+        self.assertIn("email", user.get_deferred_fields())
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Updated")
+
     @isolate_apps()
     def test_changed_fields_preserves_auto_now(self):
         class Profile(models.Model):
@@ -201,24 +214,437 @@ class TestUserSocialAuth(TestCase):
 
     @isolate_apps()
     def test_changed_fields_falls_back_for_property(self):
-        class Profile(models.Model):
-            first_name = models.CharField(max_length=50)
+        def display_name(user):
+            return user.first_name
 
-            class Meta:
-                app_label = "tests"
+        def set_display_name(user, value):
+            user.first_name = value
 
-            @property
-            def display_name(self):
-                return self.first_name
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.defer("is_active", "is_staff").get(pk=self.user.pk)
+            with storage.preserve_user_primary_key(user):
+                user.display_name = "Updated"
+                self.user_model._default_manager.filter(pk=user.pk).update(is_active=False, is_staff=True)
+                UserSocialAuth.changed_fields(user, {"display_name"})
 
-            @display_name.setter
-            def display_name(self, value):
-                self.first_name = value
+            self.user.refresh_from_db()
+            self.assertEqual(self.user.first_name, "Updated")
+            self.assertFalse(self.user.is_active)
+            self.assertTrue(self.user.is_staff)
+            self.assertFalse(user.is_active)
 
-        profile = Profile(first_name="after")
-        with mock.patch.object(profile, "save") as save:
-            UserSocialAuth.changed_fields(profile, {"display_name"})
-        save.assert_called_once_with()
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_setter_runs_once(self):
+        calls = []
+
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            calls.append(value)
+            user.first_name = value
+
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            self.user_model._default_manager.filter(pk=user.pk).update(is_active=False)
+            django_user_details(
+                DjangoStrategy(DjangoStorage), {"first_name": "Updated", "last_name": "Surname"}, None, user
+            )
+
+        self.assertEqual(calls, ["Updated"])
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Updated")
+        self.assertEqual(self.user.last_name, "Surname")
+        self.assertFalse(self.user.is_active)
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_without_model_changes_keeps_concurrent_fields(self):
+        calls = []
+
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            calls.append(value)
+
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            self.user_model._default_manager.filter(pk=user.pk).update(is_active=False)
+            django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+
+        self.assertEqual(calls, ["Updated"])
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+        self.assertFalse(self.user.is_active)
+
+    def test_changed_fields_rejects_property_without_field_snapshot(self):
+        def set_display_name(user, value):
+            user.first_name = value
+
+        with mock.patch.object(self.user_model, "display_name", property(fset=set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            user.display_name = "Updated"
+            with self.assertRaises(AuthConfigurationError) as caught:
+                UserSocialAuth.changed_fields(user, {"display_name"})
+
+        self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    def test_uncopyable_field_does_not_break_direct_field_update(self):
+        class Uncopyable:
+            def __deepcopy__(self, _memo):
+                raise TypeError
+
+        user = self.user_model._default_manager.get(pk=self.user.pk)
+        user.email = Uncopyable()
+        with storage.preserve_user_primary_key(user):
+            user.first_name = "Updated"
+            UserSocialAuth.changed_fields(user, {"first_name"})
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Updated")
+        self.assertEqual(self.user.email, "user@example.com")
+
+    def test_mapped_property_rejects_uncopyable_field(self):
+        class Uncopyable:
+            def __deepcopy__(self, _memo):
+                raise TypeError
+
+        def set_display_name(user, value):
+            user.first_name = value
+
+        with mock.patch.object(self.user_model, "display_name", property(fset=set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            user.email = Uncopyable()
+            with storage.preserve_user_primary_key(user):
+                user.display_name = "Updated"
+                with self.assertRaises(AuthConfigurationError) as caught:
+                    UserSocialAuth.changed_fields(user, {"display_name"})
+
+        self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_rejects_identity_only_field_value(self):
+        class IdentityOnly:
+            pass
+
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            user.first_name = value
+
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            user.email = IdentityOnly()
+            with self.assertRaises(AuthConfigurationError) as caught:
+                django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+
+        self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_rejects_self_copying_mutable_field(self):
+        class SelfCopying:
+            def __deepcopy__(self, _memo):
+                return self
+
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            user.first_name = value
+
+        cycle = []
+        cycle.append(cycle)
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            for index, value in enumerate((
+                SelfCopying(),
+                (SelfCopying(),),
+                frozenset((SelfCopying(),)),
+                ([SelfCopying()],),
+                [SelfCopying()],
+                {"nested": [SelfCopying()]},
+                cycle,
+            )):
+                with self.subTest(index=index):
+                    user = self.user_model._default_manager.get(pk=self.user.pk)
+                    user.email = value
+                    with self.assertRaises(AuthConfigurationError) as caught:
+                        django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+                    self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    def test_snapshot_preserves_shared_containers_without_sharing_with_original(self):
+        leaf = ["value"]
+        value = leaf
+        for _ in range(17):
+            value = [value, value]
+
+        snapshot = storage._snapshot_user_value(value)
+        root, snapshot_root = value, snapshot
+        self.assertIsNot(snapshot, storage._UNSNAPSHOTTABLE)
+        self.assertIsNot(snapshot, value)
+        for _ in range(17):
+            self.assertIs(snapshot[0], snapshot[1])
+            self.assertIsNot(snapshot[0], value[0])
+            snapshot, value = snapshot[0], value[0]
+        self.assertEqual(snapshot, ["value"])
+        leaf.append("changed")
+        self.assertFalse(storage._snapshotted_values_equal(snapshot_root, root))
+
+    def test_snapshot_compares_dict_values_independent_of_key_order(self):
+        original = {"first": [1], "second": [2]}
+        snapshot = storage._snapshot_user_value(original)
+        reordered = {"second": [2], "first": [1]}
+        self.assertTrue(storage._snapshotted_values_equal(snapshot, reordered))
+
+    def test_shared_container_with_unsafe_member_is_rejected(self):
+        class SelfCopying:
+            def __deepcopy__(self, _memo):
+                return self
+
+        shared = [SelfCopying()]
+        self.assertIs(storage._snapshot_user_value([shared, shared]), storage._UNSNAPSHOTTABLE)
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_rejects_excessively_nested_field(self):
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            user.first_name = value
+
+        nested = []
+        for _ in range(600):
+            nested = [nested]
+
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            user.email = nested
+            with self.assertRaises(AuthConfigurationError) as caught:
+                django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+
+        self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_rejects_container_copy_or_comparison_errors(  # ruff: ignore[complex-structure]
+        self,
+    ):
+        class HashFailsAfterCopy:
+            def __init__(self, copied=False):
+                self.copied = copied
+
+            def __deepcopy__(self, _memo):
+                return type(self)(copied=True)
+
+            def __hash__(self):
+                if self.copied:
+                    raise TypeError
+                return 1
+
+            def __eq__(self, other):
+                return isinstance(other, HashFailsAfterCopy)
+
+        class UnstableEquality:
+            __hash__ = None
+
+            def __init__(self, fail_on_second):
+                self.fail_on_second = fail_on_second
+                self.comparisons = 0
+
+            def __deepcopy__(self, _memo):
+                return type(self)(self.fail_on_second)
+
+            def __eq__(self, other):
+                self.comparisons += 1
+                if self.comparisons > 1:
+                    if self.fail_on_second:
+                        raise RuntimeError
+                    return False
+                return isinstance(other, UnstableEquality)
+
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            user.first_name = value
+
+        values = (
+            {HashFailsAfterCopy(): "value"},
+            {HashFailsAfterCopy()},
+            [UnstableEquality(fail_on_second=True)],
+            [UnstableEquality(fail_on_second=False)],
+        )
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            for index, value in enumerate(values):
+                with self.subTest(index=index):
+                    user = self.user_model._default_manager.get(pk=self.user.pk)
+                    user.email = value
+                    with self.assertRaises(AuthConfigurationError) as caught:
+                        django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+                    self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_rejects_field_equality_error(self):
+        class FailingEquality:
+            __hash__ = None
+
+            def __eq__(self, _other):
+                raise RuntimeError
+
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            user.first_name = value
+
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            user.email = FailingEquality()
+            with self.assertRaises(AuthConfigurationError) as caught:
+                django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+
+        self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_rejects_changed_field_comparison_error(self):
+        class FailingComparison:
+            pass
+
+        class InitiallyComparable:
+            __hash__ = None
+
+            def __eq__(self, other):
+                if isinstance(other, FailingComparison):
+                    raise RuntimeError  # ruff: ignore[type-check-without-type-error]
+                return isinstance(other, InitiallyComparable)
+
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            user.first_name = value
+            user.email = FailingComparison()
+
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            user.email = InitiallyComparable()
+            with self.assertRaises(AuthConfigurationError) as caught:
+                django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+
+        self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_uses_snapshot_equality_for_unchanged_field(self):
+        class InconsistentComparisons:
+            __hash__ = None
+
+            def __init__(self, value):
+                self.value = value
+
+            def __eq__(self, other):
+                return isinstance(other, InconsistentComparisons) and self.value == other.value
+
+            def __ne__(self, _other):
+                return True
+
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            user.first_name = value
+
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            user.email = InconsistentComparisons("unchanged")
+            self.user_model._default_manager.filter(pk=user.pk).update(email="concurrent@example.com")
+            django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.first_name, self.user.email), ("Updated", "concurrent@example.com"))
+
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"first_name": "display_name"})
+    def test_mapped_property_preserves_field_evicted_from_user_cache(self):
+        def display_name(user):
+            return user.first_name
+
+        def set_display_name(user, value):
+            user.first_name = value
+            del user.__dict__["last_name"]
+
+        self.user_model._default_manager.filter(pk=self.user.pk).update(last_name="Existing")
+        with mock.patch.object(self.user_model, "display_name", property(display_name, set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            django_user_details(DjangoStrategy(DjangoStorage), {"first_name": "Updated"}, None, user)
+
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.first_name, self.user.last_name), ("Updated", "Existing"))
+
+    def test_changed_fields_skips_plain_attributes(self):
+        user = self.user_model._default_manager.get(pk=self.user.pk)
+        user.fullname = "Only in memory"
+        self.user_model._default_manager.filter(pk=user.pk).update(is_active=False)
+
+        UserSocialAuth.changed_fields(user, {"fullname"})
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+
+        user.first_name = "Updated"
+        UserSocialAuth.changed_fields(user, {"fullname", "first_name"})
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Updated")
+        self.assertFalse(self.user.is_active)
+
+    def test_changed_fields_rejects_write_only_property(self):
+        def set_display_name(user, value):
+            user.first_name = value
+
+        with mock.patch.object(self.user_model, "display_name", property(fset=set_display_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            with storage.preserve_user_primary_key(user):
+                user.display_name = "Updated"
+                self.user_model._default_manager.filter(pk=user.pk).update(is_active=False)
+
+                with self.assertRaises(AuthConfigurationError) as caught:
+                    UserSocialAuth.changed_fields(user, {"display_name"})
+
+            self.assertEqual(caught.exception.parameter, "USER_FIELD_MAPPING")
+            self.user.refresh_from_db()
+            self.assertFalse(self.user.is_active)
+            self.assertEqual(self.user.first_name, "")
+
+    def test_changed_fields_rejects_primary_key_change_by_property(self):
+        def set_key_name(user, value):
+            user.pk = int(value)
+
+        with mock.patch.object(self.user_model, "key_name", property(fset=set_key_name), create=True):
+            user = self.user_model._default_manager.get(pk=self.user.pk)
+            with storage.preserve_user_primary_key(user):
+                user.key_name = str(user.pk + 1)
+                with self.assertRaises(AuthConfigurationError) as caught:
+                    UserSocialAuth.changed_fields(user, {"key_name"})
+
+            self.assertEqual(caught.exception.parameter, "PROTECTED_USER_FIELDS")
+            self.assertEqual(
+                list(self.user_model._default_manager.values_list("pk", "username", "email")),
+                [(self.user.pk, "randomtester", "user@example.com")],
+            )
 
     def test_changed_fields_calls_custom_changed_hook(self):
         called = []
@@ -246,6 +672,50 @@ class TestUserSocialAuth(TestCase):
 
         CustomStorage.changed_fields(self.user, {"first_name"})
         self.assertEqual(called, [self.user])
+
+    @isolate_apps()
+    def test_changed_fields_rejects_primary_key(self):
+        class NaturalKeyUser(models.Model):
+            username = models.CharField(max_length=150, primary_key=True)
+
+            class Meta:
+                app_label = "tests"
+
+        class ChildUser(NaturalKeyUser):
+            class Meta:
+                app_label = "tests"
+
+        class CompositeKeyUser(models.Model):
+            pk = models.CompositePrimaryKey("tenant", "name")
+            tenant = models.ForeignKey(NaturalKeyUser, on_delete=models.CASCADE)
+            name = models.CharField(max_length=150)
+
+            class Meta:
+                app_label = "tests"
+
+        class CustomStorage(storage.DjangoUserMixin):
+            changed = mock.Mock()
+
+        for model, names in (
+            (self.user_model, ("pk", "id")),
+            (NaturalKeyUser, ("pk", "username")),
+            (ChildUser, ("pk", "username", "naturalkeyuser_ptr", "naturalkeyuser_ptr_id")),
+            (CompositeKeyUser, ("pk", "tenant", "tenant_id", "name")),
+        ):
+            for name in names:
+                for user_storage in (UserSocialAuth, CustomStorage):
+                    user = model()
+                    with (
+                        self.subTest(model=model, name=name, storage=user_storage),
+                        mock.patch.object(user, "save") as save,
+                    ):
+                        with self.assertRaises(AuthConfigurationError) as caught:
+                            user_storage.changed_fields(user, {name, "other"})
+                        self.assertEqual(caught.exception.code, "invalid_setting")
+                        self.assertEqual(caught.exception.parameter, "PROTECTED_USER_FIELDS")
+                        self.assertEqual(caught.exception.stage, "pipeline")
+                        save.assert_not_called()
+                        CustomStorage.changed.assert_not_called()
 
     @isolate_apps()
     def test_changed_fields_saves_image_dimensions(self):
@@ -749,6 +1219,370 @@ class TestCustomAssociationStorage(TransactionTestCase):
                 editor.delete_model(CustomAssociation)
 
 
+class TestPrimaryKeyUserDetails(TransactionTestCase):
+    @isolate_apps()
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"name": "display_name"})
+    def test_mapped_property_preserves_unchanged_nan_fields(self):
+        class NumericProfile(models.Model):
+            name = models.CharField(max_length=50)
+            score = models.FloatField()
+            amount = models.DecimalField(max_digits=5, decimal_places=2)
+
+            class Meta:
+                app_label = "tests"
+
+            @property
+            def display_name(self):
+                return self.name
+
+            @display_name.setter
+            def display_name(self, value):
+                self.name = value
+
+        with connection.schema_editor() as editor:
+            editor.create_model(NumericProfile)
+        try:
+            profile = NumericProfile.objects.create(name="Before", score=1.0, amount=Decimal("1.00"))
+            loaded = NumericProfile.objects.get(pk=profile.pk)
+            loaded.score = float("nan")
+            loaded.amount = Decimal("NaN")
+            django_user_details(DjangoStrategy(DjangoStorage), {"name": "After"}, None, loaded)
+            profile.refresh_from_db()
+            self.assertEqual((profile.name, profile.score, profile.amount), ("After", 1.0, Decimal("1.00")))
+        finally:
+            with connection.schema_editor() as editor:
+                editor.delete_model(NumericProfile)
+
+    @isolate_apps()
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"name": "display_name"})
+    def test_mapped_property_accepts_django_scalar_choices(self):
+        class Status(models.TextChoices):
+            ACTIVE = "active"
+
+        class Level(models.IntegerChoices):
+            ONE = 1
+
+        class ChoiceProfile(models.Model):
+            name = models.CharField(max_length=50)
+            status = models.CharField(max_length=8, choices=Status.choices)
+            level = models.IntegerField(choices=Level.choices)
+
+            class Meta:
+                app_label = "tests"
+
+            @property
+            def display_name(self):
+                return self.name
+
+            @display_name.setter
+            def display_name(self, value):
+                self.name = value
+
+        with connection.schema_editor() as editor:
+            editor.create_model(ChoiceProfile)
+        try:
+            profile = ChoiceProfile.objects.create(name="Before", status=Status.ACTIVE, level=Level.ONE)
+            loaded = ChoiceProfile.objects.get(pk=profile.pk)
+            loaded.status = Status.ACTIVE
+            loaded.level = Level.ONE
+            django_user_details(DjangoStrategy(DjangoStorage), {"name": "After"}, None, loaded)
+            profile.refresh_from_db()
+            self.assertEqual((profile.name, profile.status, profile.level), ("After", "active", 1))
+        finally:
+            with connection.schema_editor() as editor:
+                editor.delete_model(ChoiceProfile)
+
+    @isolate_apps()
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"name": "display_name"})
+    def test_mapped_property_accepts_snapshottable_container_field_values(self):
+        class JSONProfile(models.Model):
+            name = models.CharField(max_length=50)
+            metadata = models.JSONField(default=tuple)
+
+            class Meta:
+                app_label = "tests"
+
+            @property
+            def display_name(self):
+                return self.name
+
+            @display_name.setter
+            def display_name(self, value):
+                self.name = value
+
+        with connection.schema_editor() as editor:
+            editor.create_model(JSONProfile)
+        try:
+            shared = [1]
+            for value in ((), ("a", 1), frozenset(("a", "b")), (shared, shared)):
+                with self.subTest(value=value):
+                    profile = JSONProfile.objects.create(name="Before")
+                    self.assertEqual(profile.metadata, ())
+                    profile.metadata = value
+                    django_user_details(DjangoStrategy(DjangoStorage), {"name": "After"}, None, profile)
+                    profile.refresh_from_db()
+                    self.assertEqual((profile.name, profile.metadata), ("After", []))
+
+            nested = {"outer": [1, {"name": "value"}]}
+            profile = JSONProfile.objects.create(name="Before", metadata=nested)
+            loaded = JSONProfile.objects.get(pk=profile.pk)
+            django_user_details(DjangoStrategy(DjangoStorage), {"name": "After"}, None, loaded)
+            profile.refresh_from_db()
+            self.assertEqual((profile.name, profile.metadata), ("After", nested))
+        finally:
+            with connection.schema_editor() as editor:
+                editor.delete_model(JSONProfile)
+
+    @isolate_apps()
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"name": "display_name"})
+    def test_mapped_property_with_binary_memoryview(self):
+        class BinaryProfile(models.Model):
+            name = models.CharField(max_length=50)
+            data = models.BinaryField()
+
+            class Meta:
+                app_label = "tests"
+
+            @property
+            def display_name(self):
+                return self.name
+
+            @display_name.setter
+            def display_name(self, value):
+                self.name = value
+
+        with connection.schema_editor() as editor:
+            editor.create_model(BinaryProfile)
+        try:
+            profile = BinaryProfile.objects.create(name="Before", data=b"binary")
+            loaded = BinaryProfile.objects.get(pk=profile.pk)
+            loaded.data = memoryview(b"binary")
+            django_user_details(DjangoStrategy(DjangoStorage), {"name": "After"}, None, loaded)
+            profile.refresh_from_db()
+            self.assertEqual(profile.name, "After")
+            self.assertEqual(profile.data, b"binary")
+        finally:
+            with connection.schema_editor() as editor:
+                editor.delete_model(BinaryProfile)
+
+    def test_django_detail_step_accepts_absent_user(self):
+        # A first-time sign-in reaches this step without a selected local user.
+        strategy = DjangoStrategy(DjangoStorage)
+        self.assertIsNone(django_user_details(strategy, {"first_name": "New"}, None, None))
+
+    @isolate_apps()
+    @override_settings(SOCIAL_AUTH_NO_DEFAULT_PROTECTED_USER_FIELDS=True)
+    def test_user_details_does_not_save_under_another_primary_key(self):
+        class NaturalKeyUser(models.Model):
+            username = models.CharField(max_length=150, primary_key=True)
+            first_name = models.CharField(max_length=150)
+
+            class Meta:
+                app_label = "tests"
+
+        with connection.schema_editor() as editor:
+            editor.create_model(NaturalKeyUser)
+        try:
+            users = NaturalKeyUser._default_manager
+            users.create(username="victim", first_name="Victim")
+            users.create(username="attacker", first_name="Attacker")
+            strategy = DjangoStrategy(DjangoStorage)
+            # An existing key would overwrite that user, an unused one would add a copy.
+            for username in ("victim", "unused"):
+                with self.subTest(username=username):
+                    with self.assertRaises(AuthConfigurationError):
+                        user_details(strategy, {"username": username}, None, users.get(pk="attacker"))
+                    self.assertEqual(
+                        list(users.order_by("pk").values_list("pk", "first_name")),
+                        [("attacker", "Attacker"), ("victim", "Victim")],
+                    )
+            user_details(strategy, {"first_name": "Updated"}, None, users.get(pk="attacker"))
+            self.assertEqual(users.get(pk="attacker").first_name, "Updated")
+        finally:
+            with connection.schema_editor() as editor:
+                editor.delete_model(NaturalKeyUser)
+
+    @isolate_apps()
+    @override_settings(SOCIAL_AUTH_USER_FIELD_MAPPING={"username": "display_name"})
+    def test_mapped_property_cannot_change_natural_primary_key(self):
+        class NaturalKeyUser(models.Model):
+            username = models.CharField(max_length=150, primary_key=True)
+            first_name = models.CharField(max_length=150)
+
+            class Meta:
+                app_label = "tests"
+
+            @property
+            def display_name(self):
+                return self.username
+
+            @display_name.setter
+            def display_name(self, value):
+                self.username = value
+
+        with connection.schema_editor() as editor:
+            editor.create_model(NaturalKeyUser)
+        try:
+            users = NaturalKeyUser._default_manager
+            users.create(username="victim", first_name="Victim")
+            users.create(username="attacker", first_name="Attacker")
+            strategy = DjangoStrategy(DjangoStorage)
+            self.assertIn("social_django.pipeline.user_details", strategy.get_pipeline())
+            for name in ("victim", "unused"):
+                with self.subTest(name=name):
+                    with self.assertRaises(AuthConfigurationError):
+                        django_user_details(strategy, {"username": name}, None, users.get(pk="attacker"))
+                    self.assertEqual(
+                        list(users.order_by("pk").values_list("pk", "first_name")),
+                        [("attacker", "Attacker"), ("victim", "Victim")],
+                    )
+        finally:
+            with connection.schema_editor() as editor:
+                editor.delete_model(NaturalKeyUser)
+
+
+class TestPrimaryKeyIdentifierUserCreation(TransactionTestCase):
+    def test_concurrent_save_signal_does_not_enter_creation_tracking(self):
+        user_model = get_user_model()
+        manager = user_model._default_manager
+        original_create = manager.create_user
+
+        def create_with_interleaved_signal(*args, **kwargs):
+            user = original_create(*args, **kwargs)
+
+            # The receiver also sees a save signal from a distinct context
+            # while the creation call is active in this thread.
+            Context().run(models.signals.pre_save.send, sender=user_model, instance=user)
+            Context().run(models.signals.post_save.send, sender=user_model, instance=user, created=False)
+
+            def other_thread():
+                # A save begun before our receiver was connected can
+                # deliver its post_save while this creation is active.
+                models.signals.post_save.send(sender=user_model, instance=user, created=False)
+
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                executor.submit(other_thread).result()
+            return user
+
+        with mock.patch.object(manager, "create_user", side_effect=create_with_interleaved_signal):
+            user = UserSocialAuth.create_user(username="interleaved-save")
+        self.assertEqual(user_model.objects.get(pk=user.pk).username, "interleaved-save")
+
+    def test_nested_post_save_does_not_reject_new_user(self):
+        user_model = get_user_model()
+
+        def save_again(*, sender, instance, created, **kwargs):
+            if created:
+                instance.save()
+
+        models.signals.post_save.connect(save_again, sender=user_model, weak=False)
+        try:
+            user = UserSocialAuth.create_user(username="nested-save")
+            self.assertEqual(user_model.objects.get(pk=user.pk).username, "nested-save")
+        finally:
+            models.signals.post_save.disconnect(save_again, sender=user_model)
+
+    @isolate_apps()
+    def test_create_user_does_not_overwrite_existing_primary_key(self):
+        class SavingManager(models.Manager):
+            def create_user(self, identifier, **extra):
+                # Like Django's UserManager: normalize, build an instance and save() it.
+                user = self.model(**{self.model._meta.pk.name: identifier.lower()}, **extra)
+                user.save(using=self._db)
+                # Saving the created user again is not a conflict.
+                user.save(using=self._db)
+                # The manager may return an equivalent instance from a later
+                # lookup instead of the instance that sent the save signals.
+                return self.get(pk=user.pk)
+
+        class UsernamePrimaryKeyUser(models.Model):
+            USERNAME_FIELD = "username"
+            username = models.CharField(max_length=150, primary_key=True)
+            note = models.CharField(max_length=150, default="")
+
+            objects = SavingManager()
+
+            class Meta:
+                app_label = "tests"
+
+        class EmailPrimaryKeyUser(models.Model):
+            USERNAME_FIELD = "username"
+            username = models.CharField(max_length=150, default="")
+            email = models.EmailField(primary_key=True)
+            note = models.CharField(max_length=150, default="")
+
+            objects = SavingManager()
+
+            class Meta:
+                app_label = "tests"
+
+        class OtherPrimaryKeyUser(models.Model):
+            USERNAME_FIELD = "username"
+            username = models.CharField(max_length=150, default="")
+            key = models.CharField(max_length=150, primary_key=True)
+            note = models.CharField(max_length=150, default="")
+
+            objects = SavingManager()
+
+            class Meta:
+                app_label = "tests"
+
+        for model, expected, code in (
+            (UsernamePrimaryKeyUser, AuthAssociationError, "username_in_use"),
+            (EmailPrimaryKeyUser, AuthAssociationError, "email_in_use"),
+            (OtherPrimaryKeyUser, IntegrityError, None),
+        ):
+            with connection.schema_editor() as editor:
+                editor.create_model(model)
+            try:
+                with self.subTest(model=model), mock.patch.object(UserSocialAuth, "user_model", return_value=model):
+                    created = UserSocialAuth.create_user("existing", note="victim")
+                    self.assertEqual((created.pk, created.note), ("existing", "victim"))
+                    with self.assertRaises(expected) as caught:
+                        UserSocialAuth.create_user("Existing", note="attacker")
+                    self.assertEqual(getattr(caught.exception, "code", None), code)
+                    self.assertEqual(list(model.objects.values_list("pk", "note")), [("existing", "victim")])
+                    self.assertEqual(UserSocialAuth.create_user("other").pk, "other")
+                    for signal in (models.signals.pre_save, models.signals.post_save):
+                        self.assertFalse(signal.has_listeners(model))
+            finally:
+                with connection.schema_editor() as editor:
+                    editor.delete_model(model)
+
+    @isolate_apps()
+    def test_create_user_rejects_overwrite_when_manager_returns_another_user(self):
+        class ReturningDifferentManager(models.Manager):
+            def create_user(self, identifier, **extra):
+                user = self.model(username=identifier, **extra)
+                user.save(using=self._db)
+                return self.create(username="unrelated", note="new")
+
+        class UsernamePrimaryKeyUser(models.Model):
+            USERNAME_FIELD = "username"
+            username = models.CharField(max_length=150, primary_key=True)
+            note = models.CharField(max_length=150, default="")
+
+            objects = ReturningDifferentManager()
+
+            class Meta:
+                app_label = "tests"
+
+        with connection.schema_editor() as editor:
+            editor.create_model(UsernamePrimaryKeyUser)
+        try:
+            UsernamePrimaryKeyUser.objects.create(username="existing", note="victim")
+            with (
+                mock.patch.object(UserSocialAuth, "user_model", return_value=UsernamePrimaryKeyUser),
+                self.assertRaises(AuthAssociationError) as caught,
+            ):
+                UserSocialAuth.create_user("existing", note="attacker")
+            self.assertEqual(caught.exception.code, "username_in_use")
+            self.assertEqual(list(UsernamePrimaryKeyUser.objects.values_list("pk", "note")), [("existing", "victim")])
+        finally:
+            with connection.schema_editor() as editor:
+                editor.delete_model(UsernamePrimaryKeyUser)
+
+
 class TestNonce(TestCase):
     def test_use(self):
         self.assertEqual(Nonce.objects.count(), 0)
@@ -842,7 +1676,7 @@ class TestAssociation(TestCase):
         other = Association.objects.create(
             server_url="https://lögin.example/openid",
             handle="a",
-            secret="Yg==\n",  # ruff: ignore[hardcoded-password-func-arg]
+            secret="Yg==\n",  # ruff: ignore[hardcoded-password-argument]
             issued=1,
             lifetime=2,
             assoc_type="c",
@@ -872,7 +1706,7 @@ class TestAssociation(TestCase):
             previous = Association.objects.create(
                 server_url="https://LOGIN.example/openid",
                 handle="A",
-                secret="b2xk\n",  # ruff: ignore[hardcoded-password-func-arg]
+                secret="b2xk\n",  # ruff: ignore[hardcoded-password-argument]
                 issued=1,
                 lifetime=2,
                 assoc_type="HMAC-SHA1",
@@ -925,7 +1759,7 @@ class TestAssociation(TestCase):
         previous = Association.objects.create(
             server_url="https://lögin.example/openid",
             handle="a",
-            secret="b2xk\n",  # ruff: ignore[hardcoded-password-func-arg]
+            secret="b2xk\n",  # ruff: ignore[hardcoded-password-argument]
             issued=1,
             lifetime=2,
             assoc_type="HMAC-SHA1",
@@ -981,7 +1815,7 @@ class TestPartial(TestCase):
         token_value = "x"  # ruff: ignore[hardcoded-password-string]
         p = Partial.objects.create(token=token_value, backend="y", data={})
         self.assertEqual(Partial.load(token=token_value), p)
-        self.assertIsNone(Partial.load(token="y"))  # ruff: ignore[hardcoded-password-func-arg]
+        self.assertIsNone(Partial.load(token="y"))  # ruff: ignore[hardcoded-password-argument]
         self.assertIsNone(DjangoStrategy(DjangoStorage).partial_load("missing"))
 
         Partial.destroy(token=token_value)
@@ -990,7 +1824,7 @@ class TestPartial(TestCase):
     @staticmethod
     def create_partial(age: timedelta, *, now: datetime | None = None) -> Partial:
         partial = Partial.objects.create(
-            token="x",  # ruff: ignore[hardcoded-password-func-arg]
+            token="x",  # ruff: ignore[hardcoded-password-argument]
             backend="y",
             data={"args": [], "kwargs": {}},
         )
